@@ -44,6 +44,8 @@ export interface PaymentMerchant {
   gateway_url: string;
   credential_version: string;
   wap_enabled: boolean;
+  identity_locked: boolean;
+  notify_url: string;
 }
 
 export interface PaymentBinding {
@@ -211,11 +213,15 @@ export interface RechargePage<T> {
 
 export type SaveMerchantInput = Omit<
   PaymentMerchant,
-  'id' | 'credential_configured' | 'credential_version' | 'wap_enabled'
+  'id' | 'credential_configured' | 'credential_version' | 'wap_enabled' | 'identity_locked'
 > & {
   id?: string;
   credential_fields?: PaymentCredentialFields;
 };
+export interface DeleteMerchantInput {
+  id: string;
+  revision: string;
+}
 export type SaveRechargePackageInput = Omit<RechargePackage, 'id' | 'badge'> & {
   id?: string;
   badge?: string;
@@ -247,6 +253,9 @@ export const savePaymentAddresses = async (addresses: PaymentAddresses) =>
 
 export const savePaymentMerchant = async (data: SaveMerchantInput) =>
   (await request.post<{ data: PaymentMerchant }>(`${base}/merchant/submit`, data, quiet)).data.data;
+
+export const deletePaymentMerchant = async (data: DeleteMerchantInput) =>
+  (await request.post<{ data: { id: string } }>(`${base}/merchant/remove`, data, quiet)).data.data;
 
 export const testPaymentMerchant = async (id: string) =>
   (

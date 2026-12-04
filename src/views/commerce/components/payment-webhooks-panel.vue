@@ -80,7 +80,7 @@
             {{ t('commerce.payment.webhooks.endpointsEmpty') }}
           </div>
 
-          <div v-else-if="!savedNotifyOrigin" class="payment-webhooks-empty">
+          <div v-else-if="!hasAnyMerchantEndpoint" class="payment-webhooks-empty">
             {{ t('commerce.payment.webhooks.endpointsNeedOrigin') }}
           </div>
 
@@ -96,6 +96,14 @@
                   <span class="payment-webhooks-endpoint__name">{{ merchant.name }}</span>
                 </div>
                 <div class="payment-webhooks-endpoint__tags">
+                  <el-tag
+                    v-if="merchant.notify_url?.trim()"
+                    size="small"
+                    effect="light"
+                    type="primary"
+                  >
+                    {{ t('commerce.payment.webhooks.customOverrideTag') }}
+                  </el-tag>
                   <el-tag size="small" effect="plain" type="info">
                     {{ t(`commerce.payment.channelName.${merchant.channel}`) }}
                   </el-tag>
@@ -111,10 +119,16 @@
 
               <detail-section variant="plain" :columns="1" :divided="false">
                 <field-value
+                  v-if="merchantEndpoint(merchant)"
                   :label="t('commerce.payment.notifyUrl')"
-                  :value="buildMerchantNotifyUrl(savedNotifyOrigin, merchant.channel, merchant.id)"
+                  :value="merchantEndpoint(merchant)"
                   mono
                   copyable
+                />
+                <field-value
+                  v-else
+                  :label="t('commerce.payment.notifyUrl')"
+                  :value="t('commerce.payment.webhooks.endpointMissing')"
                 />
               </detail-section>
             </div>
@@ -262,6 +276,13 @@ watch(
 );
 
 const savedNotifyOrigin = computed(() => props.settings.addresses?.notify_origin?.trim() ?? '');
+const merchantEndpoint = (merchant: PaymentSettings['merchants'][number]) =>
+  buildMerchantNotifyUrl(savedNotifyOrigin.value, merchant.channel, merchant.id, merchant.notify_url);
+const hasAnyMerchantEndpoint = computed(
+  () =>
+    Boolean(savedNotifyOrigin.value) ||
+    props.settings.merchants.some(merchant => Boolean(merchant.notify_url?.trim()))
+);
 
 const parsePublicHttpsUrl = (raw: string, maxLength: number): URL | null => {
   // eslint-disable-next-line no-control-regex

@@ -158,7 +158,7 @@ export default {
         RECHARGE_PACKAGE: '至少启用一个充值档位，或开启自定义金额充值。',
       },
       gateway: '服务商网关',
-      gatewayHint: '填写 HTTPS API 基地址。更换地址时请新增服务商。',
+      gatewayHint: '填写 HTTPS API 基地址。产生首笔交易前可直接修改，产生交易后将锁定。',
       officialGateway: '官方地址',
       pid: '商户 PID',
       addresses: '回调与回跳地址',
@@ -170,6 +170,8 @@ export default {
       invalidAddress: '请输入有效的 HTTPS 地址。',
       invalidNotifyOrigin: '请输入不含路径、查询参数、端口或内网 IP 的 HTTPS 域名。',
       invalidGateway: '请输入不含端口、查询参数或 IP 地址的 HTTPS 网关地址。',
+      invalidMerchantNotifyUrl:
+        '请输入合法的公网 HTTPS 异步通知地址（不含查询参数，最多 256 个字符）。',
       invalidApiV3Key: 'API v3 密钥长度必须为 32 位字符。',
       invalidPackageLimit: '金额或积分超出允许上限。',
       pricePreview: '约合 {amount}',
@@ -309,6 +311,11 @@ export default {
         configureCredentials: '配置凭据',
         manageMerchant: '管理与凭据',
         runDiagnostic: '连通性诊断',
+        deleteMerchant: '删除',
+        identityLockedTag: '已产生交易 · 身份已锁定',
+        deleteDisabledLocked: '该服务商已产生交易或对账差异记录，不可删除',
+        deleteDisabledServing: '该服务商正在承接已启用的支付方式，请先在「支付方式与路由」中停用或改绑',
+        confirmDelete: '确认删除收款服务商「{name}」？将一并清理其加密凭据及已停用路由绑定，此操作不可恢复。',
         copyNotifyUrl: '复制通知地址',
         notifyUrlCopied: '已复制异步通知地址',
         notifyOriginMissing: '需先配置公网回调域名',
@@ -328,9 +335,17 @@ export default {
         sectionIdentity: '1. 商户基础标识',
         sectionCredentials: '2. 安全密钥与凭据',
         sectionStatus: '3. 启用状态',
-        identityImmutableHint:
-          '服务商创建后，渠道、商户号、应用标识与网关地址将被锁定以保护历史订单核对与退款。',
+        identityMutableHint:
+          '服务商创建后渠道不可更改；尚未产生交易前可修改商户标识、应用标识与网关地址，产生首笔交易后将自动锁定。',
+        identityLockedHint:
+          '该服务商已产生历史交易或对账差异，渠道、商户号、应用标识与网关地址已锁定；仍可修改名称、异步通知地址、启停状态或轮换凭据。',
+        identityLockedBadge: '身份已锁定',
+        notifyUrlLabel: '自定义异步通知地址（选填）',
+        notifyUrlPlaceholder: '留空则自动使用租户公网回调域名拼接专属地址',
+        notifyUrlHint:
+          '选填完整公网 HTTPS 回调地址（不含查询参数，最多 256 字符）；随时可修改或清空恢复默认地址。',
         webhookPreviewLabel: '专属异步通知地址预览',
+        webhookPreviewCustomLabel: '生效异步通知地址（已自定义覆盖）',
         webhookPreviewUnsaved: '保存生成商户 ID 后自动拼接专属回调地址',
         writeOnlyBadge: '只写不读 · AES-256-GCM 加密落盘',
         currentVersionInfo:
@@ -435,7 +450,9 @@ export default {
         endpointsDesc:
           '请将对应服务商的异步通知地址配置到上游支付平台后台（易支付下单时自动携带，无需手填）。',
         endpointsEmpty: '暂无已接入服务商，接入后将在此列出专属通知地址。',
-        endpointsNeedOrigin: '请先在上方保存公网回调域名，以生成完整异步通知地址。',
+        endpointsNeedOrigin: '请先在上方保存公网回调域名，或为服务商单独填写异步通知地址。',
+        customOverrideTag: '已自定义地址',
+        endpointMissing: '未配置全局回调域名，也未设置商户自定义地址',
         securityTitle: '加密引擎与安全防线',
         encryptionReady: 'AES-256-GCM 凭据加密引擎已就绪',
         encryptionMissing: '凭据加密引擎未就绪',

@@ -3,7 +3,13 @@
     v-model="visible"
     size="md"
     :title="drawerTitle"
-    :subtitle="t('commerce.payment.merchantDrawer.identityImmutableHint')"
+    :subtitle="
+      t(
+        identityLocked
+          ? 'commerce.payment.merchantDrawer.identityLockedHint'
+          : 'commerce.payment.merchantDrawer.identityMutableHint'
+      )
+    "
     :submitting="submitting"
     :dirty="dirty"
     destroy-on-close
@@ -12,6 +18,9 @@
     <template #status>
       <div class="payment-merchant-drawer__header-meta">
         <payment-brand-icon :channel="draft.channel" size="sm" />
+        <el-tag v-if="identityLocked" size="small" type="info" effect="plain">
+          {{ t('commerce.payment.merchantDrawer.identityLockedBadge') }}
+        </el-tag>
         <el-tag
           v-if="isEdit && isConfigured"
           size="small"
@@ -89,7 +98,7 @@
           <el-input
             v-model="draft.merchant_ref"
             maxlength="128"
-            :disabled="isEdit"
+            :disabled="identityLocked"
             class="saber-mono"
             spellcheck="false"
           />
@@ -103,7 +112,7 @@
           <el-input
             v-model="draft.app_ref"
             maxlength="128"
-            :disabled="isEdit"
+            :disabled="identityLocked"
             class="saber-mono"
             spellcheck="false"
           />
@@ -114,7 +123,7 @@
             v-model="draft.gateway_url"
             maxlength="512"
             placeholder="https://pay.example.com"
-            :disabled="isEdit"
+            :disabled="identityLocked"
             class="saber-mono"
             spellcheck="false"
           />
@@ -122,13 +131,31 @@
             {{ t('commerce.payment.gatewayHint') }}
           </span>
         </el-form-item>
+
+        <el-form-item :label="t('commerce.payment.merchantDrawer.notifyUrlLabel')" prop="notify_url">
+          <el-input
+            v-model="draft.notify_url"
+            maxlength="256"
+            clearable
+            :placeholder="t('commerce.payment.merchantDrawer.notifyUrlPlaceholder')"
+            class="saber-mono"
+            spellcheck="false"
+          />
+          <span class="payment-merchant-drawer__hint">
+            {{ t('commerce.payment.merchantDrawer.notifyUrlHint') }}
+          </span>
+        </el-form-item>
       </form-section>
 
       <div class="payment-merchant-drawer__webhook-preview">
         <detail-section :columns="1" :divided="false" variant="bordered">
           <field-value
-            v-if="isEdit && webhookPreviewUrl"
-            :label="t('commerce.payment.merchantDrawer.webhookPreviewLabel')"
+            v-if="webhookPreviewUrl"
+            :label="
+              draft.notify_url?.trim()
+                ? t('commerce.payment.merchantDrawer.webhookPreviewCustomLabel')
+                : t('commerce.payment.merchantDrawer.webhookPreviewLabel')
+            "
             :value="webhookPreviewUrl"
             mono
             copyable
@@ -367,6 +394,7 @@ const createEmptyDraft = (channel: PaymentChannel = 'ALIPAY'): MerchantDraft => 
   merchant_ref: '',
   app_ref: '',
   gateway_url: '',
+  notify_url: '',
   name: '',
   enabled: false,
   revision: '0',
@@ -386,6 +414,7 @@ const visible = computed({
 });
 
 const isEdit = computed(() => Boolean(props.merchant?.id));
+const identityLocked = computed(() => isEdit.value && Boolean(props.merchant?.identity_locked));
 const isConfigured = computed(() => Boolean(props.merchant?.credential_configured));
 const currentCredentialVersion = computed(() => props.merchant?.credential_version || '1');
 
@@ -397,11 +426,13 @@ const drawerTitle = computed(() =>
     : t('commerce.payment.merchantDrawer.createTitle', { channel: channelLabel(draft.value.channel) })
 );
 
-const webhookPreviewUrl = computed(() =>
-  isEdit.value
+const webhookPreviewUrl = computed(() => {
+  const custom = draft.value.notify_url?.trim() ?? '';
+  if (custom) return custom;
+  return isEdit.value
     ? buildMerchantNotifyUrl(props.notifyOrigin, draft.value.channel, draft.value.id)
-    : ''
-);
+    : '';
+});
 
 const canEnableMerchant = computed(
   () => isConfigured.value || (replaceCredentials.value && props.encryptionReady)
@@ -443,6 +474,7 @@ const resetFromProps = () => {
       merchant_ref: target.merchant_ref,
       app_ref: target.app_ref,
       gateway_url: target.gateway_url,
+      notify_url: target.notify_url ?? '',
       name: target.name,
       enabled: target.enabled,
       revision: target.revision,
@@ -581,10 +613,22 @@ const rules = computed<FormRules>(() => {
     trigger: 'blur',
   };
 
+  const notifyUrlRule = {
+    validator: (_rule: object, value: string, callback: (error?: Error) => void) => {
+      const raw = value?.trim() ?? '';
+      if (!raw) return callback();
+      const url = parsePublicHttpsUrl(raw, 256);
+      if (url && !url.search && !raw.includes('?')) return callback();
+      callback(new Error(t('commerce.payment.invalidMerchantNotifyUrl')));
+    },
+    trigger: 'blur',
+  };
+
   const checks: FormRules = {
     name: [{ ...required, whitespace: true }],
     channel: [{ ...required, trigger: 'change' }],
     merchant_ref: [required, refPattern],
+    notify_url: [notifyUrlRule],
   };
 
   if (draft.value.channel === 'EPAY') {
@@ -645,6 +689,7 @@ const handleSubmit = async () => {
       merchant_ref: current.merchant_ref.trim(),
       app_ref: current.channel === 'EPAY' ? '' : current.app_ref.trim(),
       gateway_url: current.channel === 'EPAY' ? current.gateway_url.trim() : '',
+      notify_url: current.notify_url?.trim() ?? '',
       name: current.name.trim(),
       enabled: canEnableMerchant.value ? current.enabled : false,
       revision: current.revision,

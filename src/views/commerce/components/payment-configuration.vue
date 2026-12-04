@@ -241,8 +241,10 @@
           :reload-required="reloadRequired"
           :diagnosing-merchant-id="diagnosingMerchantId"
           :toggling-merchant-id="togglingMerchantId"
+          :deleting-merchant-id="deletingMerchantId"
           @create="openCreateMerchant"
           @edit="openEditMerchant"
+          @delete="handleDeleteMerchant"
           @toggle-enabled="handleToggleMerchantEnabled"
           @diagnose="handleRunDiagnostic"
           @navigate-webhooks="selectTab('webhooks')"
@@ -433,6 +435,7 @@ import {
 } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import {
+  deletePaymentMerchant,
   getPaymentSettings,
   savePaymentMerchant,
   savePaymentSettings,
@@ -543,6 +546,7 @@ const loadError = ref(false);
 const reloadRequired = ref(false);
 const toggling = ref(false);
 const togglingMerchantId = ref('');
+const deletingMerchantId = ref('');
 const wizardCollapsed = ref(false);
 const wizardInitialized = ref(false);
 
@@ -563,7 +567,9 @@ const diagnosticResult = ref<PaymentMerchantDiagnostic | null>(null);
 const diagnosticError = ref('');
 let diagnosticSeq = 0;
 
-const busy = computed(() => toggling.value || Boolean(togglingMerchantId.value));
+const busy = computed(
+  () => toggling.value || Boolean(togglingMerchantId.value) || Boolean(deletingMerchantId.value)
+);
 const canChange = computed(
   () =>
     Boolean(settings.value) &&
@@ -580,16 +586,23 @@ const computeReadinessIssues = (current?: PaymentSettings): WizardStepId[] => {
   if (!current) return [];
   const issues: WizardStepId[] = [];
   if (!current.encryption_ready) issues.push('ENCRYPTION');
-  if (!current.addresses?.notify_origin) issues.push('NOTIFY_ORIGIN');
-  if (
-    !current.bindings.some(
-      binding =>
-        binding.enabled &&
-        current.merchants.some(
-          merchant => merchant.id === binding.merchant_id && isMerchantActivatable(merchant)
-        )
-    )
-  ) {
+  const activeMerchantMap = new Map<string, PaymentMerchant>();
+  for (const merchant of current.merchants) {
+    if (isMerchantActivatable(merchant)) {
+      activeMerchantMap.set(merchant.id, merchant);
+    }
+  }
+  const activeBindings = current.bindings.filter(
+    binding => binding.enabled && activeMerchantMap.has(binding.merchant_id)
+  );
+  const hasGlobalOrigin = Boolean(current.addresses?.notify_origin?.trim());
+  const missingBoundNotify = activeBindings.some(
+    binding => !activeMerchantMap.get(binding.merchant_id)?.notify_url?.trim()
+  );
+  if (!hasGlobalOrigin && (activeBindings.length === 0 || missingBoundNotify)) {
+    issues.push('NOTIFY_ORIGIN');
+  }
+  if (activeBindings.length === 0) {
     issues.push('PAYMENT_METHOD');
   }
   const hasPricing =
@@ -655,7 +668,7 @@ const activePackagesCount = computed(() =>
 const customRechargeEnabled = computed(() => settings.value?.custom_policy?.enabled === true);
 
 const webhookReady = computed(() =>
-  Boolean(settings.value?.encryption_ready && settings.value?.addresses?.notify_origin)
+  Boolean(settings.value?.encryption_ready && !readinessIssues.value.includes('NOTIFY_ORIGIN'))
 );
 
 const tabItems = computed<PaymentTabItem[]>(() => {
@@ -804,6 +817,42 @@ const handleMerchantSaved = (merchant: PaymentMerchant) => {
   updateRow(current.merchants, 'id', merchant);
 };
 
+const handleDeleteMerchant = async (merchant: PaymentMerchant) => {
+  const current = settings.value;
+  const generation = getAuthSession()?.generation;
+  if (!canEdit.value || !canChange.value || !current || !generation || deletingMerchantId.value) {
+    return;
+  }
+  try {
+    const accepted = await ElMessageBox.confirm(
+      t('commerce.payment.providerHub.confirmDelete', { name: merchant.name }),
+      t('commerce.common.confirmAction'),
+      { type: 'warning' }
+    ).then(
+      () => true,
+      () => false
+    );
+    if (!accepted || !isSessionCurrent(generation)) return;
+
+    deletingMerchantId.value = merchant.id;
+    await deletePaymentMerchant({ id: merchant.id, revision: merchant.revision });
+    if (!isSessionCurrent(generation)) return;
+    current.merchants = current.merchants.filter(item => item.id !== merchant.id);
+    current.bindings = current.bindings.filter(
+      binding => !(binding.merchant_id === merchant.id && !binding.enabled)
+    );
+    if (editingMerchant.value?.id === merchant.id) {
+      merchantDrawerOpen.value = false;
+      editingMerchant.value = null;
+    }
+    ElMessage.success(t('common.operationSuccess'));
+  } catch (error) {
+    if (isSessionCurrent(generation)) writeError(error as object);
+  } finally {
+    deletingMerchantId.value = '';
+  }
+};
+
 const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnabled: boolean) => {
   const current = settings.value;
   const generation = getAuthSession()?.generation;
@@ -818,6 +867,7 @@ const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnable
       merchant_ref: merchant.merchant_ref,
       app_ref: merchant.app_ref,
       gateway_url: merchant.gateway_url,
+      notify_url: merchant.notify_url ?? '',
       name: merchant.name,
       enabled: nextEnabled,
       revision: merchant.revision,

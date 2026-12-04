@@ -87,6 +87,9 @@
                     <el-tag v-else size="small" type="warning" effect="light">
                       {{ t('commerce.payment.unconfigured') }}
                     </el-tag>
+                    <el-tag v-if="merchant.identity_locked" size="small" type="info" effect="plain">
+                      {{ t('commerce.payment.providerHub.identityLockedTag') }}
+                    </el-tag>
                   </div>
                 </div>
               </div>
@@ -195,31 +198,52 @@
           </div>
 
           <footer v-if="canEdit" class="provider-card__footer">
-            <el-button
-              size="small"
-              :icon="Connection"
-              :loading="diagnosingMerchantId === merchant.id"
-              :disabled="busy || reloadRequired || Boolean(diagnosingMerchantId)"
-              @click="emit('diagnose', merchant)"
+            <el-tooltip
+              :disabled="!deleteBlockReason(merchant)"
+              :content="deleteBlockReason(merchant)"
+              placement="top"
             >
-              {{ t('commerce.payment.providerHub.runDiagnostic') }}
-            </el-button>
-            <el-button
-              size="small"
-              type="primary"
-              plain
-              :icon="Setting"
-              :disabled="busy || reloadRequired"
-              @click="emit('edit', merchant)"
-            >
-              {{
-                t(
-                  merchant.credential_configured
-                    ? 'commerce.payment.providerHub.manageMerchant'
-                    : 'commerce.payment.providerHub.configureCredentials'
-                )
-              }}
-            </el-button>
+              <span>
+                <el-button
+                  size="small"
+                  type="danger"
+                  link
+                  :icon="Delete"
+                  :loading="deletingMerchantId === merchant.id"
+                  :disabled="busy || reloadRequired || Boolean(deleteBlockReason(merchant))"
+                  @click="emit('delete', merchant)"
+                >
+                  {{ t('commerce.payment.providerHub.deleteMerchant') }}
+                </el-button>
+              </span>
+            </el-tooltip>
+            <div class="provider-card__actions">
+              <el-button
+                size="small"
+                :icon="Connection"
+                :loading="diagnosingMerchantId === merchant.id"
+                :disabled="busy || reloadRequired || Boolean(diagnosingMerchantId)"
+                @click="emit('diagnose', merchant)"
+              >
+                {{ t('commerce.payment.providerHub.runDiagnostic') }}
+              </el-button>
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :icon="Setting"
+                :disabled="busy || reloadRequired"
+                @click="emit('edit', merchant)"
+              >
+                {{
+                  t(
+                    merchant.credential_configured
+                      ? 'commerce.payment.providerHub.manageMerchant'
+                      : 'commerce.payment.providerHub.configureCredentials'
+                  )
+                }}
+              </el-button>
+            </div>
           </footer>
         </article>
       </div>
@@ -335,7 +359,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
-import { Connection, Plus, Setting } from '@element-plus/icons-vue';
+import { Connection, Delete, Plus, Setting } from '@element-plus/icons-vue';
 import type {
   PaymentChannel,
   PaymentMerchant,
@@ -354,6 +378,7 @@ interface PaymentProviderHubProps {
   reloadRequired: boolean;
   diagnosingMerchantId?: string;
   togglingMerchantId?: string;
+  deletingMerchantId?: string;
 }
 
 interface CapabilityPill {
@@ -372,11 +397,13 @@ interface DirectoryGroup {
 const props = withDefaults(defineProps<PaymentProviderHubProps>(), {
   diagnosingMerchantId: '',
   togglingMerchantId: '',
+  deletingMerchantId: '',
 });
 
 const emit = defineEmits<{
   create: [channel?: PaymentChannel];
   edit: [merchant: PaymentMerchant];
+  delete: [merchant: PaymentMerchant];
   'toggle-enabled': [merchant: PaymentMerchant, nextEnabled: boolean];
   diagnose: [merchant: PaymentMerchant];
   'navigate-webhooks': [];
@@ -400,13 +427,28 @@ const directoryGroups: DirectoryGroup[] = [
 ];
 
 const merchantNotifyUrl = (merchant: PaymentMerchant) =>
-  buildMerchantNotifyUrl(props.settings.addresses?.notify_origin, merchant.channel, merchant.id);
+  buildMerchantNotifyUrl(
+    props.settings.addresses?.notify_origin,
+    merchant.channel,
+    merchant.id,
+    merchant.notify_url
+  );
 
 const servingMethods = (merchantId: string): PaymentMethod[] =>
   props.settings.bindings
     .filter(binding => binding.enabled && binding.merchant_id === merchantId)
     .sort((left, right) => left.sort - right.sort)
     .map(binding => binding.method);
+
+const deleteBlockReason = (merchant: PaymentMerchant): string => {
+  if (merchant.identity_locked) {
+    return t('commerce.payment.providerHub.deleteDisabledLocked');
+  }
+  if (servingMethods(merchant.id).length > 0) {
+    return t('commerce.payment.providerHub.deleteDisabledServing');
+  }
+  return '';
+};
 
 const channelInstanceCount = (channel: PaymentChannel) =>
   props.settings.merchants.filter(item => item.channel === channel).length;
@@ -715,6 +757,13 @@ const handleSwitchChange = (merchant: PaymentMerchant, nextEnabled: boolean) => 
   padding: var(--saber-space-3) var(--saber-space-4);
   border-top: 1px solid var(--saber-border);
   background: var(--saber-surface-muted);
+}
+
+.provider-card__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .provider-directory__group {

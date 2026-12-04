@@ -402,8 +402,11 @@ export const getBuyerMethodDeliveryKey = (
 export const buildMerchantNotifyUrl = (
   notifyOrigin: string | undefined,
   channel: PaymentChannel,
-  merchantId: string | undefined
+  merchantId: string | undefined,
+  customNotifyUrl?: string
 ): string => {
+  const custom = (customNotifyUrl ?? '').trim();
+  if (custom) return custom;
   const origin = (notifyOrigin ?? '').trim().replace(/\/+$/, '');
   const id = (merchantId ?? '').trim();
   if (!origin || !id) return '';

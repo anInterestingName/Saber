@@ -165,7 +165,7 @@ export default {
       },
       gateway: 'Provider gateway',
       gatewayHint:
-        'Enter the HTTPS API base address. Create a new provider to use a different address.',
+        'Enter the HTTPS API base address. Editable until the first transaction is created.',
       officialGateway: 'Official endpoint',
       pid: 'Merchant PID',
       addresses: 'Notification and return addresses',
@@ -177,6 +177,8 @@ export default {
       invalidAddress: 'Enter a valid HTTPS address.',
       invalidNotifyOrigin: 'Enter an HTTPS origin without path, query, port, or private IP.',
       invalidGateway: 'Enter an HTTPS gateway URL without port, query, or IP address.',
+      invalidMerchantNotifyUrl:
+        'Enter a valid public HTTPS webhook URL without query parameters (max 256 characters).',
       invalidApiV3Key: 'API v3 key must be exactly 32 characters.',
       invalidPackageLimit: 'Amount or points exceed the allowed maximum.',
       pricePreview: 'Equals {amount}',
@@ -328,6 +330,13 @@ export default {
         configureCredentials: 'Configure Credentials',
         manageMerchant: 'Manage & Credentials',
         runDiagnostic: 'Test Connection',
+        deleteMerchant: 'Delete',
+        identityLockedTag: 'Locked after transactions',
+        deleteDisabledLocked: 'Cannot delete a provider with historical orders or discrepancies',
+        deleteDisabledServing:
+          'Unbind or disable active payment methods using this provider before deleting',
+        confirmDelete:
+          'Delete payment provider "{name}"? Its encrypted credentials and any disabled bindings will also be removed. This cannot be undone.',
         copyNotifyUrl: 'Copy Webhook URL',
         notifyUrlCopied: 'Webhook URL copied',
         notifyOriginMissing: 'Set public notify origin first',
@@ -349,9 +358,17 @@ export default {
         sectionIdentity: '1. Merchant Identity',
         sectionCredentials: '2. Security Keys & Credentials',
         sectionStatus: '3. Availability',
-        identityImmutableHint:
-          'Channel, merchant ID, app ID, and gateway URL are locked after creation to protect historical order verification and refunds.',
+        identityMutableHint:
+          'Channel cannot be changed after creation. Merchant ID, app ID, and gateway URL remain editable until the first transaction is created.',
+        identityLockedHint:
+          'Locked because transactions or discrepancies exist for this provider. You can still update the name, webhook URL, availability, or rotate credentials.',
+        identityLockedBadge: 'Identity Locked',
+        notifyUrlLabel: 'Custom Webhook URL (Optional)',
+        notifyUrlPlaceholder: 'Leave blank to use the tenant notify origin automatically',
+        notifyUrlHint:
+          'Optional full public HTTPS webhook URL (no query string, max 256 chars). Editable or clearable anytime.',
         webhookPreviewLabel: 'Dedicated Webhook URL Preview',
+        webhookPreviewCustomLabel: 'Effective Webhook URL (Custom Override)',
         webhookPreviewUnsaved: 'Dedicated webhook URL will be generated after saving',
         writeOnlyBadge: 'Write-only · AES-256-GCM encrypted at rest',
         currentVersionInfo:
@@ -463,7 +480,9 @@ export default {
         endpointsEmpty:
           'No merchants configured yet. Dedicated webhook URLs will appear here once added.',
         endpointsNeedOrigin:
-          'Save a public notification origin above to generate complete webhook URLs.',
+          'Save a public notification origin above or set a custom webhook URL per provider.',
+        customOverrideTag: 'Custom URL',
+        endpointMissing: 'No global notify origin or custom merchant webhook URL configured',
         securityTitle: 'Encryption & Security Posture',
         encryptionReady: 'AES-256-GCM Credential Encryption Ready',
         encryptionMissing: 'Credential Encryption Unavailable',
