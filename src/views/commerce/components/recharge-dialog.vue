@@ -1125,64 +1125,66 @@
     </div>
 
     <template #footer>
-      <el-button v-if="tab === 'history'" :loading="historyLoading" @click="loadHistory">
-        {{ t('common.refresh') }}
-      </el-button>
-      <template v-else-if="detailId">
-        <template v-if="isCredited">
-          <el-button :loading="detailLoading" @click="refreshDetail()">
-            {{ t('common.refresh') }}
+      <div class="recharge-dialog__footer-actions">
+        <el-button v-if="tab === 'history'" :loading="historyLoading" @click="loadHistory">
+          {{ t('common.refresh') }}
+        </el-button>
+        <template v-else-if="detailId">
+          <template v-if="isCredited">
+            <el-button :loading="detailLoading" @click="refreshDetail()">
+              {{ t('common.refresh') }}
+            </el-button>
+            <el-button type="primary" :disabled="submitting" @click="reset">
+              {{ t('commerce.recharge.rechargeAgain') }}
+            </el-button>
+          </template>
+          <template v-else>
+            <el-button :disabled="submitting" @click="reset">
+              {{ t('commerce.recharge.newOrder') }}
+            </el-button>
+            <el-button
+              v-if="started && canCancelOrder(started.order)"
+              type="danger"
+              plain
+              :loading="cancellingOrderId === started.order.id"
+              :disabled="
+                submitting || Boolean(cancellingOrderId && cancellingOrderId !== started.order.id)
+              "
+              @click="cancelOrder(started.order)"
+            >
+              {{
+                t(
+                  hasPromoApplied(started.order)
+                    ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
+                    : 'commerce.promo.checkout.cancelOrderAction'
+                )
+              }}
+            </el-button>
+            <el-button :loading="detailLoading" @click="refreshDetail()">
+              {{ t('commerce.recharge.refreshStatus') }}
+            </el-button>
+            <el-button v-if="redirect" type="primary" @click="goToPayment">
+              {{ t('commerce.recharge.openCashier') }}
+            </el-button>
+          </template>
+        </template>
+        <template v-else-if="pending">
+          <el-button :disabled="submitting" @click="discardPending">
+            {{ t('commerce.recharge.discardPending') }}
           </el-button>
-          <el-button type="primary" :disabled="submitting" @click="reset">
-            {{ t('commerce.recharge.rechargeAgain') }}
+          <el-button type="primary" :loading="submitting" @click="submit(pending)">
+            {{ t('commerce.common.retryOriginalRequest') }}
           </el-button>
         </template>
         <template v-else>
-          <el-button :disabled="submitting" @click="reset">
-            {{ t('commerce.recharge.newOrder') }}
+          <el-button :loading="optionsLoading" @click="refreshOptions()">
+            {{ t('common.refresh') }}
           </el-button>
-          <el-button
-            v-if="started && canCancelOrder(started.order)"
-            type="danger"
-            plain
-            :loading="cancellingOrderId === started.order.id"
-            :disabled="
-              submitting || Boolean(cancellingOrderId && cancellingOrderId !== started.order.id)
-            "
-            @click="cancelOrder(started.order)"
-          >
-            {{
-              t(
-                hasPromoApplied(started.order)
-                  ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
-                  : 'commerce.promo.checkout.cancelOrderAction'
-              )
-            }}
-          </el-button>
-          <el-button :loading="detailLoading" @click="refreshDetail()">
-            {{ t('commerce.recharge.refreshStatus') }}
-          </el-button>
-          <el-button v-if="redirect" type="primary" @click="goToPayment">
-            {{ t('commerce.recharge.openCashier') }}
+          <el-button type="primary" :disabled="!canSubmit" :loading="submitting" @click="confirm">
+            {{ submitButtonLabel }}
           </el-button>
         </template>
-      </template>
-      <template v-else-if="pending">
-        <el-button :disabled="submitting" @click="discardPending">
-          {{ t('commerce.recharge.discardPending') }}
-        </el-button>
-        <el-button type="primary" :loading="submitting" @click="submit(pending)">
-          {{ t('commerce.common.retryOriginalRequest') }}
-        </el-button>
-      </template>
-      <template v-else>
-        <el-button :loading="optionsLoading" @click="refreshOptions()">
-          {{ t('common.refresh') }}
-        </el-button>
-        <el-button type="primary" :disabled="!canSubmit" :loading="submitting" @click="confirm">
-          {{ submitButtonLabel }}
-        </el-button>
-      </template>
+      </div>
     </template>
   </app-dialog>
 </template>
@@ -3459,6 +3461,20 @@ onUnmounted(() => {
   align-items: center;
   gap: var(--saber-space-2);
   min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.recharge-dialog__footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--saber-space-2);
+  max-width: 100%;
+}
+
+.recharge-dialog__footer-actions :deep(.el-button + .el-button) {
+  margin-left: 0;
 }
 
 .receipt-success {

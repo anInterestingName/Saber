@@ -43,7 +43,11 @@
           :label="t('commerce.promo.code.createModeLabel')"
           class="promo-code-create__full"
         >
-          <el-radio-group v-model="form.create_mode" @change="handleModeChange">
+          <el-radio-group
+            v-model="form.create_mode"
+            class="promo-code-create__radio-group"
+            @change="handleModeChange"
+          >
             <el-radio-button value="CUSTOM">
               {{ promoBatchCreateModeLabel('CUSTOM') }}
             </el-radio-button>
@@ -488,6 +492,14 @@ defineExpose({
 
 .promo-code-create__full-input {
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.promo-code-create__radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .promo-code-create__hint {

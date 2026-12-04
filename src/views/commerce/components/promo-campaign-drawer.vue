@@ -1241,6 +1241,15 @@ defineExpose({
 }
 
 @media (max-width: 767px) {
+  .promo-drawer__tabs {
+    flex: 1 1 100%;
+  }
+
+  .promo-drawer__tabs-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+
   .promo-drawer__filter-input,
   .promo-drawer__filter-select {
     flex: 1 1 100%;

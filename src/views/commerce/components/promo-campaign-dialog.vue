@@ -235,7 +235,10 @@
           :label="t('commerce.promo.campaign.applyPricingModeLabel')"
           class="promo-campaign-form__full"
         >
-          <el-radio-group v-model="form.apply_pricing_mode">
+          <el-radio-group
+            v-model="form.apply_pricing_mode"
+            class="promo-campaign-form__radio-group"
+          >
             <el-radio-button
               v-for="item in pricingModeOptions"
               :key="item.value"
@@ -883,6 +886,14 @@ defineExpose({
 .promo-campaign-form__full-input,
 .promo-campaign-form__date-range {
   width: 100%;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.promo-campaign-form__radio-group {
+  display: flex;
+  flex-wrap: wrap;
+  max-width: 100%;
 }
 
 .promo-campaign-form__hint {
