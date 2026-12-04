@@ -1935,7 +1935,8 @@ export default {
         clearBatchFilter: '查看全部批次',
         validation: {
           sourceNameRequired: '请输入来源标签',
-          customCodeInvalid: '请输入 4~32 位字母或数字（可含横杠，不支持其他符号）',
+          customCodeInvalid:
+            '请输入 4~32 位字母或数字（可含单个横杠分隔、不超过 40 字符，不含空格与首尾/连续横杠）',
           codePrefixInvalid: '前缀须为 1~12 位大写字母或数字，末尾允许一个 -',
           codeCountInvalid: '生成数量须在 1 ~ 5000 之间',
           maxUsesInvalid: '单码可用次数须为非负整数',

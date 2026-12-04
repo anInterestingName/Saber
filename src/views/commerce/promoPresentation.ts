@@ -29,12 +29,15 @@ export const MIN_PROMO_BONUS_BPS = 1;
 export const MAX_PROMO_BONUS_BPS = 100000;
 /** 单批随机生成优惠码数量上限。 */
 export const MAX_PROMO_GENERATED_COUNT = 5000;
+/** 优惠码展示文本（含前缀与分隔横杠）最大长度。 */
+export const MAX_PROMO_DISPLAY_LENGTH = 40;
 
 const UNSIGNED_INT_PATTERN = /^[0-9]+$/;
 const ZERO_YUAN_PATTERN = /^0+(?:\.0{1,2})?$/;
 const FOLD_TEXT_PATTERN = /^(\d{1,2})(?:\.(\d{1,3}))?$/;
 const PERCENT_TEXT_PATTERN = /^(\d{1,4})(?:\.(\d{1,2}))?$/;
 const NORMALIZED_CODE_PATTERN = /^[A-Z0-9]{4,32}$/;
+const CUSTOM_DISPLAY_CODE_PATTERN = /^[A-Z0-9]+(?:-[A-Z0-9]+)*$/;
 const PROMO_PREFIX_PATTERN = /^[A-Z0-9]{1,12}-?$/;
 // eslint-disable-next-line no-control-regex
 const CONTROL_CHARS_PATTERN = /[\u0000-\u001f\u007f]/g;
@@ -466,10 +469,23 @@ export const normalizePromoCodeInput = (raw?: string | null): string => {
 };
 
 /**
- * 校验优惠码预处理后是否满足基础长度与字符集要求（4~32 位 ASCII 字母或数字）。
+ * 校验优惠码预处理后是否满足基础长度与字符集要求（4~32 位 ASCII 字母或数字，适用于买家端输入）。
  */
 export const isPromoCodeFormatValid = (raw?: string | null): boolean =>
   NORMALIZED_CODE_PATTERN.test(normalizePromoCodeInput(raw));
+
+/**
+ * 严格校验管理端自定义指定展示码，与后端 promocode.NormalizeCustomDisplay 保持一致：
+ * 仅允许 ASCII [A-Za-z0-9-]、禁止空白字符、不以 '-' 起止、无连续 '--'、
+ * 展示长度 <= 40 且去除 '-' 后规范长度在 4~32 之间。
+ */
+export const isCustomPromoDisplayCodeValid = (raw?: string | null): boolean => {
+  if (typeof raw !== 'string') return false;
+  const trimmed = raw.trim().toUpperCase();
+  if (!trimmed || trimmed.length > MAX_PROMO_DISPLAY_LENGTH) return false;
+  if (!CUSTOM_DISPLAY_CODE_PATTERN.test(trimmed)) return false;
+  return NORMALIZED_CODE_PATTERN.test(trimmed.replace(/-/g, ''));
+};
 
 /**
  * 随机码前缀输入预处理：去除首尾空白并转大写。

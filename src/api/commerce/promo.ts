@@ -1,8 +1,10 @@
 import type { AxiosResponse } from 'axios';
 import request from '@/axios';
+import { runtimeSettingsAPI } from '@/api/runtimeSettings';
 import type { PaymentMethod, PaymentPricingMode } from './payment';
 
 export const PROMO_RECHARGE_ENABLED_KEY = 'commerce.promo.recharge_enabled';
+export const promoSettings = runtimeSettingsAPI('/blade-commerce/promo/settings');
 
 export const PROMO_PERMISSIONS = {
   view: 'commerce:promo:view',

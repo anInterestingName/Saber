@@ -379,6 +379,36 @@ test('优惠码输入规范化、前缀校验与状态标签映射覆盖全状�
   assert.equal(zhPromo.isPromoCodeFormatValid('A'.repeat(33)), false);
   assert.equal(zhPromo.isPromoCodeFormatValid('vip@2026'), false);
 
+  // 管理端自定义展示码严格校验，对齐后端 promocode.NormalizeCustomDisplay
+  assert.equal(zhPromo.isCustomPromoDisplayCodeValid('VIP2026'), true);
+  assert.equal(zhPromo.isCustomPromoDisplayCodeValid('  vip-2026  '), true);
+  assert.equal(zhPromo.isCustomPromoDisplayCodeValid('A-B-C-D'), true);
+  assert.equal(
+    zhPromo.isCustomPromoDisplayCodeValid('A-B-C-D-E-F-G-H-I-J-K-L-M-N-O-P-Q-R-S-T'),
+    true
+  ); // 展示 39 字符 <= 40，规范 20 字符
+  for (const badDisplay of [
+    '',
+    '   ',
+    'VIP 2026',
+    'VIP\t2026',
+    '-VIP2026',
+    'VIP2026-',
+    'VIP--2026',
+    'A-B-C', // 规范长度 3 < 4
+    'A'.repeat(33), // 规范长度 33 > 32
+    'A-B-C-D-E-F-G-H-I-J-K-L-M-N-O-P-Q-R-S-T-U', // 展示长度 41 > 40
+    'VIP_2026',
+    'VIP@2026',
+    '优惠码-2026',
+  ]) {
+    assert.equal(
+      zhPromo.isCustomPromoDisplayCodeValid(badDisplay),
+      false,
+      `应拒绝非法自定义展示码: ${JSON.stringify(badDisplay)}`
+    );
+  }
+
   assert.equal(zhPromo.normalizePromoPrefixInput(' vip- '), 'VIP-');
   assert.equal(zhPromo.isPromoPrefixValid(''), true);
   assert.equal(zhPromo.isPromoPrefixValid('VIP2026-'), true);
@@ -487,25 +517,40 @@ test('CSV Content-Disposition 文件名解析覆盖 RFC 5987、引号转义、�
 test('promo.ts 与 payment.ts 严格对齐后端 snake_case 契约与 Blob 鉴权边界', async () => {
   const calls = [];
   const fakeBlob = new Blob(['code\nVIP2026\n'], { type: 'text/csv' });
-  const fakeRequest = {
-    get: async (url, config) => {
-      calls.push({ method: 'GET', url, config });
-      if (config?.responseType === 'blob') {
-        return {
-          data: fakeBlob,
-          headers: { 'content-disposition': 'attachment; filename="batch-1.csv"' },
-        };
-      }
-      return { data: { data: { ok: true } } };
+  const fakeRequest = Object.assign(
+    async config => {
+      calls.push({
+        method: (config.method || 'GET').toUpperCase(),
+        url: config.url,
+        data: config.data,
+        config,
+      });
+      return { data: { data: [] } };
     },
-    post: async (url, data, config) => {
-      calls.push({ method: 'POST', url, data, config });
-      return { data: { data: { ok: true } } };
-    },
-  };
+    {
+      get: async (url, config) => {
+        calls.push({ method: 'GET', url, config });
+        if (config?.responseType === 'blob') {
+          return {
+            data: fakeBlob,
+            headers: { 'content-disposition': 'attachment; filename="batch-1.csv"' },
+          };
+        }
+        return { data: { data: { ok: true } } };
+      },
+      post: async (url, data, config) => {
+        calls.push({ method: 'POST', url, data, config });
+        return { data: { data: { ok: true } } };
+      },
+    }
+  );
 
+  const runtimeSettingsModule = evaluate(read('src/api/runtimeSettings.ts'), {
+    '@/axios': { __esModule: true, default: fakeRequest },
+  });
   const promoApi = evaluate(read('src/api/commerce/promo.ts'), {
     '@/axios': { __esModule: true, default: fakeRequest },
+    '@/api/runtimeSettings': runtimeSettingsModule,
   });
   const paymentApi = evaluate(read('src/api/commerce/payment.ts'), {
     '@/axios': { __esModule: true, default: fakeRequest },
@@ -563,8 +608,18 @@ test('promo.ts 与 payment.ts 严格对齐后端 snake_case 契约与 Blob 鉴�
     promo_code: 'VIP2026',
   });
   await paymentApi.cancelMyRecharge('9001');
+  const ac = new AbortController();
+  await promoApi.promoSettings.list('authoritative', ac.signal);
+  await promoApi.promoSettings.update(
+    {
+      key: promoApi.PROMO_RECHARGE_ENABLED_KEY,
+      enabled: true,
+      expectedVersion: 2,
+    },
+    ac.signal
+  );
 
-  assert.equal(calls.length, 14);
+  assert.equal(calls.length, 16);
   assert.deepEqual(plain(calls[0].config.params), {
     current: 1,
     size: 20,
@@ -628,4 +683,19 @@ test('promo.ts 与 payment.ts 严格对齐后端 snake_case 契约与 Blob 鉴�
   assert.equal(calls[13].url, '/blade-commerce/me/recharge/cancel');
   assert.deepEqual(plain(calls[13].data), { recharge_id: '9001' });
   assert.equal(calls[13].config.meta.silentError, true);
+
+  // 充值优惠码专属受管开关路径（对齐 commerce:promo:view / edit 权限）
+  assert.equal(calls[14].method, 'GET');
+  assert.equal(calls[14].url, '/blade-commerce/promo/settings/list');
+  assert.deepEqual(plain(calls[14].config.params), { mode: 'authoritative' });
+  assert.equal(calls[14].config.meta.silentError, true);
+
+  assert.equal(calls[15].method, 'POST');
+  assert.equal(calls[15].url, '/blade-commerce/promo/settings/item');
+  assert.deepEqual(plain(calls[15].data), {
+    key: 'commerce.promo.recharge_enabled',
+    enabled: true,
+    expectedVersion: 2,
+  });
+  assert.equal(calls[15].config.meta.silentError, true);
 });

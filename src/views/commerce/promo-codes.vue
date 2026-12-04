@@ -259,6 +259,7 @@ import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   PROMO_RECHARGE_ENABLED_KEY,
   listPromoCampaigns,
+  promoSettings,
   setPromoCampaignState,
   type PromoBenefitType,
   type PromoCampaign,
@@ -266,7 +267,6 @@ import {
   type PromoCampaignState,
   type PromoCampaignTargetState,
 } from '@/api/commerce/promo';
-import { commerceSettings } from '@/api/commerce/settings';
 import type { RuntimeSetting, SettingReadMode } from '@/api/runtimeSettings';
 import { BladeBusinessError } from '@/axios';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -397,7 +397,7 @@ const loadMasterSwitch = async (mode: SettingReadMode = 'cached') => {
   switchLoading.value = true;
   switchError.value = '';
   try {
-    const res = await commerceSettings.list(mode, controller.signal);
+    const res = await promoSettings.list(mode, controller.signal);
     if (
       switchReadController !== controller ||
       controller.signal.aborted ||
@@ -453,7 +453,7 @@ const handleToggleMasterSwitch = async () => {
   switchSubmitting.value = true;
   switchError.value = '';
   try {
-    const res = await commerceSettings.update(
+    const res = await promoSettings.update(
       {
         key: PROMO_RECHARGE_ENABLED_KEY,
         enabled: nextEnabled,

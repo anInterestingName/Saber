@@ -2055,7 +2055,8 @@ export default {
         clearBatchFilter: 'Show all batches',
         validation: {
           sourceNameRequired: 'Please enter a source tag',
-          customCodeInvalid: 'Enter 4–32 letters or digits (hyphens allowed, no other symbols)',
+          customCodeInvalid:
+            'Enter 4–32 letters or digits (single hyphens allowed, max 40 chars, no spaces or leading/trailing/double hyphens)',
           codePrefixInvalid: 'Prefix must be 1–12 uppercase letters/digits with an optional trailing -',
           codeCountInvalid: 'Quantity must be between 1 and 5,000',
           maxUsesInvalid: 'Max uses must be a non-negative integer',

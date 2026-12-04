@@ -168,7 +168,7 @@ import FormSection from '@/components/form-section/main.vue';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import {
   MAX_PROMO_GENERATED_COUNT,
-  isPromoCodeFormatValid,
+  isCustomPromoDisplayCodeValid,
   isPromoPrefixValid,
   normalizePromoPrefixInput,
   promoBatchCreateModeLabel,
@@ -260,7 +260,7 @@ const rules = computed<FormRules<CreateCodesFormState>>(() => ({
           callback();
           return;
         }
-        if (!isPromoCodeFormatValid(value)) {
+        if (!isCustomPromoDisplayCodeValid(value)) {
           callback(new Error(t('commerce.promo.code.validation.customCodeInvalid')));
           return;
         }
