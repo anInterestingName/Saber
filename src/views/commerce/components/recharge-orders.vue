@@ -81,6 +81,13 @@
     @retry="loadOrder(orderId)"
   >
     <template v-if="order">
+      <el-alert
+        v-if="showRefundAction && isRefundBlocked"
+        :title="refundBlockMessage"
+        type="info"
+        show-icon
+        :closable="false"
+      />
       <detail-section :title="t('commerce.recharge.receipt')" :columns="2">
         <field-value
           :label="t('commerce.recharge.orderId')"
@@ -171,13 +178,13 @@
         t('common.refresh')
       }}</el-button>
       <el-tooltip
-        v-if="showRefundAction && isEpayOrder"
-        :content="t('commerce.recharge.epayRefundUnsupported')"
+        v-if="showRefundAction && isRefundBlocked"
+        :content="refundBlockMessage"
         placement="top"
       >
         <span class="recharge-orders__disabled-action">
           <el-button type="danger" disabled>
-            {{ t('commerce.recharge.refund') }}
+            {{ t(reviewRefund ? 'commerce.recharge.retryRefund' : 'commerce.recharge.refund') }}
           </el-button>
         </span>
       </el-tooltip>
@@ -302,7 +309,21 @@ const openOrder = (id: string) => {
 const reviewRefund = computed(() =>
   order.value?.refunds.find(refund => refund.state === 'NEEDS_REVIEW')
 );
-const isEpayOrder = computed(() => order.value?.channel === 'EPAY');
+const refundBlockReason = computed(() => {
+  const current = order.value;
+  if (!current) return '';
+  if (current.refund_block_reason) return current.refund_block_reason;
+  if (current.channel === 'EPAY') return 'EPAY_UNSUPPORTED';
+  if (current.merchant_allow_refund === false) return 'MERCHANT_DISABLED';
+  return '';
+});
+const isRefundBlocked = computed(() => Boolean(refundBlockReason.value));
+const refundBlockMessage = computed(() => {
+  const code = refundBlockReason.value;
+  if (!code) return '';
+  const key = `commerce.recharge.blockReason.${code}`;
+  return te(key) ? t(key) : t('commerce.recharge.blockReason.MERCHANT_DISABLED');
+});
 const showRefundAction = computed(
   () =>
     canRefund.value &&
@@ -311,7 +332,7 @@ const showRefundAction = computed(
       (order.value.refunds.every(refund => refund.state === 'FAILED') &&
         ['PENDING', 'CREDITED'].includes(order.value.order.credit_state)))
 );
-const canSubmitRefund = computed(() => showRefundAction.value && !isEpayOrder.value);
+const canSubmitRefund = computed(() => showRefundAction.value && !isRefundBlocked.value);
 
 const refundOpen = ref(false);
 const form = ref<FormInstance>();
