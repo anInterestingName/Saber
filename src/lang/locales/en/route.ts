@@ -52,6 +52,7 @@ export default {
     commercePoints: 'Points',
     commerceOrders: 'Order Management',
     commerceReconciliation: 'Reconciliation',
+    promoCodes: 'Promo Codes',
     vpn: 'VPN Service',
     vpnAccounts: 'Accounts',
     vpnMySubscriptions: 'My Subscriptions',

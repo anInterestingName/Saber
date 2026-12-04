@@ -52,6 +52,7 @@ export default {
     commercePoints: '积分管理',
     commerceOrders: '订单管理',
     commerceReconciliation: '账目核对',
+    promoCodes: '充值优惠码',
     vpn: 'VPN 服务',
     vpnAccounts: '账户管理',
     vpnMySubscriptions: '我的订阅',
