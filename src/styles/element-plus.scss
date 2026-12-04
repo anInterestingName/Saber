@@ -22,16 +22,12 @@
   z-index: 2048;
 }
 
-.el-col {
-  margin-bottom: var(--saber-space-2);
-}
-
 .el-main {
   padding: 0 !important;
 }
 // 顶部模式的菜单项需要保留悬停底色，因此不再把横向菜单的 hover/focus 背景置为透明
 .el-dropdown-menu__item--divided:before,
-.el-menu {
+.el-menu:not(.el-menu--popup) {
   background-color: transparent !important;
 }
 .el-collapse-item__header {
@@ -40,9 +36,69 @@
 }
 
 .el-button.is-text:not(.is-disabled):active {
-  background-color: transparent;
+  background-color: var(--saber-surface-subtle);
 }
 .el-button.is-text:not(.is-disabled):focus,
 .el-button.is-text:not(.is-disabled):hover {
-  background-color: transparent;
+  background-color: var(--saber-surface-muted);
+}
+
+.el-table .cell {
+  font-variant-numeric: tabular-nums;
+}
+
+// 复合输入控件由外层容器承载圆角聚焦环，禁止内部原生输入框叠画直角 outline
+.el-input__inner:focus,
+.el-input__inner:focus-visible,
+.el-textarea__inner:focus,
+.el-textarea__inner:focus-visible,
+.el-select__input:focus,
+.el-select__input:focus-visible {
+  outline: none;
+}
+
+.el-input__wrapper.is-focus,
+.el-textarea__inner:focus,
+.el-select__wrapper.is-focused {
+  box-shadow:
+    0 0 0 1px var(--el-color-primary) inset,
+    0 0 0 3px color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+}
+
+.el-form-item.is-error .el-form-item__content .el-input__wrapper.is-focus,
+.el-form-item.is-error .el-form-item__content .el-textarea__inner:focus,
+.el-form-item.is-error .el-form-item__content .el-select__wrapper.is-focused {
+  box-shadow:
+    0 0 0 1px var(--el-color-danger) inset,
+    0 0 0 3px color-mix(in srgb, var(--el-color-danger) 16%, transparent);
+}
+
+// 下拉菜单项采用内描边焦点环，避免外扩 outline 被 .el-scrollbar(overflow: hidden) 左右截断
+.el-dropdown-menu__item:focus-visible {
+  outline: none;
+  box-shadow: inset 0 0 0 2px var(--saber-focus-ring-color);
+}
+
+// 窄视口（< 1024px）自动解除表格左右固定列，改为整表平滑横向滚动，避免定宽操作列遮挡数据
+@media (max-width: 1023px) {
+  .el-table {
+    --el-table-fixed-left-column: none;
+    --el-table-fixed-right-column: none;
+  }
+
+  .el-table .el-table__header-wrapper tr th.el-table-fixed-column--left,
+  .el-table .el-table__header-wrapper tr th.el-table-fixed-column--right,
+  .el-table .el-table__header-wrapper tr td.el-table-fixed-column--left,
+  .el-table .el-table__header-wrapper tr td.el-table-fixed-column--right,
+  .el-table .el-table__body-wrapper tr th.el-table-fixed-column--left,
+  .el-table .el-table__body-wrapper tr th.el-table-fixed-column--right,
+  .el-table .el-table__body-wrapper tr td.el-table-fixed-column--left,
+  .el-table .el-table__body-wrapper tr td.el-table-fixed-column--right,
+  .el-table .el-table__footer-wrapper tr th.el-table-fixed-column--left,
+  .el-table .el-table__footer-wrapper tr th.el-table-fixed-column--right,
+  .el-table .el-table__footer-wrapper tr td.el-table-fixed-column--left,
+  .el-table .el-table__footer-wrapper tr td.el-table-fixed-column--right {
+    position: static !important;
+    z-index: auto;
+  }
 }

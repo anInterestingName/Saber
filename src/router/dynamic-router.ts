@@ -1,10 +1,7 @@
 import type { RouteLocationNormalized, RouteRecordRaw, Router } from 'vue-router';
 import type { MenuItem, MenuMeta } from '@/types/menu';
 import type { TagItem, useTagsStore } from '@/store/tags';
-
-const modules = import.meta.glob<{ default: { name?: string } }>('../**/**/*.vue');
-
-const isURL = (value?: string) => /^https?:\/\/.*/.test(value ?? '');
+import { viewModules, resolveMenuComponent } from './viewRegistry';
 
 interface InstallOptions {
   router: Router;
@@ -21,25 +18,38 @@ export interface DynamicRouterManager {
     props?: { query?: string; label?: string; meta?: string }
   ) => string;
   formatRoutes: (menu?: MenuItem[], first?: boolean) => RouteRecordRaw[] | void;
+  clearRoutes: () => void;
+  isMenuInstalled: (menu: MenuItem[]) => boolean;
 }
 
-type DynamicRouteRecord = RouteRecordRaw & {
-  icon?: string;
-  query?: MenuItem['query'];
-};
+let clearInstalledRoutes = () => {};
+
+/** 会话清理时移除所有动态路由；不依赖 Router 单例或 Pinia 初始化顺序。 */
+export const clearDynamicRoutes = () => clearInstalledRoutes();
 
 export const installDynamicRouter = (options: InstallOptions) => {
   const { router, tagsStore, i18n, keepAlive } = options;
+  clearDynamicRoutes();
+  const staticPaths = new Set(router.getRoutes().map(route => route.path));
+  let removers: Array<() => void> = [];
+  let installedMenu: MenuItem[] | null = null;
+  const clearRoutes = () => {
+    removers.forEach(remove => remove());
+    removers = [];
+    installedMenu = null;
+  };
+  clearInstalledRoutes = clearRoutes;
+
   const setTitle = (title?: string) => {
     const defaultTitle = i18n.global.t('title');
     document.title = title ? `${title} | ${defaultTitle}` : defaultTitle;
   };
 
   const closeTag = (value?: string | TagItem) => {
-    let tag = typeof value === 'string' ? undefined : value || tagsStore.currentTag || undefined;
-    if (typeof value === 'string') {
-      tag = tagsStore.tagList.find(item => item.fullPath === value);
-    }
+    const tag =
+      typeof value === 'string'
+        ? tagsStore.tagList.find(item => item.fullPath === value)
+        : value || tagsStore.currentTag;
     if (tag) tagsStore.deleteTag(tag);
   };
 
@@ -57,69 +67,82 @@ export const installDynamicRouter = (options: InstallOptions) => {
     return title.split(',')[0];
   };
 
-  const formatRoutes = (menu: MenuItem[] = [], first?: boolean): RouteRecordRaw[] | void => {
-    if (menu.length === 0) return first ? undefined : [];
+  const firstLeaf = (route: RouteRecordRaw): RouteRecordRaw =>
+    route.children?.length ? firstLeaf(route.children[0]) : route;
+
+  const buildRoutes = (
+    menu: MenuItem[],
+    root: boolean,
+    seen: Set<string>,
+    queries: Map<string, MenuItem['query']>
+  ): RouteRecordRaw[] => {
     const routes: RouteRecordRaw[] = [];
-    for (const menuItem of menu) {
-      const path = menuItem.path ?? '';
-      const children = menuItem.children ?? [];
-      const isChild = children.length > 0;
-      const meta = menuItem.meta ?? {};
+    menu.forEach(item => {
+      const path = item.path ?? '';
+      const component = resolveMenuComponent(item.component ?? '');
+      if (!path.startsWith('/') || !component || seen.has(path)) return;
+      // 不允许动态配置覆盖登录、错误页、个人中心等固定入口。
+      if (staticPaths.has(path)) return;
+      seen.add(path);
+      queries.set(path, item.query);
+      const children = item.children ?? [];
+      const meta: MenuMeta = { ...item.meta };
+      if (!root && !meta.i18n) meta.i18n = '';
       if (keepAlive) meta.keepAlive = true;
-      const component = menuItem.component;
-      const viewModule = component ? modules[`../${component}.vue`] : undefined;
-      const route: DynamicRouteRecord = {
-        path,
-        component: first
-          ? modules['../page/index/index.vue']
-          : isChild
-            ? modules['../page/index/layout.vue']
-            : viewModule,
-        name: `${menuItem.name ?? ''},${menuItem.id ?? ''}`,
-        icon: menuItem.source,
-        meta,
-        query: menuItem.query,
-        redirect: !isChild && first ? path : '',
-        children: [],
-      };
-
-      if (!isChild && first) {
-        menuItem.path = path;
-        if (viewModule) {
-          void viewModule().then(module => {
-            module.default.name = path;
-          });
-        } else if (component) {
-          console.error(`动态页面组件不存在: ${component}`);
-        }
-        const childRoute: DynamicRouteRecord = {
-          path: '',
-          component: viewModule,
-          name: route.name,
-          icon: menuItem.source,
+      const loader =
+        component === 'Layout'
+          ? viewModules['../page/index/layout.vue']
+          : viewModules[`../${component}.vue`];
+      if (!loader) return;
+      const name = `${item.name ?? ''},${item.id ?? path}`;
+      if (root) {
+        const childRoutes: RouteRecordRaw[] = children.length
+          ? buildRoutes(children, false, seen, queries)
+          : [{ path: '', name, component: loader, meta }];
+        if (!childRoutes.length) return;
+        const leaf = firstLeaf(childRoutes[0]);
+        const record: RouteRecordRaw = {
+          path,
+          name: `menu-shell:${item.id ?? path}`,
+          component: viewModules['../page/index/index.vue'],
           meta,
-          query: menuItem.query,
+          children: childRoutes,
         };
-        route.children = [childRoute];
-      } else if (isChild) {
-        const childRoutes = formatRoutes(children, false);
-        route.children = Array.isArray(childRoutes) ? childRoutes : [];
+        if (children.length) record.redirect = { path: leaf.path, query: queries.get(leaf.path) };
+        routes.push(record);
+      } else if (children.length) {
+        const nested = buildRoutes(children, false, seen, queries);
+        if (!nested.length) return;
+        const leaf = firstLeaf(nested[0]);
+        routes.push({
+          path,
+          name,
+          component: loader,
+          meta,
+          children: nested,
+          redirect: { path: leaf.path, query: queries.get(leaf.path) },
+        });
+      } else {
+        routes.push({ path, name, component: loader, meta });
       }
-
-      if (!isURL(path)) routes.push(route);
-    }
-    if (first) {
-      routes.forEach(route => router.addRoute(route));
-      return;
-    }
+    });
     return routes;
   };
 
-  const manager: DynamicRouterManager = {
+  const formatRoutes = (menu: MenuItem[] = [], first?: boolean): RouteRecordRaw[] | void => {
+    if (!first) return buildRoutes(menu, false, new Set(), new Map());
+    clearRoutes();
+    const routes = buildRoutes(menu, true, new Set(), new Map());
+    routes.forEach(route => removers.push(router.addRoute(route)));
+    installedMenu = menu;
+  };
+
+  router.$dynamicRouter = {
     setTitle,
     closeTag,
     generateTitle,
     formatRoutes,
+    clearRoutes,
+    isMenuInstalled: menu => installedMenu === menu,
   };
-  router.$dynamicRouter = manager;
 };

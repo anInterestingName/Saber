@@ -2,14 +2,14 @@
   <detail-drawer
     v-model="visible"
     class="prompt-version-drawer"
-    title="提示词版本历史"
+    :title="t('asset.versionDrawer.title')"
     size="xl"
     @close="resetState"
   >
     <div class="prompt-version-drawer__body">
       <el-alert
         v-if="detailFailed"
-        title="最新提示词详情加载失败，回滚入口已禁用"
+        :title="t('asset.versionDrawer.detailLoadFailedAlert')"
         type="error"
         :closable="false"
         show-icon
@@ -19,27 +19,35 @@
         <section class="prompt-version-list">
           <div class="prompt-version-heading">
             <div>
-              <h3>版本列表</h3>
-              <p>按版本号倒序，共 {{ page.total }} 个版本。</p>
+              <h3>{{ t('asset.versionDrawer.listTitle') }}</h3>
+              <p>{{ t('asset.versionDrawer.listSubtitle', { total: page.total }) }}</p>
             </div>
-            <el-tooltip content="刷新版本" placement="top">
+            <el-tooltip :content="t('asset.versionDrawer.refreshVersions')" placement="top">
               <el-button
                 circle
                 :icon="Refresh"
                 :loading="listLoading"
-                aria-label="刷新版本"
+                :aria-label="t('asset.versionDrawer.refreshVersions')"
                 @click="loadContext"
               />
             </el-tooltip>
           </div>
 
           <div v-loading="listLoading" class="prompt-version-list__content">
-            <el-result v-if="listFailed" icon="error" title="版本列表加载失败" sub-title="请重试">
+            <el-result
+              v-if="listFailed"
+              icon="error"
+              :title="t('asset.versionDrawer.listFailedTitle')"
+              :sub-title="t('asset.versionDrawer.listFailedSubtitle')"
+            >
               <template #extra>
-                <el-button type="primary" @click="loadVersions">重新加载</el-button>
+                <el-button type="primary" @click="loadVersions">{{ t('common.reload') }}</el-button>
               </template>
             </el-result>
-            <el-empty v-else-if="versions.length === 0" description="暂无发布版本" />
+            <el-empty
+              v-else-if="versions.length === 0"
+              :description="t('asset.versionDrawer.emptyVersions')"
+            />
             <button
               v-for="version in versions"
               v-else
@@ -57,18 +65,24 @@
                   size="small"
                   type="success"
                 >
-                  当前版本
+                  {{ t('asset.versionDrawer.currentVersionTag') }}
                 </el-tag>
                 <el-tag size="small" :type="getSourceType(version.sourceType)">
                   {{ getSourceLabel(version.sourceType) }}
                 </el-tag>
               </span>
               <span class="prompt-version-item__note">{{
-                version.changeNote || '无变更说明'
+                version.changeNote || t('asset.versionDrawer.noChangeNote')
               }}</span>
               <span class="prompt-version-item__meta">
-                <span :title="`发布人 ${version.publishUser || '-'}`">
-                  发布人 {{ version.publishUser || '-' }}
+                <span
+                  :title="
+                    t('asset.versionDrawer.publisherMeta', { user: version.publishUser || '-' })
+                  "
+                >
+                  {{
+                    t('asset.versionDrawer.publisherMeta', { user: version.publishUser || '-' })
+                  }}
                 </span>
                 <time :title="formatTime(version.publishTime)">
                   {{ formatListTime(version.publishTime) }}
@@ -94,8 +108,8 @@
         <section class="prompt-version-detail">
           <div class="prompt-version-heading">
             <div>
-              <h3>版本详情</h3>
-              <p>历史快照不可编辑，正文和变量按纯文本展示。</p>
+              <h3>{{ t('asset.versionDrawer.detailTitle') }}</h3>
+              <p>{{ t('asset.versionDrawer.detailSubtitle') }}</p>
             </div>
             <el-button
               v-if="canRollbackSelected"
@@ -103,7 +117,7 @@
               :icon="RefreshLeft"
               @click="requestRollback"
             >
-              回滚到此版本
+              {{ t('asset.versionDrawer.rollbackToVersion') }}
             </el-button>
           </div>
 
@@ -111,16 +125,19 @@
             <el-result
               v-if="versionFailed"
               icon="error"
-              title="版本详情加载失败"
-              sub-title="旧快照已清空"
+              :title="t('asset.versionDrawer.versionFailedTitle')"
+              :sub-title="t('asset.versionDrawer.versionFailedSubtitle')"
             >
               <template #extra>
                 <el-button :disabled="!selectedVersionId" @click="loadVersionDetail">
-                  重新加载
+                  {{ t('common.reload') }}
                 </el-button>
               </template>
             </el-result>
-            <el-empty v-else-if="!selectedVersion" description="请选择版本" />
+            <el-empty
+              v-else-if="!selectedVersion"
+              :description="t('asset.versionDrawer.selectVersion')"
+            />
             <template v-else>
               <div class="prompt-version-summary">
                 <div class="prompt-version-summary__main">
@@ -131,7 +148,7 @@
                       size="small"
                       type="success"
                     >
-                      当前版本
+                      {{ t('asset.versionDrawer.currentVersionTag') }}
                     </el-tag>
                     <el-tag
                       size="small"
@@ -148,28 +165,40 @@
                       {{ selectedVersion.promptTypeName || selectedVersion.promptType }}
                     </el-tag>
                   </div>
-                  <p>{{ selectedVersion.changeNote || '无变更说明' }}</p>
+                  <p>{{ selectedVersion.changeNote || t('asset.versionDrawer.noChangeNote') }}</p>
                 </div>
                 <div class="prompt-version-summary__meta">
-                  <span>发布人 {{ selectedVersion.publishUser || '-' }}</span>
+                  <span>{{
+                    t('asset.versionDrawer.publisherMeta', {
+                      user: selectedVersion.publishUser || '-',
+                    })
+                  }}</span>
                   <span>{{ formatTime(selectedVersion.publishTime) }}</span>
                 </div>
               </div>
 
               <el-tabs v-model="activeDetailTab" class="prompt-version-tabs">
-                <el-tab-pane label="内容快照" name="content">
+                <el-tab-pane :label="t('asset.versionDrawer.tabContent')" name="content">
                   <div class="prompt-version-content-list">
                     <section class="prompt-version-content">
                       <div class="prompt-version-content__heading">
-                        <h4>固定指令</h4>
-                        <el-tooltip content="复制固定指令" placement="top">
+                        <h4>{{ t('asset.versionDrawer.fixedInstruction') }}</h4>
+                        <el-tooltip
+                          :content="t('asset.versionDrawer.copyFixedInstruction')"
+                          placement="top"
+                        >
                           <el-button
                             text
                             circle
                             :icon="CopyDocument"
                             :disabled="!selectedVersion.fixedInstruction"
-                            aria-label="复制固定指令"
-                            @click="copyText(selectedVersion.fixedInstruction, '固定指令')"
+                            :aria-label="t('asset.versionDrawer.copyFixedInstruction')"
+                            @click="
+                              copyText(
+                                selectedVersion.fixedInstruction,
+                                t('asset.versionDrawer.fixedInstruction')
+                              )
+                            "
                           />
                         </el-tooltip>
                       </div>
@@ -180,15 +209,23 @@
 
                     <section class="prompt-version-content">
                       <div class="prompt-version-content__heading">
-                        <h4>用户模板</h4>
-                        <el-tooltip content="复制用户模板" placement="top">
+                        <h4>{{ t('asset.versionDrawer.userTemplate') }}</h4>
+                        <el-tooltip
+                          :content="t('asset.versionDrawer.copyUserTemplate')"
+                          placement="top"
+                        >
                           <el-button
                             text
                             circle
                             :icon="CopyDocument"
                             :disabled="!selectedVersion.userTemplate"
-                            aria-label="复制用户模板"
-                            @click="copyText(selectedVersion.userTemplate, '用户模板')"
+                            :aria-label="t('asset.versionDrawer.copyUserTemplate')"
+                            @click="
+                              copyText(
+                                selectedVersion.userTemplate,
+                                t('asset.versionDrawer.userTemplate')
+                              )
+                            "
                           />
                         </el-tooltip>
                       </div>
@@ -200,7 +237,11 @@
                 </el-tab-pane>
 
                 <el-tab-pane
-                  :label="`变量快照 (${selectedVersion.variables.length})`"
+                  :label="
+                    t('asset.versionDrawer.tabVariables', {
+                      count: selectedVersion.variables.length,
+                    })
+                  "
                   name="variables"
                 >
                   <div
@@ -213,7 +254,9 @@
                       class="prompt-version-variable-form"
                     >
                       <div class="prompt-version-variable-form__heading">
-                        <strong>变量 {{ index + 1 }}</strong>
+                        <strong>{{
+                          t('asset.versionDrawer.variableIndex', { index: index + 1 })
+                        }}</strong>
                         <div>
                           <el-tag size="small" effect="plain">
                             {{ getVariableTypeLabel(variable.type) }}
@@ -223,7 +266,11 @@
                             effect="plain"
                             :type="variable.required ? 'danger' : 'info'"
                           >
-                            {{ variable.required ? '必填' : '选填' }}
+                            {{
+                              variable.required
+                                ? t('asset.versionDrawer.requiredTag')
+                                : t('asset.versionDrawer.optionalTag')
+                            }}
                           </el-tag>
                         </div>
                       </div>
@@ -231,17 +278,17 @@
                       <el-form label-position="top" class="prompt-version-readonly-form">
                         <el-row :gutter="16">
                           <el-col :xs="24" :sm="12">
-                            <el-form-item label="变量名">
+                            <el-form-item :label="t('asset.versionDrawer.variableName')">
                               <el-input :model-value="variable.name" readonly />
                             </el-form-item>
                           </el-col>
                           <el-col :xs="24" :sm="12">
-                            <el-form-item label="显示名称">
+                            <el-form-item :label="t('asset.versionDrawer.displayName')">
                               <el-input :model-value="variable.displayName || '-'" readonly />
                             </el-form-item>
                           </el-col>
                           <el-col :xs="24" :sm="12">
-                            <el-form-item label="变量类型">
+                            <el-form-item :label="t('asset.versionDrawer.variableType')">
                               <el-input
                                 :model-value="getVariableTypeLabel(variable.type)"
                                 readonly
@@ -249,7 +296,7 @@
                             </el-form-item>
                           </el-col>
                           <el-col :xs="24" :sm="12">
-                            <el-form-item label="最大长度">
+                            <el-form-item :label="t('asset.versionDrawer.maxLength')">
                               <el-input
                                 :model-value="variable.maxLength?.toString() || '-'"
                                 readonly
@@ -257,7 +304,7 @@
                             </el-form-item>
                           </el-col>
                           <el-col :xs="24" :sm="12">
-                            <el-form-item label="默认值">
+                            <el-form-item :label="t('asset.versionDrawer.defaultValue')">
                               <el-input
                                 :model-value="formatValue(variable.defaultValue)"
                                 type="textarea"
@@ -268,7 +315,7 @@
                             </el-form-item>
                           </el-col>
                           <el-col :xs="24" :sm="12">
-                            <el-form-item label="示例值">
+                            <el-form-item :label="t('asset.versionDrawer.exampleValue')">
                               <el-input
                                 :model-value="formatValue(variable.exampleValue)"
                                 type="textarea"
@@ -279,7 +326,7 @@
                             </el-form-item>
                           </el-col>
                           <el-col :span="24">
-                            <el-form-item label="变量说明">
+                            <el-form-item :label="t('asset.versionDrawer.variableDescription')">
                               <el-input
                                 :model-value="variable.description || '-'"
                                 type="textarea"
@@ -293,14 +340,18 @@
                       </el-form>
                     </section>
                   </div>
-                  <el-empty v-else description="当前版本没有变量" :image-size="64" />
+                  <el-empty
+                    v-else
+                    :description="t('asset.versionDrawer.noVariables')"
+                    :image-size="64"
+                  />
                 </el-tab-pane>
 
-                <el-tab-pane label="技术信息" name="metadata">
+                <el-tab-pane :label="t('asset.versionDrawer.tabMetadata')" name="metadata">
                   <el-form label-position="top" class="prompt-version-readonly-form">
                     <el-row :gutter="16">
                       <el-col :xs="24" :sm="12">
-                        <el-form-item label="提示词类型">
+                        <el-form-item :label="t('asset.versionDrawer.promptType')">
                           <el-input
                             :model-value="
                               selectedVersion.promptTypeName || selectedVersion.promptType
@@ -310,7 +361,7 @@
                         </el-form-item>
                       </el-col>
                       <el-col :xs="24" :sm="12">
-                        <el-form-item label="发布来源">
+                        <el-form-item :label="t('asset.versionDrawer.publishSource')">
                           <el-input
                             :model-value="getSourceLabel(selectedVersion.sourceType)"
                             readonly
@@ -318,7 +369,7 @@
                         </el-form-item>
                       </el-col>
                       <el-col :xs="24" :sm="12">
-                        <el-form-item label="来源版本">
+                        <el-form-item :label="t('asset.versionDrawer.sourceVersion')">
                           <el-input
                             :model-value="selectedVersion.sourceVersionId || '-'"
                             readonly
@@ -326,7 +377,7 @@
                         </el-form-item>
                       </el-col>
                       <el-col :xs="24" :sm="12">
-                        <el-form-item label="草稿修订">
+                        <el-form-item :label="t('asset.versionDrawer.draftRevision')">
                           <el-input
                             :model-value="selectedVersion.sourceDraftRevision || '-'"
                             readonly
@@ -334,12 +385,12 @@
                         </el-form-item>
                       </el-col>
                       <el-col :xs="24" :sm="12">
-                        <el-form-item label="发布人">
+                        <el-form-item :label="t('asset.versionDrawer.publisher')">
                           <el-input :model-value="selectedVersion.publishUser || '-'" readonly />
                         </el-form-item>
                       </el-col>
                       <el-col :span="24">
-                        <el-form-item label="发布时间">
+                        <el-form-item :label="t('asset.versionDrawer.publishTime')">
                           <el-input
                             :model-value="formatTime(selectedVersion.publishTime)"
                             readonly
@@ -347,17 +398,25 @@
                         </el-form-item>
                       </el-col>
                       <el-col :span="24">
-                        <el-form-item label="内容哈希">
+                        <el-form-item :label="t('asset.versionDrawer.contentHash')">
                           <el-input :model-value="selectedVersion.contentHash || '-'" readonly>
                             <template #suffix>
-                              <el-tooltip content="复制内容哈希" placement="top">
+                              <el-tooltip
+                                :content="t('asset.versionDrawer.copyContentHash')"
+                                placement="top"
+                              >
                                 <el-button
                                   text
                                   circle
                                   :icon="CopyDocument"
                                   :disabled="!selectedVersion.contentHash"
-                                  aria-label="复制内容哈希"
-                                  @click="copyText(selectedVersion.contentHash, '内容哈希')"
+                                  :aria-label="t('asset.versionDrawer.copyContentHash')"
+                                  @click="
+                                    copyText(
+                                      selectedVersion.contentHash,
+                                      t('asset.versionDrawer.contentHash')
+                                    )
+                                  "
                                 />
                               </el-tooltip>
                             </template>
@@ -365,7 +424,7 @@
                         </el-form-item>
                       </el-col>
                       <el-col :span="24">
-                        <el-form-item label="变更说明">
+                        <el-form-item :label="t('asset.versionDrawer.changeNote')">
                           <el-input
                             :model-value="selectedVersion.changeNote || '-'"
                             type="textarea"
@@ -389,6 +448,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { CopyDocument, Refresh, RefreshLeft } from '@element-plus/icons-vue';
 import dayjs from 'dayjs';
@@ -422,6 +482,7 @@ const emit = defineEmits<{
   rollbackRequest: [version: PromptVersion];
 }>();
 
+const { t } = useI18n();
 const versions = ref<PromptVersion[]>([]);
 const selectedVersionId = ref('');
 const selectedVersion = ref<PromptVersion | null>(null);
@@ -453,25 +514,18 @@ const canRollbackSelected = computed(
     !detailFailed.value
 );
 
-const variableTypeLabels: { [key in PromptVariableType]: string } = {
-  TEXT: '单行文本',
-  MULTILINE_TEXT: '多行文本',
-  NUMBER: '数字',
-  BOOLEAN: '布尔值',
-};
-
 const getSourceLabel = (sourceType: number) => {
-  if (sourceType === 1) return '普通发布';
-  if (sourceType === 2) return '回滚发布';
-  if (sourceType === 3) return '自动发布';
-  return `未知来源 (${sourceType})`;
+  if (sourceType === 1) return t('asset.versionDrawer.sourceManual');
+  if (sourceType === 2) return t('asset.versionDrawer.sourceRollback');
+  if (sourceType === 3) return t('asset.versionDrawer.sourceAuto');
+  return t('asset.versionDrawer.sourceUnknown', { type: sourceType });
 };
 const getSourceType = (sourceType: number) => {
   if (sourceType === 2) return 'warning';
   if (sourceType === 3) return 'success';
   return 'primary';
 };
-const getVariableTypeLabel = (type: PromptVariableType) => variableTypeLabels[type] ?? type;
+const getVariableTypeLabel = (type: PromptVariableType) => t(`asset.variableTypes.${type}`);
 const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-');
 const formatListTime = (value?: string) => (value ? dayjs(value).format('MM-DD HH:mm') : '-');
 const formatValue = (value: PromptValue) => {
@@ -484,9 +538,9 @@ const copyText = async (value: string | undefined, label: string) => {
   if (!value) return;
   try {
     await navigator.clipboard.writeText(value);
-    ElMessage.success(`${label}已复制`);
+    ElMessage.success(t('asset.versionDrawer.copiedLabel', { label }));
   } catch {
-    ElMessage.error('复制失败，请手动复制');
+    ElMessage.error(t('common.fieldValue.copyFailed'));
   }
 };
 
@@ -571,7 +625,9 @@ const selectVersion = async (versionId: string) => {
 
 const loadContext = async () => {
   if (!props.promptId) return;
+  const promptId = props.promptId;
   await loadLatestDetail();
+  if (!props.modelValue || props.promptId !== promptId) return;
   await loadVersions();
 };
 
@@ -589,8 +645,9 @@ const requestRollback = () => {
 };
 
 watch(
-  () => props.modelValue,
-  value => {
+  () => [props.modelValue, props.promptId],
+  ([value]) => {
+    resetState();
     if (value) {
       page.value.currentPage = 1;
       void loadContext();

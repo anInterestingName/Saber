@@ -1,22 +1,46 @@
 import { createI18n } from 'vue-i18n';
 import elementEnLocale from 'element-plus/es/locale/lang/en';
 import elementZhLocale from 'element-plus/es/locale/lang/zh-cn';
-import elementJaLocale from 'element-plus/es/locale/lang/ja';
-import type { AppLanguage } from '@/store/common';
-import enLocale from './en';
-import zhLocale from './zh';
-import jaLocale from './ja';
+import { normalizeLanguage, type AppLanguage } from './locale';
+import enLocale from './locales/en';
+import zhLocale from './locales/zh-cn';
 
-export const messages = {
-  en: { ...enLocale, ...elementEnLocale },
-  'zh-cn': { ...zhLocale, ...elementZhLocale },
-  ja: { ...jaLocale, ...elementJaLocale },
+export { normalizeLanguage, toAcceptLanguage, toHtmlLang, type AppLanguage } from './locale';
+
+export const elementLocales = {
+  'zh-cn': elementZhLocale,
+  en: elementEnLocale,
 };
 
-export const createAppI18n = (language: AppLanguage) =>
-  createI18n({
-    locale: language,
-    messages,
-  });
+export const messages = {
+  'zh-cn': zhLocale,
+  en: enLocale,
+};
 
-export type AppI18n = ReturnType<typeof createAppI18n>;
+export const i18n = createI18n({
+  legacy: false,
+  allowComposition: true,
+  globalInjection: true,
+  locale: 'zh-cn',
+  fallbackLocale: 'zh-cn',
+  messages,
+});
+
+export const setI18nLanguage = (language: AppLanguage) => {
+  i18n.global.locale.value = normalizeLanguage(language);
+};
+
+export const getCurrentLocale = (): AppLanguage =>
+  normalizeLanguage(i18n.global.locale.value);
+
+export const t = (key: string, params?: Record<string, string | number>): string =>
+  params ? i18n.global.t(key, params) : i18n.global.t(key);
+
+export const te = (key: string): boolean => i18n.global.te(key);
+
+export const createAppI18n = (language: AppLanguage) => {
+  setI18nLanguage(language);
+  return i18n;
+};
+
+export type AppI18n = typeof i18n;

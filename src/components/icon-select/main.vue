@@ -20,25 +20,33 @@
           :disabled="disabled"
           aria-haspopup="dialog"
           :aria-expanded="expanded"
-          :aria-label="modelValue ? `当前图标 ${modelValue}，打开图标选择器` : '打开图标选择器'"
+          :aria-label="
+            modelValue
+              ? t('common.iconSelect.currentAria', { icon: modelValue })
+              : t('common.iconSelect.openAria')
+          "
         >
           <i v-if="modelValue" :class="modelValue" aria-hidden="true" />
-          <span class="icon-select__value">{{ modelValue || placeholder }}</span>
+          <span class="icon-select__value">{{ modelValue || resolvedPlaceholder }}</span>
         </button>
       </template>
 
-      <div role="dialog" aria-label="选择图标" @keydown.esc.prevent.stop="handleEscape">
+      <div
+        role="dialog"
+        :aria-label="t('common.iconSelect.dialogAria')"
+        @keydown.esc.prevent.stop="handleEscape"
+      >
         <el-input
           ref="searchInputRef"
           v-model="keyword"
           clearable
           :prefix-icon="Search"
-          placeholder="搜索图标"
-          aria-label="搜索图标"
+          :placeholder="t('common.iconSelect.searchPlaceholder')"
+          :aria-label="t('common.iconSelect.searchPlaceholder')"
         />
         <div class="icon-select__content">
-          <template v-for="group in filteredGroups" :key="group.label">
-            <div class="icon-select__group-title">{{ group.label }}</div>
+          <template v-for="group in filteredGroups" :key="group.labelKey">
+            <div class="icon-select__group-title">{{ t(group.labelKey) }}</div>
             <div class="icon-select__grid">
               <el-tooltip
                 v-for="icon in group.list"
@@ -63,7 +71,7 @@
           <el-empty
             v-if="filteredGroups.length === 0"
             :image-size="56"
-            description="暂无匹配图标"
+            :description="t('common.iconSelect.empty')"
           />
         </div>
       </div>
@@ -71,7 +79,7 @@
 
     <el-tooltip
       v-if="clearable && modelValue && !disabled"
-      content="清空图标"
+      :content="t('common.iconSelect.clearTooltip')"
       placement="top"
       :trigger-keys="[]"
     >
@@ -80,7 +88,7 @@
         text
         circle
         :icon="CircleClose"
-        aria-label="清空图标"
+        :aria-label="t('common.iconSelect.clearTooltip')"
         @click.stop="handleClear"
       />
     </el-tooltip>
@@ -89,6 +97,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { CircleClose, Search } from '@element-plus/icons-vue';
 import { ElInput, ElPopover } from 'element-plus';
 import iconList from '@/config/iconList';
@@ -104,13 +113,15 @@ const props = withDefaults(defineProps<IconSelectProps>(), {
   modelValue: '',
   disabled: false,
   clearable: true,
-  placeholder: '请选择图标',
+  placeholder: '',
 });
 
 const emit = defineEmits<{
   'update:modelValue': [value: string];
 }>();
 
+const { t } = useI18n();
+const resolvedPlaceholder = computed(() => props.placeholder || t('common.iconSelect.placeholder'));
 const popoverRef = ref<InstanceType<typeof ElPopover>>();
 const searchInputRef = ref<InstanceType<typeof ElInput>>();
 const triggerRef = ref<HTMLButtonElement>();
@@ -123,7 +134,7 @@ const filteredGroups = computed(() => {
   return iconList
     .map(group => ({
       ...group,
-      list: group.label.toLowerCase().includes(searchValue)
+      list: t(group.labelKey).toLowerCase().includes(searchValue)
         ? group.list
         : group.list.filter(icon => icon.toLowerCase().includes(searchValue)),
     }))

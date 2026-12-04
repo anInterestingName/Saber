@@ -56,6 +56,20 @@ export const useTagsStore = defineStore('tags', {
       };
       this.currentTag = tag;
       setStore({ name: 'tag', content: tag });
+      if (tag.path === '/commerce/settings') {
+        const existingIndex = this.tagList.findIndex(item => item.path === '/commerce/settings');
+        if (existingIndex !== -1) {
+          const updated: TagItem = {
+            ...this.tagList[existingIndex],
+            ...tag,
+          };
+          this.tagList[existingIndex] = updated;
+          this.currentTag = updated;
+          setStore({ name: 'tag', content: updated });
+          setStore({ name: 'tagList', content: this.tagList });
+          return;
+        }
+      }
       if (this.tagList.some(item => item.fullPath === tag.fullPath)) return;
       this.tagList.push(tag);
       setStore({ name: 'tagList', content: this.tagList });

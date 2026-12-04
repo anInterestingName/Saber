@@ -1,52 +1,82 @@
 <template>
-  <page-container layout="workspace">
-    <div class="tree-management-page">
+  <page-container
+    class="role-management-page"
+    layout="workspace"
+    :title="t('authority.role.title')"
+    :description="t('authority.role.description')"
+    :show-breadcrumb="false"
+  >
+    <el-result
+      v-if="!canList"
+      icon="warning"
+      :title="t('authority.role.noPermissionTitle')"
+      :sub-title="t('authority.role.noPermissionSubTitle')"
+    />
+    <template v-else>
       <search-panel
         :model="searchForm"
         :loading="loading"
         @search="handleSearch"
         @reset="handleReset"
       >
-        <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="角色名称">
-            <el-input v-model="searchForm.roleName" clearable placeholder="请输入角色名称" />
+        <el-col :xs="24" :sm="12" :md="8">
+          <el-form-item :label="t('authority.role.roleName')">
+            <el-input
+              v-model="searchForm.roleName"
+              clearable
+              :placeholder="t('authority.role.roleNamePlaceholder')"
+            />
           </el-form-item>
         </el-col>
-        <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="角色别名">
-            <el-input v-model="searchForm.roleAlias" clearable placeholder="请输入角色别名" />
-          </el-form-item>
-        </el-col>
-        <el-col v-if="website.tenantMode" :xs="24" :sm="12" :md="6">
-          <el-form-item label="所属租户">
-            <el-select v-model="searchForm.tenantId" clearable filterable :loading="tenantLoading">
-              <el-option
-                v-for="tenant in tenantOptions"
-                :key="tenant.tenantId"
-                :label="tenant.tenantName"
-                :value="tenant.tenantId"
-              />
-            </el-select>
+        <el-col :xs="24" :sm="12" :md="8">
+          <el-form-item :label="t('authority.role.roleAlias')">
+            <el-input
+              v-model="searchForm.roleAlias"
+              clearable
+              :placeholder="t('authority.role.roleAliasPlaceholder')"
+            />
           </el-form-item>
         </el-col>
       </search-panel>
 
-      <list-panel title="角色列表">
+      <list-panel :title="t('authority.role.listTitle')">
         <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">新增</el-button>
-          <el-button v-if="canDelete" type="danger" plain :icon="Delete" @click="handleBatchDelete">
-            删除
+          <el-button
+            v-if="canAdd"
+            type="primary"
+            :icon="Plus"
+            :disabled="deleting"
+            @click="openAdd"
+          >
+            {{ t('common.add') }}
           </el-button>
-          <el-button v-if="isAdmin" :icon="Key" @click="openGrantFromSelection">权限设置</el-button>
+          <el-button
+            v-if="canDelete"
+            type="danger"
+            plain
+            :icon="Delete"
+            :loading="deleting"
+            @click="handleBatchDelete"
+          >
+            {{ t('common.delete') }}
+          </el-button>
+          <el-button
+            v-if="canGrant"
+            :icon="Key"
+            :disabled="deleting"
+            @click="openGrantFromSelection"
+          >
+            {{ t('authority.role.permissionSetting') }}
+          </el-button>
         </template>
         <template #tools>
-          <el-tooltip content="刷新" placement="top">
+          <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
               :icon="Refresh"
               :loading="loading"
-              aria-label="刷新"
-              @click="refresh"
+              :aria-label="t('common.refresh')"
+              @click="refreshAll"
             />
           </el-tooltip>
         </template>
@@ -56,283 +86,492 @@
           v-loading="loading"
           :data="data"
           row-key="id"
-          :expand-row-keys="tableExpandedRowKeys"
-          :tree-props="{ children: 'children' }"
-          @expand-change="handleTableExpandChange"
           @selection-change="handleSelectionChange"
         >
-          <el-table-column type="selection" width="48" />
+          <el-table-column type="selection" fixed="left" width="48" />
           <el-table-column type="index" label="#" width="60" align="center" />
-          <el-table-column prop="roleName" label="角色名称" min-width="220" show-overflow-tooltip />
           <el-table-column
-            v-if="website.tenantMode"
-            prop="tenantId"
-            label="所属租户"
-            min-width="180"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">{{ getTenantName(row.tenantId) }}</template>
-          </el-table-column>
-          <el-table-column
-            prop="roleAlias"
-            label="角色别名"
+            prop="roleName"
+            :label="t('authority.role.roleName')"
             min-width="180"
             show-overflow-tooltip
           />
-          <el-table-column prop="sort" label="角色排序" width="110" align="center" />
-          <el-table-column label="操作" fixed="right" width="200" align="center">
+          <el-table-column
+            prop="roleAlias"
+            :label="t('authority.role.roleAlias')"
+            min-width="160"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            :label="t('authority.role.parentRole')"
+            min-width="160"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">
+              {{ getParentRoleName((row as RoleEntity).parentId) }}
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="website.tenantMode"
+            prop="tenantId"
+            :label="t('authority.role.tenant')"
+            min-width="140"
+            show-overflow-tooltip
+          >
+            <template #default="{ row }">{{ (row as RoleEntity).tenantId || '-' }}</template>
+          </el-table-column>
+          <el-table-column :label="t('authority.role.dataScope')" min-width="160">
+            <template #default="{ row }">
+              <el-tag
+                size="small"
+                :type="getDataScopeTypeOption((row as RoleEntity).dataScopeType).tagType"
+              >
+                {{ getDataScopeLabel(row as RoleEntity) }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="sort" :label="t('authority.role.sort')" min-width="110" />
+          <el-table-column
+            v-if="canView || canEdit || canDelete || canGrant"
+            :label="t('common.actions')"
+            fixed="right"
+            width="195"
+            align="center"
+          >
             <template #default="{ row }">
               <row-actions
                 :show-view="canView"
                 :show-edit="canEdit"
                 :show-delete="canDelete"
+                :actions="grantRowActions"
+                :disabled="deleting"
                 @view="openDetail(row as RoleEntity, 'view')"
                 @edit="openDetail(row as RoleEntity, 'edit')"
                 @delete="handleRowDelete(row as RoleEntity)"
+                @action="key => handleRowAction(key, row as RoleEntity)"
               />
             </template>
           </el-table-column>
         </el-table>
+
+        <template #footer>
+          <list-pagination
+            v-model:current-page="page.currentPage"
+            v-model:page-size="page.pageSize"
+            :total="page.total"
+            :disabled="loading"
+            @change="handlePageChange"
+          />
+        </template>
       </list-panel>
 
       <form-dialog
         v-model="dialogVisible"
         :mode="mode"
-        entity-name="角色"
+        :entity-name="t('authority.role.entityName')"
+        size="sm"
+        :subtitle="
+          mode === 'view' ? t('authority.role.viewSubtitle') : t('authority.role.editSubtitle')
+        "
         :submitting="submitting"
         :loading="formLoading"
+        :failed="formFailed"
+        :dirty="dirty"
+        :can-edit="canEdit"
         destroy-on-close
+        @edit="handleViewEdit"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
+        @retry="retryFormLoad"
       >
-        <el-alert
-          v-if="detailFailed || parentOptionsFailed"
-          type="error"
-          :closable="false"
-          show-icon
-        >
-          <template #title>数据加载失败，请关闭后重试</template>
-        </el-alert>
+        <detail-section v-if="mode === 'view'" :title="t('authority.role.basicInfo')" :columns="1">
+          <field-value :label="t('authority.role.roleName')" :value="form.roleName" />
+          <field-value :label="t('authority.role.roleAlias')" :value="form.roleAlias" copyable />
+          <field-value
+            :label="t('authority.role.parentRole')"
+            :value="getParentRoleName(form.parentId)"
+          />
+          <field-value
+            v-if="website.tenantMode"
+            :label="t('authority.role.tenant')"
+            :value="form.tenantId || '-'"
+          />
+          <field-value
+            :label="t('authority.role.dataScope')"
+            :value="getDataScopeLabel(form)"
+          />
+          <field-value :label="t('authority.role.sort')" :value="form.sort" />
+        </detail-section>
         <el-form
+          v-else
           ref="formRef"
           :model="form"
           :rules="formRules"
-          :disabled="mode === 'view' || formLoading || detailFailed || parentOptionsFailed"
-          label-width="88px"
+          :disabled="formLoading || formFailed"
+          label-width="auto"
         >
-          <el-form-item label="角色名称" prop="roleName">
-            <el-input v-model="form.roleName" maxlength="100" />
-          </el-form-item>
-          <el-form-item v-if="website.tenantMode && mode === 'view'" label="所属租户">
-            <el-input :model-value="getTenantName(form.tenantId)" />
-          </el-form-item>
-          <el-form-item label="角色别名" prop="roleAlias">
-            <el-input v-model="form.roleAlias" maxlength="100" />
-          </el-form-item>
-          <el-form-item label="上级角色" prop="parentId">
-            <el-tree-select
-              v-model="form.parentId"
-              :data="parentOptions"
-              :props="parentTreeProps"
-              node-key="id"
-              check-strictly
-              clearable
-              filterable
-            />
-          </el-form-item>
-          <el-form-item label="角色排序" prop="sort">
-            <el-input-number v-model="form.sort" :min="0" controls-position="right" />
-          </el-form-item>
+          <form-section :title="t('authority.role.basicInfo')" :columns="1">
+            <el-form-item :label="t('authority.role.roleName')" prop="roleName">
+              <el-input
+                v-model="form.roleName"
+                maxlength="100"
+                :placeholder="t('authority.role.roleNamePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('authority.role.roleAlias')" prop="roleAlias">
+              <el-input
+                v-model="form.roleAlias"
+                maxlength="100"
+                :placeholder="t('authority.role.roleAliasPlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('authority.role.parentRole')" prop="parentId">
+              <el-tree-select
+                v-model="form.parentId"
+                :data="parentOptions"
+                :props="parentTreeProps"
+                node-key="id"
+                check-strictly
+                clearable
+                filterable
+                :placeholder="t('authority.role.parentRolePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('authority.role.sort')" prop="sort">
+              <el-input-number v-model="form.sort" :min="0" controls-position="right" />
+            </el-form-item>
+          </form-section>
         </el-form>
       </form-dialog>
 
       <app-dialog
         v-model="grantVisible"
         class="role-grant-modal"
-        title="角色权限配置"
+        :title="grantDialogTitle"
+        :subtitle="t('authority.role.grantSubtitle')"
         size="md"
-        :loading="grantLoading"
-        :failed="grantFailed"
         :submitting="grantSubmitting"
-        @retry="retryGrant"
+        destroy-on-close
         @cancel="closeGrant"
       >
         <div class="role-grant-dialog">
-          <el-tabs v-model="activeGrantTab">
-            <el-tab-pane label="菜单权限" name="menu">
-              <tree-check-panel
-                v-model="menuKeys"
-                v-model:linked="menuLinked"
-                :data="menuTree"
-                :loading="grantLoading"
-                :disabled="grantSubmitting"
-              />
+          <el-tabs v-model="activeGrantTab" @tab-change="handleGrantTabChange">
+            <el-tab-pane :label="t('authority.role.menuTab')" name="menu">
+              <div v-loading="menuGrantLoading" class="role-grant-pane">
+                <el-result
+                  v-if="menuGrantFailed"
+                  icon="error"
+                  :title="t('authority.role.menuGrantLoadFailed')"
+                  :sub-title="t('authority.role.menuGrantLoadFailedHint')"
+                >
+                  <template #extra>
+                    <el-button
+                      type="primary"
+                      :disabled="menuGrantLoading"
+                      @click="retryCurrentGrantTab"
+                    >
+                      {{ t('common.reload') }}
+                    </el-button>
+                  </template>
+                </el-result>
+                <tree-check-panel
+                  v-else
+                  v-model="menuKeys"
+                  v-model:linked="menuLinked"
+                  :data="menuTree"
+                  :loading="menuGrantLoading"
+                  :disabled="grantSubmitting"
+                  :empty-text="t('authority.role.emptyMenuTree')"
+                />
+              </div>
             </el-tab-pane>
-            <el-tab-pane label="数据权限" name="dataScope">
-              <tree-check-panel
-                v-model="dataScopeKeys"
-                v-model:linked="dataScopeLinked"
-                :data="dataScopeTree"
-                :loading="grantLoading"
-                :disabled="grantSubmitting"
-              />
-            </el-tab-pane>
-            <el-tab-pane label="接口权限" name="apiScope">
-              <tree-check-panel
-                v-model="apiScopeKeys"
-                v-model:linked="apiScopeLinked"
-                :data="apiScopeTree"
-                :loading="grantLoading"
-                :disabled="grantSubmitting"
-              />
+
+            <el-tab-pane :label="t('authority.role.dataScopeTab')" name="dataScope">
+              <div v-loading="dataScopeLoading" class="role-grant-pane">
+                <el-alert
+                  v-if="!isAdmin"
+                  class="role-grant-pane__alert"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                  :title="t('authority.role.adminOnlyDataScope')"
+                />
+                <el-result
+                  v-if="dataScopeFailed"
+                  icon="error"
+                  :title="t('authority.role.dataScopeLoadFailed')"
+                  :sub-title="t('authority.role.dataScopeLoadFailedHint')"
+                >
+                  <template #extra>
+                    <el-button
+                      type="primary"
+                      :disabled="dataScopeLoading"
+                      @click="retryCurrentGrantTab"
+                    >
+                      {{ t('common.reload') }}
+                    </el-button>
+                  </template>
+                </el-result>
+                <el-form v-else label-width="auto" :disabled="!isAdmin || grantSubmitting">
+                  <el-form-item :label="t('authority.role.scopeTypeLabel')" required>
+                    <el-select
+                      v-model="dataScopeType"
+                      :placeholder="t('authority.role.scopeTypePlaceholder')"
+                      @change="handleDataScopeTypeChange"
+                    >
+                      <el-option
+                        v-for="item in DATA_SCOPE_TYPES"
+                        :key="item.value"
+                        :label="item.label"
+                        :value="item.value"
+                      />
+                    </el-select>
+                  </el-form-item>
+                  <el-alert
+                    class="role-grant-pane__alert"
+                    type="info"
+                    :closable="false"
+                    show-icon
+                    :title="currentDataScopeDescription"
+                  />
+                  <el-form-item
+                    v-if="dataScopeType === 2"
+                    :label="t('authority.role.customDeptLabel')"
+                    required
+                  >
+                    <div class="role-grant-pane__tree">
+                      <tree-check-panel
+                        v-model="dataScopeDeptKeys"
+                        v-model:linked="dataScopeDeptLinked"
+                        :data="deptTree"
+                        :loading="deptTreeLoading"
+                        :disabled="!isAdmin || grantSubmitting"
+                        :empty-text="t('authority.role.emptyDeptTree')"
+                      />
+                    </div>
+                  </el-form-item>
+                </el-form>
+              </div>
             </el-tab-pane>
           </el-tabs>
         </div>
         <template #footer="{ cancel }">
-          <el-button :disabled="grantSubmitting" @click="cancel">取消</el-button>
+          <el-button :disabled="grantSubmitting" @click="cancel">{{ t('common.cancel') }}</el-button>
           <el-button
             type="primary"
             :loading="grantSubmitting"
-            :disabled="grantLoading || grantFailed"
+            :disabled="grantConfirmDisabled"
             @click="submitGrant"
           >
-            确定
+            {{ t('common.confirm') }}
           </el-button>
         </template>
       </app-dialog>
-    </div>
+    </template>
   </page-container>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Delete, Key, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import {
+  ElForm,
+  ElMessage,
+  ElMessageBox,
+  type FormRules,
+  type TableInstance,
+  type TabPaneName,
+} from 'element-plus';
 import { storeToRefs } from 'pinia';
+import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
 import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
 import { useUserStore } from '@/store/user';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useTableSelection } from '@/composables/useTableSelection';
-import { useTreeList } from '@/composables/useTreeList';
+import { hasActionPermission } from '@/utils/permission';
+import { getDeptTree } from '@/api/system/dept';
 import {
+  DATA_SCOPE_TYPES,
   add,
+  buildRoleTree,
+  expandMenuKeysWithAncestors,
+  fetchAllRoles,
+  getDataScopeTypeOption,
   getDetail,
-  getGrantKeys,
+  getFreshRole,
   getList,
-  getRoleTree,
-  grant,
-  grantTree,
+  getMenuGrantTree,
+  getRoleMenuKeys,
+  grantRoleDataScope,
+  grantRoleMenus,
   remove,
+  splitDeptIds,
   update,
+  type RoleQuery,
+  type RoleRecord,
 } from '@/api/system/role';
-import { getTenantSelect } from '@/api/system/tenant';
 import website from '@/config/website';
 import type { CrudMode } from '@/types/crud';
-import type { TenantOption } from '@/types/option';
+import type { PaginationChange } from '@/types/list';
 import type { TreeKey, TreeNode } from '@/types/tree';
 
-interface RoleEntity extends TreeNode {
-  id: string;
-  roleName?: string;
-  tenantId?: string;
-  roleAlias?: string;
-  parentId?: string;
-  sort?: number;
-  children?: RoleEntity[];
-}
-
-interface RoleQuery {
-  roleName?: string;
-  roleAlias?: string;
-  tenantId?: string;
-}
-
-interface GrantModel {
-  menuTree: TreeNode[];
-  dataScopeTree: TreeNode[];
-  apiScopeTree: TreeNode[];
-  menuKeys: TreeKey[];
-  dataScopeKeys: TreeKey[];
-  apiScopeKeys: TreeKey[];
-}
-
+type RoleEntity = RoleRecord;
 type RoleForm = Partial<Omit<RoleEntity, 'children'>>;
-type RoleListResponse = Awaited<ReturnType<typeof getList<RoleEntity>>>;
+type RoleListResponse = Awaited<ReturnType<typeof getList>>;
+type GrantTabName = 'menu' | 'dataScope';
 
 const createInitialQuery = (): RoleQuery => ({});
 const createInitialForm = (): RoleForm => ({
   roleName: '',
   roleAlias: '',
   parentId: undefined,
-  sort: undefined,
+  sort: 1,
+  dataScopeType: 1,
+  dataScopeDeptIds: '',
 });
 
-const { isAdmin } = storeToRefs(useUserStore());
+const { t } = useI18n();
+const { permission, isAdmin } = storeToRefs(useUserStore());
+const {
+  list: canList,
+  add: canAdd,
+  view: canView,
+  edit: canEdit,
+  delete: canDelete,
+} = useCrudPermission('role', {
+  list: 'role:list',
+  view: 'role:list',
+  add: 'role:add',
+  edit: 'role:add',
+  delete: 'role:delete',
+});
+const canGrant = computed(() =>
+  hasActionPermission(permission.value, 'role:grant', isAdmin.value)
+);
+const grantRowActions = computed(() =>
+  canGrant.value
+    ? [{ key: 'grant', label: t('authority.role.permissionSetting'), icon: Key }]
+    : []
+);
+
 const searchForm = ref<RoleQuery>(createInitialQuery());
 const form = ref<RoleForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
+const deleting = ref(false);
+const dirty = ref(false);
+const initialFormSnapshot = ref('');
+const detailRow = ref<RoleEntity>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
+const allRoles = ref<RoleRecord[]>([]);
 
-const formRules: FormRules = {
-  roleName: [{ required: true, message: '请输入角色名称', trigger: 'blur' }],
-  roleAlias: [{ required: true, message: '请输入角色别名', trigger: 'blur' }],
-  sort: [{ required: true, message: '请输入角色排序', trigger: 'change' }],
-};
+const formRules = computed<FormRules>(() => ({
+  roleName: [
+    { required: true, message: t('authority.role.roleNamePlaceholder'), trigger: 'blur' },
+  ],
+  roleAlias: [
+    { required: true, message: t('authority.role.roleAliasPlaceholder'), trigger: 'blur' },
+  ],
+  sort: [{ required: true, message: t('authority.role.sortPlaceholder'), trigger: 'change' }],
+}));
 
-const { data, loading, expandedRowKeys, load, search, reset, refresh, handleExpandChange } =
-  useTreeList<RoleEntity, RoleQuery, RoleListResponse>({
-    fetcher: query => getList<RoleEntity>(query),
-    resolveResponse: response => response.data.data,
-    createInitialQuery,
-  });
-const selection = useTableSelection<RoleEntity>();
-const { selectedRows, selectedIds, ids, handleSelectionChange, clearSelection } = selection;
-const { add: canAdd, view: canView, edit: canEdit, delete: canDelete } = useCrudPermission('role');
-const detail = useRemoteDetail<RoleEntity, string>(async id => {
-  const response = await getDetail<RoleEntity>(id);
+const { data, page, loading, load, search, reset, refresh } = usePagedList<
+  RoleEntity,
+  RoleQuery,
+  RoleListResponse
+>({
+  fetcher: (current, size, query) => getList(current, size, query),
+  resolveResponse: response => ({
+    records: response.data.data.records,
+    total: response.data.data.total,
+  }),
+  createInitialQuery,
+});
+
+const { selectedRows, ids, handleSelectionChange, clearSelection } =
+  useTableSelection<RoleEntity>();
+
+const detail = useRemoteDetail<RoleRecord, string>(async id => {
+  const response = await getDetail(id);
   return response.data.data;
 });
-const parentState = useRemoteOptions<TreeNode>(async () => {
-  const response = await getRoleTree();
-  return response.data.data;
+const parentState = useRemoteOptions<RoleRecord>(async () => {
+  const records = await fetchAllRoles();
+  allRoles.value = records;
+  return buildRoleTree(records);
 });
-const tenantState = useRemoteOptions<TenantOption>(async () => {
-  const response = await getTenantSelect();
-  return response.data.data;
-});
+
 const { options: parentOptions, loading: parentLoading, failed: parentOptionsFailed } = parentState;
-const { options: tenantOptions, loading: tenantLoading } = tenantState;
 const { loading: detailLoading, failed: detailFailed } = detail;
 const formLoading = computed(() => detailLoading.value || parentLoading.value);
-const tableExpandedRowKeys = computed(() => expandedRowKeys.value.map(String));
+const formFailed = computed(
+  () => parentOptionsFailed.value || (mode.value !== 'add' && detailFailed.value)
+);
+
+const roleNameMap = computed(() => {
+  const map = new Map<string, string>();
+  allRoles.value.forEach(item => {
+    map.set(item.id, item.roleName);
+  });
+  data.value.forEach(item => {
+    map.set(item.id, item.roleName);
+  });
+  return map;
+});
+
+const getParentRoleName = (parentId?: string) => {
+  if (!parentId || parentId === '0') return t('authority.role.topRole');
+  return roleNameMap.value.get(parentId) ?? parentId;
+};
+
+const getDataScopeLabel = (role?: Partial<RoleRecord>) => {
+  const option = getDataScopeTypeOption(role?.dataScopeType);
+  if (option.value === 2) {
+    const count = splitDeptIds(role?.dataScopeDeptIds).length;
+    return count > 0
+      ? t('authority.role.deptCountSuffix', { label: option.label, count })
+      : option.label;
+  }
+  return option.label;
+};
+
 const currentAndDescendantIds = computed(() => {
   const keys = new Set<string>();
-  const collect = (rows?: RoleEntity[]) =>
+  const targetId = form.value.id;
+  if (!targetId) return keys;
+  const collect = (rows?: RoleRecord[]) =>
     rows?.forEach(row => {
-      keys.add(row.id);
+      keys.add(String(row.id));
       collect(row.children);
     });
-  const find = (rows: RoleEntity[]): RoleEntity | undefined => {
+  const find = (rows: RoleRecord[]): RoleRecord | undefined => {
     for (const row of rows) {
-      if (row.id === form.value.id) return row;
+      if (String(row.id) === String(targetId)) return row;
       const child = find(row.children ?? []);
       if (child) return child;
     }
+    return undefined;
   };
-  collect(find(data.value)?.children);
-  if (form.value.id) keys.add(form.value.id);
+  keys.add(String(targetId));
+  collect(find(parentOptions.value)?.children);
   return keys;
 });
+
 const parentTreeProps = computed(() => ({
   children: 'children',
   label: 'title',
@@ -345,88 +584,207 @@ const clearTableSelection = () => {
 };
 watch(data, clearTableSelection, { flush: 'post' });
 
-const getTenantName = (tenantId?: string) =>
-  tenantOptions.value.find(tenant => tenant.tenantId === tenantId)?.tenantName ?? tenantId ?? '-';
-const handleSearch = () => void search({ ...searchForm.value });
+const serializeForm = (value: RoleForm) =>
+  JSON.stringify({
+    id: value.id ?? '',
+    parentId: value.parentId && value.parentId !== '0' ? String(value.parentId) : '0',
+    roleName: value.roleName ?? '',
+    roleAlias: value.roleAlias ?? '',
+    sort: Number(value.sort ?? 0),
+  });
+
+watch(
+  form,
+  value => {
+    dirty.value =
+      dialogVisible.value &&
+      mode.value !== 'view' &&
+      serializeForm(value) !== initialFormSnapshot.value;
+  },
+  { deep: true }
+);
+
+const loadAllRolesForLookup = async () => {
+  if (!canList.value) return;
+  try {
+    allRoles.value = await fetchAllRoles();
+  } catch {
+    // 列表主请求已处理错误提示，上级角色映射失败时降级展示编号。
+  }
+};
+
+const refreshAll = async () => {
+  if (!canList.value) return;
+  await Promise.all([refresh(), loadAllRolesForLookup()]);
+};
+
+const handleSearch = () => {
+  if (!canList.value) return;
+  void search({ ...searchForm.value });
+};
+
 const handleReset = () => {
+  if (!canList.value) return;
   searchForm.value = createInitialQuery();
   void reset();
 };
-const handleTableExpandChange = (row: RoleEntity, expanded: boolean | RoleEntity[]) => {
-  const isExpanded = Array.isArray(expanded) ? expanded.some(item => item.id === row.id) : expanded;
-  handleExpandChange(row, isExpanded);
+
+const handlePageChange = (nextPage: PaginationChange) => {
+  if (!canList.value) return;
+  page.value = { ...page.value, ...nextPage };
+  void load();
 };
+
+const normalizeFormFromRecord = (record: RoleRecord): RoleForm => ({
+  id: record.id,
+  tenantId: record.tenantId,
+  parentId: record.parentId && record.parentId !== '0' ? record.parentId : undefined,
+  roleName: record.roleName,
+  roleAlias: record.roleAlias,
+  sort: record.sort,
+  dataScopeType: record.dataScopeType,
+  dataScopeDeptIds: record.dataScopeDeptIds,
+});
 
 const resetDialogState = () => {
   detail.clear();
   parentState.clear();
+  detailRow.value = undefined;
+  dirty.value = false;
+  initialFormSnapshot.value = '';
   formRef.value?.clearValidate();
 };
-const openAdd = () => {
-  resetDialogState();
-  mode.value = 'add';
-  form.value = createInitialForm();
-  dialogVisible.value = true;
-  void parentState.load();
-  nextTick(() => formRef.value?.clearValidate());
-};
-const openDetail = async (row: RoleEntity, dialogMode: 'edit' | 'view') => {
-  resetDialogState();
-  mode.value = dialogMode;
-  form.value = createInitialForm();
-  dialogVisible.value = true;
-  const [, entity] = await Promise.all([parentState.load(), detail.load(row.id)]);
-  if (entity) {
-    const detailForm = { ...entity };
-    delete detailForm.children;
-    form.value = detailForm;
+
+const loadFormContext = async (row?: RoleEntity) => {
+  if (!row) {
+    await parentState.load();
+    return;
   }
+  const [, entity] = await Promise.all([parentState.load(), detail.load(row.id)]);
+  if (!entity || !dialogVisible.value) return;
+  form.value = normalizeFormFromRecord(entity);
+  initialFormSnapshot.value = serializeForm(form.value);
+  dirty.value = false;
   await nextTick();
   formRef.value?.clearValidate();
 };
-const handleDialogCancel = () => resetDialogState();
+
+const retryFormLoad = () => {
+  void loadFormContext(detailRow.value);
+};
+
+const openAdd = () => {
+  if (!canAdd.value || deleting.value) return;
+  resetDialogState();
+  mode.value = 'add';
+  form.value = createInitialForm();
+  initialFormSnapshot.value = serializeForm(form.value);
+  dialogVisible.value = true;
+  nextTick(() => formRef.value?.clearValidate());
+  void loadFormContext();
+};
+
+const openDetail = (row: RoleEntity, dialogMode: 'edit' | 'view') => {
+  if (dialogMode === 'view' ? !canView.value : !canEdit.value || deleting.value) return;
+  resetDialogState();
+  detailRow.value = row;
+  mode.value = dialogMode;
+  form.value = createInitialForm();
+  initialFormSnapshot.value = serializeForm(form.value);
+  dialogVisible.value = true;
+  nextTick(() => formRef.value?.clearValidate());
+  void loadFormContext(row);
+};
+
+const handleViewEdit = async () => {
+  if (!canEdit.value || !detailRow.value) return;
+  await loadFormContext(detailRow.value);
+  if (formFailed.value || !dialogVisible.value) return;
+  mode.value = 'edit';
+  initialFormSnapshot.value = serializeForm(form.value);
+  dirty.value = false;
+  nextTick(() => formRef.value?.clearValidate());
+};
+
+const handleDialogCancel = () => {
+  resetDialogState();
+};
+
 const handleSubmit = async () => {
-  if (!formRef.value || submitting.value || formLoading.value || parentOptionsFailed.value) return;
+  if (
+    !formRef.value ||
+    submitting.value ||
+    deleting.value ||
+    formLoading.value ||
+    formFailed.value ||
+    mode.value === 'view'
+  ) {
+    return;
+  }
+  if (mode.value === 'add' ? !canAdd.value : !canEdit.value) return;
+  if (form.value.parentId && currentAndDescendantIds.value.has(String(form.value.parentId))) {
+    ElMessage.warning(t('authority.role.parentSelfOrChild'));
+    return;
+  }
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid) return;
 
   submitting.value = true;
   try {
-    const payload = { ...form.value };
-    delete payload.tenantId;
+    if (mode.value === 'edit' && detailRow.value) {
+      const current = await getFreshRole(detailRow.value.id);
+      if (!current) {
+        ElMessage.error(t('authority.role.roleNotFound'));
+        return;
+      }
+      if (serializeForm(normalizeFormFromRecord(current)) !== initialFormSnapshot.value) {
+        ElMessage.warning(t('authority.role.roleChanged'));
+        return;
+      }
+    }
     const submit = mode.value === 'add' ? add : update;
-    await submit(payload);
+    await submit({ ...form.value });
+    dirty.value = false;
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
-    await refresh();
-    ElMessage.success('操作成功!');
+    await refreshAll();
+    ElMessage.success(t('authority.role.operationSuccess'));
   } catch {
-    // Axios 已处理接口错误，保留当前输入供重试。
+    // Axios 已处理错误提示，保留当前输入供用户修正后重试。
   } finally {
     submitting.value = false;
   }
 };
 
 const confirmDelete = async (deleteIds: string) => {
+  if (!canDelete.value || deleting.value || submitting.value || !deleteIds) return;
+  deleting.value = true;
   try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('authority.role.confirmDelete'), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
+    if (!canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
-    await refresh();
-    ElMessage.success('操作成功!');
+    await refreshAll();
+    ElMessage.success(t('authority.role.operationSuccess'));
   } catch {
-    // 用户取消或接口失败时保持当前列表状态。
+    // 用户取消或接口拒绝时保持当前列表状态。
+  } finally {
+    deleting.value = false;
   }
 };
-const handleRowDelete = (row: RoleEntity) => void confirmDelete(row.id);
+
+const handleRowDelete = (row: RoleEntity) => {
+  void confirmDelete(row.id);
+};
+
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
+    ElMessage.warning(t('authority.role.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -434,102 +792,300 @@ const handleBatchDelete = () => {
 
 const grantVisible = ref(false);
 const grantSubmitting = ref(false);
-const activeGrantTab = ref('menu');
-const grantTargetIds = ref<TreeKey[]>([]);
+const activeGrantTab = ref<GrantTabName>('menu');
+const grantTargetRole = ref<RoleEntity>();
 const menuTree = ref<TreeNode[]>([]);
-const dataScopeTree = ref<TreeNode[]>([]);
-const apiScopeTree = ref<TreeNode[]>([]);
 const menuKeys = ref<TreeKey[]>([]);
-const dataScopeKeys = ref<TreeKey[]>([]);
-const apiScopeKeys = ref<TreeKey[]>([]);
 const menuLinked = ref(false);
-const dataScopeLinked = ref(false);
-const apiScopeLinked = ref(false);
-const grantDetail = useRemoteDetail<GrantModel, string>(async roleId => {
-  const [treeResponse, keysResponse] = await Promise.all([grantTree(), getGrantKeys(roleId)]);
-  return {
-    menuTree: treeResponse.data.data.menu,
-    dataScopeTree: treeResponse.data.data.dataScope,
-    apiScopeTree: treeResponse.data.data.apiScope,
-    menuKeys: keysResponse.data.data.menu,
-    dataScopeKeys: keysResponse.data.data.dataScope,
-    apiScopeKeys: keysResponse.data.data.apiScope,
-  };
+const menuGrantLoading = ref(false);
+const menuGrantFailed = ref(false);
+const menuGrantLoaded = ref(false);
+
+const dataScopeType = ref<number>(1);
+const dataScopeDeptKeys = ref<TreeKey[]>([]);
+const dataScopeDeptLinked = ref(false);
+const deptTree = ref<TreeNode[]>([]);
+const deptTreeLoading = ref(false);
+const deptTreeLoaded = ref(false);
+const dataScopeLoading = ref(false);
+const dataScopeFailed = ref(false);
+const dataScopeLoaded = ref(false);
+let grantRequestVersion = 0;
+
+const grantDialogTitle = computed(() =>
+  grantTargetRole.value
+    ? t('authority.role.grantDialogTitleWithRole', { name: grantTargetRole.value.roleName })
+    : t('authority.role.grantDialogTitle')
+);
+
+const currentDataScopeDescription = computed(
+  () => getDataScopeTypeOption(dataScopeType.value).description
+);
+
+const collectTreeKeySet = (nodes: TreeNode[], target = new Set<string>()) => {
+  nodes.forEach(node => {
+    target.add(String(node.id));
+    if (node.children?.length) collectTreeKeySet(node.children, target);
+  });
+  return target;
+};
+
+const grantConfirmDisabled = computed(() => {
+  if (grantSubmitting.value) return true;
+  if (activeGrantTab.value === 'menu') {
+    return menuGrantLoading.value || menuGrantFailed.value || !menuGrantLoaded.value;
+  }
+  return (
+    !isAdmin.value ||
+    dataScopeLoading.value ||
+    deptTreeLoading.value ||
+    dataScopeFailed.value ||
+    !dataScopeLoaded.value ||
+    (dataScopeType.value === 2 && !deptTreeLoaded.value)
+  );
 });
-const { loading: grantLoading, failed: grantFailed } = grantDetail;
 
 const clearGrant = () => {
-  grantDetail.clear();
-  grantTargetIds.value = [];
-  menuTree.value = [];
-  dataScopeTree.value = [];
-  apiScopeTree.value = [];
-  menuKeys.value = [];
-  dataScopeKeys.value = [];
-  apiScopeKeys.value = [];
-  menuLinked.value = false;
-  dataScopeLinked.value = false;
-  apiScopeLinked.value = false;
+  grantRequestVersion += 1;
+  grantTargetRole.value = undefined;
   activeGrantTab.value = 'menu';
+  menuTree.value = [];
+  menuKeys.value = [];
+  menuLinked.value = false;
+  menuGrantLoading.value = false;
+  menuGrantFailed.value = false;
+  menuGrantLoaded.value = false;
+
+  dataScopeType.value = 1;
+  dataScopeDeptKeys.value = [];
+  dataScopeDeptLinked.value = false;
+  deptTree.value = [];
+  deptTreeLoading.value = false;
+  deptTreeLoaded.value = false;
+  dataScopeLoading.value = false;
+  dataScopeFailed.value = false;
+  dataScopeLoaded.value = false;
 };
-const loadGrant = async (role: RoleEntity) => {
-  const result = await grantDetail.load(role.id);
-  if (!result) return;
-  menuTree.value = result.menuTree;
-  dataScopeTree.value = result.dataScopeTree;
-  apiScopeTree.value = result.apiScopeTree;
-  menuKeys.value = result.menuKeys;
-  dataScopeKeys.value = result.dataScopeKeys;
-  apiScopeKeys.value = result.apiScopeKeys;
+
+const loadMenuGrant = async (roleId: string) => {
+  const version = grantRequestVersion;
+  menuGrantLoading.value = true;
+  menuGrantFailed.value = false;
+  menuGrantLoaded.value = false;
+  try {
+    const [tree, keys] = await Promise.all([getMenuGrantTree(), getRoleMenuKeys(roleId)]);
+    if (version !== grantRequestVersion || !grantVisible.value) return;
+    menuTree.value = tree;
+    menuKeys.value = keys;
+    menuGrantLoaded.value = true;
+  } catch {
+    if (version === grantRequestVersion) {
+      menuTree.value = [];
+      menuKeys.value = [];
+      menuGrantFailed.value = true;
+    }
+  } finally {
+    if (version === grantRequestVersion) {
+      menuGrantLoading.value = false;
+    }
+  }
 };
+
+const loadDeptTreeOptions = async (version: number) => {
+  deptTreeLoading.value = true;
+  try {
+    const response = await getDeptTree();
+    if (version !== grantRequestVersion || !grantVisible.value) return false;
+    const rows = response.data?.data;
+    if (!Array.isArray(rows)) throw new Error(t('authority.role.invalidDeptTree'));
+    deptTree.value = rows;
+    deptTreeLoaded.value = true;
+    return true;
+  } catch {
+    if (version === grantRequestVersion) {
+      deptTree.value = [];
+      deptTreeLoaded.value = false;
+      dataScopeFailed.value = true;
+    }
+    return false;
+  } finally {
+    if (version === grantRequestVersion) {
+      deptTreeLoading.value = false;
+    }
+  }
+};
+
+const loadDataScopeGrant = async (roleId: string) => {
+  const version = grantRequestVersion;
+  dataScopeLoading.value = true;
+  dataScopeFailed.value = false;
+  dataScopeLoaded.value = false;
+  try {
+    const freshRole = await getFreshRole(roleId);
+    if (version !== grantRequestVersion || !grantVisible.value) return;
+    if (!freshRole) throw new Error(t('authority.role.roleNotFoundSimple'));
+    dataScopeType.value = freshRole.dataScopeType;
+    dataScopeDeptKeys.value = splitDeptIds(freshRole.dataScopeDeptIds);
+    dataScopeLoaded.value = true;
+    if (freshRole.dataScopeType === 2 || activeGrantTab.value === 'dataScope') {
+      await loadDeptTreeOptions(version);
+    }
+  } catch {
+    if (version === grantRequestVersion) {
+      dataScopeFailed.value = true;
+      dataScopeLoaded.value = false;
+      dataScopeDeptKeys.value = [];
+    }
+  } finally {
+    if (version === grantRequestVersion) {
+      dataScopeLoading.value = false;
+    }
+  }
+};
+
+const openGrantDialog = (role: RoleEntity) => {
+  if (!canGrant.value || deleting.value) return;
+  clearGrant();
+  grantTargetRole.value = role;
+  grantVisible.value = true;
+  void loadMenuGrant(role.id);
+  void loadDataScopeGrant(role.id);
+};
+
 const openGrantFromSelection = () => {
   if (selectedRows.value.length !== 1) {
-    ElMessage.warning('请选择一条角色数据');
+    ElMessage.warning(t('authority.role.selectOneToGrant'));
     return;
   }
-  clearGrant();
-  grantTargetIds.value = [...selectedIds.value];
-  grantVisible.value = true;
-  void loadGrant(selectedRows.value[0]);
+  openGrantDialog(selectedRows.value[0]);
 };
-const retryGrant = () => {
-  const role = selectedRows.value.find(item => item.id === String(grantTargetIds.value[0]));
-  if (role) void loadGrant(role);
+
+const handleRowAction = (actionKey: string, row: RoleEntity) => {
+  if (actionKey === 'grant') {
+    openGrantDialog(row);
+  }
 };
+
+const handleGrantTabChange = (tabName: TabPaneName) => {
+  if (tabName === 'dataScope' && grantTargetRole.value && !deptTreeLoaded.value) {
+    void loadDeptTreeOptions(grantRequestVersion);
+  }
+};
+
+const handleDataScopeTypeChange = (nextType: number) => {
+  if (nextType === 2 && !deptTreeLoaded.value && !deptTreeLoading.value) {
+    void loadDeptTreeOptions(grantRequestVersion);
+  }
+};
+
+const retryCurrentGrantTab = () => {
+  const role = grantTargetRole.value;
+  if (!role) return;
+  if (activeGrantTab.value === 'menu') {
+    void loadMenuGrant(role.id);
+  } else {
+    void loadDataScopeGrant(role.id);
+  }
+};
+
 const closeGrant = () => {
   if (grantSubmitting.value) return;
   grantVisible.value = false;
   clearGrant();
 };
+
 const submitGrant = async () => {
-  if (grantSubmitting.value || grantLoading.value || grantFailed.value) return;
+  const role = grantTargetRole.value;
+  if (!role || grantConfirmDisabled.value) return;
+
+  if (activeGrantTab.value === 'menu') {
+    grantSubmitting.value = true;
+    try {
+      const fullMenuIds = expandMenuKeysWithAncestors(menuTree.value, menuKeys.value);
+      await grantRoleMenus([role.id], fullMenuIds);
+      grantVisible.value = false;
+      clearGrant();
+      await refreshAll();
+      ElMessage.success(t('authority.role.menuGrantSaved'));
+    } catch {
+      // Axios 已处理错误提示，保留当前勾选供重试。
+    } finally {
+      grantSubmitting.value = false;
+    }
+    return;
+  }
+
+  if (!isAdmin.value) {
+    ElMessage.warning(t('authority.role.adminOnlySubmit'));
+    return;
+  }
+
+  const validTreeIds = collectTreeKeySet(deptTree.value);
+  const selectedDeptIds =
+    dataScopeType.value === 2
+      ? splitDeptIds(dataScopeDeptKeys.value).filter(id => validTreeIds.has(id))
+      : [];
+  if (dataScopeType.value === 2 && selectedDeptIds.length === 0) {
+    ElMessage.warning(t('authority.role.customDeptRequired'));
+    return;
+  }
+
   grantSubmitting.value = true;
   try {
-    await grant(grantTargetIds.value, menuKeys.value, dataScopeKeys.value, apiScopeKeys.value);
+    await grantRoleDataScope(role.id, dataScopeType.value, selectedDeptIds);
     grantVisible.value = false;
     clearGrant();
-    await refresh();
-    ElMessage.success('操作成功!');
+    await refreshAll();
+    ElMessage.success(t('authority.role.dataScopeSaved'));
   } catch {
-    // 授权失败时保留三类勾选状态供重试。
+    // Axios 已处理错误提示，保留当前配置供重试。
   } finally {
     grantSubmitting.value = false;
   }
 };
 
 onMounted(() => {
-  void load();
-  if (website.tenantMode) void tenantState.load();
+  if (canList.value) {
+    void load();
+    void loadAllRolesForLookup();
+  }
+});
+
+watch(canList, allowed => {
+  if (allowed) {
+    void load();
+    void loadAllRolesForLookup();
+  } else {
+    resetDialogState();
+    clearGrant();
+    data.value = [];
+    allRoles.value = [];
+    dialogVisible.value = false;
+    grantVisible.value = false;
+    clearTableSelection();
+  }
 });
 </script>
 
 <style scoped lang="scss">
-.tree-management-page {
+.role-management-page {
   min-width: 0;
 }
 
 .role-grant-dialog {
-  min-height: 300px;
+  min-height: 320px;
+}
+
+.role-grant-pane {
+  min-height: 260px;
+}
+
+.role-grant-pane__alert {
+  margin-bottom: var(--saber-space-4);
+}
+
+.role-grant-pane__tree {
+  width: 100%;
 }
 
 :deep(.el-select),

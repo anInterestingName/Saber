@@ -1,24 +1,40 @@
 <template>
   <span class="dict-tag">
-    <el-icon v-if="loading" class="dict-tag__loading is-loading" aria-label="加载中">
+    <el-icon v-if="loading" class="dict-tag__loading is-loading" :aria-label="t('common.loading')">
       <Loading />
     </el-icon>
-    <template v-else-if="labels.length">
-      <el-tag v-for="item in labels" :key="item.key" size="small" :type="item.type">
-        {{ item.label }}
-      </el-tag>
+    <template v-else>
+      <display-label
+        :value="values"
+        :index="display.index"
+        :type-map="typeMap"
+        variant="tag"
+        show-unknown-value
+      />
+      <el-button
+        v-if="failed"
+        type="primary"
+        link
+        :icon="Refresh"
+        :aria-label="t('common.reload')"
+        @click="load"
+      />
     </template>
-    <span v-else>-</span>
   </span>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import { Loading } from '@element-plus/icons-vue';
-import { useDictionary } from '@/composables/useDictionary';
+import { useI18n } from 'vue-i18n';
+import { Loading, Refresh } from '@element-plus/icons-vue';
+import DisplayLabel from '@/components/display-label/main.vue';
+import {
+  normalizeDictionaryValue,
+  useDictionary,
+  type DictionaryValueType,
+} from '@/composables/useDictionary';
 import type { DictionaryValue } from '@/types/option';
 
-type DictionaryValueType = 'original' | 'string' | 'number';
 type DictionaryTagType = 'primary' | 'success' | 'warning' | 'info' | 'danger';
 
 interface DictionaryTagTypeMap {
@@ -38,26 +54,15 @@ const props = withDefaults(defineProps<DictTagProps>(), {
   typeMap: () => ({}),
 });
 
-const { items, loading, load } = useDictionary(() => props.code);
-const values = computed(() => {
-  if (props.value === null || props.value === undefined || props.value === '') return [];
-  return Array.isArray(props.value) ? props.value : [props.value];
-});
-const normalizeValue = (value: DictionaryValue) => {
-  if (props.valueType === 'string') return String(value);
-  if (props.valueType === 'number') return Number(value);
-  return value;
-};
-const labels = computed(() =>
-  values.value.map(value => {
-    const normalizedValue = normalizeValue(value);
-    const matchedItem = items.value.find(item => normalizeValue(item.dictKey) === normalizedValue);
-    return {
-      key: String(value),
-      label: matchedItem?.dictValue ?? String(value),
-      type: props.typeMap[String(value)],
-    };
-  })
+const { t } = useI18n();
+const { display, loading, failed, load } = useDictionary(
+  () => props.code,
+  () => props.valueType
+);
+const values = computed(() =>
+  (Array.isArray(props.value) ? props.value : props.value == null ? [] : [props.value]).map(value =>
+    normalizeDictionaryValue(value, props.valueType)
+  )
 );
 
 defineExpose({ retry: load });

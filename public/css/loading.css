@@ -5,7 +5,9 @@
   justify-content: center;
   align-items: center;
   flex-direction: column;
-  background-color: #f4f7f9
+  background-color: #ffffff;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'Noto Sans SC', 'Helvetica Neue', Arial, sans-serif;
 }
 
 .loading .loading-wrap {
@@ -17,50 +19,61 @@
   transform: translate3d(-50%, -50%, 0);
   justify-content: center;
   align-items: center;
-  flex-direction: column
+  flex-direction: column;
 }
 
 .loading .dots {
   display: flex;
   padding: 98px;
   justify-content: center;
-  align-items: center
+  align-items: center;
 }
 
 .loading .loading-title {
   display: flex;
-  font-weight: bold;
-  margin-top: 30px;
-  font-size: 36px;
-  color: rgba(0, 0, 0, .85);
+  font-weight: 500;
+  margin-top: 20px;
+  font-size: 16px;
+  letter-spacing: 0.02em;
+  color: #1f2329;
   justify-content: center;
-  align-items: center
+  align-items: center;
 }
 
 
 .dot {
   position: relative;
   display: inline-block;
-  width: 48px;
-  height: 48px;
-  margin-top: 30px;
-  font-size: 32px;
+  width: 40px;
+  height: 40px;
+  margin-top: 24px;
+  font-size: 28px;
   transform: rotate(45deg);
   box-sizing: border-box;
-  animation: antRotate 1.2s infinite linear
+  animation: antRotate 1.2s infinite linear;
 }
 
 .dot i {
   position: absolute;
   display: block;
-  width: 20px;
-  height: 20px;
-  background-color: #0065cc;
+  width: 16px;
+  height: 16px;
+  background-color: #1677ff;
   border-radius: 100%;
   opacity: .3;
   transform: scale(.75);
   animation: antSpinMove 1s infinite linear alternate;
-  transform-origin: 50% 50%
+  transform-origin: 50% 50%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .loading {
+    background-color: #111318;
+  }
+
+  .loading .loading-title {
+    color: rgba(255, 255, 255, 0.88);
+  }
 }
 
 .dot i:nth-child(1) {

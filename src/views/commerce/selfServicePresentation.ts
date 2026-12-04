@@ -1,0 +1,619 @@
+import dayjs from 'dayjs';
+import type { TagProps } from 'element-plus';
+import type { EntrySource } from '@/api/commerce/asset';
+import type { FulfillmentStatus } from '@/api/commerce/fulfillment';
+import type {
+  Category,
+  Order,
+  OrderDetail,
+  OrderStatusCounts,
+  Product,
+  ShopSortOption,
+  Sku,
+  VpnPurchasePreview,
+} from '@/api/commerce/selfService';
+import { t } from '@/lang';
+
+export interface ShopShelfItem {
+  key: string;
+  product: Product;
+  sku: Sku | null;
+  displayTitle: string;
+  isMultiSkuFlattened: boolean;
+}
+
+export interface ShopActiveFilterChip {
+  key: 'category' | 'delivery' | 'redeemable' | 'keyword';
+  label: string;
+}
+
+export interface ShopSortOptionMeta {
+  value: ShopSortOption;
+  label: string;
+}
+
+export const shopSortOptions = (): ShopSortOptionMeta[] => [
+  { value: 'default', label: t('commerce.shop.sortDefault') },
+  { value: 'price_asc', label: t('commerce.shop.sortPriceAsc') },
+  { value: 'price_desc', label: t('commerce.shop.sortPriceDesc') },
+];
+
+/**
+ * 汇总买家分类可售商品总数；仅当所有类目均具备有效非负整数计数时返回总和，否则优雅降级返回 undefined。
+ */
+export const resolveCategoryTotalCount = (records?: Category[] | null): number | undefined => {
+  if (!records || !records.length) return undefined;
+  let total = 0;
+  for (const item of records) {
+    if (
+      typeof item.product_count !== 'number' ||
+      !Number.isInteger(item.product_count) ||
+      item.product_count < 0
+    ) {
+      return undefined;
+    }
+    total += item.product_count;
+  }
+  return total;
+};
+
+/**
+ * 按固定顺序构建货架当前已激活的筛选条件标签。
+ */
+export const buildShopActiveFilterChips = (params: {
+  categoryId: string;
+  categoryName: string;
+  deliveryType: string;
+  onlyRedeemable: boolean;
+  keyword: string;
+}): ShopActiveFilterChip[] => {
+  const chips: ShopActiveFilterChip[] = [];
+  if (params.categoryId) {
+    chips.push({
+      key: 'category',
+      label: t('commerce.shop.activeFilterCategory', {
+        name: params.categoryName || params.categoryId,
+      }),
+    });
+  }
+  if (params.deliveryType) {
+    chips.push({
+      key: 'delivery',
+      label: t('commerce.shop.activeFilterDelivery', {
+        label: deliveryTypeMeta(params.deliveryType).label,
+      }),
+    });
+  }
+  if (params.onlyRedeemable) {
+    chips.push({
+      key: 'redeemable',
+      label: t('commerce.shop.onlyRedeemable'),
+    });
+  }
+  const trimmedKeyword = params.keyword.trim();
+  if (trimmedKeyword) {
+    chips.push({
+      key: 'keyword',
+      label: t('commerce.shop.activeFilterKeyword', { keyword: trimmedKeyword }),
+    });
+  }
+  return chips;
+};
+
+/**
+ * 在当前页内对平铺货架项执行纯 BigInt 稳定次序衔接：
+ * - default：可用/可兑项优先，售罄或不可兑项沉底，同组维持原顺序；
+ * - price_asc / price_desc：按 BigInt 积分单价升降序，异常或空价排后，同价维持原顺序。
+ */
+export const sortShopShelfItems = (
+  items: ShopShelfItem[],
+  sortBy: ShopSortOption,
+  resolvePrice: (item: ShopShelfItem) => string | undefined,
+  isAvailable: (item: ShopShelfItem) => boolean
+): ShopShelfItem[] => {
+  if (items.length <= 1) return items.slice();
+  return items
+    .map((item, index) => ({
+      item,
+      index,
+      available: isAvailable(item),
+      price: parseBigIntSafe(resolvePrice(item)),
+    }))
+    .sort((a, b) => {
+      if (sortBy === 'price_asc' || sortBy === 'price_desc') {
+        if (a.price === null && b.price === null) return a.index - b.index;
+        if (a.price === null) return 1;
+        if (b.price === null) return -1;
+        if (a.price !== b.price) {
+          const cmp = a.price < b.price ? -1 : 1;
+          return sortBy === 'price_asc' ? cmp : -cmp;
+        }
+        return a.index - b.index;
+      }
+      const rankA = a.available ? 0 : 1;
+      const rankB = b.available ? 0 : 1;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.index - b.index;
+    })
+    .map(entry => entry.item);
+};
+
+/**
+ * 将商品列表平铺为去规格直出货架条目：
+ * - 单 SKU 或无 SKU 商品直接渲染 1 张卡片；
+ * - 历史多 SKU 商品按规格展开为独立直出卡片。
+ */
+export const flattenShopShelfItems = (products: Product[]): ShopShelfItem[] => {
+  const items: ShopShelfItem[] = [];
+  for (const product of products) {
+    const skus = product.skus?.length ? product.skus : product.service_skus ?? [];
+    if (skus.length <= 1) {
+      const sku = skus[0] ?? null;
+      items.push({
+        key: sku ? `${product.id}:${sku.id}` : product.id,
+        product,
+        sku,
+        displayTitle: product.name,
+        isMultiSkuFlattened: false,
+      });
+      continue;
+    }
+    for (const sku of skus) {
+      items.push({
+        key: `${product.id}:${sku.id}`,
+        product,
+        sku,
+        displayTitle: sku.name ? `${product.name} · ${sku.name}` : product.name,
+        isMultiSkuFlattened: true,
+      });
+    }
+  }
+  return items;
+};
+
+/**
+ * 校验并返回安全的商品封面访问地址，拒绝非 http/https 与非本站相对路径。
+ */
+export const resolveSafeCoverUrl = (raw?: string | null): string => {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed) return '';
+  if (trimmed.startsWith('/blade-commerce/') || trimmed.startsWith('/blade-resource/')) {
+    return trimmed;
+  }
+  try {
+    const parsed = new URL(trimmed);
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:' ? parsed.href : '';
+  } catch {
+    return '';
+  }
+};
+
+export interface StatusBadgeMeta {
+  label: string;
+  tagType: TagProps['type'];
+  hint?: string;
+}
+
+export const ENTRY_SOURCE_META: Record<EntrySource, StatusBadgeMeta> = {
+  RECHARGE: {
+    get label() {
+      return t('commerce.entrySource.recharge');
+    },
+    tagType: 'success',
+  },
+  REFUND_HOLD: {
+    get label() {
+      return t('commerce.entrySource.refundHold');
+    },
+    tagType: 'warning',
+  },
+  REFUND_RELEASE: {
+    get label() {
+      return t('commerce.entrySource.refundRelease');
+    },
+    tagType: 'info',
+  },
+  REDEMPTION: {
+    get label() {
+      return t('commerce.entrySource.redemption');
+    },
+    tagType: 'warning',
+  },
+  MANUAL: {
+    get label() {
+      return t('commerce.entrySource.manual');
+    },
+    tagType: 'primary',
+  },
+  REVERSAL: {
+    get label() {
+      return t('commerce.entrySource.reversal');
+    },
+    tagType: 'success',
+  },
+};
+
+export const entrySourceMeta = (source?: string): StatusBadgeMeta => {
+  const entry = source ? ENTRY_SOURCE_META[source as EntrySource] : undefined;
+  return entry
+    ? { label: entry.label, tagType: entry.tagType }
+    : { label: source || '—', tagType: 'info' };
+};
+
+export const FULFILLMENT_STATUS_META: Record<
+  FulfillmentStatus,
+  StatusBadgeMeta & { adminHint: string }
+> = {
+  DISPATCH_PENDING: {
+    get label() {
+      return t('commerce.fulfillmentStatus.dispatchPending');
+    },
+    tagType: 'info',
+    get hint() {
+      return t('commerce.fulfillmentStatus.dispatchPendingHint');
+    },
+    get adminHint() {
+      return t('commerce.fulfillmentStatus.adminDispatchPendingHint');
+    },
+  },
+  PROCESSING: {
+    get label() {
+      return t('commerce.fulfillmentStatus.processing');
+    },
+    tagType: 'primary',
+    get hint() {
+      return t('commerce.fulfillmentStatus.processingHint');
+    },
+    get adminHint() {
+      return t('commerce.fulfillmentStatus.adminProcessingHint');
+    },
+  },
+  UNCERTAIN: {
+    get label() {
+      return t('commerce.fulfillmentStatus.uncertain');
+    },
+    tagType: 'warning',
+    get hint() {
+      return t('commerce.fulfillmentStatus.uncertainHint');
+    },
+    get adminHint() {
+      return t('commerce.fulfillmentStatus.adminUncertainHint');
+    },
+  },
+  DELIVERED: {
+    get label() {
+      return t('commerce.fulfillmentStatus.delivered');
+    },
+    tagType: 'success',
+    get hint() {
+      return t('commerce.fulfillmentStatus.deliveredHint');
+    },
+    get adminHint() {
+      return t('commerce.fulfillmentStatus.adminDeliveredHint');
+    },
+  },
+  NOT_DELIVERED: {
+    get label() {
+      return t('commerce.fulfillmentStatus.notDelivered');
+    },
+    tagType: 'danger',
+    get hint() {
+      return t('commerce.fulfillmentStatus.notDeliveredHint');
+    },
+    get adminHint() {
+      return t('commerce.fulfillmentStatus.adminNotDeliveredHint');
+    },
+  },
+};
+
+export const fulfillmentStatusMeta = (status?: string, personal = true): StatusBadgeMeta => {
+  const key = status ?? 'DELIVERED';
+  if (!Object.prototype.hasOwnProperty.call(FULFILLMENT_STATUS_META, key)) {
+    return {
+      label: t('commerce.fulfillmentStatus.unknown'),
+      tagType: 'info',
+      hint: t('commerce.fulfillmentStatus.unknownHint'),
+    };
+  }
+  const entry = FULFILLMENT_STATUS_META[key as FulfillmentStatus];
+  return {
+    label: entry.label,
+    tagType: entry.tagType,
+    hint: personal ? entry.hint : entry.adminHint,
+  };
+};
+
+export const orderFulfillmentMeta = (
+  order?: Pick<Order, 'fulfillment_status' | 'renewal_status' | 'reservation'>,
+  personal = true
+): StatusBadgeMeta => {
+  if (order?.fulfillment_status === 'DELIVERED' && order.renewal_status === 'RENEWED') {
+    return { label: t('commerce.renewal.renewed'), tagType: 'success' };
+  }
+  if (
+    order?.fulfillment_status === 'UNCERTAIN' &&
+    order.renewal_status === 'PENDING_VERIFICATION'
+  ) {
+    return {
+      ...fulfillmentStatusMeta(order.fulfillment_status, personal),
+      label: t('commerce.renewal.pendingVerification'),
+    };
+  }
+  if (order?.fulfillment_status === 'DELIVERED' && order.reservation) {
+    return { label: t('commerce.renewal.delivered'), tagType: 'success' };
+  }
+  if (
+    order?.fulfillment_status === 'PROCESSING' &&
+    order.renewal_status === 'RESERVED' &&
+    order.reservation
+  ) {
+    return {
+      label: t('commerce.renewal.reserved'),
+      tagType: 'primary',
+      hint: t('commerce.renewal.reservedHint'),
+    };
+  }
+  if (
+    order?.renewal_status === 'PENDING_CONFIRMATION' &&
+    (order.fulfillment_status === 'DISPATCH_PENDING' || order.fulfillment_status === 'PROCESSING')
+  ) {
+    return {
+      label: t('commerce.renewal.pending'),
+      tagType: 'info',
+      hint: t('commerce.renewal.pendingHint'),
+    };
+  }
+  return fulfillmentStatusMeta(order?.fulfillment_status, personal);
+};
+
+export const formatEpoch = (value?: number) =>
+  value && Number.isSafeInteger(value) && dayjs.unix(value).isValid()
+    ? dayjs.unix(value).format('YYYY-MM-DD HH:mm:ss')
+    : '—';
+
+export const purchaseActionText = (preview?: VpnPurchasePreview | null) =>
+  preview?.action === 'activate'
+    ? t('commerce.renewal.activate')
+    : preview?.action === 'renew'
+    ? t('commerce.renewal.renew')
+    : t('commerce.renewal.viewPlan');
+
+export const purchaseReasonText = (preview?: VpnPurchasePreview | null) => {
+  switch (preview?.reason) {
+    case 'plan_conflict':
+      return t('commerce.renewal.planConflict');
+    case 'plan_change_scheduled':
+      return t('commerce.renewal.planChangeScheduled');
+    case 'product_conflict':
+      return t('commerce.renewal.productConflict');
+    case 'product_unknown':
+      return t('commerce.renewal.productUnknown');
+    case 'reservation_pending':
+      return t('commerce.renewal.reservationPending');
+    case 'subscription_pending':
+    case 'account_pending':
+      return t('commerce.renewal.purchasePending');
+    default:
+      return preview?.reason ? t('commerce.renewal.purchaseUnavailable') : '';
+  }
+};
+
+export const settlementRefundMeta = (status?: OrderDetail['order']['settlement_status']) => {
+  if (status === 'REFUNDED') {
+    return {
+      label: t('commerce.orders.pointsRefunded'),
+      hint: t('commerce.orders.pointsRefundedHint'),
+      tagType: 'success' as const,
+    };
+  }
+  if (status === 'REFUND_PENDING') {
+    return {
+      label: t('commerce.orders.pointsRefundPending'),
+      hint: t('commerce.orders.pointsRefundPendingHint'),
+      tagType: 'warning' as const,
+    };
+  }
+};
+
+export const formatTroubleshootSummary = (detail: OrderDetail, statusLabel: string): string => {
+  const displayName =
+    detail.order.buyer_name || detail.order.translations?.buyer_id?.items?.[0]?.label;
+  const buyerParts = [displayName, detail.order.buyer_account].filter(Boolean).join(' ');
+  const buyerValue = buyerParts
+    ? `${buyerParts} (${detail.order.buyer_id})`
+    : detail.order.buyer_id;
+  const lines = [
+    t('commerce.orders.troubleshootOrderNo', { value: detail.order.order_no }),
+    t('commerce.orders.troubleshootStatus', {
+      label: statusLabel,
+      code: detail.order.fulfillment_status ?? 'DELIVERED',
+    }),
+    t('commerce.orders.troubleshootItem', {
+      product: detail.item.product_name,
+      sku: detail.item.sku_name,
+      qty: detail.item.quantity,
+    }),
+    t('commerce.orders.troubleshootBuyer', { value: buyerValue }),
+  ];
+  if (detail.fulfillment?.id) {
+    lines.push(t('commerce.orders.troubleshootFulfillmentId', { value: detail.fulfillment.id }));
+  }
+  if (detail.fulfillment?.failure_code) {
+    lines.push(
+      t('commerce.orders.troubleshootFailureCode', { value: detail.fulfillment.failure_code })
+    );
+  }
+  if (detail.settlement_id) {
+    lines.push(t('commerce.orders.troubleshootSettlementId', { value: detail.settlement_id }));
+  }
+  if (detail.asset_entry_id) {
+    lines.push(t('commerce.orders.troubleshootEntryId', { value: detail.asset_entry_id }));
+  }
+  return lines.join('\n');
+};
+
+export interface OrderStatusTabItem {
+  name: string;
+  label: string;
+  count: number | undefined;
+  badgeType: TagProps['type'];
+  dotClass: string;
+}
+
+export const buildOrderStatusTabs = (counts?: OrderStatusCounts): OrderStatusTabItem[] => [
+  {
+    name: 'ALL',
+    label: t('commerce.orders.allStatuses'),
+    count: counts?.all,
+    badgeType: 'info',
+    dotClass: '',
+  },
+  {
+    name: 'DELIVERED',
+    label: fulfillmentStatusMeta('DELIVERED').label,
+    count: counts?.delivered,
+    badgeType: 'info',
+    dotClass: 'order-tab-dot--success',
+  },
+  {
+    name: 'PROCESSING',
+    label: fulfillmentStatusMeta('PROCESSING').label,
+    count: counts?.processing,
+    badgeType: 'info',
+    dotClass: 'order-tab-dot--primary',
+  },
+  {
+    name: 'DISPATCH_PENDING',
+    label: fulfillmentStatusMeta('DISPATCH_PENDING').label,
+    count: counts?.dispatch_pending,
+    badgeType: 'info',
+    dotClass: 'order-tab-dot--info',
+  },
+  {
+    name: 'UNCERTAIN',
+    label: fulfillmentStatusMeta('UNCERTAIN').label,
+    count: counts?.uncertain,
+    badgeType: (counts?.uncertain ?? 0) > 0 ? 'warning' : 'info',
+    dotClass: 'order-tab-dot--warning',
+  },
+  {
+    name: 'NOT_DELIVERED',
+    label: fulfillmentStatusMeta('NOT_DELIVERED').label,
+    count: counts?.not_delivered,
+    badgeType: (counts?.not_delivered ?? 0) > 0 ? 'danger' : 'info',
+    dotClass: 'order-tab-dot--danger',
+  },
+];
+
+export const DELIVERY_TYPE_META: Record<string, StatusBadgeMeta> = {
+  SERVICE: {
+    get label() {
+      return t('commerce.deliveryType.service');
+    },
+    tagType: 'primary',
+  },
+  CARD: {
+    get label() {
+      return t('commerce.deliveryType.card');
+    },
+    tagType: 'success',
+  },
+  FILE: {
+    get label() {
+      return t('commerce.deliveryType.file');
+    },
+    tagType: 'info',
+  },
+};
+
+export const deliveryTypeMeta = (type?: string): StatusBadgeMeta => {
+  const entry = type ? DELIVERY_TYPE_META[type] : undefined;
+  return entry
+    ? { label: entry.label, tagType: entry.tagType }
+    : { label: type || '—', tagType: 'info' };
+};
+
+const INTEGER_PATTERN = /^-?\d+$/;
+
+const parseBigIntSafe = (raw?: string | number | null): bigint | null => {
+  if (raw === null || raw === undefined) return null;
+  const text = String(raw).trim();
+  if (!INTEGER_PATTERN.test(text)) return null;
+  try {
+    return BigInt(text);
+  } catch {
+    return null;
+  }
+};
+
+export const pointsSign = (raw?: string | number | null): -1 | 0 | 1 => {
+  const val = parseBigIntSafe(raw);
+  if (val === null || val === 0n) return 0;
+  return val > 0n ? 1 : -1;
+};
+
+export const formatSignedPoints = (raw?: string | number | null): string => {
+  const val = parseBigIntSafe(raw);
+  if (val === null) return raw ? String(raw) : '—';
+  if (val > 0n) return `+${val.toString()}`;
+  return val.toString();
+};
+
+const groupBigIntDigits = (val: bigint): string => {
+  const negative = val < 0n;
+  const digits = (negative ? -val : val).toString();
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return negative ? `-${grouped}` : grouped;
+};
+
+export const formatPoints = (raw?: string | number | null): string => {
+  const val = parseBigIntSafe(raw);
+  if (val === null) return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '—';
+  return groupBigIntDigits(val);
+};
+
+export const formatSignedPointsGrouped = (raw?: string | number | null): string => {
+  const val = parseBigIntSafe(raw);
+  if (val === null) return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '—';
+  const grouped = groupBigIntDigits(val);
+  return val > 0n ? `+${grouped}` : grouped;
+};
+
+export const shortenSnowflakeId = (raw?: string | null): string => {
+  const value = raw?.trim();
+  if (!value) return '—';
+  if (value.length <= 12) return value;
+  return `${value.slice(0, 6)}…${value.slice(-4)}`;
+};
+
+export const pointsShortfall = (price?: string | null, available?: string | null): string => {
+  const p = parseBigIntSafe(price);
+  const a = parseBigIntSafe(available);
+  if (p === null || a === null || p <= a) return '';
+  return (p - a).toString();
+};
+
+export const remainingPoints = (available?: string | null, cost?: string | null): string | null => {
+  const a = parseBigIntSafe(available);
+  const c = parseBigIntSafe(cost);
+  if (a === null || c === null) return null;
+  return (a - c).toString();
+};
+
+export const formatDateTime = (value?: string | null): string => {
+  if (!value) return '—';
+  const parsed = dayjs(value);
+  return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm:ss') : value;
+};
+
+export const copyText = async (value?: string | null): Promise<boolean> => {
+  if (!value || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
+    return false;
+  }
+  try {
+    await navigator.clipboard.writeText(value);
+    return true;
+  } catch {
+    return false;
+  }
+};

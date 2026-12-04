@@ -27,9 +27,15 @@
     <div v-loading="loading" class="app-dialog__body">
       <slot v-if="!failed" />
       <slot v-else name="failed" :retry="handleRetry">
-        <el-result status="error" title="内容加载失败" sub-title="旧内容已清空，请重新加载后继续">
+        <el-result
+          status="error"
+          :title="t('common.loadFailed')"
+          :sub-title="t('common.loadFailedHint')"
+        >
           <template #extra>
-            <el-button type="primary" :disabled="loading" @click="handleRetry">重新加载</el-button>
+            <el-button type="primary" :disabled="loading" @click="handleRetry">
+              {{ t('common.reload') }}
+            </el-button>
           </template>
         </el-result>
       </slot>
@@ -46,6 +52,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useOverlayCloseGuard } from '@/composables/useOverlayCloseGuard';
 
 type DialogSize = 'sm' | 'md' | 'lg';
@@ -87,6 +94,7 @@ const emit = defineEmits<{
   close: [];
 }>();
 
+const { t } = useI18n();
 const { canClose } = useOverlayCloseGuard({
   submitting: () => props.submitting,
   dirty: () => props.dirty,
@@ -124,6 +132,7 @@ const handleRetry = () => {
   max-width: calc(100vw - 32px);
   flex-direction: column;
   overflow: hidden;
+  border: 1px solid var(--saber-overlay-border);
   border-radius: var(--saber-radius-overlay, var(--el-border-radius-base));
   background: var(--saber-surface-overlay);
   box-shadow: var(--saber-shadow-overlay);
@@ -139,9 +148,23 @@ const handleRetry = () => {
   margin-right: 0;
 }
 
+.app-dialog .el-dialog__headerbtn {
+  top: var(--saber-space-3);
+  right: var(--saber-space-4);
+  width: 32px;
+  height: 32px;
+  border-radius: var(--saber-radius-control);
+  transition: background-color var(--saber-motion-fast), color var(--saber-motion-fast);
+}
+
+.app-dialog .el-dialog__headerbtn:hover {
+  background: var(--saber-surface-muted);
+}
+
 .app-dialog__header {
   min-width: 0;
-  padding-right: var(--saber-space-7);
+  flex: 1 1 auto;
+  padding-right: var(--saber-space-6);
 }
 
 .app-dialog__title-row,
@@ -161,17 +184,17 @@ const handleRetry = () => {
 
 .app-dialog__title {
   color: var(--saber-text-primary);
-  font-size: 16px;
+  font-size: var(--saber-font-size-lg);
   font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0;
+  line-height: var(--saber-line-height-tight);
+  letter-spacing: var(--saber-tracking-tight);
 }
 
 .app-dialog__subtitle {
   margin-top: var(--saber-space-1);
   color: var(--saber-text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-tight);
 }
 
 .app-dialog .el-dialog__body {
@@ -183,6 +206,10 @@ const handleRetry = () => {
 
 .app-dialog__body {
   min-height: 96px;
+}
+
+.app-dialog__body > .el-alert {
+  margin-bottom: var(--saber-space-4);
 }
 
 .app-dialog .el-dialog__footer {

@@ -1,6 +1,6 @@
 export default [
   {
-    label: "通用图标",
+    labelKey: "common.iconGeneral",
     list: [
       "iconfont iconicon_roundadd",
       "iconfont iconicon_compile",
@@ -69,7 +69,7 @@ export default [
     ]
   },
   {
-    label: "系统图标",
+    labelKey: "common.iconSystem",
     list: [
       "iconfont icon-zhongyingwen",
       "iconfont icon-caidan",

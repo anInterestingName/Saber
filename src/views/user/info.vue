@@ -1,503 +1,1753 @@
 <template>
-  <page-container layout="content">
-    <div>
-      <basic-container>
-        <el-tabs v-model="activeTab" @tab-change="handleTabChange">
-          <!-- 个人信息 Tab -->
-          <el-tab-pane label="个人信息" name="info">
-            <el-form ref="infoFormRef" :model="infoForm" label-width="100px">
-              <el-form-item label="头像">
-                <div class="avatar-upload-container">
-                  <div class="avatar-wrapper" v-if="infoForm.avatar">
-                    <img :src="infoForm.avatar" alt="用户头像" class="avatar" />
-                    <div class="avatar-overlay">
-                      <el-icon class="avatar-action" @click="previewAvatar"><View /></el-icon>
-                      <el-icon class="avatar-action" @click="deleteAvatar"><Delete /></el-icon>
-                    </div>
-                  </div>
-                  <el-upload
-                    v-else
-                    class="avatar-uploader"
-                    action="/api/blade-resource/oss/endpoint/put-file"
-                    :headers="uploadHeaders"
-                    :show-file-list="false"
-                    :on-success="handleAvatarSuccess"
-                    :before-upload="beforeAvatarUpload"
-                    accept=".jpg,.jpeg,.png,.gif"
-                  >
-                    <el-icon class="avatar-uploader-icon"><Plus /></el-icon>
-                  </el-upload>
-                  <div class="el-upload__tip">支持 JPG/PNG/GIF 格式，文件大小不超过 1MB</div>
-                </div>
-              </el-form-item>
-              <el-form-item label="姓名">
-                <el-input v-model="infoForm.realName" placeholder="请输入姓名">
-                  <template #prefix>
-                    <el-icon><Bell /></el-icon>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item label="用户名">
-                <el-input v-model="infoForm.name" placeholder="请输入用户名">
-                  <template #prefix>
-                    <el-icon><User /></el-icon>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item label="手机号">
-                <el-input v-model="infoForm.phone" placeholder="请输入手机号">
-                  <template #prefix>
-                    <el-icon><Iphone /></el-icon>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item label="邮箱">
-                <el-input v-model="infoForm.email" placeholder="请输入邮箱">
-                  <template #prefix>
-                    <el-icon><Message /></el-icon>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item>
-                <div class="button-group">
-                  <el-button type="primary" @click="submitInfo" :loading="loading">
-                    <el-icon><Check /></el-icon>
-                    <span>提交</span>
-                  </el-button>
-                  <el-button @click="resetForm">
-                    <el-icon><RefreshRight /></el-icon>
-                    <span>清空</span>
-                  </el-button>
-                </div>
-              </el-form-item>
-            </el-form>
-          </el-tab-pane>
+  <page-container layout="content" :title="t('userProfile.title')" :show-breadcrumb="false">
+    <template #actions>
+      <el-button :loading="loading" :disabled="saving || uploading" @click="loadAll">
+        {{ t('userProfile.refreshProfile') }}
+      </el-button>
+    </template>
 
-          <!-- 修改密码 Tab -->
-          <el-tab-pane label="修改密码" name="password">
-            <el-form ref="passwordFormRef" :model="passwordForm" label-width="100px">
-              <el-form-item label="原密码">
-                <el-input
-                  v-model="passwordForm.oldPassword"
-                  type="password"
-                  placeholder="请输入原密码"
-                  show-password
-                >
-                  <template #prefix>
-                    <el-icon><Lock /></el-icon>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item label="新密码">
-                <el-input
-                  v-model="passwordForm.newPassword"
-                  type="password"
-                  placeholder="请输入新密码"
-                  show-password
-                >
-                  <template #prefix>
-                    <el-icon><Lock /></el-icon>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item label="确认密码">
-                <el-input
-                  v-model="passwordForm.newPassword1"
-                  type="password"
-                  placeholder="请确认新密码"
-                  show-password
-                >
-                  <template #prefix>
-                    <el-icon><Lock /></el-icon>
-                  </template>
-                </el-input>
-              </el-form-item>
-              <el-form-item>
-                <div class="button-group">
-                  <el-button type="primary" @click="submitPassword" :loading="loading">
-                    <el-icon><Check /></el-icon>
-                    <span>提交</span>
+    <div class="user-center">
+      <!-- 顶部纯用户身份概览卡 -->
+      <section class="user-hero" aria-label="Profile overview">
+        <div class="user-hero__identity">
+          <div class="user-hero__avatar-wrap">
+            <img
+              v-if="avatarPreview"
+              :src="avatarPreview"
+              class="user-hero__avatar"
+              :alt="t('userProfile.avatar')"
+            />
+            <brand-mark
+              v-else
+              class="user-hero__avatar user-hero__avatar--mark"
+              :label="t('userProfile.avatar')"
+            />
+            <el-upload
+              class="user-hero__avatar-trigger"
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              :show-file-list="false"
+              :before-upload="handleAvatarUpload"
+              :disabled="loading || saving || uploading"
+            >
+              <button
+                type="button"
+                class="user-hero__avatar-overlay"
+                :aria-label="t('userProfile.uploadAvatarAria')"
+                :disabled="loading || saving || uploading"
+              >
+                <el-icon><Camera /></el-icon>
+              </button>
+            </el-upload>
+          </div>
+
+          <div class="user-hero__summary">
+            <div class="user-hero__name-row">
+              <h2 class="user-hero__name">{{ displayName }}</h2>
+              <el-tag type="primary" size="small" effect="light">
+                {{ roleSummary }}
+              </el-tag>
+              <el-tag
+                :type="profileStatus === 1 ? 'success' : 'danger'"
+                size="small"
+                effect="light"
+              >
+                {{ statusLabel }}
+              </el-tag>
+            </div>
+
+            <div class="user-hero__meta">
+              <button
+                v-if="profileForm.account"
+                type="button"
+                class="user-chip"
+                :aria-label="t('userProfile.copyAria', { label: t('userProfile.account') })"
+                @click="copyValue(profileForm.account)"
+              >
+                <span class="user-chip__label">{{ t('userProfile.account') }}</span>
+                <span class="user-chip__value">{{ profileForm.account }}</span>
+                <el-icon><CopyDocument /></el-icon>
+              </button>
+
+              <button
+                v-if="profileForm.tenantId"
+                type="button"
+                class="user-chip"
+                :aria-label="t('userProfile.copyAria', { label: t('userProfile.tenantId') })"
+                @click="copyValue(profileForm.tenantId)"
+              >
+                <span class="user-chip__label">{{ t('userProfile.tenantId') }}</span>
+                <span class="user-chip__value">{{ profileForm.tenantId }}</span>
+                <el-icon><CopyDocument /></el-icon>
+              </button>
+
+              <span
+                v-if="!emailBindingLoading && !emailBindingFailed"
+                class="user-chip user-chip--static"
+                :class="{ 'is-verified': Boolean(boundEmail) }"
+              >
+                <el-icon><Message /></el-icon>
+                <span class="user-chip__value">
+                  {{ boundEmail || t('userProfile.secEmailUnbound') }}
+                </span>
+              </span>
+            </div>
+          </div>
+
+          <div class="user-hero__actions">
+            <el-upload
+              accept="image/png,image/jpeg,image/webp,image/gif"
+              :show-file-list="false"
+              :before-upload="handleAvatarUpload"
+              :disabled="loading || saving || uploading"
+            >
+              <el-button size="small" :loading="uploading" :disabled="loading || saving">
+                {{ t('userProfile.uploadAvatar') }}
+              </el-button>
+            </el-upload>
+            <span class="avatar-hint">{{ t('userProfile.avatarHint') }}</span>
+          </div>
+        </div>
+        <el-alert
+          v-if="avatarDirty"
+          class="user-card__alert"
+          :title="t('userProfile.avatarUnsavedHint')"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+      </section>
+
+      <!-- 主体双栏：左侧 3 组用户导航 + 右侧卡片栈 -->
+      <div class="user-layout">
+        <aside class="user-nav" :aria-label="t('userProfile.title')">
+          <button
+            v-for="item in navItems"
+            :key="item.key"
+            type="button"
+            class="user-nav__item"
+            :class="{ 'is-active': activeSection === item.key }"
+            :aria-current="activeSection === item.key ? 'page' : undefined"
+            @click="activeSection = item.key"
+          >
+            <el-icon class="user-nav__icon"><component :is="item.icon" /></el-icon>
+            <span class="user-nav__text">
+              <strong>{{ t(item.labelKey) }}</strong>
+              <span>{{ t(item.descKey) }}</span>
+            </span>
+          </button>
+        </aside>
+
+        <div class="user-content">
+          <!-- 1. 基本资料 -->
+          <template v-if="activeSection === 'profile'">
+            <section class="user-card">
+              <header class="user-card__header">
+                <h3>{{ t('userProfile.profileCardTitle') }}</h3>
+                <p>{{ t('userProfile.profileCardDesc') }}</p>
+              </header>
+              <el-form
+                ref="profileRef"
+                class="user-form"
+                :model="profileForm"
+                :rules="profileRules"
+                label-position="top"
+                :disabled="loading || saving || uploading"
+                @submit.prevent="saveProfile"
+              >
+                <div class="user-form__grid">
+                  <el-form-item :label="t('userProfile.nickname')" prop="name">
+                    <el-input
+                      v-model="profileForm.name"
+                      maxlength="20"
+                      clearable
+                      :placeholder="t('userProfile.nicknamePlaceholder')"
+                    />
+                  </el-form-item>
+                  <el-form-item :label="t('userProfile.realName')" prop="realName">
+                    <el-input
+                      v-model="profileForm.realName"
+                      maxlength="20"
+                      clearable
+                      :placeholder="t('userProfile.realNamePlaceholder')"
+                    />
+                  </el-form-item>
+                  <el-form-item
+                    class="user-form__span-2"
+                    :label="t('userProfile.phone')"
+                    prop="phone"
+                  >
+                    <el-input
+                      v-model="profileForm.phone"
+                      maxlength="20"
+                      clearable
+                      :placeholder="t('userProfile.phonePlaceholder')"
+                    />
+                  </el-form-item>
+                </div>
+                <div class="user-form__footer">
+                  <el-button
+                    :disabled="loading || saving || uploading"
+                    @click="resetProfileForm"
+                  >
+                    {{ t('userProfile.resetProfile') }}
                   </el-button>
-                  <el-button @click="resetForm">
-                    <el-icon><RefreshRight /></el-icon>
-                    <span>清空</span>
+                  <el-button
+                    type="primary"
+                    native-type="submit"
+                    :loading="saving"
+                    :disabled="loading || uploading"
+                  >
+                    {{ t('userProfile.saveProfile') }}
                   </el-button>
                 </div>
-              </el-form-item>
-            </el-form>
-          </el-tab-pane>
-        </el-tabs>
-      </basic-container>
-      <!-- 头像预览组件 -->
-      <el-image-viewer
-        v-if="showAvatarPreview"
-        :url-list="avatarPreviewList"
-        :initial-index="0"
-        :hide-on-click-modal="true"
-        :teleported="true"
-        @close="showAvatarPreview = false"
-      />
+              </el-form>
+            </section>
+
+            <section class="user-card">
+              <detail-section
+                :title="t('userProfile.identityTitle')"
+                :description="t('userProfile.identityDesc')"
+                variant="bordered"
+                :columns="2"
+                :divided="false"
+              >
+                <field-value
+                  :label="t('userProfile.account')"
+                  :value="profileForm.account"
+                  mono
+                  copyable
+                />
+                <field-value
+                  :label="t('userProfile.tenantId')"
+                  :value="profileForm.tenantId"
+                  mono
+                  copyable
+                />
+                <field-value
+                  :label="t('userProfile.userId')"
+                  :value="profileId"
+                  mono
+                  copyable
+                />
+                <field-value :label="t('userProfile.roles')" :value="roleSummary" />
+                <field-value :label="t('userProfile.status')">
+                  <el-tag
+                    :type="profileStatus === 1 ? 'success' : 'danger'"
+                    size="small"
+                    effect="light"
+                  >
+                    {{ statusLabel }}
+                  </el-tag>
+                </field-value>
+                <field-value :label="t('userProfile.emailStatus')" mono>
+                  {{ boundEmail || t('userProfile.secEmailUnbound') }}
+                </field-value>
+              </detail-section>
+            </section>
+          </template>
+
+          <!-- 2. 账号与安全 -->
+          <template v-else-if="activeSection === 'security'">
+            <div class="security-strip">
+              <div class="security-strip__item">
+                <span class="security-strip__label">{{ t('userProfile.secEmailLabel') }}</span>
+                <strong
+                  class="security-strip__value"
+                  :class="{ 'is-ok': Boolean(boundEmail) }"
+                >
+                  {{
+                    emailBindingLoading
+                      ? t('common.loading')
+                      : boundEmail
+                      ? t('userProfile.secEmailBound')
+                      : t('userProfile.secEmailUnbound')
+                  }}
+                </strong>
+              </div>
+              <div class="security-strip__item">
+                <span class="security-strip__label">{{ t('userProfile.secPasswordLabel') }}</span>
+                <strong class="security-strip__value is-ok">
+                  {{ t('userProfile.secPasswordProtected') }}
+                </strong>
+              </div>
+              <div class="security-strip__item">
+                <span class="security-strip__label">{{ t('userProfile.secSessionLabel') }}</span>
+                <strong class="security-strip__value">{{ sessionBadgeText }}</strong>
+              </div>
+            </div>
+
+            <section class="user-card">
+              <div class="security-email-row">
+                <div class="security-email-row__info">
+                  <h3>{{ t('userProfile.emailCardTitle') }}</h3>
+                  <p>{{ t('userProfile.emailCardDesc') }}</p>
+                  <div v-if="emailBindingLoading" class="security-email-row__status">
+                    {{ t('login.emailBindingLoading') }}
+                  </div>
+                  <div v-else-if="emailBindingFailed" class="security-email-row__status is-error">
+                    <span>{{ t('userProfile.emailLoadFailed') }}</span>
+                    <el-button link type="primary" @click="loadEmailBinding">
+                      {{ t('login.emailRetry') }}
+                    </el-button>
+                  </div>
+                  <div v-else-if="boundEmail" class="security-email-row__badge">
+                    <el-icon><CircleCheck /></el-icon>
+                    <span class="saber-mono">{{
+                      t('userProfile.emailBoundText', { email: boundEmail })
+                    }}</span>
+                  </div>
+                  <p v-else class="security-email-row__unbound">
+                    {{ t('userProfile.emailUnboundText') }}
+                  </p>
+                </div>
+                <el-button
+                  type="primary"
+                  plain
+                  :disabled="!emailEnabled"
+                  @click="openEmailDialog"
+                >
+                  {{ t('userProfile.manageLoginEmail') }}
+                </el-button>
+              </div>
+              <el-alert
+                v-if="!emailConfigLoading && !emailEnabled"
+                class="user-card__alert"
+                :title="emailConfigFailed ? t('login.emailConfigFailed') : t('login.emailDisabled')"
+                type="info"
+                :closable="false"
+              />
+            </section>
+
+            <section class="user-card">
+              <header class="user-card__header">
+                <h3>{{ t('userProfile.passwordCardTitle') }}</h3>
+                <p>{{ t('userProfile.passwordCardDesc') }}</p>
+              </header>
+              <el-form
+                ref="passwordRef"
+                class="user-form user-form--narrow"
+                :model="password"
+                :rules="passwordRules"
+                label-position="top"
+                :disabled="savingPassword"
+                @submit.prevent="savePassword"
+              >
+                <input
+                  type="text"
+                  name="username"
+                  :value="profileForm.account"
+                  autocomplete="username"
+                  hidden
+                  readonly
+                />
+                <el-form-item :label="t('userProfile.oldPassword')" prop="oldPassword">
+                  <el-input
+                    id="change-password-current"
+                    v-model="password.oldPassword"
+                    name="current-password"
+                    type="password"
+                    show-password
+                    autocomplete="current-password"
+                  />
+                </el-form-item>
+                <el-form-item :label="t('userProfile.newPassword')" prop="newPassword">
+                  <el-input
+                    id="change-password-new"
+                    v-model="password.newPassword"
+                    name="new-password"
+                    type="password"
+                    show-password
+                    autocomplete="new-password"
+                  />
+                  <ul class="password-rules">
+                    <li :class="{ 'is-met': passwordEvaluation.lengthOk }">
+                      <el-icon><CircleCheck /></el-icon>
+                      <span>{{ t('userProfile.passwordRuleLength') }}</span>
+                    </li>
+                    <li :class="{ 'is-met': passwordEvaluation.mixOk }">
+                      <el-icon><CircleCheck /></el-icon>
+                      <span>{{ t('userProfile.passwordRuleMix') }}</span>
+                    </li>
+                    <li :class="{ 'is-met': passwordEvaluation.distinctOk }">
+                      <el-icon><CircleCheck /></el-icon>
+                      <span>{{ t('userProfile.passwordRuleDistinct') }}</span>
+                    </li>
+                  </ul>
+                </el-form-item>
+                <el-form-item :label="t('userProfile.confirmPassword')" prop="confirmation">
+                  <el-input
+                    id="change-password-confirm"
+                    v-model="password.confirmation"
+                    name="confirm-password"
+                    type="password"
+                    show-password
+                    autocomplete="new-password"
+                  />
+                </el-form-item>
+                <div class="user-form__actions">
+                  <el-button type="primary" native-type="submit" :loading="savingPassword">
+                    {{ t('userProfile.changePassword') }}
+                  </el-button>
+                </div>
+              </el-form>
+            </section>
+
+            <section class="user-card">
+              <header class="user-card__header">
+                <h3>{{ t('userProfile.sessionCardTitle') }}</h3>
+                <p>{{ t('userProfile.sessionCardDesc') }}</p>
+              </header>
+              <div class="session-row">
+                <div class="session-row__meta">
+                  <el-icon class="session-row__icon"><Monitor /></el-icon>
+                  <div>
+                    <strong>{{ sessionMethodTitle }}</strong>
+                    <span>{{
+                      t('userProfile.sessionTenantHint', { tenant: profileForm.tenantId || '-' })
+                    }}</span>
+                  </div>
+                </div>
+                <el-button type="danger" plain :loading="signingOut" @click="handleSignOut">
+                  {{ t('userProfile.signOut') }}
+                </el-button>
+              </div>
+            </section>
+          </template>
+
+          <!-- 3. 外观与偏好 -->
+          <template v-else>
+            <section class="user-card">
+              <header class="user-card__header">
+                <h3>{{ t('userProfile.themeCardTitle') }}</h3>
+                <p>{{ t('userProfile.themeCardDesc') }}</p>
+              </header>
+              <div class="theme-grid">
+                <button
+                  type="button"
+                  class="theme-option"
+                  :class="{ 'is-active': setting.theme === 'light' }"
+                  @click="setThemeMode('light')"
+                >
+                  <span class="theme-option__preview theme-option__preview--light">
+                    <i class="theme-option__sidebar" />
+                    <i class="theme-option__header" />
+                    <i class="theme-option__body" />
+                  </span>
+                  <strong>{{ t('userProfile.themeLightTitle') }}</strong>
+                  <span>{{ t('userProfile.themeLightDesc') }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="theme-option"
+                  :class="{ 'is-active': setting.theme === 'dark' }"
+                  @click="setThemeMode('dark')"
+                >
+                  <span class="theme-option__preview theme-option__preview--dark">
+                    <i class="theme-option__sidebar" />
+                    <i class="theme-option__header" />
+                    <i class="theme-option__body" />
+                  </span>
+                  <strong>{{ t('userProfile.themeDarkTitle') }}</strong>
+                  <span>{{ t('userProfile.themeDarkDesc') }}</span>
+                </button>
+                <button
+                  type="button"
+                  class="theme-option"
+                  :class="{ 'is-active': setting.theme === 'system' }"
+                  @click="setThemeMode('system')"
+                >
+                  <span class="theme-option__preview theme-option__preview--system">
+                    <i class="theme-option__sidebar" />
+                    <i class="theme-option__header" />
+                    <i class="theme-option__body" />
+                  </span>
+                  <strong>{{ t('userProfile.themeSystemTitle') }}</strong>
+                  <span>{{ t('userProfile.themeSystemDesc') }}</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="user-card">
+              <header class="user-card__header">
+                <h3>{{ t('userProfile.accentCardTitle') }}</h3>
+                <p>{{ t('userProfile.accentCardDesc') }}</p>
+              </header>
+              <div class="accent-swatches">
+                <el-tooltip
+                  v-for="item in primaryColorOptions"
+                  :key="item.value"
+                  :content="t(item.labelKey)"
+                  placement="top"
+                >
+                  <button
+                    type="button"
+                    class="accent-swatch"
+                    :class="{ 'is-active': setting.colorPrimary === item.value }"
+                    :style="{ '--swatch-color': item.value }"
+                    :aria-label="t(item.labelKey)"
+                    :aria-pressed="setting.colorPrimary === item.value"
+                    @click="setPrimaryColor(item.value)"
+                  >
+                    <el-icon v-if="setting.colorPrimary === item.value"><Check /></el-icon>
+                  </button>
+                </el-tooltip>
+              </div>
+              <div class="auth-preview">
+                <div class="auth-preview__float" aria-hidden="true">
+                  <div class="auth-preview__visual">
+                    <img class="auth-preview__photo" :src="gildedDunesUrl" alt="" />
+                    <div class="auth-preview__scrim" />
+                    <span class="auth-preview__brand">
+                      <brand-mark class="auth-preview__mark" />
+                    </span>
+                  </div>
+                  <div class="auth-preview__form">
+                    <div class="auth-preview__line auth-preview__line--short" />
+                    <div class="auth-preview__line" />
+                    <div class="auth-preview__line" />
+                    <div class="auth-preview__btn" />
+                  </div>
+                </div>
+                <span class="auth-preview__badge">{{ t('userProfile.authPreviewLabel') }}</span>
+              </div>
+            </section>
+
+            <section class="user-card">
+              <header class="user-card__header">
+                <h3>{{ t('userProfile.languageCardTitle') }}</h3>
+                <p>{{ t('userProfile.languageCardDesc') }}</p>
+              </header>
+              <div class="lang-choices">
+                <el-button
+                  :type="language === 'zh-cn' ? 'primary' : 'default'"
+                  :plain="language !== 'zh-cn'"
+                  @click="setLanguage('zh-cn')"
+                >
+                  {{ t('layout.langZhLabel') }}
+                </el-button>
+                <el-button
+                  :type="language === 'en' ? 'primary' : 'default'"
+                  :plain="language !== 'en'"
+                  @click="setLanguage('en')"
+                >
+                  {{ t('layout.langEnLabel') }}
+                </el-button>
+              </div>
+            </section>
+          </template>
+        </div>
+      </div>
     </div>
+
+    <app-dialog
+      v-model="emailDialogVisible"
+      size="sm"
+      :title="t('userProfile.emailDialogTitle')"
+      :subtitle="t('userProfile.emailDialogSubtitle')"
+      :submitting="emailBusy"
+      destroy-on-close
+      @closed="handleEmailDialogClosed"
+    >
+      <email-code-form
+        v-if="emailEnabled"
+        purpose="bind"
+        strict
+        :active="emailDialogVisible"
+        @busy-change="emailBusy = $event"
+      />
+      <div v-else class="email-dialog-fallback">
+        <p>{{ emailConfigFailed ? t('login.emailConfigFailed') : t('login.emailDisabled') }}</p>
+        <el-button :loading="emailConfigLoading" @click="loadEmailConfig">
+          {{ t('login.emailRetry') }}
+        </el-button>
+      </div>
+    </app-dialog>
   </page-container>
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
-import { ElForm, ElImageViewer, ElMessage, ElMessageBox } from 'element-plus';
+import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import { storeToRefs } from 'pinia';
 import {
-  Plus,
-  Bell,
-  User,
-  Iphone,
-  Message,
-  Lock,
+  Camera,
   Check,
-  RefreshRight,
-  View,
-  Delete,
+  CircleCheck,
+  CopyDocument,
+  Lock,
+  Message,
+  Monitor,
+  Setting,
+  User,
 } from '@element-plus/icons-vue';
-import { getUserInfo, updateInfo, updatePassword } from '@/api/system/user';
-import { getToken } from '@/utils/auth';
+import {
+  ElForm,
+  ElMessage,
+  ElMessageBox,
+  type FormRules,
+  type UploadRawFile,
+} from 'element-plus';
+import AppDialog from '@/components/app-dialog/main.vue';
+import BrandMark from '@/components/brand-mark/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import EmailCodeForm from '@/components/email-code-form/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import { useEmailLoginConfig } from '@/composables/useEmailLoginConfig';
+import { getEmailBinding } from '@/api/email';
+import { resolveResourceLink, uploadFile } from '@/api/resource/file';
+import { getUserInfo, updatePassword, updateUserInfo, type UserRecord } from '@/api/system/user';
+import type { AppLanguage } from '@/lang/locale';
+import { useCommonStore } from '@/store/common';
+import { useUserStore } from '@/store/user';
+import type { ThemeMode } from '@/types/setting';
+import { getAuthSession } from '@/utils/session';
+import { applyTheme, primaryColorOptions } from '@/utils/theme';
 
-// 个人信息表单模型
-interface UserInfoForm {
-  id: string;
-  avatar: string;
-  name: string;
-  realName: string;
-  phone: string;
-  email: string;
-}
+type UserSectionKey = 'profile' | 'security' | 'appearance';
 
-// 修改密码表单模型
-interface PasswordForm {
-  oldPassword: string;
-  newPassword: string;
-  newPassword1: string;
-}
+const router = useRouter();
+const userStore = useUserStore();
+const commonStore = useCommonStore();
+const { language, setting } = storeToRefs(commonStore);
+const { t } = useI18n();
 
-// 头像上传接口返回结构
-interface UploadResult {
-  data?: { link?: string } | string;
-}
+const activeSection = ref<UserSectionKey>('profile');
+const gildedDunesUrl = `${import.meta.env?.BASE_URL || '/'}img/auth-gilded-dunes.jpg`;
+const navItems = [
+  {
+    key: 'profile' as const,
+    icon: User,
+    labelKey: 'userProfile.tabs.profile',
+    descKey: 'userProfile.tabs.profileDesc',
+  },
+  {
+    key: 'security' as const,
+    icon: Lock,
+    labelKey: 'userProfile.tabs.security',
+    descKey: 'userProfile.tabs.securityDesc',
+  },
+  {
+    key: 'appearance' as const,
+    icon: Setting,
+    labelKey: 'userProfile.tabs.appearance',
+    descKey: 'userProfile.tabs.appearanceDesc',
+  },
+];
 
-// 标签页与加载状态
-const activeTab = ref('info');
 const loading = ref(false);
+const saving = ref(false);
+const uploading = ref(false);
+const savingPassword = ref(false);
+const signingOut = ref(false);
+const emailDialogVisible = ref(false);
+const emailBusy = ref(false);
 
-// 表单实例与模型
-const infoFormRef = ref<InstanceType<typeof ElForm>>();
-const passwordFormRef = ref<InstanceType<typeof ElForm>>();
-const infoForm = ref<UserInfoForm>({
-  id: '',
-  avatar: '',
+const boundEmail = ref('');
+const emailBindingLoading = ref(false);
+const emailBindingFailed = ref(false);
+let emailBindingRequest = 0;
+
+const {
+  enabled: emailEnabled,
+  loading: emailConfigLoading,
+  failed: emailConfigFailed,
+  load: loadEmailConfig,
+} = useEmailLoginConfig();
+
+const profileRef = ref<InstanceType<typeof ElForm>>();
+const passwordRef = ref<InstanceType<typeof ElForm>>();
+
+const profileId = ref('');
+const profileStatus = ref(1);
+const savedRecord = ref<UserRecord | null>(null);
+const savedAvatarPreview = ref('');
+
+const profileForm = ref({
+  tenantId: '',
+  account: '',
   name: '',
   realName: '',
+  avatar: '',
   phone: '',
-  email: '',
 });
-const passwordForm = ref<PasswordForm>({
-  oldPassword: '',
-  newPassword: '',
-  newPassword1: '',
+const avatarPreview = ref('');
+
+const password = ref({ oldPassword: '', newPassword: '', confirmation: '' });
+
+const displayName = computed(() => profileForm.value.name || profileForm.value.account || '-');
+const roleSummary = computed(() =>
+  userStore.roles.length > 0 ? userStore.roles.join(', ') : t('userProfile.noRoles')
+);
+const statusLabel = computed(() =>
+  profileStatus.value === 1 ? t('common.normal') : t('common.frozen')
+);
+const avatarDirty = computed(
+  () =>
+    Boolean(savedRecord.value) &&
+    profileForm.value.avatar !== (savedRecord.value?.avatar || '')
+);
+
+const authSession = computed(() => getAuthSession());
+const sessionBadgeText = computed(() => {
+  if (authSession.value?.authMethod === 'oidc') return t('userProfile.secSessionOidc');
+  if (authSession.value?.remembered) return t('userProfile.secSessionRemembered');
+  return t('userProfile.secSessionStandard');
+});
+const sessionMethodTitle = computed(() => {
+  if (authSession.value?.authMethod === 'oidc') return t('userProfile.sessionMethodOidc');
+  if (authSession.value?.authMethod === 'browser') return t('userProfile.sessionMethodBrowser');
+  return t('userProfile.sessionMethodStandard');
 });
 
-// 头像预览与上传请求头
-const showAvatarPreview = ref(false);
-const avatarPreviewList = ref<string[]>([]);
-const uploadHeaders = {
-  'Blade-Auth': `bearer ${getToken()}`,
-  'Blade-Requested-With': 'BladeHttpRequest',
-};
+const passwordEvaluation = computed(() => {
+  const value = password.value.newPassword || '';
+  const byteLength = new TextEncoder().encode(value).length;
+  const account = profileForm.value.account.trim().toLowerCase();
+  const email = boundEmail.value.trim().toLowerCase();
+  const normalized = value.trim().toLowerCase();
+  return {
+    lengthOk: byteLength >= 8 && byteLength <= 64,
+    mixOk: /[A-Za-z]/.test(value) && /\d/.test(value),
+    distinctOk:
+      Boolean(value) &&
+      (!account || normalized !== account) &&
+      (!email || normalized !== email),
+  };
+});
 
-// 加载用户信息
-const loadUserInfo = () => {
-  getUserInfo().then(res => {
-    const user = res.data.data;
-    infoForm.value = {
-      id: user.id,
-      avatar: user.avatar,
-      name: user.name,
-      realName: user.realName,
-      phone: user.phone,
-      email: user.email,
-    };
-  });
-};
-
-// 切换标签页
-const handleTabChange = (name: string | number) => {
-  if (name === 'info') {
-    loadUserInfo();
-  }
-};
-
-// 提交个人信息
-const submitInfo = () => {
-  loading.value = true;
-  updateInfo(infoForm.value).then(
-    res => {
-      if (res.data.success) {
-        ElMessage({
-          type: 'success',
-          message: '修改信息成功!',
-        });
-      } else {
-        ElMessage({
-          type: 'error',
-          message: res.data.msg,
-        });
-      }
-      loading.value = false;
+const profileRules = computed<FormRules>(() => ({
+  name: [{ required: true, message: t('userProfile.nicknameRequired'), trigger: 'blur' }],
+  phone: [
+    {
+      pattern: /^$|^1[3-9]\d{9}$/,
+      message: t('userProfile.phoneInvalid'),
+      trigger: 'blur',
     },
-    error => {
-      window.console.log(error);
-      loading.value = false;
+  ],
+}));
+
+const passwordRules = computed<FormRules>(() => ({
+  oldPassword: [{ required: true, message: t('userProfile.oldPasswordRequired'), trigger: 'blur' }],
+  newPassword: [{ required: true, message: t('userProfile.newPasswordRequired'), trigger: 'blur' }],
+  confirmation: [
+    { required: true, message: t('userProfile.confirmPasswordRequired'), trigger: 'blur' },
+  ],
+}));
+
+const applyProfile = async (record: UserRecord) => {
+  savedRecord.value = record;
+  profileId.value = record.id;
+  profileStatus.value = record.status;
+  profileForm.value = {
+    tenantId: record.tenantId,
+    account: record.account,
+    name: record.name,
+    realName: record.realName,
+    avatar: record.avatar || '',
+    phone: record.phone,
+  };
+  if (record.avatar) {
+    try {
+      avatarPreview.value = await resolveResourceLink(record.avatar);
+    } catch {
+      avatarPreview.value = record.avatar;
     }
-  );
-};
-
-// 修改密码
-const submitPassword = () => {
-  const { oldPassword, newPassword, newPassword1 } = passwordForm.value;
-  if (!oldPassword || !newPassword || !newPassword1) {
-    ElMessage.warning('请完整填写原密码、新密码与确认密码');
-    return;
-  }
-  if (newPassword !== newPassword1) {
-    ElMessage.warning('两次输入的新密码不一致');
-    return;
-  }
-  loading.value = true;
-  updatePassword(
-    passwordForm.value.oldPassword,
-    passwordForm.value.newPassword,
-    passwordForm.value.newPassword1
-  ).then(
-    res => {
-      if (res.data.success) {
-        ElMessage({
-          type: 'success',
-          message: '修改密码成功!',
-        });
-        // 清空密码表单
-        passwordForm.value = {
-          oldPassword: '',
-          newPassword: '',
-          newPassword1: '',
-        };
-      } else {
-        ElMessage({
-          type: 'error',
-          message: res.data.msg,
-        });
-      }
-      loading.value = false;
-    },
-    error => {
-      window.console.log(error);
-      loading.value = false;
-    }
-  );
-};
-
-// 头像上传成功回调
-const handleAvatarSuccess = (response: UploadResult) => {
-  if (response && response.data) {
-    infoForm.value.avatar = (response.data as { link?: string }).link || (response.data as string);
-  }
-};
-
-// 头像上传前校验
-const beforeAvatarUpload = (file: File) => {
-  const isValidType = ['image/jpeg', 'image/png', 'image/gif'].includes(file.type);
-  const isLt1M = file.size / 1024 < 1024;
-
-  if (!isValidType) {
-    ElMessage.error('上传头像只支持 JPG/PNG/GIF 格式!');
-  }
-  if (!isLt1M) {
-    ElMessage.error('上传头像大小不能超过 1MB!');
-  }
-  return isValidType && isLt1M;
-};
-
-// 预览头像
-const previewAvatar = () => {
-  if (infoForm.value.avatar) {
-    avatarPreviewList.value = [infoForm.value.avatar];
-    showAvatarPreview.value = true;
   } else {
-    ElMessage.warning('暂无头像可预览');
+    avatarPreview.value = '';
+  }
+  savedAvatarPreview.value = avatarPreview.value;
+};
+
+const resetProfileForm = () => {
+  if (!savedRecord.value) return;
+  profileForm.value = {
+    tenantId: savedRecord.value.tenantId,
+    account: savedRecord.value.account,
+    name: savedRecord.value.name,
+    realName: savedRecord.value.realName,
+    avatar: savedRecord.value.avatar || '',
+    phone: savedRecord.value.phone,
+  };
+  avatarPreview.value = savedAvatarPreview.value;
+  profileRef.value?.clearValidate();
+};
+
+const load = async () => {
+  if (loading.value) return;
+  loading.value = true;
+  try {
+    const record = (await getUserInfo()).data.data;
+    await applyProfile(record);
+    profileRef.value?.clearValidate();
+  } catch {
+    /* 统一显示接口错误，可刷新重试。 */
+  } finally {
+    loading.value = false;
   }
 };
 
-// 删除头像
-const deleteAvatar = () => {
-  ElMessageBox.confirm('确定要删除头像吗？', '提示', {
-    confirmButtonText: '确定',
-    cancelButtonText: '取消',
-    type: 'warning',
-  })
-    .then(() => {
-      infoForm.value.avatar = '';
-      ElMessage.success('头像已删除');
-    })
-    .catch(() => {});
-};
-
-// 重置当前表单
-const resetForm = () => {
-  if (activeTab.value === 'info') {
-    // 清空个人信息表单，但保留id
-    const id = infoForm.value.id;
-    infoForm.value = {
-      id: id,
-      avatar: '',
-      name: '',
-      realName: '',
-      phone: '',
-      email: '',
-    };
-  } else if (activeTab.value === 'password') {
-    // 清空密码表单
-    passwordForm.value = {
-      oldPassword: '',
-      newPassword: '',
-      newPassword1: '',
-    };
+const loadEmailBinding = async () => {
+  const request = ++emailBindingRequest;
+  const generation = userStore.sessionGeneration;
+  emailBindingLoading.value = true;
+  emailBindingFailed.value = false;
+  try {
+    const response = await getEmailBinding();
+    if (request !== emailBindingRequest || generation !== userStore.sessionGeneration) return;
+    if (typeof response.data.data?.email !== 'string') {
+      emailBindingFailed.value = true;
+      return;
+    }
+    boundEmail.value = response.data.data.email;
+  } catch {
+    if (request === emailBindingRequest && generation === userStore.sessionGeneration) {
+      emailBindingFailed.value = true;
+    }
+  } finally {
+    if (request === emailBindingRequest) emailBindingLoading.value = false;
   }
 };
 
-// 初始化时根据默认标签页加载数据
-if (activeTab.value === 'info') {
-  loadUserInfo();
-}
+const loadAll = async () => {
+  await Promise.all([load(), loadEmailBinding()]);
+};
+
+const handleAvatarUpload = async (rawFile: UploadRawFile) => {
+  if (uploading.value || saving.value) return false;
+  if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(rawFile.type)) {
+    ElMessage.warning(t('userProfile.avatarFormatWarning'));
+    return false;
+  }
+  uploading.value = true;
+  try {
+    const uploaded = await uploadFile(rawFile);
+    profileForm.value.avatar = uploaded.link;
+    avatarPreview.value = uploaded.previewLink;
+    ElMessage.success(t('userProfile.avatarUploaded'));
+  } catch (error) {
+    if (error instanceof Error && error.name !== 'BladeBusinessError') {
+      ElMessage.error(error.message);
+    }
+  } finally {
+    uploading.value = false;
+  }
+  return false;
+};
+
+const saveProfile = async () => {
+  if (
+    saving.value ||
+    uploading.value ||
+    loading.value ||
+    !(await profileRef.value?.validate().catch(() => false))
+  ) {
+    return;
+  }
+  saving.value = true;
+  try {
+    await updateUserInfo({
+      name: profileForm.value.name,
+      realName: profileForm.value.realName,
+      avatar: profileForm.value.avatar,
+      phone: profileForm.value.phone,
+    });
+    const refreshed = (await getUserInfo()).data.data;
+    await applyProfile(refreshed);
+    await userStore.GetUserInfo();
+    ElMessage.success(t('userProfile.profileSaved'));
+  } catch {
+    /* 保存失败保留已上传头像引用与表单输入供用户重试。 */
+  } finally {
+    saving.value = false;
+  }
+};
+
+const savePassword = async () => {
+  if (savingPassword.value || !(await passwordRef.value?.validate().catch(() => false))) return;
+  if (password.value.newPassword !== password.value.confirmation) {
+    ElMessage.warning(t('errors.api.passwordMismatch'));
+    return;
+  }
+  savingPassword.value = true;
+  try {
+    await updatePassword(
+      password.value.oldPassword,
+      password.value.newPassword,
+      password.value.confirmation
+    );
+    password.value = { oldPassword: '', newPassword: '', confirmation: '' };
+    passwordRef.value?.clearValidate();
+    ElMessage.success(t('userProfile.passwordChanged'));
+  } catch {
+    /* 失败保留输入，不记录密码。 */
+  } finally {
+    savingPassword.value = false;
+  }
+};
+
+const openEmailDialog = () => {
+  emailDialogVisible.value = true;
+};
+
+const handleEmailDialogClosed = () => {
+  emailBusy.value = false;
+  void loadEmailBinding();
+};
+
+const copyValue = async (value: string) => {
+  if (!value) return;
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(value);
+    } else {
+      const textarea = document.createElement('textarea');
+      textarea.value = value;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      const copied = document.execCommand('copy');
+      textarea.remove();
+      if (!copied) throw new Error('copy failed');
+    }
+    ElMessage.success(t('userProfile.copySuccess'));
+  } catch {
+    ElMessage.error(t('userProfile.copyFailed'));
+  }
+};
+
+const setThemeMode = (theme: ThemeMode) => {
+  commonStore.setSetting({ theme });
+  applyTheme(setting.value);
+};
+
+const setPrimaryColor = (colorPrimary: string) => {
+  commonStore.setSetting({ colorPrimary });
+  applyTheme(setting.value);
+};
+
+const setLanguage = (lang: AppLanguage) => {
+  commonStore.setLanguage(lang);
+};
+
+const handleSignOut = async () => {
+  if (signingOut.value) return;
+  const confirmed = await ElMessageBox.confirm(
+    t('userProfile.signOutConfirmMessage'),
+    t('userProfile.signOutConfirmTitle'),
+    {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
+      type: 'warning',
+    }
+  )
+    .then(() => true)
+    .catch(() => false);
+  if (!confirmed) return;
+
+  signingOut.value = true;
+  try {
+    await userStore.LogOut();
+    await router.replace('/login');
+  } finally {
+    signingOut.value = false;
+  }
+};
+
+onMounted(() => {
+  void loadAll();
+});
 </script>
 
-<style scoped>
-.avatar-upload-container {
+<style scoped lang="scss">
+.user-center {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-5);
+}
+
+.user-hero {
+  padding: var(--saber-space-5);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  box-shadow: var(--saber-shadow);
+}
+
+.user-hero__identity {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-4);
+}
+
+.user-hero__avatar-wrap {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  flex: none;
+}
+
+.user-hero__avatar {
+  display: block;
+  width: 72px;
+  height: 72px;
+  border: 1px solid var(--saber-border-strong);
+  border-radius: var(--saber-radius-round);
+  object-fit: cover;
+  background: var(--saber-surface-muted);
+
+  &--mark {
+    padding: var(--saber-space-3);
+    box-sizing: border-box;
+    color: var(--el-color-primary);
+  }
+}
+
+.user-hero__avatar-trigger {
+  position: absolute;
+  inset: 0;
+}
+
+.user-hero__avatar-overlay {
+  display: flex;
+  width: 72px;
+  height: 72px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: var(--saber-radius-round);
+  color: var(--saber-text-on-accent);
+  font-size: var(--saber-font-size-xl);
+  background: var(--saber-backdrop);
+  opacity: 0;
+  cursor: pointer;
+  transition: opacity var(--saber-motion-fast);
+
+  &:hover,
+  &:focus-visible {
+    opacity: 1;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+  }
+}
+
+.user-hero__summary {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--saber-space-2);
+}
+
+.user-hero__name-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.user-hero__name {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xl);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.user-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.user-hero__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: var(--saber-space-1);
+}
+
+.user-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  background: var(--saber-surface-muted);
+  cursor: pointer;
+  transition: border-color var(--saber-motion-fast), color var(--saber-motion-fast);
+
+  &:hover {
+    border-color: var(--el-color-primary);
+    color: var(--saber-text-primary);
+  }
+
+  &--static {
+    cursor: default;
+
+    &:hover {
+      border-color: var(--saber-border);
+      color: var(--saber-text-secondary);
+    }
+  }
+
+  &.is-verified {
+    border-color: var(--el-color-success-light-7);
+    color: var(--el-color-success);
+    background: var(--el-color-success-light-9);
+  }
+}
+
+.user-chip__label {
+  color: var(--saber-text-tertiary);
+}
+
+.user-chip__value {
+  font-variant-numeric: tabular-nums;
+}
+
+.user-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--saber-space-5);
+}
+
+.user-nav {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+}
+
+.user-nav__item {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3);
+  border: 1px solid transparent;
+  border-radius: var(--saber-radius-surface);
+  text-align: left;
+  color: var(--saber-text-secondary);
+  background: transparent;
+  cursor: pointer;
+  transition:
+    background-color var(--saber-motion-fast),
+    border-color var(--saber-motion-fast),
+    color var(--saber-motion-fast);
+
+  &:hover {
+    background: var(--saber-surface-muted);
+    color: var(--saber-text-primary);
+  }
+
+  &.is-active {
+    border-color: var(--el-color-primary-light-7);
+    background: var(--saber-surface);
+    color: var(--el-color-primary);
+    box-shadow: var(--saber-shadow);
+  }
+}
+
+.user-nav__icon {
+  margin-top: var(--saber-space-1);
+  font-size: var(--saber-font-size-base);
+}
+
+.user-nav__text {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+
+  strong {
+    font-size: var(--saber-font-size-sm);
+    font-weight: 600;
+    line-height: var(--saber-line-height-tight);
+  }
+
+  span {
+    color: var(--saber-text-tertiary);
+    font-size: var(--saber-font-size-xs);
+    line-height: var(--saber-line-height-tight);
+  }
+}
+
+.user-content {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: var(--saber-space-5);
+}
+
+.user-card {
+  padding: var(--saber-space-5);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  box-shadow: var(--saber-shadow);
+}
+
+.user-card__header {
+  padding-bottom: var(--saber-space-4);
+  margin-bottom: var(--saber-space-4);
+  border-bottom: 1px solid var(--saber-border);
+
+  h3 {
+    margin: 0;
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-md);
+    font-weight: 600;
+    line-height: var(--saber-line-height-tight);
+  }
+
+  p {
+    margin: var(--saber-space-1) 0 0;
+    color: var(--saber-text-secondary);
+    font-size: var(--saber-font-size-sm);
+    line-height: var(--saber-line-height-normal);
+  }
+}
+
+.user-card__alert {
+  margin-top: var(--saber-space-4);
+}
+
+.avatar-uploader-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-4);
+}
+
+.avatar-preview {
+  width: 64px;
+  height: 64px;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-round);
+  object-fit: cover;
+  background: var(--saber-surface-muted);
+
+  &--mark {
+    padding: var(--saber-space-2);
+    box-sizing: border-box;
+    color: var(--el-color-primary);
+  }
+}
+
+.avatar-actions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-2);
+}
+
+.avatar-hint {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.user-form {
+  &--narrow {
+    max-width: 520px;
+  }
+}
+
+.user-form__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: var(--saber-space-5);
+  row-gap: var(--saber-space-1);
+}
+
+.user-form__span-2 {
+  grid-column: span 2;
+}
+
+.user-form__footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--saber-space-2);
+  padding-top: var(--saber-space-4);
+  margin-top: var(--saber-space-2);
+  border-top: 1px solid var(--saber-border);
+}
+
+.user-form__actions {
+  margin-top: var(--saber-space-2);
+}
+
+.security-strip {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--saber-space-4);
+}
+
+.security-strip__item {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  box-shadow: var(--saber-shadow);
+}
+
+.security-strip__label {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.security-strip__value {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+
+  &.is-ok {
+    color: var(--el-color-success);
+  }
+}
+
+.security-email-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+}
+
+.security-email-row__info {
+  min-width: 0;
+  flex: 1 1 280px;
+
+  h3 {
+    margin: 0;
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-md);
+    font-weight: 600;
+  }
+
+  p {
+    margin: var(--saber-space-1) 0 0;
+    color: var(--saber-text-secondary);
+    font-size: var(--saber-font-size-sm);
+  }
+}
+
+.security-email-row__status {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  margin-top: var(--saber-space-3);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+
+  &.is-error {
+    color: var(--el-color-danger);
+  }
+}
+
+.security-email-row__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  margin-top: var(--saber-space-3);
+  padding: var(--saber-space-1) var(--saber-space-3);
+  border: 1px solid var(--el-color-success-light-7);
+  border-radius: var(--saber-radius-control);
+  color: var(--el-color-success);
+  font-size: var(--saber-font-size-xs);
+  background: var(--el-color-success-light-9);
+}
+
+.security-email-row__unbound {
+  margin-top: var(--saber-space-3);
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.password-rules {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  margin: var(--saber-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+
+  li {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--saber-space-2);
+    color: var(--saber-text-tertiary);
+    font-size: var(--saber-font-size-xs);
+    line-height: 1.5;
+
+    &.is-met {
+      color: var(--el-color-success);
+    }
+  }
+}
+
+.session-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+}
+
+.session-row__meta {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+
+  strong {
+    display: block;
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-sm);
+    font-weight: 600;
+  }
+
+  span {
+    display: block;
+    margin-top: var(--saber-space-1);
+    color: var(--saber-text-tertiary);
+    font-size: var(--saber-font-size-xs);
+  }
+}
+
+.session-row__icon {
+  padding: var(--saber-space-2);
+  border-radius: var(--saber-radius-control);
+  color: var(--el-color-primary);
+  font-size: var(--saber-font-size-lg);
+  background: var(--saber-accent-soft);
+}
+
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--saber-space-4);
+}
+
+.theme-option {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-}
-
-.avatar-wrapper {
-  position: relative;
-  width: 200px;
-  height: 200px;
-  border-radius: var(--saber-radius-overlay);
-  overflow: hidden;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-4);
+  border: 2px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  text-align: left;
+  background: var(--saber-surface-muted);
   cursor: pointer;
-  box-shadow: var(--saber-shadow-media);
-  transition: box-shadow 0.3s ease, transform 0.3s ease;
+  transition: border-color var(--saber-motion-fast), background-color var(--saber-motion-fast);
+
+  &.is-active {
+    border-color: var(--el-color-primary);
+    background: var(--saber-accent-soft);
+  }
+
+  strong {
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-sm);
+    font-weight: 600;
+  }
+
+  span {
+    color: var(--saber-text-secondary);
+    font-size: var(--saber-font-size-xs);
+    line-height: 1.5;
+  }
 }
 
-.avatar-wrapper:hover {
-  box-shadow: var(--saber-shadow-media-hover);
-  transform: translateY(-2px);
-}
-
-.avatar-wrapper .avatar {
-  width: 200px;
-  height: 200px;
+.theme-option__preview {
+  position: relative;
   display: block;
-  border-radius: var(--saber-radius-overlay);
+  width: 100%;
+  height: 64px;
+  margin-bottom: var(--saber-space-2);
+  overflow: hidden;
+  border-radius: var(--saber-radius-control);
+
+  &--light {
+    border: 1px solid var(--saber-preview-light-border);
+    background: var(--saber-preview-light-bg);
+
+    .theme-option__sidebar,
+    .theme-option__header,
+    .theme-option__body {
+      background: var(--saber-preview-light-surface);
+    }
+
+    .theme-option__sidebar {
+      border-right: 1px solid var(--saber-preview-light-border);
+    }
+
+    .theme-option__header {
+      border-bottom: 1px solid var(--saber-preview-light-border);
+    }
+  }
+
+  &--dark {
+    border: 1px solid var(--saber-border-strong);
+    background: var(--saber-preview-dark-bg);
+
+    .theme-option__sidebar {
+      background: var(--saber-preview-dark-surface);
+    }
+
+    .theme-option__header {
+      background: var(--saber-preview-dark-header);
+    }
+
+    .theme-option__body {
+      background: var(--saber-preview-dark-card);
+    }
+  }
+
+  &--system {
+    border: 1px solid var(--saber-border-strong);
+    background: var(--saber-preview-system-bg);
+
+    .theme-option__sidebar {
+      background: var(--saber-sidebar-bg);
+      border-right: 1px solid var(--saber-border);
+    }
+
+    .theme-option__header {
+      background: var(--saber-header-bg);
+      border-bottom: 1px solid var(--saber-border);
+    }
+
+    .theme-option__body {
+      background: var(--saber-surface);
+      border: 1px solid var(--saber-border);
+    }
+  }
+}
+
+.theme-option__sidebar,
+.theme-option__header,
+.theme-option__body {
+  position: absolute;
+  display: block;
+}
+
+.theme-option__sidebar {
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 24%;
+}
+
+.theme-option__header {
+  top: 0;
+  right: 0;
+  left: 24%;
+  height: 22%;
+}
+
+.theme-option__body {
+  top: 32%;
+  right: 8%;
+  bottom: 12%;
+  left: 30%;
+  border-radius: var(--saber-radius-xs);
+}
+
+.accent-swatches {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-3);
+}
+
+.accent-swatch {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: var(--saber-radius-round);
+  color: var(--saber-text-on-accent);
+  background: var(--swatch-color);
+  cursor: pointer;
+  transition: transform var(--saber-motion-fast), box-shadow var(--saber-motion-fast);
+
+  &:hover {
+    transform: translateY(-1px);
+  }
+
+  &.is-active {
+    box-shadow: var(--saber-auth-swatch-ring);
+  }
+}
+
+.auth-preview {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 168px;
+  margin-top: var(--saber-space-4);
+  overflow: hidden;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-auth-canvas-bg);
+}
+
+.auth-preview__float {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: 248px;
+  height: 132px;
+  overflow: hidden;
+  border: 1px solid var(--saber-border-strong);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  box-shadow: var(--saber-shadow);
+}
+
+.auth-preview__visual {
+  position: relative;
+  overflow: hidden;
+  background: var(--saber-auth-visual-bg);
+}
+
+.auth-preview__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
   object-fit: cover;
 }
 
-.avatar-overlay {
+.auth-preview__scrim {
   position: absolute;
-  top: 0;
-  left: 0;
-  width: 100%;
-  height: 100%;
-  background: var(--saber-media-scrim);
-  display: flex;
-  justify-content: center;
-  align-items: center;
-  gap: var(--saber-space-5);
-  opacity: 0;
-  transition: opacity 0.3s ease;
-  backdrop-filter: blur(2px);
+  inset: 0;
+  background: var(--saber-auth-visual-scrim);
 }
 
-.avatar-wrapper:hover .avatar-overlay {
-  opacity: 1;
-}
-
-.avatar-action {
-  font-size: 20px;
-  color: var(--saber-text-on-accent);
-  cursor: pointer;
-  padding: var(--saber-space-2);
-  border-radius: var(--saber-radius-round);
-  background-color: var(--saber-media-action-bg);
-  transition: all 0.3s ease;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.avatar-action:hover {
-  background-color: var(--saber-media-action-bg-hover);
-  transform: scale(1.1);
-  box-shadow: var(--saber-shadow-media-action);
-}
-
-.avatar-uploader :deep(.el-upload) {
-  border: 2px dashed var(--saber-border-strong);
-  border-radius: var(--saber-radius-overlay);
-  cursor: pointer;
+.auth-preview__brand {
   position: relative;
-  overflow: hidden;
-  transition: all 0.3s ease;
-  width: 200px;
-  height: 200px;
-  background-color: var(--saber-surface-muted);
-  display: flex;
+  z-index: 1;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
+  width: 22px;
+  height: 22px;
+  margin: var(--saber-space-2);
+  border: 1px solid var(--saber-auth-glass-border);
+  border-radius: var(--saber-radius-control);
+  color: var(--saber-auth-visual-accent);
+  background: var(--saber-auth-glass-bg);
 }
 
-.avatar-uploader :deep(.el-upload:hover) {
-  border-color: var(--el-color-primary);
-  background-color: var(--saber-surface-subtle);
+.auth-preview__mark {
+  display: block;
+  width: 12px;
+  height: 12px;
 }
 
-.avatar-uploader-icon {
-  font-size: 40px;
-  color: var(--saber-text-tertiary);
-  transition: color 0.3s ease;
-}
-
-.avatar-uploader :deep(.el-upload:hover) .avatar-uploader-icon {
-  color: var(--el-color-primary);
-}
-
-.el-upload__tip {
-  font-size: 12px;
-  color: var(--saber-text-tertiary);
-  margin-top: var(--saber-space-2);
-  line-height: 1.5;
-  padding-left: var(--saber-space-1);
-}
-
-.button-group {
+.auth-preview__form {
   display: flex;
+  flex-direction: column;
   justify-content: center;
-  gap: var(--saber-space-4);
-  width: 100%;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
 }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(10px);
+.auth-preview__line {
+  width: 100%;
+  height: 7px;
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-auth-preview-bar);
+
+  &--short {
+    width: 58%;
   }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+}
+
+.auth-preview__btn {
+  width: 100%;
+  height: 16px;
+  margin-top: var(--saber-space-1);
+  border-radius: var(--saber-radius-xs);
+  background: var(--el-color-primary);
+}
+
+.auth-preview__badge {
+  position: absolute;
+  bottom: var(--saber-space-2);
+  left: var(--saber-space-3);
+  z-index: 2;
+  padding: var(--saber-space-1) var(--saber-space-3);
+  border: 1px solid var(--saber-auth-glass-border);
+  border-radius: var(--saber-radius-round);
+  color: var(--saber-auth-visual-text);
+  font-size: var(--saber-font-size-xs);
+  background: var(--saber-auth-glass-bg);
+}
+
+.lang-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-3);
+}
+
+.email-dialog-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--saber-space-3);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+}
+
+@media (max-width: 960px) {
+  .user-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .user-nav {
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: var(--saber-space-1);
+  }
+
+  .user-nav__item {
+    width: auto;
+    flex: none;
+  }
+
+  .user-nav__text span {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .user-hero__actions {
+    align-items: flex-start;
+  }
+
+  .user-form__grid,
+  .security-strip,
+  .theme-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .user-form__span-2 {
+    grid-column: auto;
   }
 }
 </style>

@@ -2,8 +2,8 @@
   <section class="prompt-variable-editor">
     <div class="prompt-variable-editor__header">
       <div>
-        <h3>变量定义</h3>
-        <p>按模板引用顺序维护变量，最多 {{ maxVariables }} 项。</p>
+        <h3>{{ t('asset.variableEditor.title') }}</h3>
+        <p>{{ t('asset.variableEditor.subtitle', { max: maxVariables }) }}</p>
       </div>
       <el-button
         v-if="!disabled"
@@ -13,11 +13,15 @@
         :disabled="modelValue.length >= maxVariables"
         @click="addVariable"
       >
-        添加变量
+        {{ t('asset.variableEditor.addVariable') }}
       </el-button>
     </div>
 
-    <el-empty v-if="modelValue.length === 0" description="暂无变量定义" :image-size="72" />
+    <el-empty
+      v-if="modelValue.length === 0"
+      :description="t('asset.variableEditor.empty')"
+      :image-size="72"
+    />
 
     <el-collapse v-else v-model="activeNames" class="prompt-variable-editor__collapse">
       <el-collapse-item
@@ -28,11 +32,17 @@
         <template #title>
           <div class="prompt-variable-editor__title">
             <span class="prompt-variable-editor__index">{{ index + 1 }}</span>
-            <strong>{{ variable.name || '未命名变量' }}</strong>
+            <strong>{{ variable.name || t('asset.variableEditor.unnamed') }}</strong>
             <el-tag size="small" type="info">{{ getTypeLabel(variable.type) }}</el-tag>
-            <el-tag v-if="variable.required" size="small" type="warning">必填</el-tag>
+            <el-tag v-if="variable.required" size="small" type="warning">
+              {{ t('asset.variableEditor.requiredTag') }}
+            </el-tag>
             <el-tag v-if="getIssues(variable.name).length" size="small" type="danger">
-              {{ getIssues(variable.name).length }} 项问题
+              {{
+                t('asset.variableEditor.issueCount', {
+                  count: getIssues(variable.name).length,
+                })
+              }}
             </el-tag>
           </div>
         </template>
@@ -46,29 +56,39 @@
 
           <el-row :gutter="16">
             <el-col :xs="24" :md="12">
-              <el-form-item label="变量名" :prop="`variables.${index}.name`">
+              <el-form-item
+                :label="t('asset.variableEditor.nameLabel')"
+                :prop="`variables.${index}.name`"
+              >
                 <el-input
                   :model-value="variable.name"
                   :disabled="disabled"
                   maxlength="64"
-                  placeholder="如 customer_name"
+                  :placeholder="t('asset.variableEditor.namePlaceholder')"
                   @update:model-value="updateField(index, 'name', $event.trim())"
                 />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :md="12">
-              <el-form-item label="显示名称" :prop="`variables.${index}.displayName`">
+              <el-form-item
+                :label="t('asset.variableEditor.displayNameLabel')"
+                :prop="`variables.${index}.displayName`"
+              >
                 <el-input
                   :model-value="variable.displayName"
                   :disabled="disabled"
                   maxlength="100"
-                  placeholder="请输入显示名称"
+                  :placeholder="t('asset.variableEditor.displayNamePlaceholder')"
                   @update:model-value="updateField(index, 'displayName', $event)"
                 />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :md="8">
-              <el-form-item label="类型" :prop="`variables.${index}.type`" required>
+              <el-form-item
+                :label="t('asset.variableEditor.typeLabel')"
+                :prop="`variables.${index}.type`"
+                required
+              >
                 <el-select
                   :model-value="variable.type"
                   :disabled="disabled"
@@ -84,7 +104,10 @@
               </el-form-item>
             </el-col>
             <el-col :xs="24" :md="8">
-              <el-form-item label="是否必填" :prop="`variables.${index}.required`">
+              <el-form-item
+                :label="t('asset.variableEditor.requiredLabel')"
+                :prop="`variables.${index}.required`"
+              >
                 <el-switch
                   :model-value="variable.required"
                   :disabled="disabled"
@@ -93,7 +116,10 @@
               </el-form-item>
             </el-col>
             <el-col v-if="isPromptTextType(variable.type)" :xs="24" :md="8">
-              <el-form-item label="最大长度" :prop="`variables.${index}.maxLength`">
+              <el-form-item
+                :label="t('asset.variableEditor.maxLengthLabel')"
+                :prop="`variables.${index}.maxLength`"
+              >
                 <el-input-number
                   :model-value="variable.maxLength"
                   :disabled="disabled"
@@ -107,13 +133,16 @@
               </el-form-item>
             </el-col>
             <el-col :xs="24" :md="12">
-              <el-form-item label="默认值" :prop="`variables.${index}.defaultValue`">
+              <el-form-item
+                :label="t('asset.variableEditor.defaultValueLabel')"
+                :prop="`variables.${index}.defaultValue`"
+              >
                 <el-select
                   v-if="variable.type === 'BOOLEAN'"
                   :model-value="variable.defaultValue"
                   :disabled="disabled"
                   clearable
-                  placeholder="未设置"
+                  :placeholder="t('asset.variableEditor.unsetPlaceholder')"
                   @update:model-value="
                     updateField(index, 'defaultValue', typeof $event === 'boolean' ? $event : null)
                   "
@@ -135,19 +164,22 @@
                   :type="variable.type === 'MULTILINE_TEXT' ? 'textarea' : 'text'"
                   :rows="3"
                   clearable
-                  placeholder="未设置"
+                  :placeholder="t('asset.variableEditor.unsetPlaceholder')"
                   @update:model-value="updateField(index, 'defaultValue', $event)"
                 />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :md="12">
-              <el-form-item label="示例值" :prop="`variables.${index}.exampleValue`">
+              <el-form-item
+                :label="t('asset.variableEditor.exampleValueLabel')"
+                :prop="`variables.${index}.exampleValue`"
+              >
                 <el-select
                   v-if="variable.type === 'BOOLEAN'"
                   :model-value="variable.exampleValue"
                   :disabled="disabled"
                   clearable
-                  placeholder="未设置"
+                  :placeholder="t('asset.variableEditor.unsetPlaceholder')"
                   @update:model-value="
                     updateField(index, 'exampleValue', typeof $event === 'boolean' ? $event : null)
                   "
@@ -169,19 +201,22 @@
                   :type="variable.type === 'MULTILINE_TEXT' ? 'textarea' : 'text'"
                   :rows="3"
                   clearable
-                  placeholder="未设置"
+                  :placeholder="t('asset.variableEditor.unsetPlaceholder')"
                   @update:model-value="updateField(index, 'exampleValue', $event)"
                 />
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="输入说明" :prop="`variables.${index}.description`">
+              <el-form-item
+                :label="t('asset.variableEditor.descriptionLabel')"
+                :prop="`variables.${index}.description`"
+              >
                 <el-input
                   :model-value="variable.description"
                   :disabled="disabled"
                   maxlength="500"
                   show-word-limit
-                  placeholder="说明变量用途、格式或取值范围"
+                  :placeholder="t('asset.variableEditor.descriptionPlaceholder')"
                   @update:model-value="updateField(index, 'description', $event)"
                 />
               </el-form-item>
@@ -189,26 +224,26 @@
           </el-row>
 
           <div v-if="!disabled" class="prompt-variable-editor__actions">
-            <el-tooltip content="上移" placement="top">
+            <el-tooltip :content="t('asset.variableEditor.moveUp')" placement="top">
               <el-button
                 circle
                 :icon="ArrowUp"
                 :disabled="index === 0"
-                aria-label="上移变量"
+                :aria-label="t('asset.variableEditor.moveUpAria')"
                 @click="moveVariable(index, -1)"
               />
             </el-tooltip>
-            <el-tooltip content="下移" placement="top">
+            <el-tooltip :content="t('asset.variableEditor.moveDown')" placement="top">
               <el-button
                 circle
                 :icon="ArrowDown"
                 :disabled="index === modelValue.length - 1"
-                aria-label="下移变量"
+                :aria-label="t('asset.variableEditor.moveDownAria')"
                 @click="moveVariable(index, 1)"
               />
             </el-tooltip>
             <el-button type="danger" link :icon="Delete" @click="removeVariable(index)">
-              删除变量
+              {{ t('asset.variableEditor.removeVariable') }}
             </el-button>
           </div>
         </div>
@@ -218,7 +253,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue';
 import { ElMessageBox } from 'element-plus';
 import type {
@@ -248,21 +284,21 @@ const emit = defineEmits<{
   'update:modelValue': [variables: PromptVariable[]];
 }>();
 
+const { t } = useI18n();
 const maxVariables = 100;
 const localKeys = ref<string[]>([]);
 const activeNames = ref<string[]>([]);
 let keySequence = 0;
 
-const typeOptions: Array<{ label: string; value: PromptVariableType }> = [
-  { label: '单行文本', value: 'TEXT' },
-  { label: '多行文本', value: 'MULTILINE_TEXT' },
-  { label: '数字', value: 'NUMBER' },
-  { label: '布尔值', value: 'BOOLEAN' },
-];
+const typeOptions = computed<Array<{ label: string; value: PromptVariableType }>>(() => [
+  { label: t('asset.variableTypes.TEXT'), value: 'TEXT' },
+  { label: t('asset.variableTypes.MULTILINE_TEXT'), value: 'MULTILINE_TEXT' },
+  { label: t('asset.variableTypes.NUMBER'), value: 'NUMBER' },
+  { label: t('asset.variableTypes.BOOLEAN'), value: 'BOOLEAN' },
+]);
 
 const createKey = () => `prompt-variable-${++keySequence}`;
-const getTypeLabel = (type: PromptVariableType) =>
-  typeOptions.find(option => option.value === type)?.label ?? type;
+const getTypeLabel = (type: PromptVariableType) => t(`asset.variableTypes.${type}`);
 const getTextValue = (value: PromptValue) => (typeof value === 'string' ? value : '');
 const getNumberValue = (value: PromptValue) => (typeof value === 'number' ? value : undefined);
 const getIssues = (name: string) => props.issues.filter(issue => issue.variableName === name);
@@ -327,10 +363,12 @@ const removeVariable = async (index: number) => {
   if (hasConfiguredValue(variable)) {
     try {
       await ElMessageBox.confirm(
-        `确定删除变量“${variable.name || variable.displayName || index + 1}”吗？`,
+        t('asset.variableEditor.removeConfirm', {
+          name: variable.name || variable.displayName || index + 1,
+        }),
         {
-          confirmButtonText: '删除',
-          cancelButtonText: '取消',
+          confirmButtonText: t('common.delete'),
+          cancelButtonText: t('common.cancel'),
           type: 'warning',
         }
       );
@@ -385,9 +423,9 @@ const handleTypeChange = async (index: number, type: PromptVariableType) => {
 
   if (clearsValue) {
     try {
-      await ElMessageBox.confirm('切换类型将清空不兼容的默认值、示例值或最大长度，是否继续？', {
-        confirmButtonText: '继续',
-        cancelButtonText: '取消',
+      await ElMessageBox.confirm(t('asset.variableEditor.typeChangeConfirm'), {
+        confirmButtonText: t('asset.variableEditor.continueAction'),
+        cancelButtonText: t('common.cancel'),
         type: 'warning',
       });
     } catch {

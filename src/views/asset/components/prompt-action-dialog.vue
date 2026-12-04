@@ -3,7 +3,7 @@
     v-model="visible"
     class="prompt-action-dialog"
     :title="title"
-    size="sm"
+    :size="action === 'rollback' ? 'lg' : 'sm'"
     :submitting="submitting"
     @close="resetState"
   >
@@ -16,21 +16,50 @@
     </el-alert>
 
     <el-descriptions class="prompt-action-dialog__summary" :column="2" border>
-      <el-descriptions-item label="名称">{{ detail?.promptName || '-' }}</el-descriptions-item>
-      <el-descriptions-item label="编码">{{ detail?.promptCode || '-' }}</el-descriptions-item>
-      <el-descriptions-item label="当前版本">
+      <el-descriptions-item :label="t('asset.actionDialog.fieldName')">
+        {{ detail?.promptName || '-' }}
+      </el-descriptions-item>
+      <el-descriptions-item :label="t('asset.actionDialog.fieldCode')">
+        {{ detail?.promptCode || '-' }}
+      </el-descriptions-item>
+      <el-descriptions-item :label="t('asset.actionDialog.currentVersion')">
         {{ detail?.currentVersionNo ? `V${detail.currentVersionNo}` : '-' }}
       </el-descriptions-item>
-      <el-descriptions-item label="草稿修订">{{
+      <el-descriptions-item :label="t('asset.actionDialog.draftRevision')">{{
         detail?.draftRevision || '-'
       }}</el-descriptions-item>
-      <el-descriptions-item v-if="action === 'rollback'" label="目标版本">
+      <el-descriptions-item
+        v-if="action === 'rollback'"
+        :label="t('asset.actionDialog.targetVersion')"
+      >
         {{ targetVersion ? `V${targetVersion.versionNo}` : '-' }}
       </el-descriptions-item>
-      <el-descriptions-item label="预计结果">
+      <el-descriptions-item :label="t('asset.actionDialog.expectedResult')">
         {{ nextVersionLabel }}
       </el-descriptions-item>
     </el-descriptions>
+
+    <el-collapse v-if="action === 'rollback' && targetVersion">
+      <el-collapse-item :title="t('asset.actionDialog.compareCollapseTitle')" name="comparison">
+        <el-table :data="rollbackComparison" border class="prompt-action-dialog__comparison">
+          <el-table-column
+            prop="field"
+            :label="t('asset.actionDialog.compareFieldCol')"
+            min-width="110"
+          />
+          <el-table-column
+            prop="current"
+            :label="t('asset.actionDialog.compareCurrentCol')"
+            min-width="180"
+          />
+          <el-table-column
+            prop="target"
+            :label="t('asset.actionDialog.compareTargetCol')"
+            min-width="180"
+          />
+        </el-table>
+      </el-collapse-item>
+    </el-collapse>
 
     <el-form ref="formRef" :model="form" :rules="formRules" label-position="top">
       <el-form-item :label="noteLabel" prop="note">
@@ -41,26 +70,28 @@
           maxlength="500"
           show-word-limit
           :disabled="submitting"
-          :placeholder="`请输入${noteLabel}`"
+          :placeholder="t('asset.actionDialog.notePlaceholder', { label: noteLabel })"
         />
       </el-form-item>
     </el-form>
 
     <el-alert
       v-if="conflict"
-      title="目标已被其他用户修改，请关闭后重新发起操作"
+      :title="t('asset.actionDialog.conflictTitle')"
       type="error"
       :closable="false"
       show-icon
-    />
+    >
+      <el-button @click="reloadContext">{{ t('asset.actionDialog.loadLatestState') }}</el-button>
+    </el-alert>
 
     <template #footer="{ cancel }">
       <div class="prompt-action-dialog__footer">
-        <el-button :disabled="submitting" @click="cancel">取消</el-button>
+        <el-button :disabled="submitting" @click="cancel">{{ t('common.cancel') }}</el-button>
         <el-button
           :type="action === 'disable' ? 'danger' : 'primary'"
           :loading="submitting"
-          :disabled="!detail || submitting"
+          :disabled="!detail || submitting || conflict || !actionAllowed"
           @click="confirmAction"
         >
           {{ confirmText }}
@@ -72,6 +103,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
@@ -100,8 +132,10 @@ const props = withDefaults(defineProps<PromptActionDialogProps>(), {
 const emit = defineEmits<{
   'update:modelValue': [visible: boolean];
   completed: [mutation: PromptMutation];
+  reload: [];
 }>();
 
+const { t } = useI18n();
 const form = ref({ note: '' });
 const formRef = ref<InstanceType<typeof ElForm>>();
 const submitting = ref(false);
@@ -111,44 +145,104 @@ const visible = computed({
   get: () => props.modelValue,
   set: value => emit('update:modelValue', value),
 });
+const actionAllowed = computed(() => {
+  if (!props.detail) return false;
+  if (props.action === 'disable') return props.detail.actions.disableable;
+  if (props.action === 'rollback') {
+    return (
+      props.detail.actions.rollbackable && props.targetVersion?.id !== props.detail.currentVersionId
+    );
+  }
+  return props.detail.actions.publishable;
+});
+const rollbackComparison = computed(() => {
+  const current = props.detail?.currentVersion;
+  const target = props.targetVersion;
+  return [
+    {
+      field: t('asset.actionDialog.fieldName'),
+      current: current?.promptName || '-',
+      target: target?.promptName || '-',
+    },
+    {
+      field: t('asset.actionDialog.fieldType'),
+      current: current?.promptType || '-',
+      target: target?.promptType || '-',
+    },
+    {
+      field: t('asset.actionDialog.fieldFixedInstruction'),
+      current: current?.fixedInstruction || '-',
+      target: target?.fixedInstruction || '-',
+    },
+    {
+      field: t('asset.actionDialog.fieldUserTemplate'),
+      current: current?.userTemplate || '-',
+      target: target?.userTemplate || '-',
+    },
+    {
+      field: t('asset.actionDialog.fieldVariables'),
+      current: JSON.stringify(current?.variables ?? [], null, 2),
+      target: JSON.stringify(target?.variables ?? [], null, 2),
+    },
+  ];
+});
+const reloadContext = () => emit('reload');
+watch(
+  () => props.detail,
+  () => {
+    conflict.value = false;
+  }
+);
 const republish = computed(() => props.action === 'publish' && props.detail?.status === 2);
 const title = computed(() => {
-  if (props.action === 'disable') return '停用提示词';
-  if (props.action === 'rollback') return '回滚提示词版本';
-  return republish.value ? '重新发布提示词' : '发布提示词';
+  if (props.action === 'disable') return t('asset.actionDialog.titleDisable');
+  if (props.action === 'rollback') return t('asset.actionDialog.titleRollback');
+  return republish.value
+    ? t('asset.actionDialog.titleRepublish')
+    : t('asset.actionDialog.titlePublish');
 });
 const confirmText = computed(() => {
-  if (props.action === 'disable') return '确认停用';
-  if (props.action === 'rollback') return '确认回滚';
-  return republish.value ? '确认重新发布' : '确认发布';
+  if (props.action === 'disable') return t('asset.actionDialog.confirmDisable');
+  if (props.action === 'rollback') return t('asset.actionDialog.confirmRollback');
+  return republish.value
+    ? t('asset.actionDialog.confirmRepublish')
+    : t('asset.actionDialog.confirmPublish');
 });
-const noteLabel = computed(() => (props.action === 'disable' ? '停用说明' : '变更说明'));
+const noteLabel = computed(() =>
+  props.action === 'disable'
+    ? t('asset.actionDialog.disableNoteLabel')
+    : t('asset.actionDialog.changeNoteLabel')
+);
 const nextVersionLabel = computed(() => {
-  if (props.action === 'disable') return '状态变为已停用';
-  return `生成 V${(props.detail?.currentVersionNo ?? 0) + 1}`;
+  if (props.action === 'disable') return t('asset.actionDialog.nextStatusDisabled');
+  return t('asset.actionDialog.nextVersionGen', {
+    version: (props.detail?.currentVersionNo ?? 0) + 1,
+  });
 });
 const consequenceTitle = computed(() => {
-  if (props.action === 'disable') return '停用会立即影响运行时调用';
-  if (props.action === 'rollback') return '回滚会生成新版本';
-  return republish.value ? '重新发布会恢复运行时可用' : '发布会切换线上版本';
+  if (props.action === 'disable') return t('asset.actionDialog.consequenceTitleDisable');
+  if (props.action === 'rollback') return t('asset.actionDialog.consequenceTitleRollback');
+  return republish.value
+    ? t('asset.actionDialog.consequenceTitleRepublish')
+    : t('asset.actionDialog.consequenceTitlePublish');
 });
 const consequence = computed(() => {
-  if (props.action === 'disable') return '新业务调用将失败，提示词详情和历史版本仍会保留。';
+  if (props.action === 'disable') return t('asset.actionDialog.consequenceDisable');
   if (props.action === 'rollback') {
-    return '目标版本内容将作为新版本发布，当前草稿不会被历史快照覆盖。';
+    return t('asset.actionDialog.consequenceRollback');
   }
-  if (republish.value) return '当前提示词已停用，本次操作会生成新版本并恢复运行时可用。';
+  if (republish.value) return t('asset.actionDialog.consequenceRepublish');
   return props.detail?.draftDirty
-    ? '当前待发布草稿将生成新版本并成为线上版本。'
-    : '当前草稿没有待发布标记，但服务端允许再次发布并生成新版本。';
+    ? t('asset.actionDialog.consequencePublishDirty')
+    : t('asset.actionDialog.consequencePublishClean');
 });
 
-const formRules: FormRules = {
+const formRules = computed<FormRules>(() => ({
   note: [
-    { required: true, message: '请输入操作说明', trigger: 'blur' },
-    { max: 500, message: '操作说明不能超过 500 个字符', trigger: 'blur' },
+    { required: true, message: t('asset.actionDialog.noteRequired'), trigger: 'blur' },
+    { max: 500, message: t('asset.actionDialog.noteMax'), trigger: 'blur' },
   ],
-};
+}));
 
 watch(
   () => props.modelValue,
@@ -162,11 +256,12 @@ watch(
 );
 
 const confirmAction = async () => {
-  if (!props.detail || !formRef.value || submitting.value) return;
+  if (!props.detail || !formRef.value || submitting.value || conflict.value || !actionAllowed.value)
+    return;
   const valid = await formRef.value.validate().catch(() => false);
-  if (!valid) return;
+  if (!valid || submitting.value) return;
   if (props.action === 'rollback' && !props.targetVersion) {
-    ElMessage.error('回滚目标版本已失效，请重新选择');
+    ElMessage.error(t('asset.actionDialog.rollbackTargetInvalid'));
     return;
   }
   const note = form.value.note.trim();
@@ -198,8 +293,10 @@ const confirmAction = async () => {
     visible.value = false;
     ElMessage.success(
       props.action === 'disable'
-        ? '提示词已停用'
-        : `操作成功${mutation.versionNo ? `，当前版本 V${mutation.versionNo}` : ''}`
+        ? t('asset.actionDialog.disableSuccess')
+        : mutation.versionNo
+        ? t('asset.actionDialog.actionSuccessWithVersion', { version: mutation.versionNo })
+        : t('asset.actionDialog.actionSuccess')
     );
     emit('completed', mutation);
   } catch (error) {
@@ -224,6 +321,13 @@ const resetState = () => {
 
 .prompt-action-dialog__summary {
   margin: var(--saber-space-4) 0;
+}
+
+.prompt-action-dialog__comparison .cell {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  max-height: 240px;
+  overflow-y: auto;
 }
 
 .prompt-action-dialog__footer {

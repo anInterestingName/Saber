@@ -6,15 +6,27 @@
 | --- | --- |
 | 功能/模块 | 系统管理、标签分类、层级标签 |
 | 设计编号 | DESIGN-REQ-2026-010 |
-| 文档版本 | 0.5 |
+| 文档版本 | 0.6 |
 | 关联需求 | [REQ-2026-010 Saber 标签分类与标签管理](../requirements/REQ-2026-010-tag-management-frontend.md) |
 | 关联测试 | [TEST-REQ-2026-010 Saber 标签分类与标签管理](../test/TEST-REQ-2026-010-tag-management-frontend.md) |
-| 后端基线 | SpringBlade `REQ-2026-002` 0.2、`DESIGN-REQ-2026-002` 0.2 及当前 `blade-system` Java 契约 |
+| 后端基线 | go-blade Batch 4B 当前工作区；提交待创建，目标环境版本待准备 |
 | 目标版本/迭代 | Saber 5.x / 标签基础能力前端第一阶段 |
 | 文档状态 | 开发中（已实现，工程检查通过，待联调验收） |
 | 设计负责人 | Codex |
 | 评审人 | 产品、前端、后端、安全、测试待指定 |
-| 最后更新日期 | 2026-09-10 |
+| 最后更新日期 | 2026-11-09 |
+
+## 当前 Go 接入基线（0.6）
+
+本节是当前执行基线；下文 SpringBlade 专属脚本、API Scope 和 Java/Feign 引用保留为历史背景，不作为本次部署步骤。当前权限使用完整 action，经 blade_role_menu 授权，Gateway 和领域服务均执行检查，不使用独立 blade_scope_api。工程检查与正式业务验收分别记录。
+
+工单 24–25。业务由 services/system/internal 管理，Gateway 复用泛型桥接。分类编码租户内唯一，标签编码同租户同分类唯一；编码规范化为小写并创建后不可修改，逻辑删除后也不可复用。名称最多 100 字，说明最多 500 字，排序非负；单选 maxSelectCount=1，多选 1–100。
+
+树最大深度 8；父节点必须属于当前租户同分类，禁止自指与循环。移动节点在分类聚合锁内同步更新后代路径、深度和 lockVersion。删除非空分类或有子项标签拒绝；停用不改写子项状态，有效选项要求分类、自身和全部祖先均启用。当前未建立标签到外部业务的关联表；不能将此批宣称支持业务引用删除或自动解除引用，后续引入关联时必须同步增加引用约束。
+
+写入须最新 lockVersion，冲突保留表单而不覆盖；详情失败阻断保存。完整树不套默认10条分页；快速切分类丢弃旧响应并关闭旧编辑器，选项或树加载失败阻断结构写入。
+
+数据库与发布步骤见[数据库设计](../database/DB-REQ-2026-010-go-blade.md)。正式业务用例仍全部未执行，使用原用例验证当前 Go 契约；13 项提示词/10 项标签用例数量不变。先准备专用双租户及最小权限角色；完成后核对 Console、Network、浅色/深色和 1440px、1024px、375px 视口。工程证据登记在后端 .scratch/frontend-microservices-integration/batch4b-execution.md。
 
 ## 2. 设计摘要与范围
 
@@ -364,20 +376,20 @@ export interface TagTreeNode {
 ### 7.1 权限计算
 
 分类基础权限使用 `useCrudPermission('tag_category')` 获取 add/view/edit/delete；状态权限通过
-`permission.tag_category_status` 单独计算。标签使用 `useCrudPermission('tag')` 和 `permission.tag_status`。
+`permission.system:tag-category:status` 单独计算。标签使用 `useCrudPermission('tag')` 和 `permission.system:tag:status`。
 
 | 页面能力 | 前端按钮编码 | 后端 Scope |
 | --- | --- | --- |
-| 分类查看 | `tag_category_view` | `system:tag-category:view` |
-| 分类新增 | `tag_category_add` | `system:tag-category:create` |
-| 分类编辑 | `tag_category_edit` | `system:tag-category:edit` |
-| 分类状态 | `tag_category_status` | `system:tag-category:status` |
-| 分类删除 | `tag_category_delete` | `system:tag-category:delete` |
-| 标签查看 | `tag_view` | `system:tag:view` |
-| 标签新增 | `tag_add` | `system:tag:create` |
-| 标签编辑 | `tag_edit` | `system:tag:edit` |
-| 标签状态 | `tag_status` | `system:tag:status` |
-| 标签删除 | `tag_delete` | `system:tag:delete` |
+| 分类查看 | `system:tag-category:view` | `system:tag-category:view` |
+| 分类新增 | `system:tag-category:create` | `system:tag-category:create` |
+| 分类编辑 | `system:tag-category:edit` | `system:tag-category:edit` |
+| 分类状态 | `system:tag-category:status` | `system:tag-category:status` |
+| 分类删除 | `system:tag-category:delete` | `system:tag-category:delete` |
+| 标签查看 | `system:tag:view` | `system:tag:view` |
+| 标签新增 | `system:tag:create` | `system:tag:create` |
+| 标签编辑 | `system:tag:edit` | `system:tag:edit` |
+| 标签状态 | `system:tag:status` | `system:tag:status` |
+| 标签删除 | `system:tag:delete` | `system:tag:delete` |
 
 ### 7.2 业务错误处理
 
@@ -480,3 +492,5 @@ Ant Design、`.ant-*`、`.avue-*`、显式 `any`、调试日志或可伪造 `ten
 | 2026-09-10 | 0.3 | 按设计完成 API、分类主页面、分类弹窗、标签树抽屉、标签弹窗、树算法和 route i18n，并记录工程检查结果 | 用户要求开始实现 | 前端实现、异常恢复、权限、响应式与验证记录 | Codex |
 | 2026-09-10 | 0.4 | 关联 SpringBlade 幂等菜单脚本，确认固定菜单 ID、10 个按钮、Scope 绑定及默认不授权策略 | 用户要求编写菜单配置 SQL | 部署顺序、权限数据、开放问题和测试准备 | Codex |
 | 2026-09-10 | 0.5 | 分类查看态由 Descriptions 表格改为语义化详情网格，查看弹窗调整为 800px 并补充移动端单列规则 | 用户要求优化查看样式且不使用表格 | 分类详情组件、响应式与主题适配 | Codex |
+
+| 2026-11-09 | 0.6 | 接入 Go Batch 4B，更新完整 action、并发与回滚规则和数据库关联；正式结果保持未执行 | Codex |

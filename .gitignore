@@ -4,6 +4,10 @@ node_modules
 
 /tests/e2e/videos/
 /tests/e2e/screenshots/
+/output/
+/playwright-report/
+/test-results/
+.playwright-cli/
 
 # local env files
 .env.local
@@ -23,6 +27,10 @@ yarn-error.log*
 *.sln
 *.sw*
 
-# Claude Code：排除本地配置/缓存，保留团队共享的 skills
-.claude/*
-!.claude/skills/
+# Agent 工具配置、技能与本地草稿（暂不纳入版本跟踪）
+.agents/
+.claude/
+.codex/
+.dsh/
+.scratch/
+

@@ -1,11 +1,16 @@
 <template>
-  <router-view />
-
+  <el-config-provider :locale="elLocale">
+    <router-view />
+  </el-config-provider>
 </template>
 
-<script>
-export default {
-} 
+<script setup lang="ts">
+import { computed } from 'vue';
+import { elementLocales } from '@/lang';
+import { useCommonStore } from '@/store/common';
+
+const commonStore = useCommonStore();
+const elLocale = computed(() => elementLocales[commonStore.language]);
 </script>
 
 <style>

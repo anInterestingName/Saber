@@ -7,79 +7,82 @@ import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
 import type { MenuMeta } from '@/types/menu';
 import { getToken } from '@/utils/auth';
+import { clearDynamicRoutes } from '@/router/dynamic-router';
 
 NProgress.configure({ showSpinner: false });
 const lockPage = '/lock';
-
-type LazyRouteComponent = () => Promise<{ default: { name?: string } }>;
 
 export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
   const commonStore = useCommonStore(pinia);
   const tagsStore = useTagsStore(pinia);
   const userStore = useUserStore(pinia);
 
-  router.beforeEach((to, _from, next) => {
-    const matchedRoutes = to.matched;
-    const component =
-      matchedRoutes.length > 0
-        ? matchedRoutes[matchedRoutes.length - 1].components.default
-        : null;
-    if (component && typeof component === 'function') {
-      void (component as LazyRouteComponent)().then(module => {
-        module.default.name = to.fullPath;
-      });
-    }
-
+  router.beforeEach(async to => {
+    NProgress.start();
     const meta = to.meta || {};
     const isMenu = meta.menu === undefined ? to.query.menu : meta.menu;
     commonStore.setMenuVisible(isMenu === undefined);
 
-    if (!getToken()) {
-      if (meta.isAuth === false) next();
-      else next('/login');
-      return;
+    if (!to.path.startsWith('/oidc/') && to.path !== '/500') {
+      try {
+        await userStore.EnsureSession();
+      } catch {
+        return to.path === '/login' ? true : { path: '/login', replace: true };
+      }
     }
 
-    if (commonStore.isLock && to.path !== lockPage) {
-      next({ path: lockPage });
-    } else if (to.path === '/login') {
-      next({ path: '/' });
-    } else if (!userStore.hasUserInfo) {
-      userStore
-        .GetUserInfo()
-        .then(() => next({ ...to, replace: true }))
-        .catch(() => {
-          userStore.FedLogOut().then(() => next({ path: '/login' }));
-        });
-    } else {
-      const query = to.query || {};
-      if (meta.target) {
-        window.open((query.url as string).replace(/#/g, '&'));
-        return;
-      }
-      if (meta.isTab !== false) {
-        const routeName = query.name ?? to.name;
-        tagsStore.addTag({
-          name: Array.isArray(routeName)
-            ? routeName.join(',')
-            : routeName == null
-              ? undefined
-              : String(routeName),
-          path: to.path,
-          fullPath: to.path,
-          params: to.params,
-          query: to.query,
-          meta: meta as MenuMeta,
-        });
-      }
-      next();
+    if (!getToken()) {
+      clearDynamicRoutes();
+      return meta.isAuth === false ? true : { path: '/login', replace: true };
     }
+    // 错误页与锁屏不依赖权限服务；服务暂不可用时仍能进入可重试的错误入口。
+    if (meta.isAuth === false && to.path !== '/login') return true;
+
+    try {
+      if (!userStore.hasUserInfo) await userStore.GetUserInfo();
+      if (!userStore.menusLoaded) await userStore.GetMenu();
+      if (!router.$dynamicRouter.isMenuInstalled(userStore.menuAll)) {
+        router.$dynamicRouter.formatRoutes(userStore.menuAll, true);
+        if (to.path !== '/login') {
+          return { path: to.path, query: to.query, hash: to.hash, replace: true };
+        }
+      }
+    } catch {
+      clearDynamicRoutes();
+      // 401 会话清理由统一HTTP层执行；网络/服务故障保留令牌以便恢复后重试。
+      return { path: getToken() ? '/500' : '/login', replace: true };
+    }
+
+    if (commonStore.isLock && to.path !== lockPage) return { path: lockPage, replace: true };
+    if (to.path === '/login') return { path: '/', replace: true };
+    if (!to.matched.length) return { path: '/404', replace: true };
+    if (meta.target) {
+      const url = String(to.query.url ?? '');
+      if (/^https?:\/\//i.test(url) && !url.includes('${token}')) {
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+      NProgress.done();
+      return false;
+    }
+    return true;
   });
 
-  router.afterEach(to => {
+  router.afterEach((to, _from, failure) => {
     NProgress.done();
-    const title = router.$dynamicRouter.generateTitle(to, { label: 'name' });
-    router.$dynamicRouter.setTitle(title);
+    if (failure) return;
+    if (to.meta.isTab !== false && getToken() && to.matched.length) {
+      const name = to.query.name ?? to.name;
+      tagsStore.addTag({
+        name: Array.isArray(name) ? name.join(',') : name == null ? undefined : String(name),
+        path: to.path,
+        fullPath: to.fullPath,
+        params: to.params,
+        query: to.query,
+        meta: to.meta as MenuMeta,
+      });
+    }
+    router.$dynamicRouter.setTitle(router.$dynamicRouter.generateTitle(to, { label: 'name' }));
     commonStore.setSearch(false);
   });
+  router.onError(() => NProgress.done());
 };

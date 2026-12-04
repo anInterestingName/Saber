@@ -30,7 +30,7 @@
                 type="button"
                 class="saber-tags__refresh"
                 :class="{'turn':refresh}"
-                aria-label="刷新当前标签"
+                :aria-label="$t('layout.refreshTabAria')"
                 @click.stop="handleRefresh"
               >
                 <el-icon><Refresh /></el-icon>

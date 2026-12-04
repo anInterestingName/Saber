@@ -1,5 +1,10 @@
 <template>
-  <page-container layout="workspace">
+  <page-container
+    layout="workspace"
+    :title="t('system.dept.title')"
+    :description="t('system.dept.description')"
+    :show-breadcrumb="false"
+  >
     <div class="tree-management-page">
       <search-panel
         :model="searchForm"
@@ -8,43 +13,48 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="部门名称">
-            <el-input v-model="searchForm.deptName" clearable placeholder="请输入部门名称" />
+          <el-form-item :label="t('system.dept.deptName')">
+            <el-input
+              v-model="searchForm.deptName"
+              clearable
+              :placeholder="t('system.dept.deptNamePlaceholder')"
+            />
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="部门全称">
-            <el-input v-model="searchForm.fullName" clearable placeholder="请输入部门全称" />
-          </el-form-item>
-        </el-col>
-        <el-col v-if="website.tenantMode" :xs="24" :sm="12" :md="6">
-          <el-form-item label="所属租户">
-            <el-select v-model="searchForm.tenantId" clearable filterable :loading="tenantLoading">
-              <el-option
-                v-for="tenant in tenantOptions"
-                :key="tenant.tenantId"
-                :label="tenant.tenantName"
-                :value="tenant.tenantId"
-              />
-            </el-select>
+          <el-form-item :label="t('system.dept.fullName')">
+            <el-input
+              v-model="searchForm.fullName"
+              clearable
+              :placeholder="t('system.dept.fullNamePlaceholder')"
+            />
           </el-form-item>
         </el-col>
       </search-panel>
 
-      <list-panel title="部门列表">
+      <list-panel :title="t('system.dept.listTitle')">
         <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">新增</el-button>
-          <el-button v-if="canDelete" type="danger" plain :icon="Delete" @click="handleBatchDelete">
-            删除
+          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
+            {{ t('common.add') }}
+          </el-button>
+          <el-button
+            v-if="canDelete"
+            type="danger"
+            plain
+            :icon="Delete"
+            :loading="deleting"
+            @click="handleBatchDelete"
+          >
+            {{ t('common.delete') }}
           </el-button>
         </template>
         <template #tools>
-          <el-tooltip content="刷新" placement="top">
+          <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
               :icon="Refresh"
               :loading="loading"
-              aria-label="刷新"
+              :aria-label="t('common.refresh')"
               @click="refresh"
             />
           </el-tooltip>
@@ -62,26 +72,44 @@
         >
           <el-table-column type="selection" width="48" />
           <el-table-column type="index" label="#" width="60" align="center" />
-          <el-table-column prop="deptName" label="部门名称" min-width="200" show-overflow-tooltip />
+          <el-table-column
+            prop="deptName"
+            :label="t('system.dept.deptName')"
+            min-width="200"
+            show-overflow-tooltip
+          />
           <el-table-column
             v-if="website.tenantMode"
             prop="tenantId"
-            label="所属租户"
-            min-width="180"
+            :label="t('system.common.tenant')"
+            min-width="160"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{ getTenantName(row.tenantId) }}</template>
+            <template #default="{ row }">{{ row.tenantId || '-' }}</template>
           </el-table-column>
-          <el-table-column prop="fullName" label="部门全称" min-width="220" show-overflow-tooltip />
-          <el-table-column prop="sort" label="排序" width="100" align="center" />
-          <el-table-column prop="remark" label="备注" min-width="180" show-overflow-tooltip />
-          <el-table-column label="操作" fixed="right" width="300" align="center">
+          <el-table-column
+            prop="fullName"
+            :label="t('system.dept.fullName')"
+            min-width="220"
+            show-overflow-tooltip
+          />
+          <el-table-column prop="sort" :label="t('system.dept.sort')" min-width="100" />
+          <el-table-column
+            prop="remark"
+            :label="t('system.dept.remark')"
+            min-width="180"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('common.actions')" fixed="right" width="195" align="center">
             <template #default="{ row }">
               <row-actions
-                :show-view="canView"
+                :show-view="true"
                 :show-edit="canEdit"
                 :show-delete="canDelete"
-                :actions="isAdmin ? [{ key: 'add-child', label: '新增子项', icon: Plus }] : []"
+                :disabled="deleting"
+                :actions="
+                  canAdd ? [{ key: 'add-child', label: t('system.common.addChild'), icon: Plus }] : []
+                "
                 @view="openDetail(row as DeptEntity, 'view')"
                 @edit="openDetail(row as DeptEntity, 'edit')"
                 @delete="handleRowDelete(row as DeptEntity)"
@@ -95,38 +123,61 @@
       <form-dialog
         v-model="dialogVisible"
         :mode="mode"
-        entity-name="部门"
+        :entity-name="t('system.dept.entityName')"
         :submitting="submitting"
         :loading="formLoading"
+        :confirm-disabled="dialogLoadFailed"
+        :dirty="dirty"
+        :can-edit="canEdit"
         destroy-on-close
+        @edit="handleViewEdit"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
       >
         <el-alert
-          v-if="detailFailed || parentOptionsFailed"
+          v-if="dialogLoadFailed"
+          class="dialog-error-alert"
           type="error"
           :closable="false"
           show-icon
         >
-          <template #title>数据加载失败，请关闭后重试</template>
+          <template #title>
+            <div class="dialog-error-alert__content">
+              <span>{{ detailErrorMessage || t('system.dept.loadFailed') }}</span>
+              <el-button type="primary" link :disabled="formLoading" @click="retryDialogLoad">
+                {{ t('common.reload') }}
+              </el-button>
+            </div>
+          </template>
         </el-alert>
         <el-form
           ref="formRef"
           :model="form"
           :rules="formRules"
-          :disabled="mode === 'view' || formLoading || detailFailed || parentOptionsFailed"
-          label-width="88px"
+          :disabled="mode === 'view' || formLoading || dialogLoadFailed"
+          label-width="auto"
         >
-          <el-form-item label="部门名称" prop="deptName">
-            <el-input v-model="form.deptName" maxlength="100" />
+          <el-form-item :label="t('system.dept.deptName')" prop="deptName">
+            <el-input
+              v-model="form.deptName"
+              maxlength="100"
+              :placeholder="t('system.dept.deptNamePlaceholder')"
+            />
           </el-form-item>
-          <el-form-item v-if="website.tenantMode && mode === 'view'" label="所属租户">
-            <el-input :model-value="getTenantName(form.tenantId)" />
+          <el-form-item
+            v-if="website.tenantMode && mode === 'view'"
+            :label="t('system.common.tenant')"
+          >
+            <el-input :model-value="form.tenantId || '-'" disabled />
           </el-form-item>
-          <el-form-item label="部门全称" prop="fullName">
-            <el-input v-model="form.fullName" maxlength="200" />
+          <el-form-item :label="t('system.dept.fullName')" prop="fullName">
+            <el-input
+              v-model="form.fullName"
+              maxlength="200"
+              :placeholder="t('system.dept.fullNamePlaceholder')"
+            />
           </el-form-item>
-          <el-form-item label="上级部门" prop="parentId">
+          <el-form-item :label="t('system.dept.parentDept')" prop="parentId">
             <el-tree-select
               v-model="form.parentId"
               :data="parentOptions"
@@ -136,19 +187,20 @@
               clearable
               filterable
               :disabled="Boolean(parentContext)"
-              placeholder="请选择上级部门"
+              :placeholder="t('system.dept.parentPlaceholder')"
             />
           </el-form-item>
-          <el-form-item label="排序" prop="sort">
+          <el-form-item :label="t('system.dept.sort')" prop="sort">
             <el-input-number v-model="form.sort" :min="0" controls-position="right" />
           </el-form-item>
-          <el-form-item label="备注" prop="remark">
+          <el-form-item :label="t('system.dept.remark')" prop="remark">
             <el-input
               v-model="form.remark"
               type="textarea"
               :rows="4"
               maxlength="500"
               show-word-limit
+              :placeholder="t('system.dept.remarkPlaceholder')"
             />
           </el-form-item>
         </el-form>
@@ -159,70 +211,80 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
-import { storeToRefs } from 'pinia';
+import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
-import { useUserStore } from '@/store/user';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { useTreeList } from '@/composables/useTreeList';
-import { add, getDept, getDeptTree, getList, remove, update } from '@/api/system/dept';
-import { getTenantSelect } from '@/api/system/tenant';
+import {
+  add,
+  getDeptTree,
+  getFreshDept,
+  getList,
+  remove,
+  update,
+  type DeptQuery,
+  type DeptRecord,
+} from '@/api/system/dept';
 import website from '@/config/website';
 import type { CrudMode } from '@/types/crud';
-import type { TenantOption } from '@/types/option';
 import type { TreeNode } from '@/types/tree';
 
-interface DeptEntity extends TreeNode {
-  id: string;
-  deptName?: string;
-  tenantId?: string;
-  fullName?: string;
-  parentId?: string;
-  sort?: number;
-  remark?: string;
-  children?: DeptEntity[];
-}
-
-interface DeptQuery {
-  deptName?: string;
-  fullName?: string;
-  tenantId?: string;
-}
-
+type DeptEntity = DeptRecord;
 type DeptForm = Partial<Omit<DeptEntity, 'children'>>;
 type DeptListResponse = Awaited<ReturnType<typeof getList<DeptEntity>>>;
+
+const normalizeParentId = (parentId?: string) =>
+  parentId && parentId !== '0' ? String(parentId) : undefined;
+
+const serializeSnapshot = (record: Partial<DeptRecord>) =>
+  JSON.stringify({
+    id: record.id ?? '',
+    parentId: record.parentId && record.parentId !== '0' ? String(record.parentId) : '0',
+    deptName: record.deptName ?? '',
+    fullName: record.fullName ?? '',
+    sort: Number(record.sort ?? 0),
+    remark: record.remark ?? '',
+  });
 
 const createInitialQuery = (): DeptQuery => ({});
 const createInitialForm = (): DeptForm => ({
   deptName: '',
   fullName: '',
   parentId: undefined,
-  sort: undefined,
+  sort: 0,
   remark: '',
 });
 
-const { isAdmin } = storeToRefs(useUserStore());
+const { t } = useI18n();
 const searchForm = ref<DeptQuery>(createInitialQuery());
 const form = ref<DeptForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
+const deleting = ref(false);
+const dirty = ref(false);
+const initialFormSnapshot = ref('');
+const loadedRecordSnapshot = ref('');
+const detailTargetId = ref<string>();
+const detailErrorMessage = ref('');
 const parentContext = ref<{ parentId: string }>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 
-const formRules: FormRules = {
-  deptName: [{ required: true, message: '请输入部门名称', trigger: 'blur' }],
-  fullName: [{ required: true, message: '请输入部门全称', trigger: 'blur' }],
-  sort: [{ required: true, message: '请输入排序', trigger: 'change' }],
-};
+const formRules = computed<FormRules>(() => ({
+  deptName: [{ required: true, message: t('system.dept.deptNamePlaceholder'), trigger: 'blur' }],
+  fullName: [{ required: true, message: t('system.dept.fullNamePlaceholder'), trigger: 'blur' }],
+  sort: [{ required: true, message: t('system.dept.sortPlaceholder'), trigger: 'change' }],
+}));
 
 const { data, loading, expandedRowKeys, load, search, reset, refresh, handleExpandChange } =
   useTreeList<DeptEntity, DeptQuery, DeptListResponse>({
@@ -230,48 +292,70 @@ const { data, loading, expandedRowKeys, load, search, reset, refresh, handleExpa
     resolveResponse: response => response.data.data,
     createInitialQuery,
   });
+
 const { selectedRows, ids, handleSelectionChange, clearSelection } =
   useTableSelection<DeptEntity>();
-const { add: canAdd, view: canView, edit: canEdit, delete: canDelete } = useCrudPermission('dept');
-const detail = useRemoteDetail<DeptEntity, string>(async id => {
-  const response = await getDept<DeptEntity>(id);
-  return response.data.data;
+
+const {
+  add: canAdd,
+  edit: canEdit,
+  delete: canDelete,
+} = useCrudPermission('dept', {
+  list: 'dept:list',
+  view: 'dept:list',
+  add: 'dept:add',
+  edit: 'dept:add',
+  delete: 'dept:delete',
 });
-const parentState = useRemoteOptions<TreeNode>(async () => {
+
+const detail = useRemoteDetail<DeptRecord, string>(async id => {
+  const record = await getFreshDept(id);
+  if (!record) {
+    detailErrorMessage.value = t('system.dept.notFound');
+    throw new Error(detailErrorMessage.value);
+  }
+  return record;
+});
+
+const parentState = useRemoteOptions<DeptRecord>(async () => {
   const response = await getDeptTree();
   return response.data.data;
 });
-const tenantState = useRemoteOptions<TenantOption>(async () => {
-  const response = await getTenantSelect();
-  return response.data.data;
-});
+
 const {
   options: parentOptions,
   loading: parentOptionsLoading,
   failed: parentOptionsFailed,
 } = parentState;
-const { options: tenantOptions, loading: tenantLoading } = tenantState;
 const { loading: detailLoading, failed: detailFailed } = detail;
+
 const formLoading = computed(() => detailLoading.value || parentOptionsLoading.value);
+const dialogLoadFailed = computed(() => detailFailed.value || parentOptionsFailed.value);
 const tableExpandedRowKeys = computed(() => expandedRowKeys.value.map(String));
+
 const currentAndDescendantIds = computed(() => {
   const keys = new Set<string>();
-  const collect = (rows?: DeptEntity[]) =>
+  const targetId = form.value.id;
+  if (!targetId) return keys;
+
+  const collect = (rows?: DeptRecord[]) =>
     rows?.forEach(row => {
       keys.add(row.id);
       collect(row.children);
     });
-  const find = (rows: DeptEntity[]): DeptEntity | undefined => {
+  const find = (rows: DeptRecord[]): DeptRecord | undefined => {
     for (const row of rows) {
-      if (row.id === form.value.id) return row;
+      if (row.id === targetId) return row;
       const child = find(row.children ?? []);
       if (child) return child;
     }
   };
-  collect(find(data.value)?.children);
-  if (form.value.id) keys.add(form.value.id);
+  const treeSource = parentOptions.value.length > 0 ? parentOptions.value : data.value;
+  collect(find(treeSource)?.children);
+  keys.add(targetId);
   return keys;
 });
+
 const parentTreeProps = computed(() => ({
   children: 'children',
   label: 'title',
@@ -282,15 +366,32 @@ const clearTableSelection = () => {
   clearSelection();
   tableRef.value?.clearSelection();
 };
-watch(data, clearTableSelection, { flush: 'post' });
 
-const getTenantName = (tenantId?: string) =>
-  tenantOptions.value.find(tenant => tenant.tenantId === tenantId)?.tenantName ?? tenantId ?? '-';
-const handleSearch = () => void search({ ...searchForm.value });
+watch(data, clearTableSelection, { flush: 'post' });
+watch(
+  form,
+  value => {
+    dirty.value =
+      dialogVisible.value &&
+      mode.value !== 'view' &&
+      !dialogLoadFailed.value &&
+      JSON.stringify(value) !== initialFormSnapshot.value;
+  },
+  { deep: true }
+);
+
+const handleSearch = () => {
+  void search({
+    deptName: searchForm.value.deptName?.trim() || undefined,
+    fullName: searchForm.value.fullName?.trim() || undefined,
+  });
+};
+
 const handleTableExpandChange = (row: DeptEntity, expanded: boolean | DeptEntity[]) => {
   const isExpanded = Array.isArray(expanded) ? expanded.some(item => item.id === row.id) : expanded;
   handleExpandChange(row, isExpanded);
 };
+
 const handleReset = () => {
   searchForm.value = createInitialQuery();
   void reset();
@@ -299,62 +400,145 @@ const handleReset = () => {
 const resetDialogState = () => {
   detail.clear();
   parentState.clear();
+  detailTargetId.value = undefined;
+  detailErrorMessage.value = '';
   parentContext.value = undefined;
+  dirty.value = false;
+  initialFormSnapshot.value = '';
+  loadedRecordSnapshot.value = '';
   formRef.value?.clearValidate();
 };
 
-const openAdd = () => {
-  resetDialogState();
-  mode.value = 'add';
-  form.value = createInitialForm();
-  dialogVisible.value = true;
-  void parentState.load();
-  nextTick(() => formRef.value?.clearValidate());
+const applyDetailEntity = (entity: DeptRecord) => {
+  const detailForm: DeptForm = {
+    id: entity.id,
+    tenantId: entity.tenantId,
+    deptName: entity.deptName,
+    fullName: entity.fullName,
+    parentId: normalizeParentId(entity.parentId),
+    sort: entity.sort,
+    remark: entity.remark ?? '',
+  };
+  form.value = detailForm;
+  initialFormSnapshot.value = JSON.stringify(form.value);
+  loadedRecordSnapshot.value = serializeSnapshot(entity);
+  dirty.value = false;
 };
 
-const openChild = (row: DeptEntity) => {
-  resetDialogState();
-  mode.value = 'add';
-  parentContext.value = { parentId: row.id };
-  form.value = { ...createInitialForm(), parentId: row.id };
-  dialogVisible.value = true;
-  void parentState.load();
-  nextTick(() => formRef.value?.clearValidate());
-};
-
-const openDetail = async (row: DeptEntity, dialogMode: 'edit' | 'view') => {
-  resetDialogState();
-  mode.value = dialogMode;
-  form.value = createInitialForm();
-  dialogVisible.value = true;
-  const [, entity] = await Promise.all([parentState.load(), detail.load(row.id)]);
-  if (entity) {
-    const detailForm = { ...entity };
-    delete detailForm.children;
-    form.value = detailForm;
+const loadDialogData = async (targetId?: string) => {
+  detailErrorMessage.value = '';
+  if (!targetId) {
+    await parentState.load();
+    return;
+  }
+  const [, entity] = await Promise.all([parentState.load(), detail.load(targetId)]);
+  if (!dialogVisible.value) return;
+  if (entity && !parentOptionsFailed.value) {
+    applyDetailEntity(entity);
+  } else {
+    form.value = createInitialForm();
   }
   await nextTick();
   formRef.value?.clearValidate();
 };
 
+const retryDialogLoad = () => {
+  void loadDialogData(detailTargetId.value);
+};
+
+const openAdd = () => {
+  if (!canAdd.value || deleting.value) return;
+  resetDialogState();
+  mode.value = 'add';
+  form.value = createInitialForm();
+  initialFormSnapshot.value = JSON.stringify(form.value);
+  dialogVisible.value = true;
+  void loadDialogData();
+  nextTick(() => formRef.value?.clearValidate());
+};
+
+const openChild = (row: DeptEntity) => {
+  if (!canAdd.value || deleting.value) return;
+  resetDialogState();
+  mode.value = 'add';
+  parentContext.value = { parentId: row.id };
+  form.value = { ...createInitialForm(), parentId: row.id };
+  initialFormSnapshot.value = JSON.stringify(form.value);
+  dialogVisible.value = true;
+  void loadDialogData();
+  nextTick(() => formRef.value?.clearValidate());
+};
+
+const openDetail = async (row: DeptEntity, dialogMode: 'edit' | 'view') => {
+  if (dialogMode === 'edit' && (!canEdit.value || deleting.value)) return;
+  resetDialogState();
+  detailTargetId.value = row.id;
+  mode.value = dialogMode;
+  form.value = createInitialForm();
+  initialFormSnapshot.value = JSON.stringify(form.value);
+  dialogVisible.value = true;
+  await loadDialogData(row.id);
+};
+
+const handleViewEdit = async () => {
+  if (!canEdit.value || !detailTargetId.value || deleting.value) return;
+  await loadDialogData(detailTargetId.value);
+  if (dialogLoadFailed.value || !dialogVisible.value) return;
+  mode.value = 'edit';
+  initialFormSnapshot.value = JSON.stringify(form.value);
+  dirty.value = false;
+  nextTick(() => formRef.value?.clearValidate());
+};
+
 const handleDialogCancel = () => resetDialogState();
 
 const handleSubmit = async () => {
-  if (!formRef.value || submitting.value || formLoading.value || parentOptionsFailed.value) return;
+  if (
+    !formRef.value ||
+    submitting.value ||
+    deleting.value ||
+    formLoading.value ||
+    dialogLoadFailed.value ||
+    mode.value === 'view'
+  ) {
+    return;
+  }
+  if (mode.value === 'add' ? !canAdd.value : !canEdit.value) return;
+  if (
+    mode.value === 'edit' &&
+    form.value.parentId &&
+    currentAndDescendantIds.value.has(String(form.value.parentId))
+  ) {
+    ElMessage.warning(t('system.dept.parentSelfOrChild'));
+    return;
+  }
+
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid) return;
 
   submitting.value = true;
   try {
-    const payload = { ...form.value };
+    if (mode.value === 'edit' && detailTargetId.value) {
+      const current = await getFreshDept(detailTargetId.value);
+      if (!current || serializeSnapshot(current) !== loadedRecordSnapshot.value) {
+        ElMessage.warning(t('system.dept.staleRecord'));
+        return;
+      }
+    }
+
+    const payload: DeptForm = {
+      ...form.value,
+      parentId: parentContext.value ? parentContext.value.parentId : form.value.parentId,
+    };
     delete payload.tenantId;
     const submit = mode.value === 'add' ? add : update;
     await submit(payload);
+    dirty.value = false;
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('system.common.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留当前输入供重试。
   } finally {
@@ -363,25 +547,30 @@ const handleSubmit = async () => {
 };
 
 const confirmDelete = async (deleteIds: string) => {
+  if (!canDelete.value || deleting.value || submitting.value || !deleteIds) return;
+  deleting.value = true;
   try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('system.common.confirmDelete'), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
+    if (!canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('system.common.operationSuccess'));
   } catch {
-    // 用户取消或接口失败时保持当前列表状态。
+    // 用户取消或接口失败时保留当前列表与选中状态。
+  } finally {
+    deleting.value = false;
   }
 };
 
 const handleRowDelete = (row: DeptEntity) => void confirmDelete(row.id);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
+    ElMessage.warning(t('system.common.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -389,7 +578,6 @@ const handleBatchDelete = () => {
 
 onMounted(() => {
   void load();
-  if (website.tenantMode) void tenantState.load();
 });
 </script>
 
@@ -398,7 +586,17 @@ onMounted(() => {
   min-width: 0;
 }
 
-:deep(.el-select),
+.dialog-error-alert {
+  margin-bottom: var(--saber-space-4);
+}
+
+.dialog-error-alert__content {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+}
+
 :deep(.el-input-number),
 :deep(.el-tree-select) {
   width: 100%;

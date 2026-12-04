@@ -2,7 +2,7 @@
   <form-dialog
     v-model="visible"
     :mode="internalMode"
-    entity-name="标签"
+    :entity-name="t('system.tag.tagEntityName')"
     :loading="detailLoading"
     :submitting="submitting"
     :confirm-disabled="loadFailed || !treeReady || !canSaveCurrentMode"
@@ -14,33 +14,48 @@
     <el-result
       v-if="loadFailed"
       icon="error"
-      title="标签详情加载失败"
-      sub-title="旧详情已清空，请重新加载后继续"
+      :title="t('system.tag.tagLoadFailedTitle')"
+      :sub-title="t('system.tag.detailLoadFailedHint')"
     >
       <template #extra>
-        <el-button type="primary" :disabled="!localTagId" @click="loadDetail"> 重新加载 </el-button>
+        <el-button type="primary" :disabled="!localTagId" @click="loadDetail">
+          {{ t('common.reload') }}
+        </el-button>
       </template>
     </el-result>
 
     <template v-else-if="internalMode === 'view'">
       <el-descriptions v-if="detailData" :column="2" border>
-        <el-descriptions-item label="标签名称">{{ detailData.tagName }}</el-descriptions-item>
-        <el-descriptions-item label="标签编码">
+        <el-descriptions-item :label="t('system.tag.tagName')">{{
+          detailData.tagName
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('system.tag.tagCode')">
           <code>{{ detailData.tagCode }}</code>
         </el-descriptions-item>
-        <el-descriptions-item label="所属分类">{{ categoryName }}</el-descriptions-item>
-        <el-descriptions-item label="父标签">{{ parentName }}</el-descriptions-item>
-        <el-descriptions-item label="层级">第 {{ detailData.depth }} 级</el-descriptions-item>
-        <el-descriptions-item label="排序">{{ detailData.sort }}</el-descriptions-item>
-        <el-descriptions-item label="状态">
+        <el-descriptions-item :label="t('system.tag.belongsToCategory')">{{
+          categoryName
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('system.tag.parentTag')">{{
+          parentName
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('system.tag.depth')">{{
+          t('system.tag.depthValue', { depth: detailData.depth })
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('system.tag.sort')">{{
+          detailData.sort
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('common.status')">
           <el-tag :type="detailData.status === 1 ? 'success' : 'info'">
-            {{ detailData.statusName || (detailData.status === 1 ? '启用' : '停用') }}
+            {{
+              detailData.statusName ||
+              (detailData.status === 1 ? t('common.enabled') : t('common.disabled'))
+            }}
           </el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="更新时间">{{
+        <el-descriptions-item :label="t('system.tag.updateTime')">{{
           formatTime(detailData.updateTime)
         }}</el-descriptions-item>
-        <el-descriptions-item label="说明" :span="2">{{
+        <el-descriptions-item :label="t('system.tag.remark')" :span="2">{{
           detailData.remark || '-'
         }}</el-descriptions-item>
       </el-descriptions>
@@ -52,14 +67,14 @@
       :model="form"
       :rules="formRules"
       :disabled="detailLoading || loadFailed"
-      label-width="92px"
+      label-width="auto"
       status-icon
     >
       <el-alert
         v-if="!treeReady"
         class="tag-editor-dialog__alert"
         type="error"
-        title="完整标签树未加载成功，当前不能提交层级变更"
+        :title="t('system.tag.treeNotReadyAlert')"
         :closable="false"
         show-icon
       />
@@ -67,32 +82,38 @@
         v-if="conflict"
         class="tag-editor-dialog__alert"
         type="error"
-        title="标签已被其他操作修改，本地输入已保留"
+        :title="t('system.tag.tagConflictTitle')"
         :closable="false"
         show-icon
       >
         <template #default>
-          请重新加载最新详情后再编辑；重新加载会替换当前输入。
-          <el-button type="primary" link @click="loadDetail">重新加载最新详情</el-button>
+          {{ t('system.tag.conflictHint') }}
+          <el-button type="primary" link @click="loadDetail">{{
+            t('system.tag.reloadLatestDetail')
+          }}</el-button>
         </template>
       </el-alert>
 
-      <el-form-item label="所属分类">
+      <el-form-item :label="t('system.tag.belongsToCategory')">
         <el-input :model-value="`${categoryName} (${categoryCode})`" disabled />
       </el-form-item>
-      <el-form-item label="标签名称" prop="tagName">
-        <el-input v-model="form.tagName" maxlength="100" placeholder="请输入标签名称" />
+      <el-form-item :label="t('system.tag.tagName')" prop="tagName">
+        <el-input
+          v-model="form.tagName"
+          maxlength="100"
+          :placeholder="t('system.tag.tagNamePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="标签编码" prop="tagCode">
+      <el-form-item :label="t('system.tag.tagCode')" prop="tagCode">
         <el-input
           v-model="form.tagCode"
           :disabled="internalMode !== 'add'"
           maxlength="64"
-          placeholder="小写字母开头，可包含数字和下划线"
+          :placeholder="t('system.tag.codeInputPlaceholder')"
           @blur="normalizeCode"
         />
       </el-form-item>
-      <el-form-item label="父标签" prop="parentId">
+      <el-form-item :label="t('system.tag.parentTag')" prop="parentId">
         <el-tree-select
           v-model="form.parentId"
           :data="parentOptions"
@@ -101,20 +122,20 @@
           filterable
           default-expand-all
           :render-after-expand="false"
-          placeholder="请选择父标签"
+          :placeholder="t('system.tag.parentTagPlaceholder')"
         />
       </el-form-item>
-      <el-form-item label="排序" prop="sort">
+      <el-form-item :label="t('system.tag.sort')" prop="sort">
         <el-input-number v-model="form.sort" :min="0" :precision="0" controls-position="right" />
       </el-form-item>
-      <el-form-item label="说明" prop="remark">
+      <el-form-item :label="t('system.tag.remark')" prop="remark">
         <el-input
           v-model="form.remark"
           type="textarea"
           :rows="4"
           maxlength="500"
           show-word-limit
-          placeholder="请输入标签说明"
+          :placeholder="t('system.tag.tagRemarkPlaceholder')"
         />
       </el-form-item>
     </el-form>
@@ -123,6 +144,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import FormDialog from '@/components/form-dialog/main.vue';
@@ -182,6 +204,7 @@ const createInitialForm = (): TagForm => ({
   remark: '',
 });
 
+const { t } = useI18n();
 const form = ref<TagForm>(createInitialForm());
 const internalMode = ref<CrudMode>('add');
 const localTagId = ref('');
@@ -206,7 +229,7 @@ const disabledParentIds = computed(() => {
 const parentOptions = computed(() => [
   {
     value: '0',
-    label: '顶级标签',
+    label: t('system.tag.topTag'),
     children: mapTagTreeSelectOptions(props.tree, disabledParentIds.value),
   },
 ]);
@@ -217,26 +240,29 @@ const detail = useRemoteDetail<TagDetail, string>(async id => {
 });
 const { data: detailData, loading: detailLoading, failed: loadFailed } = detail;
 const parentName = computed(() => {
-  if (!detailData.value || detailData.value.parentId === '0') return '顶级标签';
-  return findTagNode(props.tree, detailData.value.parentId)?.tagName ?? '未知父标签';
+  if (!detailData.value || detailData.value.parentId === '0') return t('system.tag.topTag');
+  return (
+    findTagNode(props.tree, detailData.value.parentId)?.tagName ??
+    t('system.tag.unknownParentTag')
+  );
 });
 
 const validateCode = (_rule: object, value: string, callback: (error?: Error) => void) => {
-  if (!value) callback(new Error('请输入标签编码'));
+  if (!value) callback(new Error(t('system.tag.tagCodeRequired')));
   else if (!/^[a-z][a-z0-9_]{0,63}$/.test(value.trim().toLowerCase())) {
-    callback(new Error('编码需以小写字母开头，仅包含小写字母、数字和下划线'));
+    callback(new Error(t('system.tag.codeFormatError')));
   } else callback();
 };
 
-const formRules: FormRules = {
+const formRules = computed<FormRules>(() => ({
   tagName: [
-    { required: true, message: '请输入标签名称', trigger: 'blur' },
-    { max: 100, message: '标签名称不能超过 100 个字符', trigger: 'blur' },
+    { required: true, message: t('system.tag.tagNamePlaceholder'), trigger: 'blur' },
+    { max: 100, message: t('system.tag.tagNameMaxLength'), trigger: 'blur' },
   ],
   tagCode: [{ validator: validateCode, trigger: 'blur' }],
-  parentId: [{ required: true, message: '请选择父标签', trigger: 'change' }],
-  sort: [{ required: true, message: '请输入排序', trigger: 'change' }],
-};
+  parentId: [{ required: true, message: t('system.tag.parentTagPlaceholder'), trigger: 'change' }],
+  sort: [{ required: true, message: t('system.tag.sortRequired'), trigger: 'change' }],
+}));
 
 const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-');
 const normalizeCode = () => {
@@ -284,7 +310,7 @@ const handleSubmit = async () => {
   form.value.tagName = form.value.tagName.trim();
   normalizeCode();
   const valid = await formRef.value.validate().catch(() => false);
-  if (!valid) return;
+  if (!valid || submitting.value) return;
 
   submitting.value = true;
   conflict.value = false;
@@ -309,7 +335,7 @@ const handleSubmit = async () => {
         lockVersion: form.value.lockVersion,
       });
     }
-    ElMessage.success('保存成功');
+    ElMessage.success(t('common.saveSuccess'));
     emit('saved');
     visible.value = false;
   } catch (error) {

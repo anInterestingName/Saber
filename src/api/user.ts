@@ -1,5 +1,5 @@
 import request from '@/axios';
-import website from '@/config/website';
+import type { AuthResponse, CaptchaResult, TokenResult, UserContext } from '@/types/auth';
 import type { BladeResponse } from '@/types/option';
 
 interface RegisterResponse<T> extends BladeResponse<T> {
@@ -17,8 +17,10 @@ export interface RegisterConfig {
 }
 
 export interface RegisterPayload {
+  email: string;
+  emailCode: string;
+  transaction: string;
   tenantId: string;
-  account: string;
   name: string;
   password: string;
   confirmPassword: string;
@@ -29,107 +31,161 @@ export interface RegisterPayload {
 export interface RegisterResult {
   tenantId: string;
   account: string;
-  nextAction: 'LOGIN';
+  nextAction: 'LOGIN' | 'ENROLL_EMAIL';
 }
 
-// password 之后的入参按登录链路各自缺省：type 仅切换角色部门时下发，key / code 仅验证码模式下发；
-// 手机验证码链路（store 的 LoginByPhone）只透传前两位，故 password 亦为可选
+// 保留既有调用签名，传输契约以后端JSON字段为准。
 export const loginByUsername = (
-  tenantId,
-  account,
+  tenantId: string,
+  account: string,
   password?: string,
-  type?: string,
+  _type?: string,
   key?: string,
   code?: string
-) => request({
-  url: '/blade-auth/token',
-  method: 'post',
-  headers: {
-    'Captcha-Key': key,
-    'Captcha-Code': code,
-  },
-  params: {
-    grantType: (website.captchaMode ? "captcha" : "password"),
-    tenantId,
-    account,
-    password,
-    type
-  }
-});
+) =>
+  request<AuthResponse<TokenResult>>({
+    url: '/blade-auth/oauth/token',
+    method: 'post',
+    data: {
+      tenant_id: tenantId,
+      account,
+      password,
+      captcha_key: key,
+      captcha_code: code,
+    },
+    meta: { isToken: false, skipUnauthorized: true },
+  });
 
-export const loginBySocial = (tenantId, source, code, state) => request({
-  url: '/blade-auth/token',
-  method: 'post',
-  headers: {
-    'Tenant-Id': tenantId
-  },
-  params: {
-    tenantId,
-    source,
-    code,
-    state,
-    grantType: "social",
-    scope: "all",
-  }
-});
+export const loginBySocial = (tenantId, source, code, state) =>
+  request({
+    url: '/blade-auth/token',
+    method: 'post',
+    headers: {
+      'Tenant-Id': tenantId,
+    },
+    params: {
+      tenantId,
+      source,
+      code,
+      state,
+      grantType: 'social',
+      scope: 'all',
+    },
+  });
 
-export const getButtons = () => request({
-  url: '/blade-system/menu/buttons',
-  method: 'get'
-});
+export const getButtons = () =>
+  request({
+    url: '/blade-system/menu/routes',
+    method: 'get',
+  });
 
-export const getUserInfo = () => request({
-  url: '/user/getUserInfo',
-  method: 'get'
-});
+export const getUserInfo = () =>
+  request<AuthResponse<UserContext>>({
+    url: '/blade-system/user/info',
+    method: 'get',
+  });
 
-export const refreshToken = (refreshToken) => request({
-  url: '/blade-auth/token',
-  method: 'post',
-  params: {
-    refreshToken,
-    grantType: "refresh_token",
-    scope: "all",
-  }
-})
+export const refreshToken = (token: string) =>
+  request<AuthResponse<TokenResult>>({
+    url: '/blade-auth/oauth/refresh-token',
+    method: 'post',
+    data: { refresh_token: token },
+    meta: { isToken: false, skipRefresh: true, skipUnauthorized: true },
+  });
 
-export const registerGuest = (form, oauthId) => request({
-  url: '/blade-system/user/register-guest',
-  method: 'post',
-  params: {
-    tenantId: form.tenantId,
-    name: form.name,
-    account: form.account,
-    password: form.password,
-    oauthId
-  }
-});
+export const registerGuest = (form, oauthId) =>
+  request({
+    url: '/blade-system/user/register-guest',
+    method: 'post',
+    params: {
+      tenantId: form.tenantId,
+      name: form.name,
+      account: form.account,
+      password: form.password,
+      oauthId,
+    },
+  });
 
-export const getCaptcha = () => request({
-  url: '/blade-auth/captcha',
-  method: 'get'
-});
+export const getCaptcha = () =>
+  request<AuthResponse<CaptchaResult>>({
+    url: '/blade-auth/oauth/captcha',
+    method: 'get',
+    meta: { isToken: false, skipUnauthorized: true },
+  });
 
-export const getRegisterConfig = () => request<RegisterResponse<RegisterConfig>>({
-  url: '/blade-auth/register/config',
-  method: 'get',
-  meta: { isToken: false }
-});
+export const getRegisterConfig = (tenantId?: string) =>
+  request<RegisterResponse<RegisterConfig>>({
+    url: '/blade-auth/register/config',
+    method: 'get',
+    params: tenantId?.trim() ? { tenantId: tenantId.trim() } : undefined,
+    meta: { isToken: false, skipUnauthorized: true },
+  });
 
-export const registerUser = (data: RegisterPayload) => request<RegisterResponse<RegisterResult>>({
-  url: '/blade-auth/register',
-  method: 'post',
-  data,
-  meta: { isToken: false }
-});
+export const registerUser = (data: RegisterPayload) =>
+  request<RegisterResponse<RegisterResult>>({
+    url: '/blade-auth/register',
+    method: 'post',
+    data: {
+      email: data.email,
+      email_code: data.emailCode,
+      transaction: data.transaction,
+      tenant_id: data.tenantId,
+      name: data.name,
+      password: data.password,
+      confirm_password: data.confirmPassword,
+      captcha_key: data.captchaKey,
+      captcha_code: data.captchaCode,
+    },
+    meta: { isToken: false, skipUnauthorized: true },
+  });
 
-export const sendLogs = (list) => request({
-  url: '/user/send-logs',
-  method: 'post',
-  data: list
-})
+export type RegistrationField = 'account' | 'email';
+export const checkRegistration = (tenantId: string, field: RegistrationField, value: string) =>
+  request<AuthResponse<{ available: boolean }>>({
+    url: '/blade-auth/register/check',
+    method: 'post',
+    data: { tenant_id: tenantId, field, value },
+    meta: { isToken: false, skipUnauthorized: true, silentError: true },
+  });
 
-export const logout = () => request({
-  url: '/blade-auth/logout',
-  method: 'post'
-})
+export const sendRegistrationCode = (data: {
+  tenantId: string;
+  email: string;
+  captchaKey: string;
+  captchaCode: string;
+}) =>
+  request<AuthResponse<{ accepted: boolean; transaction: string; retryAfterSeconds: number }>>({
+    url: '/blade-auth/register/email/send',
+    method: 'post',
+    data: {
+      tenant_id: data.tenantId,
+      email: data.email,
+      captcha_key: data.captchaKey,
+      captcha_code: data.captchaCode,
+    },
+    meta: { isToken: false, skipUnauthorized: true, silentError: true },
+  });
+
+export const sendLogs = (
+  list: Array<{
+    type?: string;
+    message?: string;
+    stack?: string;
+    info?: unknown;
+    url?: string;
+    time?: string;
+  }>
+) =>
+  request<BladeResponse<{ accepted: number }>>({
+    url: '/blade-system/log/usual/report',
+    method: 'post',
+    data: { logs: list },
+  });
+
+export const logout = (accessToken: string, refreshToken: string) =>
+  request<AuthResponse<{ revoked: boolean }>>({
+    url: '/blade-auth/oauth/logout',
+    method: 'post',
+    data: { access_token: accessToken, refresh_token: refreshToken },
+    meta: { isToken: false, skipRefresh: true, skipUnauthorized: true },
+  });

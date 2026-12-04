@@ -2,20 +2,24 @@
   <div v-loading="loading" class="tree-check-panel">
     <div class="tree-check-panel__toolbar">
       <div class="tree-check-panel__linkage">
-        <span>节点联动</span>
-        <el-tooltip content="开启后勾选父节点会联动子节点" placement="top">
+        <span>{{ t('common.treeCheck.strictly') }}</span>
+        <el-tooltip :content="t('common.treeCheck.strictlyTooltip')" placement="top">
           <el-icon><QuestionFilled /></el-icon>
         </el-tooltip>
         <el-switch
           :model-value="linked"
           :disabled="operationsDisabled"
-          aria-label="节点联动"
+          :aria-label="t('common.treeCheck.strictly')"
           @change="handleLinkedChange"
         />
       </div>
       <div class="tree-check-panel__actions">
-        <el-button :disabled="operationsDisabled" @click="handleCheckAll">全选</el-button>
-        <el-button :disabled="operationsDisabled" @click="handleInvert">反选</el-button>
+        <el-button :disabled="operationsDisabled" @click="handleCheckAll">
+          {{ t('common.selectAll') }}
+        </el-button>
+        <el-button :disabled="operationsDisabled" @click="handleInvert">
+          {{ t('common.invertSelection') }}
+        </el-button>
       </div>
     </div>
     <div class="tree-check-panel__content" :style="contentStyle">
@@ -26,7 +30,7 @@
         show-checkbox
         default-expand-all
         :check-strictly="!linked"
-        :empty-text="emptyText"
+        :empty-text="resolvedEmptyText"
         :props="treeProps"
         @check="handleCheck"
       />
@@ -36,6 +40,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { QuestionFilled } from '@element-plus/icons-vue';
 import { ElTree } from 'element-plus';
 import type { TreeKey, TreeNode } from '@/types/tree';
@@ -59,13 +64,16 @@ const props = withDefaults(defineProps<TreeCheckPanelProps>(), {
   loading: false,
   disabled: false,
   maxHeight: 'min(52vh, 480px)',
-  emptyText: '暂无可选数据',
+  emptyText: '',
 });
 
 const emit = defineEmits<{
   'update:modelValue': [keys: TreeKey[]];
   'update:linked': [linked: boolean];
 }>();
+
+const { t } = useI18n();
+const resolvedEmptyText = computed(() => props.emptyText || t('common.treeCheck.empty'));
 
 const treeRef = ref<InstanceType<typeof ElTree>>();
 const syncing = ref(false);

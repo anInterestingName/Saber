@@ -80,9 +80,9 @@ export default {
     ...mapActions(useUserStore, ['LogOut']),
     ...mapActions(useCommonStore, ['clearLock']),
     handleLogout() {
-      this.$confirm('是否退出系统, 是否继续?', '提示', {
-        confirmButtonText: '确定',
-        cancelButtonText: '取消',
+      this.$confirm(this.$t('layout.lockLogoutConfirm'), this.$t('tip'), {
+        confirmButtonText: this.$t('submitText'),
+        cancelButtonText: this.$t('cancelText'),
         type: 'warning',
       }).then(() => {
         this.LogOut().then(() => {
@@ -94,7 +94,7 @@ export default {
       if (this.passwd != this.lockPasswd) {
         this.passwd = '';
         this.$message({
-          message: '解锁密码错误,请重新输入',
+          message: this.$t('layout.lockPasswordMismatch'),
           type: 'error',
         });
         this.passwdError = true;

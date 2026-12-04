@@ -9,7 +9,7 @@
           :disabled="operationLocked"
           @click="openAddChild"
         >
-          新增下级
+          {{ t('base.region.addChild') }}
         </el-button>
         <el-button
           v-if="canDelete"
@@ -20,37 +20,37 @@
           :disabled="submitting"
           @click="handleDelete"
         >
-          删除
+          {{ t('common.delete') }}
         </el-button>
         <el-button v-if="canDebug" :icon="VideoPlay" :disabled="operationLocked" @click="openDebug">
-          调试
+          {{ t('base.region.debug') }}
         </el-button>
-        <el-tooltip content="重新加载区划树" placement="top">
+        <el-tooltip :content="t('base.region.reloadTree')" placement="top">
           <el-button
             circle
             :icon="Refresh"
             :loading="rootLoading"
             :disabled="operationLocked"
-            aria-label="重新加载区划树"
+            :aria-label="t('base.region.reloadTree')"
             @click="rebuildTree"
           />
         </el-tooltip>
       </div>
 
       <div class="region-layout">
-        <section class="region-tree-panel" aria-label="行政区划树">
-          <h2 class="region-section-title">行政区划</h2>
+        <section class="region-tree-panel" :aria-label="t('base.region.treeAriaLabel')">
+          <h2 class="region-section-title">{{ t('base.region.treeTitle') }}</h2>
           <el-alert
             v-if="rootFailed"
             class="region-tree-alert"
-            title="区划树加载失败"
+            :title="t('base.region.treeLoadFailed')"
             type="error"
             :closable="false"
             show-icon
           >
             <template #default>
               <el-button type="primary" link :icon="Refresh" @click="rebuildTree">
-                重新加载
+                {{ t('common.reload') }}
               </el-button>
             </template>
           </el-alert>
@@ -71,7 +71,7 @@
                   <span class="region-tree-node__label">{{ data.title || data.name }}</span>
                   <el-tooltip
                     v-if="failedNodeCodes.has(String(data.id))"
-                    content="重新加载下级区划"
+                    :content="t('base.region.reloadChildren')"
                   >
                     <el-button
                       class="region-tree-node__retry"
@@ -79,7 +79,7 @@
                       link
                       :icon="Refresh"
                       :loading="retryingNodeCodes.has(String(data.id))"
-                      aria-label="重新加载下级区划"
+                      :aria-label="t('base.region.reloadChildren')"
                       @click.stop="retryChildren(data as RegionTreeNode)"
                     />
                   </el-tooltip>
@@ -89,16 +89,16 @@
           </div>
         </section>
 
-        <section class="region-form-panel" aria-label="行政区划表单">
+        <section class="region-form-panel" :aria-label="t('base.region.formAriaLabel')">
           <div class="region-form-header">
-            <h2 class="region-section-title">区划信息</h2>
+            <h2 class="region-section-title">{{ t('base.region.formTitle') }}</h2>
             <el-tag :type="modeTagType" effect="plain">{{ modeLabel }}</el-tag>
           </div>
 
           <el-alert
             v-if="mode === 'idle'"
             class="region-form-alert"
-            title="请从左侧选择一项区划"
+            :title="t('base.region.selectPrompt')"
             type="info"
             :closable="false"
             show-icon
@@ -106,21 +106,21 @@
           <el-alert
             v-else-if="mode === 'error'"
             class="region-form-alert"
-            title="区划详情加载失败"
+            :title="t('base.region.detailLoadFailed')"
             type="error"
             :closable="false"
             show-icon
           >
             <template #default>
               <el-button type="primary" link :icon="Refresh" @click="retryDetail">
-                重新加载
+                {{ t('common.reload') }}
               </el-button>
             </template>
           </el-alert>
           <el-alert
             v-if="dictionaryFailed"
             class="region-form-alert"
-            title="区划等级加载失败，请在等级字段重试"
+            :title="t('base.region.levelLoadFailed')"
             type="error"
             :closable="false"
             show-icon
@@ -132,43 +132,47 @@
             :model="form"
             :rules="formRules"
             :disabled="formDisabled"
-            label-width="100px"
+            label-width="auto"
           >
-            <el-form-item label="父区划编号">
+            <el-form-item :label="t('base.region.parentCode')">
               <el-input :model-value="form.parentCode" readonly />
             </el-form-item>
-            <el-form-item label="父区划名称">
+            <el-form-item :label="t('base.region.parentName')">
               <el-input :model-value="form.parentName" readonly />
             </el-form-item>
-            <el-form-item v-if="mode === 'add-child'" label="区划子编号" prop="subCode">
+            <el-form-item
+              v-if="mode === 'add-child'"
+              :label="t('base.region.subCode')"
+              prop="subCode"
+            >
               <el-input v-model="form.subCode" maxlength="12">
                 <template v-if="codePrefix" #prepend>{{ codePrefix }}</template>
               </el-input>
             </el-form-item>
-            <el-form-item label="完整区划编号">
+            <el-form-item :label="t('base.region.fullCode')">
               <el-input :model-value="mode === 'add-child' ? codePreview : form.code" readonly />
             </el-form-item>
-            <el-form-item v-if="mode === 'edit'" label="区划子编号">
+            <el-form-item v-if="mode === 'edit'" :label="t('base.region.subCode')">
               <el-input :model-value="form.subCode" readonly />
             </el-form-item>
-            <el-form-item label="区划名称" prop="name">
+            <el-form-item :label="t('base.region.name')" prop="name">
               <el-input v-model="form.name" maxlength="32" show-word-limit />
             </el-form-item>
-            <el-form-item label="区划等级" prop="level">
+            <el-form-item :label="t('base.region.level')" prop="level">
               <dict-select
                 :model-value="form.level"
                 code="region"
                 value-type="number"
-                placeholder="请选择区划等级"
+                :placeholder="t('base.region.levelPlaceholder')"
                 @update:model-value="handleLevelChange"
                 @load-error="dictionaryFailed = true"
                 @load-success="dictionaryFailed = false"
               />
             </el-form-item>
-            <el-form-item label="区划排序" prop="sort">
+            <el-form-item :label="t('base.region.sort')" prop="sort">
               <el-input-number v-model="form.sort" :min="0" controls-position="right" />
             </el-form-item>
-            <el-form-item label="区划备注" prop="remark">
+            <el-form-item :label="t('base.region.remark')" prop="remark">
               <el-input
                 v-model="form.remark"
                 type="textarea"
@@ -180,14 +184,16 @@
           </el-form>
 
           <div v-if="mode === 'edit' || mode === 'add-child'" class="region-form-actions">
-            <el-button :disabled="operationLocked" @click="handleCancel">取消</el-button>
+            <el-button :disabled="operationLocked" @click="handleCancel">{{
+              t('common.cancel')
+            }}</el-button>
             <el-button
               type="primary"
               :loading="submitting"
               :disabled="deleting || dictionaryFailed"
               @click="handleSubmit"
             >
-              保存
+              {{ t('common.save') }}
             </el-button>
           </div>
         </section>
@@ -196,19 +202,19 @@
       <app-dialog
         v-model="debugVisible"
         class="region-debug-dialog"
-        title="行政区划数据调试"
+        :title="t('base.region.debugTitle')"
         size="sm"
         destroy-on-close
         @close="clearDebugState"
       >
-        <el-form :model="debugForm" label-width="64px">
-          <el-form-item label="省份">
+        <el-form :model="debugForm" label-width="auto">
+          <el-form-item :label="t('base.region.province')">
             <el-select
               v-model="debugForm.province"
               clearable
               filterable
               :loading="provinceState.loading.value"
-              placeholder="请选择省份"
+              :placeholder="t('base.region.provincePlaceholder')"
               @change="handleProvinceChange"
             >
               <el-option
@@ -225,20 +231,20 @@
                   :icon="Refresh"
                   @click="provinceState.load('00')"
                 >
-                  重新加载
+                  {{ t('common.reload') }}
                 </el-button>
-                <span v-else>暂无数据</span>
+                <span v-else>{{ t('common.noData') }}</span>
               </template>
             </el-select>
           </el-form-item>
-          <el-form-item label="地市">
+          <el-form-item :label="t('base.region.city')">
             <el-select
               v-model="debugForm.city"
               clearable
               filterable
               :disabled="!debugForm.province"
               :loading="cityState.loading.value"
-              placeholder="请选择地市"
+              :placeholder="t('base.region.cityPlaceholder')"
               @change="handleCityChange"
             >
               <el-option
@@ -255,20 +261,20 @@
                   :icon="Refresh"
                   @click="cityState.load(debugForm.province)"
                 >
-                  重新加载
+                  {{ t('common.reload') }}
                 </el-button>
-                <span v-else>暂无数据</span>
+                <span v-else>{{ t('common.noData') }}</span>
               </template>
             </el-select>
           </el-form-item>
-          <el-form-item label="区县">
+          <el-form-item :label="t('base.region.district')">
             <el-select
               v-model="debugForm.district"
               clearable
               filterable
               :disabled="!debugForm.city"
               :loading="districtState.loading.value"
-              placeholder="请选择区县"
+              :placeholder="t('base.region.districtPlaceholder')"
             >
               <el-option
                 v-for="item in districtState.options.value"
@@ -284,15 +290,15 @@
                   :icon="Refresh"
                   @click="districtState.load(debugForm.city)"
                 >
-                  重新加载
+                  {{ t('common.reload') }}
                 </el-button>
-                <span v-else>暂无数据</span>
+                <span v-else>{{ t('common.noData') }}</span>
               </template>
             </el-select>
           </el-form-item>
         </el-form>
         <template #footer="{ cancel }">
-          <el-button @click="cancel">关闭</el-button>
+          <el-button @click="cancel">{{ t('common.close') }}</el-button>
         </template>
       </app-dialog>
     </basic-container>
@@ -301,6 +307,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh, VideoPlay } from '@element-plus/icons-vue';
 import {
   ElForm,
@@ -317,7 +324,7 @@ import AppDialog from '@/components/app-dialog/main.vue';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { getDetail, getLazyTree, getRegionOptions, remove, submit } from '@/api/base/region';
-import { validData } from '@/utils/util';
+import { hasActionPermission } from '@/utils/permission';
 import { useUserStore } from '@/store/user';
 import type { DictionaryValue } from '@/types/option';
 import type { TreeNode } from '@/types/tree';
@@ -383,10 +390,13 @@ const createInitialDebugForm = (): DebugForm => ({
   district: undefined,
 });
 
-const { permission } = storeToRefs(useUserStore());
-const canAdd = computed(() => validData(permission.value.region_add, false));
-const canDelete = computed(() => validData(permission.value.region_delete, false));
-const canDebug = computed(() => validData(permission.value.region_debug, false));
+const { t } = useI18n();
+const { permission, isAdmin } = storeToRefs(useUserStore());
+const canAdd = computed(() => hasActionPermission(permission.value, 'region:add', isAdmin.value));
+const canDelete = computed(() =>
+  hasActionPermission(permission.value, 'region:delete', isAdmin.value)
+);
+const canDebug = computed(() => true);
 const treeRef = ref<InstanceType<typeof ElTree>>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const treeVersion = ref(0);
@@ -428,11 +438,11 @@ const codePrefix = computed(() =>
 const codePreview = computed(() => `${codePrefix.value}${form.value.subCode ?? ''}`);
 const modeLabel = computed(() => {
   const labels: { [key in RegionMode]: string } = {
-    idle: '待选择',
-    loading: '加载中',
-    edit: '编辑',
-    'add-child': '新增下级',
-    error: '加载失败',
+    idle: t('base.region.mode.idle'),
+    loading: t('base.region.mode.loading'),
+    edit: t('base.region.mode.edit'),
+    'add-child': t('base.region.mode.addChild'),
+    error: t('base.region.mode.error'),
   };
   return labels[mode.value];
 });
@@ -449,22 +459,22 @@ const validateSubCode: FormItemRule['validator'] = (_rule, value, callback) => {
   }
   const subCode = String(value ?? '');
   if (!subCode) {
-    callback(new Error('请输入区划子编号'));
+    callback(new Error(t('base.region.subCodeRequired')));
     return;
   }
   if (`${codePrefix.value}${subCode}`.length > MAX_CODE_LENGTH) {
-    callback(new Error(`完整区划编号不能超过 ${MAX_CODE_LENGTH} 个字符`));
+    callback(new Error(t('base.region.fullCodeMaxLength', { max: MAX_CODE_LENGTH })));
     return;
   }
   callback();
 };
 
-const formRules: FormRules = {
+const formRules = computed<FormRules>(() => ({
   subCode: [{ validator: validateSubCode, trigger: 'blur' }],
-  name: [{ required: true, message: '请输入区划名称', trigger: 'blur' }],
-  level: [{ required: true, message: '请选择区划等级', trigger: 'change' }],
-  sort: [{ required: true, message: '请输入区划排序', trigger: 'change' }],
-};
+  name: [{ required: true, message: t('base.region.nameRequired'), trigger: 'blur' }],
+  level: [{ required: true, message: t('base.region.levelRequired'), trigger: 'change' }],
+  sort: [{ required: true, message: t('base.region.sortRequired'), trigger: 'change' }],
+}));
 
 const replaceSetValue = (target: typeof failedNodeCodes, value: string, add: boolean) => {
   const next = new Set(target.value);
@@ -569,7 +579,7 @@ const openAddChild = () => {
   if (!canAdd.value) return;
   const current = detail.data.value;
   if (mode.value !== 'edit' || !current || current.code !== selectedCode.value) {
-    ElMessage.warning('请先选择一项区划');
+    ElMessage.warning(t('base.region.selectFirst'));
     return;
   }
   parentContext.value = {
@@ -651,7 +661,8 @@ const handleSubmit = async () => {
   }
   if (!code || code.length > MAX_CODE_LENGTH || form.value.level === undefined) return;
 
-  const payload: RegionEntity = {
+  const payload = {
+    ...(mode.value === 'edit' ? detail.data.value : {}),
     code,
     parentCode,
     name: form.value.name ?? '',
@@ -662,7 +673,7 @@ const handleSubmit = async () => {
   submitting.value = true;
   try {
     await submit(payload);
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('common.operationSuccess'));
     submitting.value = false;
     rebuildTree();
   } catch {
@@ -676,14 +687,14 @@ const handleDelete = async () => {
   if (!canDelete.value) return;
   const current = detail.data.value;
   if (mode.value !== 'edit' || !current || current.code !== selectedCode.value) {
-    ElMessage.warning('请先选择一项区划');
+    ElMessage.warning(t('base.region.selectFirst'));
     return;
   }
   const code = current.code;
   try {
-    await ElMessageBox.confirm(`确定将 [${current.name}] 数据删除?`, {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('base.region.deleteConfirm', { name: current.name }), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
     if (
@@ -696,7 +707,7 @@ const handleDelete = async () => {
     }
     deleting.value = true;
     await remove(code);
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('common.operationSuccess'));
     deleting.value = false;
     rebuildTree();
   } catch {

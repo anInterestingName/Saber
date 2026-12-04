@@ -1,5 +1,13 @@
 @use './variables' as vars;
 
+.saber-mobile-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1020;
+  background: var(--saber-mobile-backdrop);
+  backdrop-filter: blur(2px);
+}
+
 @media screen and (max-width: 992px) {
   .saber-layout--mix {
     grid-template-columns: 0 minmax(0, 1fr);
@@ -29,26 +37,29 @@
     }
   }
 
+  .saber-tags {
+    display: none;
+  }
+
   .saber-sidebar {
     position: fixed;
     top: 0;
-    left: calc(-1 * #{vars.$sidebar_width});
+    left: 0;
     z-index: 1024;
+    transform: translateX(-100%);
+    transition: transform var(--saber-nav-duration) var(--saber-nav-ease);
   }
 
   .saber-shell--mobile-open {
     .saber-sidebar {
-      left: 0;
       width: vars.$sidebar_width;
+      transform: translateX(0);
+      box-shadow: var(--saber-shadow-overlay);
     }
 
     // 与侧栏内容盒等宽，避免多出的 1px 盖住侧栏右边界
     .saber-sidebar > .saber-logo {
       width: 100%;
-    }
-
-    .saber-main {
-      margin-left: vars.$sidebar_width;
     }
   }
 
@@ -57,7 +68,6 @@
     width: 98%;
   }
 
-  .nav-user-actions--header .nav-user-actions__tools,
   .nav-user-actions--header .nav-user-actions__name,
   .nav-user-actions--header .nav-user-actions__arrow {
     display: none;

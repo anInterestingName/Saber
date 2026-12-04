@@ -1,13 +1,12 @@
 <template>
   <div class="error-page">
-    <div class="img"
-         style=" background-image: url('/img/500.svg');"></div>
+    <div class="img" style="background-image: url('/img/500.svg')"></div>
     <div class="content">
       <h1>500</h1>
-      <div class="desc">抱歉，服务器出错了</div>
+      <div class="desc">{{ $t('common.errorPage.serverErrorDesc') }}</div>
       <div class="actions">
-        <router-link :to="{path:'/'}">
-          <el-button type="primary">返回首页</el-button>
+        <router-link :to="{ path: '/' }">
+          <el-button type="primary">{{ $t('common.errorPage.backHome') }}</el-button>
         </router-link>
       </div>
     </div>
@@ -16,7 +15,7 @@
 
 <script>
 export default {
-  name: "error-500"
+  name: 'error-500',
 };
 </script>
 <style lang="scss" scoped>

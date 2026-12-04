@@ -18,30 +18,30 @@
         :model="form"
         :rules="formRules"
         :disabled="readonly"
-        label-width="92px"
+        label-width="auto"
         status-icon
       >
         <section class="prompt-editor-section">
           <div class="prompt-editor-section__heading">
-            <h3>基本信息</h3>
+            <h3>{{ t('asset.editorDialog.basicInfo') }}</h3>
           </div>
           <el-row :gutter="16">
             <el-col :xs="24" :md="12">
-              <el-form-item label="名称" prop="promptName">
+              <el-form-item :label="t('asset.editorDialog.name')" prop="promptName">
                 <el-input
                   v-model="form.promptName"
                   maxlength="100"
-                  placeholder="请输入提示词名称"
+                  :placeholder="t('asset.editorDialog.namePlaceholder')"
                 />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :md="12">
-              <el-form-item label="编码" prop="promptCode">
+              <el-form-item :label="t('asset.editorDialog.code')" prop="promptCode">
                 <el-input
                   v-model="form.promptCode"
                   :disabled="readonly || internalMode !== 'add'"
                   maxlength="64"
-                  placeholder="请输入稳定编码"
+                  :placeholder="t('asset.editorDialog.codePlaceholder')"
                   @blur="normalizeCode"
                 />
               </el-form-item>
@@ -49,8 +49,11 @@
           </el-row>
           <el-row :gutter="16">
             <el-col :xs="24" :md="12">
-              <el-form-item label="类型" prop="promptType">
-                <el-select v-model="form.promptType" placeholder="请选择提示词类型">
+              <el-form-item :label="t('asset.editorDialog.type')" prop="promptType">
+                <el-select
+                  v-model="form.promptType"
+                  :placeholder="t('asset.editorDialog.typePlaceholder')"
+                >
                   <el-option
                     v-for="option in promptTypeOptions"
                     :key="option.value"
@@ -61,8 +64,11 @@
               </el-form-item>
             </el-col>
             <el-col :xs="24" :md="12">
-              <el-form-item label="发布方式" prop="publishMode">
-                <el-select v-model="form.publishMode" placeholder="请选择发布方式">
+              <el-form-item :label="t('asset.editorDialog.publishMode')" prop="publishMode">
+                <el-select
+                  v-model="form.publishMode"
+                  :placeholder="t('asset.editorDialog.publishModePlaceholder')"
+                >
                   <el-option
                     v-for="option in promptPublishModeOptions"
                     :key="option.value"
@@ -77,14 +83,14 @@
           <el-alert
             v-if="form.publishMode === 2 && !readonly"
             class="prompt-editor-auto-alert"
-            title="自动发布会在保存成功后立即生成线上版本"
+            :title="t('asset.editorDialog.autoPublishAlert')"
             type="warning"
             :closable="false"
             show-icon
           />
           <el-form-item
             v-if="form.publishMode === 2 || (readonly && currentVersionNo)"
-            label="变更说明"
+            :label="t('asset.editorDialog.changeNote')"
             :prop="readonly ? undefined : 'changeNote'"
           >
             <el-input
@@ -93,55 +99,63 @@
               :rows="3"
               maxlength="500"
               :show-word-limit="!readonly"
-              :placeholder="readonly ? '上一次发布未填写变更说明' : '请输入本次自动发布的变更说明'"
+              :placeholder="
+                readonly
+                  ? t('asset.editorDialog.changeNoteEmptyReadonly')
+                  : t('asset.editorDialog.changeNotePlaceholder')
+              "
             />
           </el-form-item>
           <el-descriptions v-if="internalMode !== 'add'" :column="4" border>
-            <el-descriptions-item label="状态">
+            <el-descriptions-item :label="t('asset.editorDialog.status')">
               <el-tag :type="statusType">{{ statusLabel }}</el-tag>
             </el-descriptions-item>
-            <el-descriptions-item label="当前版本">
+            <el-descriptions-item :label="t('asset.editorDialog.currentVersion')">
               {{ currentVersionNo ? `V${currentVersionNo}` : '-' }}
             </el-descriptions-item>
-            <el-descriptions-item label="草稿修订">{{ draftRevision || '-' }}</el-descriptions-item>
-            <el-descriptions-item label="草稿变更">
-              {{ draftDirty ? '有待发布变更' : '无待发布变更' }}
+            <el-descriptions-item :label="t('asset.editorDialog.draftRevision')">{{
+              draftRevision || '-'
+            }}</el-descriptions-item>
+            <el-descriptions-item :label="t('asset.editorDialog.draftChanges')">
+              {{
+                draftDirty ? t('asset.editorDialog.draftDirty') : t('asset.editorDialog.draftClean')
+              }}
             </el-descriptions-item>
           </el-descriptions>
         </section>
 
         <section class="prompt-editor-section">
           <div class="prompt-editor-section__heading">
-            <h3>提示词内容</h3>
+            <h3>{{ t('asset.editorDialog.contentTitle') }}</h3>
             <p>
-              固定指令和用户模板至少填写一项，模板变量使用 <code v-pre>{{ variableName }}</code
-              >。
+              {{ t('asset.editorDialog.contentRulePrefix')
+              }}<code v-pre>{{ variableName }}</code>{{ t('asset.editorDialog.contentRuleSuffix') }}
             </p>
           </div>
-          <el-form-item label="固定指令" prop="fixedInstruction">
+          <el-form-item :label="t('asset.editorDialog.fixedInstruction')" prop="fixedInstruction">
             <el-input
               v-model="form.fixedInstruction"
               type="textarea"
               :rows="8"
               maxlength="32768"
               show-word-limit
-              placeholder="请输入固定指令"
+              :placeholder="t('asset.editorDialog.fixedInstructionPlaceholder')"
             />
           </el-form-item>
-          <el-form-item label="用户模板" prop="userTemplate">
+          <el-form-item :label="t('asset.editorDialog.userTemplate')" prop="userTemplate">
             <el-input
               v-model="form.userTemplate"
               type="textarea"
               :rows="8"
               maxlength="32768"
               show-word-limit
-              placeholder="请输入用户输入模板"
+              :placeholder="t('asset.editorDialog.userTemplatePlaceholder')"
             />
           </el-form-item>
         </section>
 
         <section class="prompt-editor-section">
-          <el-form-item class="prompt-editor-variables-item">
+          <el-form-item class="prompt-editor-variables-item" label-width="0">
             <prompt-variable-editor
               v-model="form.variables"
               :disabled="readonly"
@@ -152,7 +166,7 @@
 
         <section v-if="warnings.length" class="prompt-editor-section">
           <div class="prompt-editor-section__heading">
-            <h3>服务端警告</h3>
+            <h3>{{ t('asset.editorDialog.serverWarnings') }}</h3>
           </div>
           <div class="prompt-editor-warnings">
             <el-alert
@@ -169,14 +183,18 @@
         <el-alert
           v-if="conflictSummary"
           class="prompt-editor-conflict"
-          title="检测到并发修改，本地输入已保留"
+          :title="t('asset.editorDialog.conflictTitle')"
           type="error"
           :closable="false"
           show-icon
         >
           <template #default>
-            最新草稿修订为 {{ conflictSummary.draftRevision }}，并发版本为
-            {{ conflictSummary.lockVersion }}。请核对后关闭并重新加载，当前内容不会自动覆盖服务器。
+            {{
+              t('asset.editorDialog.conflictDetail', {
+                draftRevision: conflictSummary.draftRevision,
+                lockVersion: conflictSummary.lockVersion,
+              })
+            }}
           </template>
         </el-alert>
       </el-form>
@@ -185,7 +203,7 @@
     <template #footer="{ cancel }">
       <div class="prompt-editor-dialog__footer">
         <el-button :disabled="saving" @click="cancel">
-          {{ readonly ? '关闭' : '取消' }}
+          {{ readonly ? t('common.close') : t('common.cancel') }}
         </el-button>
         <el-button
           v-if="canPreview && !loadFailed"
@@ -193,7 +211,7 @@
           :disabled="loading || saving"
           @click="previewVisible = true"
         >
-          预览
+          {{ t('asset.editorDialog.preview') }}
         </el-button>
         <el-button
           v-if="!readonly && canSaveCurrentMode && !loadFailed"
@@ -214,6 +232,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { DocumentChecked, View } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import PromptVariableEditor from './prompt-variable-editor.vue';
@@ -268,6 +287,7 @@ const createInitialForm = (): PromptDraftPayload => ({
   changeNote: '',
 });
 
+const { t } = useI18n();
 const form = ref<PromptDraftPayload>(createInitialForm());
 const initialFormSnapshot = ref(JSON.stringify(form.value));
 const internalMode = ref<CrudMode>('add');
@@ -301,10 +321,16 @@ const canSaveCurrentMode = computed(() => {
   const canSave = internalMode.value === 'add' ? props.canCreate : props.canEdit;
   return canSave && (form.value.publishMode !== 2 || props.canPublish);
 });
-const saveButtonText = computed(() => (form.value.publishMode === 2 ? '保存并发布' : '保存'));
+const saveButtonText = computed(() =>
+  form.value.publishMode === 2 ? t('asset.editorDialog.saveAndPublish') : t('common.save')
+);
 const dialogTitle = computed(() => {
-  const prefix: { [key in CrudMode]: string } = { add: '新增', edit: '编辑', view: '查看' };
-  return `${prefix[internalMode.value]}提示词`;
+  const keyMap: { [key in CrudMode]: string } = {
+    add: 'asset.editorDialog.titleAdd',
+    edit: 'asset.editorDialog.titleEdit',
+    view: 'asset.editorDialog.titleView',
+  };
+  return t(keyMap[internalMode.value]);
 });
 const previewSnapshot = computed<PromptDraftPayload | null>(() =>
   loadFailed.value
@@ -321,42 +347,46 @@ const statusType = computed(() => {
 });
 const statusLabel = computed(() => {
   if (statusName.value) return statusName.value;
-  if (status.value === 0) return '草稿';
-  if (status.value === 1) return '已发布';
-  if (status.value === 2) return '已停用';
-  return `未知状态 (${status.value})`;
+  if (status.value === 0) return t('asset.promptStatus.draft');
+  if (status.value === 1) return t('asset.promptStatus.published');
+  if (status.value === 2) return t('asset.promptStatus.disabled');
+  return t('asset.promptStatus.unknown', { status: status.value });
 });
 
 const validateContent = (_rule: object, _value: string, callback: (error?: Error) => void) => {
   if (!form.value.fixedInstruction?.trim() && !form.value.userTemplate?.trim()) {
-    callback(new Error('固定指令和用户模板不能同时为空'));
+    callback(new Error(t('asset.editorDialog.contentBothEmpty')));
   } else callback();
 };
 
 const formRules = computed<FormRules>(() => {
   const rules: FormRules = {
     promptName: [
-      { required: true, message: '请输入提示词名称', trigger: 'blur' },
-      { max: 100, message: '提示词名称不能超过 100 个字符', trigger: 'blur' },
+      { required: true, message: t('asset.editorDialog.nameRequired'), trigger: 'blur' },
+      { max: 100, message: t('asset.editorDialog.nameMax'), trigger: 'blur' },
     ],
     promptCode: [
-      { required: true, message: '请输入提示词编码', trigger: 'blur' },
-      { max: 64, message: '提示词编码不能超过 64 个字符', trigger: 'blur' },
+      { required: true, message: t('asset.editorDialog.codeRequired'), trigger: 'blur' },
+      { max: 64, message: t('asset.editorDialog.codeMax'), trigger: 'blur' },
     ],
-    promptType: [{ required: true, message: '请选择提示词类型', trigger: 'change' }],
-    publishMode: [{ required: true, message: '请选择发布方式', trigger: 'change' }],
+    promptType: [
+      { required: true, message: t('asset.editorDialog.typeRequired'), trigger: 'change' },
+    ],
+    publishMode: [
+      { required: true, message: t('asset.editorDialog.publishModeRequired'), trigger: 'change' },
+    ],
     fixedInstruction: [{ validator: validateContent, trigger: 'blur' }],
     userTemplate: [{ validator: validateContent, trigger: 'blur' }],
   };
   if (!readonly.value && form.value.publishMode === 2) {
     rules.changeNote = [
-      { required: true, message: '请输入自动发布变更说明', trigger: 'blur' },
-      { max: 500, message: '变更说明不能超过 500 个字符', trigger: 'blur' },
+      { required: true, message: t('asset.editorDialog.changeNoteRequired'), trigger: 'blur' },
+      { max: 500, message: t('asset.editorDialog.changeNoteMax'), trigger: 'blur' },
     ];
   }
   form.value.variables.forEach((variable, index) => {
     rules[`variables.${index}.name`] = [
-      { required: true, message: '请输入变量名', trigger: 'blur' },
+      { required: true, message: t('asset.editorDialog.variableNameRequired'), trigger: 'blur' },
       {
         validator: (_rule: object, value: string, callback: (error?: Error) => void) => {
           if (!value) {
@@ -364,20 +394,21 @@ const formRules = computed<FormRules>(() => {
             return;
           }
           if (!/^[A-Za-z][A-Za-z0-9_]{0,63}$/.test(value)) {
-            callback(new Error(`变量“${value}”名称不符合规则`));
+            callback(new Error(t('asset.editorDialog.variableNameInvalid', { name: value })));
             return;
           }
           const duplicated = form.value.variables.some(
             (item, itemIndex) => itemIndex !== index && item.name === value
           );
-          if (duplicated) callback(new Error(`变量“${value}”重复定义`));
+          if (duplicated)
+            callback(new Error(t('asset.editorDialog.variableNameDuplicate', { name: value })));
           else callback();
         },
         trigger: 'blur',
       },
     ];
     rules[`variables.${index}.displayName`] = [
-      { required: true, message: '请输入显示名称', trigger: 'blur' },
+      { required: true, message: t('asset.editorDialog.displayNameRequired'), trigger: 'blur' },
     ];
     if (variable.type === 'TEXT' || variable.type === 'MULTILINE_TEXT') {
       rules[`variables.${index}.maxLength`] = [
@@ -387,7 +418,7 @@ const formRules = computed<FormRules>(() => {
               callback();
               return;
             }
-            if (value <= 0) callback(new Error('最大长度必须大于 0'));
+            if (value <= 0) callback(new Error(t('asset.editorDialog.maxLengthPositive')));
             else callback();
           },
           trigger: 'change',
@@ -501,7 +532,7 @@ const saveDraft = async () => {
   form.value.promptName = form.value.promptName.trim();
   normalizeCode();
   const valid = await formRef.value.validate().catch(() => false);
-  if (!valid) return;
+  if (!valid || saving.value) return;
   saving.value = true;
   conflictSummary.value = null;
   try {
@@ -525,8 +556,8 @@ const saveDraft = async () => {
     draftDirty.value = mutation.publishMode !== 2;
     ElMessage.success(
       mutation.publishMode === 2 && mutation.versionNo
-        ? `保存并自动发布成功，当前版本 V${mutation.versionNo}`
-        : '保存成功'
+        ? t('asset.editorDialog.saveAndPublishSuccess', { version: mutation.versionNo })
+        : t('asset.editorDialog.saveSuccess')
     );
     emit('saved', mutation);
     visible.value = false;
@@ -541,7 +572,9 @@ const saveDraft = async () => {
 
 const formatIssue = (issue: PromptValidationIssue) => {
   const target = issue.variableName || issue.field;
-  return target ? `${target}：${issue.message}` : issue.message;
+  return target
+    ? t('asset.editorDialog.issueFormat', { target, message: issue.message })
+    : issue.message;
 };
 
 function resetDialog() {
@@ -630,7 +663,6 @@ function resetDialog() {
 
 .prompt-editor-variables-item > .el-form-item__content {
   display: block;
-  margin-left: 0 !important;
 }
 
 .prompt-editor-warnings {

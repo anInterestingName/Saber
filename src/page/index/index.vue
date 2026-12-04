@@ -1,4 +1,5 @@
 <template>
+  <notice-realtime />
   <div
     class="saber-shell"
     :class="{
@@ -23,30 +24,38 @@
         <!-- 顶部导航模式（桌面）：搜索与账户工具与 Logo、菜单同处一行 -->
         <top v-if="isHorizontal && !isMobile" :sidebar-visible="validSidebar" />
       </div>
+      <div
+        v-if="isMobile && isMobileMenuOpen && validSidebar"
+        class="saber-mobile-backdrop"
+        aria-hidden="true"
+        @click="closeMobileMenu"
+      />
       <div class="saber-main">
         <!-- 顶部导航栏：移动端，以及侧边模式的移动端 -->
         <top v-if="isMobile && !isMixed" :sidebar-visible="validSidebar" />
         <!-- 顶部标签卡 -->
         <tags />
-        <search class="saber-view" v-show="isSearch"></search>
         <!-- 主体视图层 -->
-        <div id="saber-view" v-show="!isSearch" v-if="isRefresh">
+        <div id="saber-view" v-if="isRefresh">
           <div class="saber-view__content" :class="`saber-view__content--${setting.contentWidth}`">
             <router-view #="{ Component }">
-              <keep-alive :include="tagsKeep">
-                <component :is="Component" />
-              </keep-alive>
+              <transition name="saber-page-fade" mode="out-in">
+                <keep-alive :include="tagsKeep">
+                  <component :is="Component" />
+                </keep-alive>
+              </transition>
             </router-view>
           </div>
         </div>
       </div>
     </div>
+    <search />
   </div>
 </template>
 
 <script>
 import index from '@/mixins/index';
-import { validateNull } from 'utils/validate';
+import NoticeRealtime from '@/components/notice-realtime/main.vue';
 import { mapActions, mapState } from 'pinia';
 import { useCommonStore } from '@/store/common';
 import { useTagsStore } from '@/store/tags';
@@ -59,6 +68,7 @@ import sidebar from './sidebar/index.vue';
 export default {
   mixins: [index],
   components: {
+    NoticeRealtime,
     top,
     logo,
     tags,
@@ -103,26 +113,30 @@ export default {
   mounted() {
     this.handleViewportChange();
     window.addEventListener('resize', this.handleViewportChange);
+    window.addEventListener('keydown', this.handleGlobalKeydown);
   },
   beforeUnmount() {
     window.removeEventListener('resize', this.handleViewportChange);
+    window.removeEventListener('keydown', this.handleGlobalKeydown);
   },
   methods: {
-    ...mapActions(useCommonStore, ['closeMobileMenu', 'setViewportWidth']),
-    ...mapActions(useUserStore, ['GetMenu']),
+    ...mapActions(useCommonStore, ['closeMobileMenu', 'setViewportWidth', 'setSearch']),
     handleViewportChange() {
       this.setViewportWidth(window.innerWidth);
     },
+    handleGlobalKeydown(event) {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        this.setSearch(!this.isSearch);
+      } else if (event.key === 'Escape' && this.isSearch) {
+        this.setSearch(false);
+      }
+    },
     //打开菜单
     openMenu(item = {}) {
-      this.GetMenu(item.id).then(data => {
-        if (data.length !== 0) {
-          this.$router.$dynamicRouter.formatRoutes(data, true);
-          if (!validateNull(item.path)) {
-            this.$router.push({ path: item.path });
-          }
-        }
-      });
+      let target = item;
+      while (target.children && target.children.length) target = target.children[0];
+      if (target.path) this.$router.push({ path: target.path, query: target.query });
     },
   },
 };

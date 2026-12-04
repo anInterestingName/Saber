@@ -1,129 +1,235 @@
-/**
- * 全站http配置
- *
- * axios参数说明
- * isSerialize是否开启form表单提交
- * isToken是否需要token
- */
-import axios from 'axios'
-import { serialize } from 'utils/util'
-import { getToken } from 'utils/auth'
-import { ElMessage } from 'element-plus'
+import axios, { type AxiosRequestConfig } from 'axios';
+import { serialize } from '@/utils/util';
+import { ElMessage } from 'element-plus';
 import website from '@/config/website';
-import NProgress from 'nprogress' // progress bar
-import 'nprogress/nprogress.css' // progress bar style
-import { Base64 } from 'js-base64';
-import { isURL } from 'utils/validate';
+import NProgress from 'nprogress';
+import 'nprogress/nprogress.css';
+import { isURL } from '@/utils/validate';
 import { baseUrl } from '@/config/env';
-import crypto from '@/utils/crypto';
+import { getCurrentLocale, t } from '@/lang';
+import { toAcceptLanguage } from '@/lang/locale';
+import { getAuthSession, isSessionCurrent, StaleSessionError } from '@/utils/session';
 
 type UnauthorizedHandler = () => Promise<void>;
+type SessionRefreshHandler = () => Promise<void>;
+
+interface ErrorBody {
+  code?: number;
+  msg?: string;
+  data?: object;
+}
 
 export class BladeBusinessError extends Error {
-  constructor(
-    public readonly code: number,
-    message: string
-  ) {
+  constructor(public readonly code: number, message: string, public readonly payload?: object) {
     super(message);
     this.name = 'BladeBusinessError';
   }
 }
 
 let unauthorizedHandler: UnauthorizedHandler | undefined;
+let refreshHandler: SessionRefreshHandler | undefined;
 let unauthorizedTask: Promise<void> | null = null;
 
 export const setUnauthorizedHandler = (handler: UnauthorizedHandler) => {
   unauthorizedHandler = handler;
 };
 
-const handleUnauthorized = () => {
+export const setSessionRefreshHandler = (handler: SessionRefreshHandler) => {
+  refreshHandler = handler;
+};
+
+export const notifySessionExpired = () => {
   if (!unauthorizedHandler) return Promise.resolve();
   if (!unauthorizedTask) {
-    unauthorizedTask = unauthorizedHandler()
-      .catch(error => {
-        if (import.meta.env.DEV) console.error('401 会话清理失败', error);
-      })
-      .finally(() => {
-        unauthorizedTask = null;
-      });
+    unauthorizedTask = unauthorizedHandler().finally(() => {
+      unauthorizedTask = null;
+    });
   }
   return unauthorizedTask;
 };
 
-axios.defaults.timeout = 10000;
-// 仅 2xx 响应进入业务状态处理，HTTP 错误统一在失败拦截器恢复页面状态。
-axios.defaults.validateStatus = function (status) {
-  return status >= 200 && status < 300;
+const assertCurrentRequest = (config?: AxiosRequestConfig) => {
+  if (config?.sessionGeneration && !isSessionCurrent(config.sessionGeneration)) {
+    throw new StaleSessionError();
+  }
 };
-//跨域请求，允许保存cookie
+
+const rejectResponse = async (
+  config: AxiosRequestConfig,
+  httpStatus: number,
+  code: number,
+  message: string,
+  payload?: object
+) => {
+  assertCurrentRequest(config);
+  const authFailure = httpStatus === 401 || [401, 40001, 40002].includes(code);
+  if (authFailure && !config.meta?.skipUnauthorized) {
+    // 网关在转发业务写入前拒绝过期Token，因此仅对明确过期响应重放一次。
+    if (code === 40001 && !config.authRetried && !config.meta?.skipRefresh && refreshHandler) {
+      try {
+        await refreshHandler();
+      } catch (error) {
+        if (error instanceof StaleSessionError) throw error;
+        assertCurrentRequest(config);
+        await notifySessionExpired();
+        throw error;
+      }
+      assertCurrentRequest(config);
+      return axios.request({ ...config, authRetried: true });
+    }
+    await notifySessionExpired();
+    throw new BladeBusinessError(code || 401, message, payload);
+  }
+  if (!config.meta?.silentError && !(website.statusWhiteList || []).includes(code))
+    ElMessage.error(message);
+  throw new BladeBusinessError(code || httpStatus, message, payload);
+};
+
+// Blob 下载也必须识别 JSON 业务失败，以便统一处理鉴权和错误提示。
+const decodeBlobError = async (
+  data: Blob | ErrorBody | ReadableStream<Uint8Array>,
+  contentType?: string
+) => {
+  if (data instanceof ReadableStream && /json/i.test(contentType || '')) {
+    try {
+      return JSON.parse(await new Response(data).text()) as ErrorBody;
+    } catch {
+      return { code: 500, msg: t('errors.http.streamFormatInvalid') };
+    }
+  }
+  if (data instanceof Blob && /json/i.test(contentType || data.type)) {
+    try {
+      return JSON.parse(await data.text()) as ErrorBody;
+    } catch {
+      return { code: 500, msg: t('errors.http.downloadFormatInvalid') };
+    }
+  }
+  return data;
+};
+
+axios.defaults.timeout = 10000;
+axios.defaults.validateStatus = status => status >= 200 && status < 300;
 axios.defaults.withCredentials = true;
-// NProgress Configuration
-NProgress.configure({
-  showSpinner: false
-});
-//HTTPrequest拦截
-axios.interceptors.request.use(config => {
-  NProgress.start() // start progress bar
-  //地址为已经配置状态则不添加前缀
-  if (!isURL(config.url) && !config.url.startsWith(baseUrl)) {
-    config.url = baseUrl + config.url;
+NProgress.configure({ showSpinner: false });
+
+axios.interceptors.request.use(
+  async config => {
+    NProgress.start();
+    const apiBase = (baseUrl || '').replace(/\/$/, '');
+    if (!isURL(config.url) && config.url !== apiBase && !config.url.startsWith(`${apiBase}/`)) {
+      config.url = apiBase + config.url;
+    }
+    const meta = config.meta || {};
+    let session = getAuthSession();
+    if (meta.isToken !== false && session) {
+      // 已标记的重放请求不能被新登录/新租户重新绑定。
+      assertCurrentRequest(config);
+      config.sessionGeneration = session.generation;
+      const advance =
+        session.authMethod === 'browser' &&
+        navigator.locks &&
+        (session.absoluteExpiresAt || 0) - Date.now() > 30000
+          ? 30000
+          : 0;
+      if (!meta.skipRefresh && session.expiresAt <= Date.now() + advance && refreshHandler) {
+        try {
+          await refreshHandler();
+        } catch (error) {
+          if (!(error instanceof StaleSessionError)) {
+            assertCurrentRequest(config);
+            await notifySessionExpired();
+          }
+          throw error;
+        }
+        assertCurrentRequest(config);
+        session = getAuthSession();
+      }
+    }
+    // 新网关使用原始Bearer Token，不发送旧Basic或crypto包装。
+    config.headers.delete('Authorization');
+    config.headers.delete(website.Authorization);
+    config.headers.delete('Blade-Tenant-Id');
+    config.headers.set('Accept-Language', toAcceptLanguage(getCurrentLocale()));
+    if (meta.browserSessionAccessToken && config.url === `${apiBase}/blade-auth/session/logout`) {
+      config.headers.set(website.Authorization, `bearer ${meta.browserSessionAccessToken}`);
+    }
+    if (meta.isToken !== false && session) {
+      config.headers.set(website.Authorization, `bearer ${session.accessToken}`);
+      config.headers.set('Blade-Tenant-Id', session.tenantId);
+    } else if (
+      meta.isToken === false &&
+      config.method?.toLowerCase() === 'post' &&
+      [
+        '/blade-auth/email/code/send',
+        '/blade-auth/email/code/verify',
+        '/blade-auth/email/enrollment/send',
+        '/blade-auth/email/enrollment/verify',
+        '/blade-auth/password/reset/send',
+        '/blade-auth/password/reset/confirm',
+      ].some(path => config.url === `${apiBase}${path}`)
+    ) {
+      // 匿名邮箱认证使用表单指定的租户上下文。
+      const tenantId = meta.anonymousTenantId?.trim();
+      if (!tenantId || tenantId.length > 12) throw new Error(t('errors.http.invalidTenantId'));
+      config.headers.set('Blade-Tenant-Id', tenantId);
+    }
+    if (config.method === 'post' && meta.isSerialize === true) {
+      config.data = serialize(config.data);
+    }
+    return config;
+  },
+  error => {
+    NProgress.done();
+    return Promise.reject(error);
   }
-  const meta = (config.meta || {});
-  config.headers['Authorization'] = `Basic ${Base64.encode(`${website.clientId}:${website.clientSecret}`)}`;
-  //headers传递token是否加密
-  const isToken = meta.isToken === false;
-  const cryptoToken = config.cryptoToken === true;
-  const token = getToken();
-  if (token && !isToken) {
-    config.headers[website.Authorization] = cryptoToken
-      ? 'crypto ' + crypto.encrypt(token)
-      : 'bearer ' + token;
+);
+
+axios.interceptors.response.use(
+  async response => {
+    NProgress.done();
+    assertCurrentRequest(response.config);
+    response.data = await decodeBlobError(
+      response.data,
+      String(response.headers['content-type'] || '')
+    );
+    assertCurrentRequest(response.config);
+    if (response.config.meta?.oidcProtocol) return response;
+    const code = Number(response.data?.code ?? 200);
+    if (code !== 200) {
+      return rejectResponse(
+        response.config,
+        response.status,
+        code,
+        response.data?.msg || t('errors.http.requestFailed'),
+        response.data?.data
+      );
+    }
+    return response;
+  },
+  async error => {
+    NProgress.done();
+    if (axios.isCancel(error)) throw error;
+    if (error instanceof StaleSessionError) throw error;
+    if (!axios.isAxiosError<ErrorBody>(error)) throw error;
+    assertCurrentRequest(error.config);
+    const response = error.response;
+    if (response && error.config) {
+      const body = (await decodeBlobError(
+        response.data,
+        String(response.headers['content-type'] || '')
+      )) as ErrorBody;
+      return rejectResponse(
+        error.config,
+        response.status,
+        Number(body?.code ?? response.status),
+        body?.msg || error.message || t('errors.http.requestFailed'),
+        body?.data
+      );
+    }
+    if (!error.config?.meta?.silentError)
+      ElMessage.error(error.message || t('errors.http.networkFailed'));
+    throw error;
   }
-  //headers中配置serialize为true开启序列化
-  if (config.method === 'post' && meta.isSerialize === true) {
-    config.data = serialize(config.data);
-  }
-  return config
-}, error => {
-  return Promise.reject(error)
-});
-//HTTPresponse拦截
-axios.interceptors.response.use(res => {
-  NProgress.done();
-  const status = res.data?.code ?? 200
-  const statusWhiteList = website.statusWhiteList || [];
-  const message = res.data?.msg || '未知错误';
-  //如果在白名单里则自行catch逻辑处理
-  if (statusWhiteList.includes(status)) return Promise.reject(res);
-  if (status === 401) {
-    void handleUnauthorized();
-    return Promise.reject(new Error(message));
-  }
-  // 如果请求为非200否者默认统一处理
-  if (status !== 200) {
-    ElMessage({
-      message: message,
-      type: 'error'
-    })
-    return Promise.reject(new BladeBusinessError(Number(status), message))
-  }
-  return res;
-}, error => {
-  NProgress.done();
-  const response = axios.isAxiosError(error) ? error.response : undefined;
-  const status = response?.data?.code ?? response?.status;
-  const statusWhiteList = website.statusWhiteList || [];
-  const message = response?.data?.msg || error?.message || '未知错误';
-  if (statusWhiteList.includes(status)) return Promise.reject(error);
-  if (status === 401) {
-    void handleUnauthorized();
-    return Promise.reject(error instanceof Error ? error : new Error(message));
-  }
-  ElMessage({
-    message,
-    type: 'error'
-  });
-  return Promise.reject(error instanceof Error ? error : new Error(message));
-})
+);
 
 export default axios;

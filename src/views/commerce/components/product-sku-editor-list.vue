@@ -1,0 +1,1039 @@
+<template>
+  <div class="sku-editor-list">
+    <el-alert
+      :title="t('commerce.product.skuDrawerNote')"
+      type="info"
+      :closable="false"
+      show-icon
+    />
+
+    <div v-if="!multiSkuEnabled && skus.length === 1" class="sku-single-box">
+      <div class="sku-single-box__grid">
+        <el-form-item
+          :label="t('commerce.product.defaultSkuNameLabel')"
+          prop="skus.0.name"
+          :rules="skuNameRules"
+        >
+          <el-input
+            v-model.trim="skus[0].name"
+            maxlength="200"
+            :placeholder="t('commerce.product.defaultSkuNamePlaceholder')"
+          />
+        </el-form-item>
+
+        <el-form-item
+          :label="t('commerce.product.pointsPrice')"
+          prop="skus.0.points_price"
+          :rules="pointsPriceRules"
+        >
+          <el-input
+            v-model.trim="skus[0].points_price"
+            inputmode="numeric"
+            maxlength="19"
+            :placeholder="t('commerce.product.pointsPricePlaceholder')"
+          />
+        </el-form-item>
+
+        <el-form-item v-if="isEdit" :label="t('common.status')" class="sku-single-box__status">
+          <div class="sku-status-toggle">
+            <el-switch
+              :model-value="skus[0].status === 1"
+              :disabled="disabled"
+              @change="val => setSkuStatus(0, Boolean(val))"
+            />
+            <span class="sku-status-toggle__label">
+              {{ skus[0].status === 1 ? t('common.enabled') : t('common.disabled') }}
+            </span>
+          </div>
+        </el-form-item>
+      </div>
+
+      <div class="sku-delivery-panel">
+        <template v-if="deliveryType === 'CARD'">
+          <div v-if="skus[0].id" class="sku-delivery-panel__stock">
+            <el-tag type="info" effect="light" class="saber-mono">
+              {{
+                t('commerce.product.skuCardCurrentStock', {
+                  count: formatPoints(skus[0].available_stock || '0'),
+                })
+              }}
+            </el-tag>
+          </div>
+          <el-form-item
+            v-if="canImport"
+            :label="t('commerce.product.skuCardAppendLabel')"
+            prop="skus.0.initial_cards_text"
+            :rules="initialCardsRules"
+          >
+            <el-input
+              v-model="skus[0].initial_cards_text"
+              type="textarea"
+              :rows="4"
+              :placeholder="t('commerce.product.initialCardsPlaceholder')"
+            />
+            <div v-if="cardStatsFor(skus[0]).total > 0" class="field-hint saber-mono">
+              {{
+                t('commerce.product.skuCardAppendStats', {
+                  valid: cardStatsFor(skus[0]).unique.length,
+                  dup: cardStatsFor(skus[0]).duplicates,
+                })
+              }}
+            </div>
+          </el-form-item>
+        </template>
+
+        <template v-else-if="deliveryType === 'SERVICE'">
+          <div class="sku-delivery-panel__grid">
+            <el-form-item
+              :label="t('commerce.product.provider')"
+              prop="skus.0.provider_code"
+              :rules="serviceProviderRules(skus[0])"
+            >
+              <el-select
+                :model-value="skus[0].provider_code"
+                clearable
+                :loading="providerLoading"
+                :placeholder="t('commerce.product.selectProvider')"
+                @change="val => emit('change-provider', 0, String(val || ''))"
+              >
+                <el-option
+                  v-for="provider in providers ?? []"
+                  :key="provider.code"
+                  :label="provider.name"
+                  :value="provider.code"
+                />
+              </el-select>
+              <div v-if="providerFailed" class="field-hint" role="status">
+                {{ t('commerce.product.providerQueryFailed') }}
+                <el-button link @click="emit('reload-providers')">
+                  {{ t('commerce.common.retry') }}
+                </el-button>
+              </div>
+              <div v-else-if="providers?.length === 0" class="field-hint" role="status">
+                {{ t('commerce.product.noProvidersAvailable') }}
+              </div>
+            </el-form-item>
+
+            <el-form-item
+              :label="t('commerce.product.entitlementVersion')"
+              prop="skus.0.entitlement_version_id"
+              :rules="serviceVersionRules(skus[0])"
+            >
+              <el-select
+                v-model="skus[0].entitlement_version_id"
+                :disabled="!skus[0].provider_code"
+                :loading="versionStateFor(skus[0]).loading"
+                :placeholder="t('commerce.product.selectVersion')"
+                @change="val => emit('choose-version', 0, String(val || ''))"
+              >
+                <el-option
+                  v-if="unlistedVersionFor(skus[0])"
+                  :label="`${unlistedVersionFor(skus[0])?.title} · ${
+                    unlistedVersionFor(skus[0])?.version_id
+                  }${t('commerce.product.currentBindingSuffix')}`"
+                  :value="unlistedVersionFor(skus[0])?.version_id || ''"
+                  disabled
+                />
+                <el-option
+                  v-for="version in selectableVersionsFor(skus[0])"
+                  :key="version.version_id"
+                  :label="`${version.title} · ${version.version_id}`"
+                  :value="version.version_id"
+                />
+              </el-select>
+              <div v-if="versionStateFor(skus[0]).failed" class="field-hint" role="status">
+                {{ t('commerce.product.versionQueryFailed') }}
+                <el-button
+                  link
+                  @click="emit('load-version-page', 0, versionStateFor(skus[0]).page)"
+                >
+                  {{ t('commerce.common.retry') }}
+                </el-button>
+              </div>
+              <div
+                v-else-if="versionStateFor(skus[0]).result?.total === 0"
+                class="field-hint"
+                role="status"
+              >
+                {{ t('commerce.product.noVersionsAvailable') }}
+                <template v-if="skus[0].provider_code === 'vpn'">
+                  {{ t('commerce.product.checkPanelBindingHint') }}
+                </template>
+              </div>
+              <el-pagination
+                v-if="(versionStateFor(skus[0]).result?.total ?? 0) > 20"
+                small
+                layout="prev, pager, next"
+                :current-page="versionStateFor(skus[0]).page"
+                :page-size="20"
+                :total="versionStateFor(skus[0]).result?.total ?? 0"
+                @current-change="page => emit('load-version-page', 0, page)"
+              />
+            </el-form-item>
+          </div>
+
+          <el-alert
+            v-if="selectedProviderFor(skus[0]) && !selectedProviderFor(skus[0])?.sales_enabled"
+            :title="t('commerce.product.providerSalesPaused')"
+            type="warning"
+            :closable="false"
+          >
+            <!-- prettier-ignore -->
+            <router-link v-if="selectedProviderFor(skus[0])?.code === 'vpn' && canViewSettings" to="/commerce/settings">
+              {{ t('commerce.product.goToSettings') }}
+            </router-link>
+          </el-alert>
+
+          <entitlement-card
+            v-if="skus[0].selected_version"
+            :title="skus[0].selected_version.title"
+            :items="entitlementItems(skus[0].selected_version, skus[0].provider_code)"
+            :points="formatPoints(skus[0].points_price)"
+          />
+        </template>
+
+        <template v-else>
+          <el-form-item
+            :label="t('commerce.product.fileResourceLabel')"
+            prop="skus.0.attach_id"
+            :rules="fileAttachRules(skus[0])"
+          >
+            <div v-if="canBind" class="file-picker">
+              <div v-if="skus[0].file_name || skus[0].original_asset_id" class="file-picker__bound">
+                <el-tag type="success" size="small" effect="light">
+                  {{
+                    t('commerce.product.skuBoundFileLabel', {
+                      name: skus[0].file_name || skus[0].original_asset_id,
+                    })
+                  }}
+                </el-tag>
+              </div>
+              <div class="file-picker__row">
+                <el-select
+                  :model-value="skus[0].attach_id"
+                  filterable
+                  remote
+                  clearable
+                  :remote-method="kw => emit('search-attachments', kw)"
+                  :loading="attachLoading"
+                  :placeholder="
+                    skus[0].file_name
+                      ? t('commerce.product.skuBoundFileLabel', { name: skus[0].file_name })
+                      : t('commerce.product.fileSelectPlaceholder')
+                  "
+                  class="file-picker__select"
+                  @change="val => emit('select-attachment', 0, String(val || ''))"
+                >
+                  <el-option
+                    v-if="
+                      skus[0].attach_id &&
+                      !attachOptions.some(item => item.id === skus[0].attach_id)
+                    "
+                    :label="
+                      skus[0].file_name
+                        ? `${skus[0].file_name} (${skus[0].attach_id})`
+                        : skus[0].attach_id
+                    "
+                    :value="skus[0].attach_id"
+                  />
+                  <el-option
+                    v-for="item in attachOptions"
+                    :key="item.id"
+                    :label="`${item.original_name} (${item.id})`"
+                    :value="item.id"
+                  />
+                </el-select>
+
+                <el-upload
+                  :show-file-list="false"
+                  :http-request="opts => handleUploadRequest(0, opts)"
+                >
+                  <el-button :loading="Boolean(skuFileUploading[skus[0].local_key])" :icon="Upload">
+                    {{ t('commerce.product.fileUploadNewBtn') }}
+                  </el-button>
+                </el-upload>
+
+                <el-button :loading="attachLoading" plain @click="emit('search-attachments', '')">
+                  {{ t('commerce.product.fileRefreshListBtn') }}
+                </el-button>
+              </div>
+
+              <div class="file-picker__manual">
+                <el-button
+                  link
+                  type="primary"
+                  size="small"
+                  @click="toggleManualAttach(skus[0].local_key)"
+                >
+                  {{ t('commerce.product.fileManualToggle') }}
+                </el-button>
+                <el-input
+                  v-if="manualAttachOpen[skus[0].local_key]"
+                  v-model.trim="skus[0].attach_id"
+                  maxlength="19"
+                  :placeholder="t('commerce.product.fileManualPlaceholder')"
+                />
+              </div>
+            </div>
+
+            <div v-else class="file-readonly-box">
+              <el-tag
+                v-if="skus[0].file_name || skus[0].original_asset_id"
+                type="success"
+                effect="light"
+              >
+                {{
+                  t('commerce.product.skuBoundFileLabel', {
+                    name: skus[0].file_name || skus[0].original_asset_id,
+                  })
+                }}
+              </el-tag>
+              <span v-else class="field-hint">{{ t('commerce.product.unboundFileHint') }}</span>
+            </div>
+          </el-form-item>
+        </template>
+      </div>
+    </div>
+
+    <div v-else class="sku-cards-stack">
+      <article
+        v-for="(sku, index) in skus"
+        :key="sku.local_key"
+        :data-sku-id="sku.id || sku.local_key"
+        class="sku-edit-card"
+        :class="{ 'sku-edit-card--focused': Boolean(focusSkuId && sku.id === focusSkuId) }"
+      >
+        <header class="sku-edit-card__header">
+          <div class="sku-edit-card__title-group">
+            <span class="sku-edit-card__heading">
+              {{ t('commerce.product.skuCardHeading', { index: index + 1 }) }}
+            </span>
+            <commerce-id-chip v-if="sku.id && sku.code" :value="sku.code" />
+            <el-tag v-else-if="sku.code" size="small" effect="plain" class="saber-mono">
+              {{ sku.code }}
+            </el-tag>
+            <span v-else class="sku-edit-card__auto-code">
+              {{ t('commerce.product.skuAutoGeneratedCode') }}
+            </span>
+          </div>
+
+          <div class="sku-edit-card__controls">
+            <div class="sku-status-toggle">
+              <el-switch
+                size="small"
+                :model-value="sku.status === 1"
+                :disabled="disabled"
+                @change="val => setSkuStatus(index, Boolean(val))"
+              />
+              <span class="sku-status-toggle__label">
+                {{ sku.status === 1 ? t('common.enabled') : t('common.disabled') }}
+              </span>
+            </div>
+
+            <el-button
+              v-if="canEdit"
+              size="small"
+              type="danger"
+              plain
+              :icon="Delete"
+              :disabled="disabled || skus.length <= 1 || (Boolean(sku.id) && !canDelete)"
+              :title="skus.length <= 1 ? t('commerce.product.skuMustKeepOne') : undefined"
+              @click="emit('remove-sku', index)"
+            >
+              {{ t('commerce.product.skuRemoveBtn') }}
+            </el-button>
+          </div>
+        </header>
+
+        <div class="sku-edit-card__grid">
+          <el-form-item
+            :label="t('commerce.product.skuFormName')"
+            :prop="`skus.${index}.name`"
+            :rules="skuNameRules"
+          >
+            <el-input v-model.trim="sku.name" maxlength="200" />
+          </el-form-item>
+
+          <el-form-item
+            :label="t('commerce.product.skuFormCode')"
+            :prop="`skus.${index}.code`"
+            :rules="skuCodeRules(index)"
+          >
+            <el-input
+              v-model.trim="sku.code"
+              :disabled="Boolean(sku.id) || disabled"
+              maxlength="64"
+              :placeholder="t('commerce.product.autoCodePlaceholder')"
+            />
+            <div v-if="!sku.id" class="field-hint">
+              {{ t('commerce.product.skuAutoGeneratedCode') }}
+            </div>
+          </el-form-item>
+
+          <el-form-item
+            :label="t('commerce.product.pointsPrice')"
+            :prop="`skus.${index}.points_price`"
+            :rules="pointsPriceRules"
+          >
+            <el-input
+              v-model.trim="sku.points_price"
+              inputmode="numeric"
+              maxlength="19"
+              :placeholder="t('commerce.product.pointsPricePlaceholder')"
+            />
+          </el-form-item>
+
+          <el-form-item :label="t('commerce.common.sort')">
+            <el-input-number v-model="sku.sort" :precision="0" :min="0" :max="2147483647" />
+          </el-form-item>
+        </div>
+
+        <div class="sku-delivery-panel">
+          <template v-if="deliveryType === 'CARD'">
+            <div v-if="sku.id" class="sku-delivery-panel__stock">
+              <el-tag type="info" effect="light" class="saber-mono">
+                {{
+                  t('commerce.product.skuCardCurrentStock', {
+                    count: formatPoints(sku.available_stock || '0'),
+                  })
+                }}
+              </el-tag>
+            </div>
+            <el-form-item
+              v-if="canImport"
+              :label="t('commerce.product.skuCardAppendLabel')"
+              :prop="`skus.${index}.initial_cards_text`"
+              :rules="initialCardsRules"
+            >
+              <el-input
+                v-model="sku.initial_cards_text"
+                type="textarea"
+                :rows="3"
+                :placeholder="t('commerce.product.initialCardsPlaceholder')"
+              />
+              <div v-if="cardStatsFor(sku).total > 0" class="field-hint saber-mono">
+                {{
+                  t('commerce.product.skuCardAppendStats', {
+                    valid: cardStatsFor(sku).unique.length,
+                    dup: cardStatsFor(sku).duplicates,
+                  })
+                }}
+              </div>
+            </el-form-item>
+          </template>
+
+          <template v-else-if="deliveryType === 'SERVICE'">
+            <div class="sku-delivery-panel__grid">
+              <el-form-item
+                :label="t('commerce.product.provider')"
+                :prop="`skus.${index}.provider_code`"
+                :rules="serviceProviderRules(sku)"
+              >
+                <el-select
+                  :model-value="sku.provider_code"
+                  clearable
+                  :loading="providerLoading"
+                  :placeholder="t('commerce.product.selectProvider')"
+                  @change="val => emit('change-provider', index, String(val || ''))"
+                >
+                  <el-option
+                    v-for="provider in providers ?? []"
+                    :key="provider.code"
+                    :label="provider.name"
+                    :value="provider.code"
+                  />
+                </el-select>
+                <div v-if="providerFailed" class="field-hint" role="status">
+                  {{ t('commerce.product.providerQueryFailed') }}
+                  <el-button link @click="emit('reload-providers')">
+                    {{ t('commerce.common.retry') }}
+                  </el-button>
+                </div>
+                <div v-else-if="providers?.length === 0" class="field-hint" role="status">
+                  {{ t('commerce.product.noProvidersAvailable') }}
+                </div>
+              </el-form-item>
+
+              <el-form-item
+                :label="t('commerce.product.entitlementVersion')"
+                :prop="`skus.${index}.entitlement_version_id`"
+                :rules="serviceVersionRules(sku)"
+              >
+                <el-select
+                  v-model="sku.entitlement_version_id"
+                  :disabled="!sku.provider_code"
+                  :loading="versionStateFor(sku).loading"
+                  :placeholder="t('commerce.product.selectVersion')"
+                  @change="val => emit('choose-version', index, String(val || ''))"
+                >
+                  <el-option
+                    v-if="unlistedVersionFor(sku)"
+                    :label="`${unlistedVersionFor(sku)?.title} · ${
+                      unlistedVersionFor(sku)?.version_id
+                    }${t('commerce.product.currentBindingSuffix')}`"
+                    :value="unlistedVersionFor(sku)?.version_id || ''"
+                    disabled
+                  />
+                  <el-option
+                    v-for="version in selectableVersionsFor(sku)"
+                    :key="version.version_id"
+                    :label="`${version.title} · ${version.version_id}`"
+                    :value="version.version_id"
+                  />
+                </el-select>
+                <div v-if="versionStateFor(sku).failed" class="field-hint" role="status">
+                  {{ t('commerce.product.versionQueryFailed') }}
+                  <el-button
+                    link
+                    @click="emit('load-version-page', index, versionStateFor(sku).page)"
+                  >
+                    {{ t('commerce.common.retry') }}
+                  </el-button>
+                </div>
+                <div
+                  v-else-if="versionStateFor(sku).result?.total === 0"
+                  class="field-hint"
+                  role="status"
+                >
+                  {{ t('commerce.product.noVersionsAvailable') }}
+                  <template v-if="sku.provider_code === 'vpn'">
+                    {{ t('commerce.product.checkPanelBindingHint') }}
+                  </template>
+                </div>
+                <el-pagination
+                  v-if="(versionStateFor(sku).result?.total ?? 0) > 20"
+                  small
+                  layout="prev, pager, next"
+                  :current-page="versionStateFor(sku).page"
+                  :page-size="20"
+                  :total="versionStateFor(sku).result?.total ?? 0"
+                  @current-change="page => emit('load-version-page', index, page)"
+                />
+              </el-form-item>
+            </div>
+
+            <el-alert
+              v-if="selectedProviderFor(sku) && !selectedProviderFor(sku)?.sales_enabled"
+              :title="t('commerce.product.providerSalesPaused')"
+              type="warning"
+              :closable="false"
+            >
+              <!-- prettier-ignore -->
+              <router-link v-if="selectedProviderFor(sku)?.code === 'vpn' && canViewSettings" to="/commerce/settings">
+                {{ t('commerce.product.goToSettings') }}
+              </router-link>
+            </el-alert>
+
+            <entitlement-card
+              v-if="sku.selected_version"
+              :title="sku.selected_version.title"
+              :items="entitlementItems(sku.selected_version, sku.provider_code)"
+              :points="formatPoints(sku.points_price)"
+            />
+          </template>
+
+          <template v-else>
+            <el-form-item
+              :label="t('commerce.product.fileResourceLabel')"
+              :prop="`skus.${index}.attach_id`"
+              :rules="fileAttachRules(sku)"
+            >
+              <div v-if="canBind" class="file-picker">
+                <div v-if="sku.file_name || sku.original_asset_id" class="file-picker__bound">
+                  <el-tag type="success" size="small" effect="light">
+                    {{
+                      t('commerce.product.skuBoundFileLabel', {
+                        name: sku.file_name || sku.original_asset_id,
+                      })
+                    }}
+                  </el-tag>
+                </div>
+                <div class="file-picker__row">
+                  <el-select
+                    :model-value="sku.attach_id"
+                    filterable
+                    remote
+                    clearable
+                    :remote-method="kw => emit('search-attachments', kw)"
+                    :loading="attachLoading"
+                    :placeholder="
+                      sku.file_name
+                        ? t('commerce.product.skuBoundFileLabel', { name: sku.file_name })
+                        : t('commerce.product.fileSelectPlaceholder')
+                    "
+                    class="file-picker__select"
+                    @change="val => emit('select-attachment', index, String(val || ''))"
+                  >
+                    <el-option
+                      v-if="sku.attach_id && !attachOptions.some(item => item.id === sku.attach_id)"
+                      :label="sku.file_name ? `${sku.file_name} (${sku.attach_id})` : sku.attach_id"
+                      :value="sku.attach_id"
+                    />
+                    <el-option
+                      v-for="item in attachOptions"
+                      :key="item.id"
+                      :label="`${item.original_name} (${item.id})`"
+                      :value="item.id"
+                    />
+                  </el-select>
+
+                  <el-upload
+                    :show-file-list="false"
+                    :http-request="opts => handleUploadRequest(index, opts)"
+                  >
+                    <el-button :loading="Boolean(skuFileUploading[sku.local_key])" :icon="Upload">
+                      {{ t('commerce.product.fileUploadNewBtn') }}
+                    </el-button>
+                  </el-upload>
+
+                  <el-button :loading="attachLoading" plain @click="emit('search-attachments', '')">
+                    {{ t('commerce.product.fileRefreshListBtn') }}
+                  </el-button>
+                </div>
+
+                <div class="file-picker__manual">
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    @click="toggleManualAttach(sku.local_key)"
+                  >
+                    {{ t('commerce.product.fileManualToggle') }}
+                  </el-button>
+                  <el-input
+                    v-if="manualAttachOpen[sku.local_key]"
+                    v-model.trim="sku.attach_id"
+                    maxlength="19"
+                    :placeholder="t('commerce.product.fileManualPlaceholder')"
+                  />
+                </div>
+              </div>
+
+              <div v-else class="file-readonly-box">
+                <el-tag v-if="sku.file_name || sku.original_asset_id" type="success" effect="light">
+                  {{
+                    t('commerce.product.skuBoundFileLabel', {
+                      name: sku.file_name || sku.original_asset_id,
+                    })
+                  }}
+                </el-tag>
+                <span v-else class="field-hint">{{ t('commerce.product.unboundFileHint') }}</span>
+              </div>
+            </el-form-item>
+          </template>
+        </div>
+      </article>
+
+      <div class="sku-cards-stack__footer">
+        <el-button
+          v-if="canEdit"
+          plain
+          :icon="Plus"
+          :disabled="disabled || skus.length >= 100"
+          @click="handleAddSku"
+        >
+          {{ t('commerce.product.skuAddBtn') }}
+        </el-button>
+        <span v-if="skus.length >= 100" class="field-hint">
+          {{ t('commerce.product.skuLimitReached') }}
+        </span>
+      </div>
+
+      <el-alert
+        v-if="isEdit"
+        :title="t('commerce.product.skuRemoveExistingHint')"
+        type="info"
+        :closable="false"
+        show-icon
+      />
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, reactive } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ElMessage, type UploadRequestOptions } from 'element-plus';
+import { Delete, Plus, Upload } from '@element-plus/icons-vue';
+import type { EntitlementVersion, FulfillmentProvider } from '@/api/commerce/fulfillment';
+import type { Attachment } from '@/api/resource/management';
+import type { PageResult } from '@/types/list';
+import EntitlementCard from '@/components/entitlement-card/main.vue';
+import { positiveInt64 } from '../adminInput';
+import { entitlementItems } from '../entitlementPresentation';
+import { formatPoints } from '../selfServicePresentation';
+import CommerceIdChip from './commerce-id-chip.vue';
+
+export interface SkuEditorDraft {
+  local_key: string;
+  id: string;
+  lock_version: string;
+  code: string;
+  name: string;
+  points_price: string;
+  status: number;
+  sort: number;
+  available_stock: string;
+  initial_cards_text: string;
+  provider_code: string;
+  entitlement_version_id: string;
+  selected_version?: EntitlementVersion;
+  attach_id: string;
+  original_asset_id: string;
+  original_file_name: string;
+  file_name: string;
+}
+
+export interface SkuVersionState {
+  page: number;
+  loading: boolean;
+  failed: boolean;
+  result: PageResult<EntitlementVersion> | null;
+}
+
+const props = withDefaults(
+  defineProps<{
+    skus: SkuEditorDraft[];
+    multiSkuEnabled: boolean;
+    deliveryType: 'CARD' | 'FILE' | 'SERVICE';
+    isEdit: boolean;
+    disabled: boolean;
+    requirePublishValidation: boolean;
+    canEdit: boolean;
+    canDelete: boolean;
+    canBind: boolean;
+    canImport: boolean;
+    canViewSettings: boolean;
+    focusSkuId?: string;
+    providers?: FulfillmentProvider[] | null;
+    providerLoading?: boolean;
+    providerFailed?: boolean;
+    skuVersionStates?: Record<string, SkuVersionState>;
+    attachOptions?: Attachment[];
+    attachLoading?: boolean;
+    skuFileUploading?: Record<string, boolean>;
+  }>(),
+  {
+    focusSkuId: '',
+    providers: null,
+    providerLoading: false,
+    providerFailed: false,
+    skuVersionStates: () => ({}),
+    attachOptions: () => [],
+    attachLoading: false,
+    skuFileUploading: () => ({}),
+  }
+);
+
+const emit = defineEmits<{
+  'add-sku': [];
+  'remove-sku': [index: number];
+  'change-provider': [index: number, providerCode: string];
+  'choose-version': [index: number, versionId: string];
+  'load-version-page': [index: number, page: number];
+  'reload-providers': [];
+  'search-attachments': [keyword: string];
+  'select-attachment': [index: number, attachId: string];
+  'upload-file': [index: number, options: UploadRequestOptions];
+}>();
+
+const { t } = useI18n();
+const manualAttachOpen = reactive<Record<string, boolean>>({});
+
+const toggleManualAttach = (key: string) => {
+  manualAttachOpen[key] = !manualAttachOpen[key];
+};
+
+const handleUploadRequest = (index: number, options: UploadRequestOptions): Promise<void> => {
+  emit('upload-file', index, options);
+  return Promise.resolve();
+};
+
+const setSkuStatus = (index: number, enabled: boolean) => {
+  const target = props.skus[index];
+  if (!target || props.disabled) return;
+  target.status = enabled ? 1 : 2;
+};
+
+const handleAddSku = () => {
+  if (props.skus.length >= 100) {
+    ElMessage.warning(t('commerce.product.skuLimitReached'));
+    return;
+  }
+  emit('add-sku');
+};
+
+const cardStatsFor = (sku: SkuEditorDraft) => {
+  const lines = (sku.initial_cards_text ?? '')
+    .split(/\r?\n/)
+    .map(line => line.trim())
+    .filter(Boolean);
+  const unique = Array.from(new Set(lines));
+  return {
+    total: lines.length,
+    unique,
+    duplicates: lines.length - unique.length,
+  };
+};
+
+const emptyVersionState: SkuVersionState = {
+  page: 1,
+  loading: false,
+  failed: false,
+  result: null,
+};
+
+const versionStateFor = (sku: SkuEditorDraft): SkuVersionState =>
+  props.skuVersionStates[sku.local_key] ?? emptyVersionState;
+
+const selectableVersionsFor = (sku: SkuEditorDraft): EntitlementVersion[] =>
+  versionStateFor(sku).result?.records ?? [];
+
+const unlistedVersionFor = (sku: SkuEditorDraft): EntitlementVersion | undefined => {
+  const current = sku.selected_version;
+  if (!current) return undefined;
+  return selectableVersionsFor(sku).some(version => version.version_id === current.version_id)
+    ? undefined
+    : current;
+};
+
+const selectedProviderFor = (sku: SkuEditorDraft): FulfillmentProvider | undefined =>
+  props.providers?.find(provider => provider.code === sku.provider_code);
+
+const skuNameRules = computed(() => [
+  { required: true, whitespace: true, message: t('commerce.product.nameRequired') },
+]);
+
+const pointsPriceRules = computed(() => [
+  {
+    required: true,
+    validator: (_rule: object, value: string) => positiveInt64((value ?? '').trim()),
+    message: t('commerce.common.validPositiveInt'),
+  },
+]);
+
+const skuCodeRules = (index: number) => [
+  {
+    validator: (_rule: object, value: string) => {
+      const code = (value ?? '').trim();
+      return !code || /^[A-Za-z0-9_-]{1,64}$/.test(code);
+    },
+    message: t('commerce.product.codePattern'),
+  },
+  {
+    validator: (_rule: object, value: string) => {
+      const code = (value ?? '').trim();
+      if (!code) return true;
+      return !props.skus.some((other, idx) => idx !== index && other.code.trim() === code);
+    },
+    message: t('commerce.product.skuDuplicateCodeError', {
+      code: props.skus[index]?.code?.trim() || '',
+    }),
+  },
+];
+
+const initialCardsRules = computed(() => [
+  {
+    validator: (_rule: object, value: string) => {
+      if (props.deliveryType !== 'CARD' || !props.canImport) return true;
+      const lines = (value ?? '')
+        .split(/\r?\n/)
+        .map(line => line.trim())
+        .filter(Boolean);
+      return new Set(lines).size <= 5000;
+    },
+    message: t('commerce.inventory.manualLinesRangeError'),
+  },
+]);
+
+const serviceProviderRules = (sku: SkuEditorDraft) => [
+  {
+    validator: (_rule: object, value: string) => {
+      if (props.deliveryType !== 'SERVICE') return true;
+      const hasProvider = Boolean((value ?? '').trim());
+      const hasVersion = Boolean(sku.entitlement_version_id.trim());
+      if (hasVersion && !hasProvider) return false;
+      if (props.requirePublishValidation && sku.status === 1 && !hasProvider) return false;
+      return true;
+    },
+    message: t('commerce.product.providerRequired'),
+  },
+];
+
+const serviceVersionRules = (sku: SkuEditorDraft) => [
+  {
+    validator: (_rule: object, value: string) => {
+      if (props.deliveryType !== 'SERVICE') return true;
+      const hasProvider = Boolean(sku.provider_code.trim());
+      const hasVersion = Boolean((value ?? '').trim());
+      if (hasProvider && !hasVersion) return false;
+      if (props.requirePublishValidation && sku.status === 1 && !hasVersion) return false;
+      return true;
+    },
+    message: t('commerce.product.versionRequired'),
+  },
+];
+
+const fileAttachRules = (sku: SkuEditorDraft) => [
+  {
+    validator: (_rule: object, value: string) => {
+      if (props.deliveryType !== 'FILE') return true;
+      const nextAttach = (value ?? '').trim();
+      if (nextAttach) return positiveInt64(nextAttach);
+      if (props.requirePublishValidation && sku.status === 1) {
+        return positiveInt64((sku.original_asset_id ?? '').trim());
+      }
+      return true;
+    },
+    message: t('commerce.product.fileRequired'),
+  },
+];
+</script>
+
+<style scoped lang="scss">
+.sku-editor-list {
+  display: grid;
+  gap: var(--saber-space-3);
+  width: 100%;
+  min-width: 0;
+}
+
+.sku-single-box,
+.sku-edit-card {
+  display: grid;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.sku-edit-card--focused {
+  border-color: var(--el-color-primary);
+  box-shadow: var(--saber-focus-ring);
+}
+
+.sku-single-box__grid,
+.sku-edit-card__grid,
+.sku-delivery-panel__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--saber-space-3);
+}
+
+.sku-single-box__status {
+  grid-column: 1 / -1;
+}
+
+.sku-edit-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  padding-bottom: var(--saber-space-2);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.sku-edit-card__title-group,
+.sku-edit-card__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.sku-edit-card__heading {
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.sku-edit-card__auto-code {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
+.sku-status-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.sku-status-toggle__label {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.sku-delivery-panel {
+  display: grid;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+}
+
+.sku-delivery-panel__stock {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.sku-cards-stack {
+  display: grid;
+  gap: var(--saber-space-3);
+}
+
+.sku-cards-stack__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.file-picker {
+  display: grid;
+  gap: var(--saber-space-2);
+  width: 100%;
+}
+
+.file-picker__bound,
+.file-readonly-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.file-picker__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.file-picker__select {
+  flex: 1 1 220px;
+}
+
+.file-picker__manual {
+  display: grid;
+  gap: var(--saber-space-2);
+  justify-items: start;
+}
+
+.field-hint {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+  line-height: var(--saber-line-height-normal);
+}
+
+@media (max-width: 640px) {
+  .sku-single-box__grid,
+  .sku-edit-card__grid,
+  .sku-delivery-panel__grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

@@ -2,7 +2,7 @@
   <detail-drawer
     v-model="visible"
     class="prompt-preview-drawer"
-    title="提示词预览"
+    :title="t('asset.previewDrawer.title')"
     size="md"
     :submitting="previewing"
     @close="resetState"
@@ -11,18 +11,22 @@
       <section class="prompt-preview-section">
         <div class="prompt-preview-section__heading">
           <div>
-            <h3>测试变量</h3>
-            <p>只有启用“提供该值”的变量会进入本次预览请求。</p>
+            <h3>{{ t('asset.previewDrawer.testVariablesTitle') }}</h3>
+            <p>{{ t('asset.previewDrawer.testVariablesHint') }}</p>
           </div>
           <div class="prompt-preview-section__commands">
-            <el-button :disabled="previewing" @click="fillExamples">填充示例值</el-button>
-            <el-button :disabled="previewing" @click="clearValues">清空测试值</el-button>
+            <el-button :disabled="previewing" @click="fillExamples">
+              {{ t('asset.previewDrawer.fillExamples') }}
+            </el-button>
+            <el-button :disabled="previewing" @click="clearValues">
+              {{ t('asset.previewDrawer.clearValues') }}
+            </el-button>
           </div>
         </div>
 
         <el-empty
           v-if="!snapshot?.variables.length"
-          description="当前提示词没有变量"
+          :description="t('asset.previewDrawer.noVariables')"
           :image-size="64"
         />
         <div v-else class="prompt-preview-fields">
@@ -33,7 +37,11 @@
           >
             <div class="prompt-preview-field__meta">
               <div>
-                <strong>{{ variable.displayName || variable.name || `变量 ${index + 1}` }}</strong>
+                <strong>{{
+                  variable.displayName ||
+                  variable.name ||
+                  t('asset.previewDrawer.variableFallbackName', { index: index + 1 })
+                }}</strong>
                 <span>{{ variable.name }} · {{ getTypeLabel(variable.type) }}</span>
               </div>
               <el-checkbox
@@ -41,7 +49,7 @@
                 :disabled="previewing || !variable.name"
                 @update:model-value="setEnabled(variable.name, Boolean($event))"
               >
-                提供该值
+                {{ t('asset.previewDrawer.provideValue') }}
               </el-checkbox>
             </div>
 
@@ -50,7 +58,7 @@
                 v-if="variable.type === 'BOOLEAN'"
                 :model-value="getFieldState(variable.name).value"
                 :disabled="previewing"
-                placeholder="请选择布尔值"
+                :placeholder="t('asset.previewDrawer.booleanPlaceholder')"
                 @update:model-value="setValue(variable.name, $event)"
               >
                 <el-option label="true" :value="true" />
@@ -71,7 +79,7 @@
                 :rows="4"
                 :maxlength="variable.maxLength"
                 show-word-limit
-                placeholder="请输入测试值"
+                :placeholder="t('asset.previewDrawer.valuePlaceholder')"
                 @update:model-value="setValue(variable.name, $event)"
               />
             </div>
@@ -82,8 +90,8 @@
       <section class="prompt-preview-section">
         <div class="prompt-preview-section__heading">
           <div>
-            <h3>校验结果</h3>
-            <p>模板解析和变量校验由后端执行。</p>
+            <h3>{{ t('asset.previewDrawer.validationTitle') }}</h3>
+            <p>{{ t('asset.previewDrawer.validationHint') }}</p>
           </div>
           <el-button
             type="primary"
@@ -92,34 +100,42 @@
             :disabled="!snapshot || previewing"
             @click="runPreview"
           >
-            执行预览
+            {{ t('asset.previewDrawer.runPreview') }}
           </el-button>
         </div>
 
-        <el-empty v-if="!result && !previewFailed" description="尚未执行预览" :image-size="64" />
+        <el-empty
+          v-if="!result && !previewFailed"
+          :description="t('asset.previewDrawer.notExecuted')"
+          :image-size="64"
+        />
         <el-result
           v-else-if="previewFailed"
           icon="error"
-          title="预览请求失败"
-          sub-title="请检查当前内容后重试"
+          :title="t('asset.previewDrawer.requestFailed')"
+          :sub-title="t('asset.previewDrawer.requestFailedHint')"
         />
         <template v-else-if="result">
           <el-alert
-            :title="result.valid ? '模板校验通过' : '模板校验未通过'"
+            :title="
+              result.valid
+                ? t('asset.previewDrawer.validationPassed')
+                : t('asset.previewDrawer.validationFailed')
+            "
             :type="result.valid ? 'success' : 'error'"
             :closable="false"
             show-icon
           />
 
           <div v-if="result.errors.length" class="prompt-preview-issues">
-            <h4>错误</h4>
+            <h4>{{ t('asset.previewDrawer.errorsTitle') }}</h4>
             <div v-for="(issue, index) in result.errors" :key="index" class="issue issue--error">
               <strong>{{ formatIssueTarget(issue) }}</strong>
               <span>{{ issue.message }}</span>
             </div>
           </div>
           <div v-if="result.warnings.length" class="prompt-preview-issues">
-            <h4>警告</h4>
+            <h4>{{ t('asset.previewDrawer.warningsTitle') }}</h4>
             <div
               v-for="(issue, index) in result.warnings"
               :key="index"
@@ -131,11 +147,14 @@
           </div>
 
           <el-descriptions v-if="result.referencedVariables.length" :column="1" border>
-            <el-descriptions-item label="已引用变量">
-              {{ result.referencedVariables.join('、') }}
+            <el-descriptions-item :label="t('asset.previewDrawer.referencedVariables')">
+              {{ result.referencedVariables.join(t('asset.previewDrawer.listSeparator')) }}
             </el-descriptions-item>
-            <el-descriptions-item v-if="result.unresolvedVariables.length" label="未解析变量">
-              {{ result.unresolvedVariables.join('、') }}
+            <el-descriptions-item
+              v-if="result.unresolvedVariables.length"
+              :label="t('asset.previewDrawer.unresolvedVariables')"
+            >
+              {{ result.unresolvedVariables.join(t('asset.previewDrawer.listSeparator')) }}
             </el-descriptions-item>
           </el-descriptions>
         </template>
@@ -144,8 +163,8 @@
       <section v-if="result?.valid" class="prompt-preview-section">
         <div class="prompt-preview-section__heading">
           <div>
-            <h3>最终消息</h3>
-            <p>按后端返回顺序展示，正文只作为纯文本处理。</p>
+            <h3>{{ t('asset.previewDrawer.finalMessagesTitle') }}</h3>
+            <p>{{ t('asset.previewDrawer.finalMessagesHint') }}</p>
           </div>
         </div>
         <div v-if="result.messages.length" class="prompt-preview-messages">
@@ -156,7 +175,7 @@
             <pre>{{ message.content }}</pre>
           </div>
         </div>
-        <el-empty v-else description="后端未返回消息" :image-size="64" />
+        <el-empty v-else :description="t('asset.previewDrawer.noMessages')" :image-size="64" />
       </section>
     </div>
   </detail-drawer>
@@ -164,6 +183,7 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { VideoPlay } from '@element-plus/icons-vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import type {
@@ -191,6 +211,7 @@ const emit = defineEmits<{
   'update:modelValue': [visible: boolean];
 }>();
 
+const { t } = useI18n();
 const fieldStates = ref<{ [name: string]: PreviewFieldState }>({});
 const result = ref<PromptRenderResult | null>(null);
 const previewing = ref(false);
@@ -202,14 +223,7 @@ const visible = computed({
   set: value => emit('update:modelValue', value),
 });
 
-const typeLabels: { [key in PromptVariableType]: string } = {
-  TEXT: '单行文本',
-  MULTILINE_TEXT: '多行文本',
-  NUMBER: '数字',
-  BOOLEAN: '布尔值',
-};
-
-const getTypeLabel = (type: PromptVariableType) => typeLabels[type];
+const getTypeLabel = (type: PromptVariableType) => t(`asset.variableTypes.${type}`);
 const getTextValue = (value: PromptValue) => (typeof value === 'string' ? value : '');
 const getNumberValue = (value: PromptValue) => (typeof value === 'number' ? value : undefined);
 const getFieldState = (name: string): PreviewFieldState =>
@@ -298,7 +312,7 @@ const runPreview = async () => {
 };
 
 const formatIssueTarget = (issue: PromptValidationIssue) =>
-  issue.variableName || issue.field || '模板';
+  issue.variableName || issue.field || t('asset.previewDrawer.templateTarget');
 </script>
 
 <style lang="scss">

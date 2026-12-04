@@ -22,13 +22,17 @@
       </div>
     </template>
 
-    <div v-loading="loading" class="detail-drawer__body">
+    <div v-loading="loading" class="detail-drawer__body" :class="`detail-drawer__body--${padding}`">
       <slot v-if="!failed" />
       <slot v-else name="failed" :retry="handleRetry">
-        <el-result status="error" title="内容加载失败" sub-title="旧内容已清空，请重新加载后继续">
+        <el-result
+          status="error"
+          :title="t('common.loadFailed')"
+          :sub-title="t('common.loadFailedHint')"
+        >
           <template #extra>
             <el-button type="primary" :disabled="loading" @click="handleRetry">
-              重新加载
+              {{ t('common.reload') }}
             </el-button>
           </template>
         </el-result>
@@ -45,10 +49,12 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { useOverlayCloseGuard } from '@/composables/useOverlayCloseGuard';
 
 type DrawerDirection = 'rtl' | 'ltr' | 'ttb' | 'btt';
-type DrawerSize = 'md' | 'lg' | 'xl';
+type DrawerSize = 'sm' | 'md' | 'lg' | 'xl';
+type DrawerPadding = 'default' | 'compact' | 'none';
 
 interface DetailDrawerProps {
   modelValue: boolean;
@@ -60,6 +66,7 @@ interface DetailDrawerProps {
   dirty?: boolean;
   size?: DrawerSize | string | number;
   direction?: DrawerDirection;
+  padding?: DrawerPadding;
   destroyOnClose?: boolean;
 }
 
@@ -71,6 +78,7 @@ const props = withDefaults(defineProps<DetailDrawerProps>(), {
   dirty: false,
   size: 'md',
   direction: 'rtl',
+  padding: 'default',
   destroyOnClose: true,
 });
 
@@ -81,7 +89,8 @@ const emit = defineEmits<{
   close: [];
 }>();
 
-const semanticSizes: DrawerSize[] = ['md', 'lg', 'xl'];
+const { t } = useI18n();
+const semanticSizes: DrawerSize[] = ['sm', 'md', 'lg', 'xl'];
 const drawerSize = computed(() =>
   typeof props.size === 'string' && semanticSizes.includes(props.size as DrawerSize)
     ? `var(--saber-drawer-size-${props.size})`
@@ -121,28 +130,28 @@ const handleRetry = () => {
 :global(.detail-drawer.el-drawer) {
   max-width: 100vw;
   overflow: hidden;
-  background: var(--saber-surface-overlay);
+  background: var(--saber-surface-drawer);
   box-shadow: var(--saber-shadow-drawer);
 }
 
 :global(.detail-drawer--rtl.el-drawer) {
-  border-radius: var(--saber-radius-overlay, var(--el-border-radius-base)) 0 0
-    var(--saber-radius-overlay, var(--el-border-radius-base));
+  border-left: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-drawer);
 }
 
 :global(.detail-drawer--ltr.el-drawer) {
-  border-radius: 0 var(--saber-radius-overlay, var(--el-border-radius-base))
-    var(--saber-radius-overlay, var(--el-border-radius-base)) 0;
+  border-right: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-drawer);
 }
 
 :global(.detail-drawer--ttb.el-drawer) {
-  border-radius: 0 0 var(--saber-radius-overlay, var(--el-border-radius-base))
-    var(--saber-radius-overlay, var(--el-border-radius-base));
+  border-bottom: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-drawer);
 }
 
 :global(.detail-drawer--btt.el-drawer) {
-  border-radius: var(--saber-radius-overlay, var(--el-border-radius-base))
-    var(--saber-radius-overlay, var(--el-border-radius-base)) 0 0;
+  border-top: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-drawer);
 }
 
 :global(.detail-drawer .el-drawer__header) {
@@ -150,15 +159,33 @@ const handleRetry = () => {
   min-height: var(--saber-overlay-header-height);
   flex: 0 0 auto;
   align-items: center;
-  padding: var(--saber-space-3) var(--saber-overlay-body-padding);
+  padding: var(--saber-drawer-bar-padding-y, var(--saber-space-3)) var(--saber-overlay-body-padding);
   border-bottom: 1px solid var(--saber-border);
   margin-bottom: 0;
   color: var(--saber-text-primary);
 }
 
+:global(.detail-drawer .el-drawer__close-btn) {
+  display: inline-flex;
+  width: 32px;
+  height: 32px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border-radius: var(--saber-radius-control);
+  color: var(--saber-text-tertiary);
+  transition: color var(--saber-motion-fast), background-color var(--saber-motion-fast);
+}
+
+:global(.detail-drawer .el-drawer__close-btn:hover) {
+  color: var(--saber-text-primary);
+  background: var(--saber-surface-muted);
+}
+
 .detail-drawer__header {
   min-width: 0;
-  padding-right: var(--saber-space-7);
+  flex: 1 1 auto;
+  padding-right: var(--saber-space-3);
 }
 
 .detail-drawer__title-row,
@@ -174,18 +201,21 @@ const handleRetry = () => {
 }
 
 .detail-drawer__title {
+  flex: 0 1 auto;
+  min-width: 0;
   color: var(--saber-text-primary);
-  font-size: 16px;
+  font-size: var(--saber-font-size-lg);
   font-weight: 600;
-  line-height: 1.5;
-  letter-spacing: 0;
+  line-height: var(--saber-line-height-tight);
+  letter-spacing: var(--saber-tracking-tight);
+  overflow-wrap: anywhere;
 }
 
 .detail-drawer__subtitle {
   margin-top: var(--saber-space-1);
   color: var(--saber-text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-tight);
 }
 
 :global(.detail-drawer .el-drawer__body) {
@@ -197,12 +227,25 @@ const handleRetry = () => {
 .detail-drawer__body {
   min-height: 160px;
   padding: var(--saber-overlay-body-padding);
+
+  > :deep(.el-alert) {
+    margin-bottom: var(--saber-space-4);
+  }
+}
+
+.detail-drawer__body--compact {
+  padding: var(--saber-space-4);
+}
+
+.detail-drawer__body--none {
+  min-height: 100%;
+  padding: 0;
 }
 
 :global(.detail-drawer .el-drawer__footer) {
   min-height: var(--saber-overlay-footer-height);
   flex: 0 0 auto;
-  padding: var(--saber-space-3) var(--saber-overlay-body-padding);
+  padding: var(--saber-drawer-bar-padding-y, var(--saber-space-3)) var(--saber-overlay-body-padding);
   border-top: 1px solid var(--saber-border);
 }
 
@@ -226,7 +269,7 @@ const handleRetry = () => {
 
   :global(.detail-drawer .el-drawer__header),
   :global(.detail-drawer .el-drawer__footer),
-  .detail-drawer__body {
+  .detail-drawer__body:not(.detail-drawer__body--none) {
     padding-right: var(--saber-space-4);
     padding-left: var(--saber-space-4);
   }

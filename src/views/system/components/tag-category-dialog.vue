@@ -2,7 +2,7 @@
   <form-dialog
     v-model="visible"
     :mode="internalMode"
-    entity-name="标签分类"
+    :entity-name="t('system.tag.categoryEntityName')"
     :loading="detailLoading"
     :submitting="submitting"
     :confirm-disabled="loadFailed || !canSaveCurrentMode"
@@ -14,59 +14,66 @@
     <el-result
       v-if="loadFailed"
       icon="error"
-      title="分类详情加载失败"
-      sub-title="旧详情已清空，请重新加载后继续"
+      :title="t('system.tag.categoryLoadFailedTitle')"
+      :sub-title="t('system.tag.detailLoadFailedHint')"
     >
       <template #extra>
         <el-button type="primary" :disabled="!localCategoryId" @click="loadDetail">
-          重新加载
+          {{ t('common.reload') }}
         </el-button>
       </template>
     </el-result>
 
     <template v-else-if="internalMode === 'view'">
-      <section v-if="detailData" class="tag-category-detail" aria-label="标签分类详情">
+      <section
+        v-if="detailData"
+        class="tag-category-detail"
+        :aria-label="t('system.tag.categoryDetailAria')"
+      >
         <dl class="tag-category-detail__grid">
           <div class="tag-category-detail__item">
-            <dt>分类名称</dt>
+            <dt>{{ t('system.tag.categoryName') }}</dt>
             <dd>{{ detailData.categoryName }}</dd>
           </div>
           <div class="tag-category-detail__item">
-            <dt>分类编码</dt>
+            <dt>{{ t('system.tag.categoryCode') }}</dt>
             <dd>
               <code>{{ detailData.categoryCode }}</code>
             </dd>
           </div>
           <div class="tag-category-detail__item">
-            <dt>选择规则</dt>
+            <dt>{{ t('system.tag.selectionRule') }}</dt>
             <dd>{{ selectionRuleText }}</dd>
           </div>
           <div class="tag-category-detail__item">
-            <dt>状态</dt>
+            <dt>{{ t('common.status') }}</dt>
             <dd>
               <el-tag :type="detailData.status === 1 ? 'success' : 'info'" effect="light">
-                {{ detailData.statusName || (detailData.status === 1 ? '启用' : '停用') }}
+                {{
+                  detailData.statusName ||
+                  (detailData.status === 1 ? t('common.enabled') : t('common.disabled'))
+                }}
               </el-tag>
             </dd>
           </div>
           <div class="tag-category-detail__item">
-            <dt>标签数量</dt>
+            <dt>{{ t('system.tag.tagCount') }}</dt>
             <dd>{{ detailData.tagCount }}</dd>
           </div>
           <div class="tag-category-detail__item">
-            <dt>排序</dt>
+            <dt>{{ t('system.tag.sort') }}</dt>
             <dd>{{ detailData.sort }}</dd>
           </div>
           <div class="tag-category-detail__item">
-            <dt>创建时间</dt>
+            <dt>{{ t('system.tag.createTime') }}</dt>
             <dd>{{ formatTime(detailData.createTime) }}</dd>
           </div>
           <div class="tag-category-detail__item">
-            <dt>更新时间</dt>
+            <dt>{{ t('system.tag.updateTime') }}</dt>
             <dd>{{ formatTime(detailData.updateTime) }}</dd>
           </div>
           <div class="tag-category-detail__item tag-category-detail__item--remark">
-            <dt>说明</dt>
+            <dt>{{ t('system.tag.remark') }}</dt>
             <dd>{{ detailData.remark || '-' }}</dd>
           </div>
         </dl>
@@ -79,41 +86,47 @@
       :model="form"
       :rules="formRules"
       :disabled="detailLoading || loadFailed"
-      label-width="92px"
+      label-width="auto"
       status-icon
     >
       <el-alert
         v-if="conflict"
         class="tag-category-dialog__alert"
         type="error"
-        title="分类已被其他操作修改，本地输入已保留"
+        :title="t('system.tag.categoryConflictTitle')"
         :closable="false"
         show-icon
       >
         <template #default>
-          请重新加载最新详情后再编辑；重新加载会替换当前输入。
-          <el-button type="primary" link @click="loadDetail">重新加载最新详情</el-button>
+          {{ t('system.tag.conflictHint') }}
+          <el-button type="primary" link @click="loadDetail">{{
+            t('system.tag.reloadLatestDetail')
+          }}</el-button>
         </template>
       </el-alert>
 
-      <el-form-item label="分类名称" prop="categoryName">
-        <el-input v-model="form.categoryName" maxlength="100" placeholder="请输入分类名称" />
+      <el-form-item :label="t('system.tag.categoryName')" prop="categoryName">
+        <el-input
+          v-model="form.categoryName"
+          maxlength="100"
+          :placeholder="t('system.tag.filterNamePlaceholder')"
+        />
       </el-form-item>
-      <el-form-item label="分类编码" prop="categoryCode">
+      <el-form-item :label="t('system.tag.categoryCode')" prop="categoryCode">
         <el-input
           v-model="form.categoryCode"
           :disabled="internalMode !== 'add'"
           maxlength="64"
-          placeholder="小写字母开头，可包含数字和下划线"
+          :placeholder="t('system.tag.codeInputPlaceholder')"
           @blur="normalizeCode"
         />
       </el-form-item>
-      <el-form-item label="选择模式" prop="selectionMode">
+      <el-form-item :label="t('system.tag.selectionMode')" prop="selectionMode">
         <el-segmented v-model="form.selectionMode" :options="selectionOptions" />
       </el-form-item>
       <el-row :gutter="16">
         <el-col :xs="24" :sm="12">
-          <el-form-item label="最大选择数" prop="maxSelectCount">
+          <el-form-item :label="t('system.tag.maxSelectCount')" prop="maxSelectCount">
             <el-input-number
               v-model="form.maxSelectCount"
               :min="1"
@@ -125,7 +138,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12">
-          <el-form-item label="排序" prop="sort">
+          <el-form-item :label="t('system.tag.sort')" prop="sort">
             <el-input-number
               v-model="form.sort"
               :min="0"
@@ -135,14 +148,14 @@
           </el-form-item>
         </el-col>
       </el-row>
-      <el-form-item label="说明" prop="remark">
+      <el-form-item :label="t('system.tag.remark')" prop="remark">
         <el-input
           v-model="form.remark"
           type="textarea"
           :rows="4"
           maxlength="500"
           show-word-limit
-          placeholder="请输入分类说明"
+          :placeholder="t('system.tag.remarkPlaceholder')"
         />
       </el-form-item>
     </el-form>
@@ -151,6 +164,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import FormDialog from '@/components/form-dialog/main.vue';
@@ -204,16 +218,17 @@ const createInitialForm = (): CategoryForm => ({
   remark: '',
 });
 
+const { t } = useI18n();
 const form = ref<CategoryForm>(createInitialForm());
 const internalMode = ref<CrudMode>('add');
 const localCategoryId = ref('');
 const submitting = ref(false);
 const conflict = ref(false);
 const formRef = ref<InstanceType<typeof ElForm>>();
-const selectionOptions = [
-  { label: '单选', value: 1 },
-  { label: '多选', value: 2 },
-];
+const selectionOptions = computed(() => [
+  { label: t('system.tag.singleSelect'), value: 1 },
+  { label: t('system.tag.multiSelect'), value: 2 },
+]);
 
 const visible = computed({
   get: () => props.modelValue,
@@ -231,27 +246,31 @@ const { data: detailData, loading: detailLoading, failed: loadFailed } = detail;
 const selectionRuleText = computed(() => {
   if (!detailData.value) return '-';
   return detailData.value.selectionMode === 1
-    ? '单选'
-    : `多选，最多 ${detailData.value.maxSelectCount} 项`;
+    ? t('system.tag.singleSelect')
+    : t('system.tag.multiSelectLimit', { count: detailData.value.maxSelectCount });
 });
 
 const validateCode = (_rule: object, value: string, callback: (error?: Error) => void) => {
-  if (!value) callback(new Error('请输入分类编码'));
+  if (!value) callback(new Error(t('system.tag.categoryCodeRequired')));
   else if (!/^[a-z][a-z0-9_]{0,63}$/.test(value.trim().toLowerCase())) {
-    callback(new Error('编码需以小写字母开头，仅包含小写字母、数字和下划线'));
+    callback(new Error(t('system.tag.codeFormatError')));
   } else callback();
 };
 
-const formRules: FormRules = {
+const formRules = computed<FormRules>(() => ({
   categoryName: [
-    { required: true, message: '请输入分类名称', trigger: 'blur' },
-    { max: 100, message: '分类名称不能超过 100 个字符', trigger: 'blur' },
+    { required: true, message: t('system.tag.filterNamePlaceholder'), trigger: 'blur' },
+    { max: 100, message: t('system.tag.categoryNameMaxLength'), trigger: 'blur' },
   ],
   categoryCode: [{ validator: validateCode, trigger: 'blur' }],
-  selectionMode: [{ required: true, message: '请选择选择模式', trigger: 'change' }],
-  maxSelectCount: [{ required: true, message: '请输入最大选择数', trigger: 'change' }],
-  sort: [{ required: true, message: '请输入排序', trigger: 'change' }],
-};
+  selectionMode: [
+    { required: true, message: t('system.tag.selectionModeRequired'), trigger: 'change' },
+  ],
+  maxSelectCount: [
+    { required: true, message: t('system.tag.maxSelectCountRequired'), trigger: 'change' },
+  ],
+  sort: [{ required: true, message: t('system.tag.sortRequired'), trigger: 'change' }],
+}));
 
 watch(
   () => form.value.selectionMode,
@@ -306,7 +325,7 @@ const handleSubmit = async () => {
   form.value.categoryName = form.value.categoryName.trim();
   normalizeCode();
   const valid = await formRef.value.validate().catch(() => false);
-  if (!valid) return;
+  if (!valid || submitting.value) return;
 
   submitting.value = true;
   conflict.value = false;
@@ -332,7 +351,7 @@ const handleSubmit = async () => {
         lockVersion: form.value.lockVersion,
       });
     }
-    ElMessage.success('保存成功');
+    ElMessage.success(t('common.saveSuccess'));
     emit('saved');
     visible.value = false;
   } catch (error) {

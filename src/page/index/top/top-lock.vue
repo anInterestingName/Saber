@@ -1,16 +1,16 @@
 <template>
   <span v-if="text" @click="handleLock">{{ text }}</span>
   <i v-else class="icon-suoping" @click="handleLock"></i>
-  <app-dialog v-model="box" title="设置锁屏密码" size="sm">
-    <el-form :model="form" ref="form" label-width="80px">
+  <app-dialog v-model="box" :title="$t('layout.setLockTitle')" size="sm">
+    <el-form :model="form" ref="form" label-width="auto">
       <el-form-item
-        label="锁屏密码"
+        :label="$t('layout.setLockLabel')"
         prop="passwd"
-        :rules="[{ required: true, message: '锁屏密码不能为空' }]"
+        :rules="[{ required: true, message: $t('layout.setLockRequired') }]"
       >
-        <el-input v-model="form.passwd" placeholder="请输入锁屏密码">
+        <el-input v-model="form.passwd" :placeholder="$t('layout.setLockPlaceholder')">
           <template #append>
-            <el-button aria-label="确认锁屏密码" @click="handleSetLock">
+            <el-button :aria-label="$t('layout.setLockConfirmAria')" @click="handleSetLock">
               <el-icon><Lock /></el-icon>
             </el-button>
           </template>

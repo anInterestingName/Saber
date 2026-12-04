@@ -1,16 +1,24 @@
 <template>
   <page-container layout="content">
     <basic-container>
-      <h3>标签</h3>
-      <el-button type="primary" @click="$router.push('/test/index')">打开一个页面 </el-button>
-      <el-button type="primary" @click="$router.$dynamicRouter.closeTag('/test/index')"
-        >关闭打开的页面
+      <h3>{{ t('utilPages.tags.title') }}</h3>
+      <el-button type="primary" @click="$router.push('/test/index')">
+        {{ t('utilPages.tags.openPage') }}
       </el-button>
-      <el-button type="primary" @click="$router.$dynamicRouter.closeTag()">关闭本标签 </el-button>
+      <el-button type="primary" @click="$router.$dynamicRouter.closeTag('/test/index')">
+        {{ t('utilPages.tags.closeOpenedPage') }}
+      </el-button>
+      <el-button type="primary" @click="$router.$dynamicRouter.closeTag()">
+        {{ t('utilPages.tags.closeCurrentTag') }}
+      </el-button>
     </basic-container>
   </page-container>
 </template>
 
-<script setup lang="ts"></script>
+<script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+
+const { t } = useI18n();
+</script>
 
 <style></style>

@@ -81,7 +81,6 @@
   */
  
  html {
-     font-family: sans-serif; /* 1 */
      -ms-text-size-adjust: 100%; /* 2 */
      -webkit-text-size-adjust: 100%; /* 2 */
  }
@@ -194,20 +193,6 @@
  mark {
      background: #ff0;
      color: #000;
- }
- 
- /**
-  * Correct font family set oddly in Safari 5 and Chrome.
-  *
-  * 修正确 Safari 5 和 Chrome 中古怪的默认字体。
-  */
- 
- code,
- kbd,
- pre,
- samp {
-     font-family: monospace, serif;
-     font-size: 1em;
  }
  
  /**

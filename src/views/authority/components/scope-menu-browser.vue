@@ -7,25 +7,33 @@
       @reset="handleReset"
     >
       <el-col :xs="24" :sm="12" :md="6">
-        <el-form-item label="菜单名称">
-          <el-input v-model="searchForm.name" clearable placeholder="请输入菜单名称" />
+        <el-form-item :label="t('authority.menuBrowser.menuName')">
+          <el-input
+            v-model="searchForm.name"
+            clearable
+            :placeholder="t('authority.menuBrowser.menuNamePlaceholder')"
+          />
         </el-form-item>
       </el-col>
       <el-col :xs="24" :sm="12" :md="6">
-        <el-form-item label="菜单编号">
-          <el-input v-model="searchForm.code" clearable placeholder="请输入菜单编号" />
+        <el-form-item :label="t('authority.menuBrowser.menuCode')">
+          <el-input
+            v-model="searchForm.code"
+            clearable
+            :placeholder="t('authority.menuBrowser.menuCodePlaceholder')"
+          />
         </el-form-item>
       </el-col>
     </search-panel>
 
     <list-panel :title="title">
       <template #tools>
-        <el-tooltip content="刷新" placement="top">
+        <el-tooltip :content="t('common.refresh')" placement="top">
           <el-button
             circle
             :icon="Refresh"
             :loading="rootLoading"
-            aria-label="刷新"
+            :aria-label="t('common.refresh')"
             @click="handleRefresh"
           />
         </el-tooltip>
@@ -34,14 +42,14 @@
       <el-alert
         v-if="rootFailed"
         class="scope-menu-browser__alert"
-        title="菜单加载失败，请重试"
+        :title="t('authority.menuBrowser.loadFailed')"
         type="error"
         :closable="false"
         show-icon
       >
         <template #default>
           <el-button type="primary" link :icon="Refresh" @click="handleRefresh">
-            重新加载
+            {{ t('common.reload') }}
           </el-button>
         </template>
       </el-alert>
@@ -57,29 +65,53 @@
         :tree-props="{ children: 'children', hasChildren: 'hasChildren' }"
       >
         <el-table-column type="index" label="#" width="60" align="center" />
-        <el-table-column prop="name" label="菜单名称" min-width="220" show-overflow-tooltip>
+        <el-table-column
+          prop="name"
+          :label="t('authority.menuBrowser.menuName')"
+          min-width="220"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <span class="scope-menu-browser__name">
               <i v-if="row.source" :class="row.source" aria-hidden="true" />
               <span>{{ row.name || '-' }}</span>
-              <el-tooltip v-if="failedNodeIds.has(String(row.id))" content="重新加载子菜单">
+              <el-tooltip
+                v-if="failedNodeIds.has(String(row.id))"
+                :content="t('authority.menuBrowser.retryChildren')"
+              >
                 <el-button
                   class="scope-menu-browser__retry"
                   type="danger"
                   link
                   :icon="Refresh"
                   :loading="retryingNodeIds.has(String(row.id))"
-                  aria-label="重新加载子菜单"
+                  :aria-label="t('authority.menuBrowser.retryChildren')"
                   @click.stop="retryChildren(row as ScopeMenuEntity)"
                 />
               </el-tooltip>
             </span>
           </template>
         </el-table-column>
-        <el-table-column prop="code" label="菜单编号" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="path" label="路由地址" min-width="220" show-overflow-tooltip />
-        <el-table-column prop="sort" label="排序" width="90" align="center" />
-        <el-table-column v-if="canConfigure" label="操作" fixed="right" width="130" align="center">
+        <el-table-column
+          prop="code"
+          :label="t('authority.menuBrowser.menuCode')"
+          min-width="180"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="path"
+          :label="t('authority.menuBrowser.routePath')"
+          min-width="220"
+          show-overflow-tooltip
+        />
+        <el-table-column prop="sort" :label="t('authority.menuBrowser.sort')" min-width="90" />
+        <el-table-column
+          v-if="canConfigure"
+          :label="t('common.actions')"
+          fixed="right"
+          width="140"
+          align="center"
+        >
           <template #default="{ row }">
             <el-button
               type="primary"
@@ -88,7 +120,7 @@
               :disabled="rootLoading || !row.id"
               @click="handleConfigure(row as ScopeMenuEntity)"
             >
-              权限配置
+              {{ t('authority.menuBrowser.configure') }}
             </el-button>
           </template>
         </el-table-column>
@@ -99,6 +131,7 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Refresh, Setting } from '@element-plus/icons-vue';
 import type { TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -134,6 +167,8 @@ const props = withDefaults(defineProps<ScopeMenuBrowserProps>(), {
 const emit = defineEmits<{
   configure: [menu: ScopeMenuEntity];
 }>();
+
+const { t } = useI18n();
 
 const createInitialQuery = (): ScopeMenuQuery => ({ name: '', code: '' });
 const searchForm = ref<ScopeMenuQuery>(createInitialQuery());

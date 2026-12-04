@@ -4,17 +4,18 @@
       <search-panel
         :model="searchForm"
         :loading="loading"
+        label-width="auto"
         @search="handleSearch"
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="数据源">
+          <el-form-item :label="t('tool.code.datasource')">
             <el-select
               v-model="searchForm.datasourceId"
               clearable
               filterable
               :loading="datasourceLoading"
-              placeholder="请选择数据源"
+              :placeholder="t('tool.code.datasourcePlaceholder')"
             >
               <el-option
                 v-for="source in datasourceOptions"
@@ -26,18 +27,26 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="模块名">
-            <el-input v-model="searchForm.codeName" clearable placeholder="请输入模块名" />
+          <el-form-item :label="t('tool.code.codeName')">
+            <el-input
+              v-model="searchForm.codeName"
+              clearable
+              :placeholder="t('tool.code.codeNamePlaceholder')"
+            />
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="服务名">
-            <el-input v-model="searchForm.serviceName" clearable placeholder="请输入服务名" />
+          <el-form-item :label="t('tool.code.serviceName')">
+            <el-input
+              v-model="searchForm.serviceName"
+              clearable
+              :placeholder="t('tool.code.serviceNamePlaceholder')"
+            />
           </el-form-item>
         </el-col>
       </search-panel>
 
-      <list-panel title="代码生成配置">
+      <list-panel :title="t('tool.code.title')">
         <template #actions>
           <el-button
             v-if="canAdd"
@@ -46,7 +55,7 @@
             :disabled="generating"
             @click="openAdd"
           >
-            新增
+            {{ t('common.add') }}
           </el-button>
           <el-button
             v-if="canDelete"
@@ -56,7 +65,7 @@
             :disabled="generating"
             @click="handleBatchDelete"
           >
-            删除
+            {{ t('common.delete') }}
           </el-button>
           <el-button
             v-if="isAdmin"
@@ -66,17 +75,17 @@
             :loading="generating"
             @click="handleBuild"
           >
-            代码生成
+            {{ t('tool.code.generate') }}
           </el-button>
         </template>
         <template #tools>
-          <el-tooltip content="刷新" placement="top">
+          <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
               :icon="Refresh"
               :loading="loading"
               :disabled="generating"
-              aria-label="刷新"
+              :aria-label="t('common.refresh')"
               @click="refresh"
             />
           </el-tooltip>
@@ -91,29 +100,49 @@
         >
           <el-table-column type="selection" fixed="left" width="48" />
           <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
-          <el-table-column prop="datasourceId" label="数据源" min-width="160" show-overflow-tooltip>
+          <el-table-column
+            prop="datasourceId"
+            :label="t('tool.code.datasource')"
+            min-width="160"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">{{ getDatasourceName(row.datasourceId) }}</template>
           </el-table-column>
-          <el-table-column prop="codeName" label="模块名" min-width="150" show-overflow-tooltip />
+          <el-table-column
+            prop="codeName"
+            :label="t('tool.code.codeName')"
+            min-width="150"
+            show-overflow-tooltip
+          />
           <el-table-column
             prop="serviceName"
-            label="服务名"
+            :label="t('tool.code.serviceName')"
             min-width="160"
             show-overflow-tooltip
           />
-          <el-table-column prop="tableName" label="表名" min-width="180" show-overflow-tooltip />
-          <el-table-column prop="packageName" label="包名" min-width="220" show-overflow-tooltip />
-          <el-table-column prop="baseMode" label="基础业务" width="110" align="center">
+          <el-table-column
+            prop="tableName"
+            :label="t('tool.code.tableName')"
+            min-width="180"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="packageName"
+            :label="t('tool.code.packageName')"
+            min-width="220"
+            show-overflow-tooltip
+          />
+          <el-table-column prop="baseMode" :label="t('tool.code.baseMode')" min-width="110">
             <template #default="{ row }">
               <dict-tag code="yes_no" :value="row.baseMode" value-type="number" />
             </template>
           </el-table-column>
-          <el-table-column prop="wrapMode" label="包装器" width="100" align="center">
+          <el-table-column prop="wrapMode" :label="t('tool.code.wrapMode')" min-width="100">
             <template #default="{ row }">
               <dict-tag code="yes_no" :value="row.wrapMode" value-type="number" />
             </template>
           </el-table-column>
-          <el-table-column label="操作" fixed="right" width="260" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="170" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="canView"
@@ -124,7 +153,7 @@
                     ? [
                         {
                           key: 'copy',
-                          label: '复制',
+                          label: t('common.copy'),
                           icon: CopyDocument,
                           disabled: generating || (copyingId !== '' && copyingId !== row.id),
                         },
@@ -155,7 +184,7 @@
       <form-dialog
         v-model="dialogVisible"
         :mode="mode"
-        entity-name="代码配置"
+        :entity-name="t('tool.code.entityName')"
         :submitting="submitting"
         :loading="detailLoading || datasourceLoading"
         size="lg"
@@ -163,9 +192,9 @@
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
       >
-        <el-result v-if="detailFailed" icon="error" title="代码配置详情加载失败">
+        <el-result v-if="detailFailed" icon="error" :title="t('tool.code.detailLoadFailed')">
           <template #extra>
-            <el-button type="primary" @click="retryDetail">重试</el-button>
+            <el-button type="primary" @click="retryDetail">{{ t('tool.code.retry') }}</el-button>
           </template>
         </el-result>
         <el-form
@@ -174,17 +203,19 @@
           :model="form"
           :rules="formRules"
           :disabled="mode === 'view' || detailLoading || datasourceLoading || datasourceFailed"
-          label-width="108px"
+          label-width="auto"
         >
           <el-alert v-if="datasourceFailed" type="error" :closable="false" show-icon>
             <template #title>
-              数据源选项加载失败
-              <el-button type="primary" link @click="loadDatasourceOptions">重试</el-button>
+              {{ t('tool.code.datasourceLoadFailed') }}
+              <el-button type="primary" link @click="loadDatasourceOptions">
+                {{ t('tool.code.retry') }}
+              </el-button>
             </template>
           </el-alert>
           <el-row :gutter="24">
             <el-col :xs="24" :sm="12">
-              <el-form-item label="数据源" prop="datasourceId">
+              <el-form-item :label="t('tool.code.datasource')" prop="datasourceId">
                 <el-select v-model="form.datasourceId" filterable :loading="datasourceLoading">
                   <el-option
                     v-for="source in datasourceOptions"
@@ -196,37 +227,37 @@
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="模块名" prop="codeName">
+              <el-form-item :label="t('tool.code.codeName')" prop="codeName">
                 <el-input v-model="form.codeName" maxlength="100" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="服务名" prop="serviceName">
+              <el-form-item :label="t('tool.code.serviceName')" prop="serviceName">
                 <el-input v-model="form.serviceName" maxlength="100" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="表名" prop="tableName">
+              <el-form-item :label="t('tool.code.tableName')" prop="tableName">
                 <el-input v-model="form.tableName" maxlength="100" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="表前缀" prop="tablePrefix">
+              <el-form-item :label="t('tool.code.tablePrefix')" prop="tablePrefix">
                 <el-input v-model="form.tablePrefix" maxlength="100" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="主键名" prop="pkName">
+              <el-form-item :label="t('tool.code.pkName')" prop="pkName">
                 <el-input v-model="form.pkName" maxlength="100" />
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="包名" prop="packageName">
+              <el-form-item :label="t('tool.code.packageName')" prop="packageName">
                 <el-input v-model="form.packageName" maxlength="200" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="基础业务" prop="baseMode">
+              <el-form-item :label="t('tool.code.baseMode')" prop="baseMode">
                 <dict-select
                   v-model="form.baseMode"
                   code="yes_no"
@@ -236,7 +267,7 @@
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="包装器" prop="wrapMode">
+              <el-form-item :label="t('tool.code.wrapMode')" prop="wrapMode">
                 <dict-select
                   v-model="form.wrapMode"
                   code="yes_no"
@@ -246,12 +277,12 @@
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="后端生成路径" prop="apiPath">
+              <el-form-item :label="t('tool.code.apiPath')" prop="apiPath">
                 <el-input v-model="form.apiPath" type="textarea" :rows="2" />
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="前端生成路径" prop="webPath">
+              <el-form-item :label="t('tool.code.webPath')" prop="webPath">
                 <el-input v-model="form.webPath" type="textarea" :rows="2" />
               </el-form-item>
             </el-col>
@@ -264,6 +295,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { CopyDocument, Cpu, Delete, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
 import { storeToRefs } from 'pinia';
@@ -324,6 +356,7 @@ const createInitialForm = (): CodeForm => ({
   webPath: '',
 });
 
+const { t } = useI18n();
 const { isAdmin } = storeToRefs(useUserStore());
 const searchForm = ref<CodeQuery>(createInitialQuery());
 const form = ref<CodeForm>(createInitialForm());
@@ -336,19 +369,27 @@ const detailId = ref<string>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 
-const formRules: FormRules = {
-  datasourceId: [{ required: true, message: '请选择数据源', trigger: 'change' }],
-  codeName: [{ required: true, message: '请输入模块名', trigger: 'blur' }],
-  serviceName: [{ required: true, message: '请输入服务名', trigger: 'blur' }],
-  tableName: [{ required: true, message: '请输入表名', trigger: 'blur' }],
-  tablePrefix: [{ required: true, message: '请输入表前缀', trigger: 'blur' }],
-  pkName: [{ required: true, message: '请输入主键名', trigger: 'blur' }],
-  packageName: [{ required: true, message: '请输入包名', trigger: 'blur' }],
-  baseMode: [{ required: true, message: '请选择基础业务', trigger: 'change' }],
-  wrapMode: [{ required: true, message: '请选择包装器', trigger: 'change' }],
-  apiPath: [{ required: true, message: '请输入后端生成路径', trigger: 'blur' }],
-  webPath: [{ required: true, message: '请输入前端生成路径', trigger: 'blur' }],
-};
+const formRules = computed<FormRules>(() => ({
+  datasourceId: [
+    { required: true, message: t('tool.code.datasourcePlaceholder'), trigger: 'change' },
+  ],
+  codeName: [{ required: true, message: t('tool.code.codeNamePlaceholder'), trigger: 'blur' }],
+  serviceName: [
+    { required: true, message: t('tool.code.serviceNamePlaceholder'), trigger: 'blur' },
+  ],
+  tableName: [{ required: true, message: t('tool.code.tableNamePlaceholder'), trigger: 'blur' }],
+  tablePrefix: [
+    { required: true, message: t('tool.code.tablePrefixPlaceholder'), trigger: 'blur' },
+  ],
+  pkName: [{ required: true, message: t('tool.code.pkNamePlaceholder'), trigger: 'blur' }],
+  packageName: [
+    { required: true, message: t('tool.code.packageNamePlaceholder'), trigger: 'blur' },
+  ],
+  baseMode: [{ required: true, message: t('tool.code.baseModePlaceholder'), trigger: 'change' }],
+  wrapMode: [{ required: true, message: t('tool.code.wrapModePlaceholder'), trigger: 'change' }],
+  apiPath: [{ required: true, message: t('tool.code.apiPathPlaceholder'), trigger: 'blur' }],
+  webPath: [{ required: true, message: t('tool.code.webPathPlaceholder'), trigger: 'blur' }],
+}));
 
 const { data, page, loading, load, search, reset, refresh } = usePagedList<
   CodeEntity,
@@ -454,7 +495,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('tool.code.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留路径和生成参数供重试。
   } finally {
@@ -465,15 +506,15 @@ const handleSubmit = async () => {
 const confirmDelete = async (deleteIds: string) => {
   if (generating.value) return;
   try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('tool.code.confirmDelete'), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('tool.code.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保留当前列表和选择。
   }
@@ -481,7 +522,7 @@ const confirmDelete = async (deleteIds: string) => {
 const handleRowDelete = (row: CodeEntity) => void confirmDelete(row.id);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
+    ElMessage.warning(t('tool.code.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -493,7 +534,7 @@ const handleCopy = async (row: CodeEntity) => {
   try {
     await copy(row.id);
     await refresh();
-    ElMessage.success('复制成功!');
+    ElMessage.success(t('tool.code.copySuccess'));
   } catch {
     // Axios 已处理接口错误。
   } finally {
@@ -502,16 +543,16 @@ const handleCopy = async (row: CodeEntity) => {
 };
 const handleBuild = async () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
+    ElMessage.warning(t('tool.code.selectAtLeastOne'));
     return;
   }
   try {
     await ElMessageBox.confirm(
-      `将生成 ${selectedRows.value.length} 个模块，文件会写入配置的服务端目录且无法由前端撤销。是否继续?`,
-      '代码生成确认',
+      t('tool.code.buildConfirmMessage', { count: selectedRows.value.length }),
+      t('tool.code.buildConfirmTitle'),
       {
-        confirmButtonText: '确定生成',
-        cancelButtonText: '取消',
+        confirmButtonText: t('tool.code.buildConfirmButton'),
+        cancelButtonText: t('common.cancel'),
         type: 'warning',
       }
     );
@@ -519,9 +560,9 @@ const handleBuild = async () => {
     await build(ids.value);
     clearTableSelection();
     await refresh();
-    ElMessage.success('代码生成成功!');
+    ElMessage.success(t('tool.code.buildSuccess'));
   } catch (error) {
-    if (generating.value) ElMessage.warning('代码生成失败，请检查配置的目标目录是否存在部分文件');
+    if (generating.value) ElMessage.warning(t('tool.code.buildFailed'));
   } finally {
     generating.value = false;
   }

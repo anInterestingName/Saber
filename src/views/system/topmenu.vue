@@ -1,6 +1,7 @@
 <template>
   <page-container layout="workspace">
-    <div class="topmenu-management-page">
+    <el-result v-if="!canList" icon="warning" :title="t('system.topmenu.noPermissionTitle')" />
+    <div v-else class="topmenu-management-page">
       <search-panel
         :model="searchForm"
         :loading="loading"
@@ -8,34 +9,44 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="菜单名">
-            <el-input v-model="searchForm.name" clearable placeholder="请输入菜单名" />
+          <el-form-item :label="t('system.topmenu.menuName')">
+            <el-input
+              v-model="searchForm.name"
+              clearable
+              :placeholder="t('system.topmenu.menuNamePlaceholder')"
+            />
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="菜单编号">
-            <el-input v-model="searchForm.code" clearable placeholder="请输入菜单编号" />
+          <el-form-item :label="t('system.topmenu.menuCode')">
+            <el-input
+              v-model="searchForm.code"
+              clearable
+              :placeholder="t('system.topmenu.menuCodePlaceholder')"
+            />
           </el-form-item>
         </el-col>
       </search-panel>
 
-      <list-panel title="顶部菜单列表">
+      <list-panel :title="t('system.topmenu.listTitle')">
         <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">新增</el-button>
+          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
+            {{ t('common.add') }}
+          </el-button>
           <el-button v-if="canDelete" type="danger" plain :icon="Delete" @click="handleBatchDelete">
-            删除
+            {{ t('common.delete') }}
           </el-button>
           <el-button v-if="canSetting" :icon="Setting" @click="openGrantFromSelection">
-            菜单配置
+            {{ t('system.topmenu.menuConfig') }}
           </el-button>
         </template>
         <template #tools>
-          <el-tooltip content="刷新" placement="top">
+          <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
               :icon="Refresh"
               :loading="loading"
-              aria-label="刷新"
+              :aria-label="t('common.refresh')"
               @click="refresh"
             />
           </el-tooltip>
@@ -50,16 +61,31 @@
         >
           <el-table-column type="selection" fixed="left" width="48" />
           <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
-          <el-table-column prop="name" label="菜单名" min-width="200" show-overflow-tooltip>
+          <el-table-column
+            prop="name"
+            :label="t('system.topmenu.menuName')"
+            min-width="200"
+            show-overflow-tooltip
+          >
             <template #default="{ row }">
               <i :class="row.source" class="topmenu-icon" />{{ row.name }}
             </template>
           </el-table-column>
-          <el-table-column prop="source" label="图标" width="80" align="center">
+          <el-table-column
+            prop="source"
+            :label="t('system.topmenu.icon')"
+            width="80"
+            align="center"
+          >
             <template #default="{ row }"><i :class="row.source" /></template>
           </el-table-column>
-          <el-table-column prop="code" label="菜单编号" min-width="160" show-overflow-tooltip />
-          <el-table-column prop="sort" label="菜单排序" width="150" align="center">
+          <el-table-column
+            prop="code"
+            :label="t('system.topmenu.menuCode')"
+            min-width="160"
+            show-overflow-tooltip
+          />
+          <el-table-column prop="sort" :label="t('system.topmenu.menuSort')" min-width="150">
             <template #default="{ row }">
               <el-input-number
                 :model-value="row.sort"
@@ -68,23 +94,32 @@
                 size="small"
                 controls-position="right"
                 :disabled="!canEdit || sortingId !== ''"
-                @change="value => handleSortChange(row as TopMenuEntity, value)"
+                @change="value => handleSortChange(row as TopMenuRecord, value)"
               />
             </template>
           </el-table-column>
-          <el-table-column prop="path" label="菜单路由" min-width="220" show-overflow-tooltip />
-          <el-table-column label="操作" fixed="right" width="260" align="center">
+          <el-table-column
+            prop="path"
+            :label="t('system.topmenu.menuRoute')"
+            min-width="220"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('common.actions')" fixed="right" width="170" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="canView"
                 :show-edit="canEdit"
                 :show-delete="canDelete"
-                :actions="canSetting ? [{ key: 'setting', label: '配置', icon: Setting }] : []"
+                :actions="
+                  canSetting
+                    ? [{ key: 'setting', label: t('system.topmenu.configureAction'), icon: Setting }]
+                    : []
+                "
                 :disabled="sortingId !== ''"
-                @view="openDetail(row as TopMenuEntity, 'view')"
-                @edit="openDetail(row as TopMenuEntity, 'edit')"
-                @delete="handleRowDelete(row as TopMenuEntity)"
-                @action="openGrant(row as TopMenuEntity)"
+                @view="openDetail(row as TopMenuRecord, 'view')"
+                @edit="openDetail(row as TopMenuRecord, 'edit')"
+                @delete="handleRowDelete(row as TopMenuRecord)"
+                @action="openGrant(row as TopMenuRecord)"
               />
             </template>
           </el-table-column>
@@ -104,7 +139,7 @@
       <form-dialog
         v-model="dialogVisible"
         :mode="mode"
-        entity-name="顶部菜单"
+        :entity-name="t('system.topmenu.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
         size="md"
@@ -113,33 +148,33 @@
         @cancel="handleDialogCancel"
       >
         <el-alert v-if="detailFailed" type="error" :closable="false" show-icon>
-          <template #title>详情加载失败，请关闭后重试</template>
+          <template #title>{{ t('system.topmenu.loadFailed') }}</template>
         </el-alert>
         <el-form
           ref="formRef"
           :model="form"
           :rules="formRules"
           :disabled="mode === 'view' || detailLoading || detailFailed"
-          label-width="88px"
+          label-width="auto"
         >
           <el-row :gutter="24">
             <el-col :xs="24" :sm="12">
-              <el-form-item label="菜单名" prop="name">
+              <el-form-item :label="t('system.topmenu.menuName')" prop="name">
                 <el-input v-model="form.name" maxlength="100" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="菜单编号" prop="code">
+              <el-form-item :label="t('system.topmenu.menuCode')" prop="code">
                 <el-input v-model="form.code" maxlength="100" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="菜单图标" prop="source">
+              <el-form-item :label="t('system.topmenu.menuIcon')" prop="source">
                 <icon-select v-model="form.source" :disabled="mode === 'view'" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="菜单排序" prop="sort">
+              <el-form-item :label="t('system.topmenu.menuSort')" prop="sort">
                 <el-input-number
                   v-model="form.sort"
                   :min="1"
@@ -149,8 +184,12 @@
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="菜单路由" prop="path">
-                <el-input v-model="form.path" maxlength="255" />
+              <el-form-item :label="t('system.topmenu.menuRoute')" prop="path">
+                <el-input
+                  v-model="form.path"
+                  maxlength="255"
+                  :placeholder="t('system.topmenu.menuRoutePlaceholder')"
+                />
               </el-form-item>
             </el-col>
           </el-row>
@@ -159,7 +198,7 @@
 
       <app-dialog
         v-model="grantVisible"
-        title="下级菜单配置"
+        :title="t('system.topmenu.grantDialogTitle')"
         size="sm"
         :loading="grantLoading"
         :failed="grantFailed"
@@ -167,6 +206,12 @@
         @retry="retryGrant"
         @cancel="closeGrant"
       >
+        <el-alert
+          type="info"
+          :closable="false"
+          :title="t('system.topmenu.grantAlert')"
+          style="margin-bottom: 12px"
+        />
         <div class="topmenu-grant-dialog">
           <tree-check-panel
             v-model="grantKeys"
@@ -177,14 +222,14 @@
           />
         </div>
         <template #footer="{ cancel }">
-          <el-button :disabled="grantSubmitting" @click="cancel">取消</el-button>
+          <el-button :disabled="grantSubmitting" @click="cancel">{{ t('common.cancel') }}</el-button>
           <el-button
             type="primary"
             :loading="grantSubmitting"
             :disabled="grantLoading || grantFailed"
             @click="submitGrant"
           >
-            确定
+            {{ t('common.confirm') }}
           </el-button>
         </template>
       </app-dialog>
@@ -194,9 +239,10 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh, Setting } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
-import { storeToRefs } from 'pinia';
+import { useRouter } from 'vue-router';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
@@ -219,33 +265,21 @@ import {
   grantTree,
   remove,
   update,
+  type TopMenuQuery,
+  type TopMenuRecord,
 } from '@/api/system/topmenu';
-import { validData } from '@/utils/util';
+import { hasActionPermission } from '@/utils/permission';
 import type { CrudMode } from '@/types/crud';
 import type { PaginationChange } from '@/types/list';
 import type { TreeKey, TreeNode } from '@/types/tree';
-
-interface TopMenuEntity {
-  id: string;
-  name?: string;
-  source?: string;
-  code?: string;
-  sort?: number;
-  path?: string;
-}
-
-interface TopMenuQuery {
-  name?: string;
-  code?: string;
-}
 
 interface GrantModel {
   tree: TreeNode[];
   keys: TreeKey[];
 }
 
-type TopMenuForm = Partial<TopMenuEntity>;
-type TopMenuListResponse = Awaited<ReturnType<typeof getList<TopMenuEntity>>>;
+type TopMenuForm = Partial<TopMenuRecord>;
+type TopMenuListResponse = Awaited<ReturnType<typeof getList>>;
 
 const createInitialQuery = (): TopMenuQuery => ({});
 const createInitialForm = (): TopMenuForm => ({
@@ -256,8 +290,26 @@ const createInitialForm = (): TopMenuForm => ({
   path: '',
 });
 
-const { permission } = storeToRefs(useUserStore());
-const canSetting = computed(() => validData(permission.value.topmenu_setting, false));
+const { t } = useI18n();
+const router = useRouter();
+const userStore = useUserStore();
+const canSetting = computed(() =>
+  hasActionPermission(userStore.permission, 'topmenu:setting', userStore.isAdmin)
+);
+const {
+  list: canList,
+  add: canAdd,
+  view: canView,
+  edit: canEdit,
+  delete: canDelete,
+} = useCrudPermission('topmenu', {
+  list: 'topmenu:list',
+  add: 'topmenu:add',
+  view: 'topmenu:list',
+  edit: 'topmenu:edit',
+  delete: 'topmenu:delete',
+});
+
 const searchForm = ref<TopMenuQuery>(createInitialQuery());
 const form = ref<TopMenuForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
@@ -267,35 +319,30 @@ const sortingId = ref('');
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 
-const formRules: FormRules = {
-  name: [{ required: true, message: '请输入菜单名', trigger: 'blur' }],
-  source: [{ required: true, message: '请选择菜单图标', trigger: 'change' }],
-  code: [{ required: true, message: '请输入菜单编号', trigger: 'blur' }],
-  sort: [{ required: true, message: '请输入菜单排序', trigger: 'change' }],
-};
+const formRules = computed<FormRules>(() => ({
+  name: [{ required: true, message: t('system.topmenu.menuNamePlaceholder'), trigger: 'blur' }],
+  source: [{ required: true, message: t('system.topmenu.menuIconRequired'), trigger: 'change' }],
+  code: [{ required: true, message: t('system.topmenu.menuCodePlaceholder'), trigger: 'blur' }],
+  sort: [{ required: true, message: t('system.topmenu.menuSortRequired'), trigger: 'change' }],
+}));
 
 const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  TopMenuEntity,
+  TopMenuRecord,
   TopMenuQuery,
   TopMenuListResponse
 >({
-  fetcher: (current, size, query) => getList<TopMenuEntity>(current, size, query),
+  fetcher: (current, size, query) => getList(current, size, query),
   resolveResponse: response => ({
     records: response.data.data.records,
     total: response.data.data.total,
   }),
   createInitialQuery,
 });
-const selection = useTableSelection<TopMenuEntity>();
+const selection = useTableSelection<TopMenuRecord>();
 const { selectedRows, selectedIds, ids, handleSelectionChange, clearSelection } = selection;
-const {
-  add: canAdd,
-  view: canView,
-  edit: canEdit,
-  delete: canDelete,
-} = useCrudPermission('topmenu');
-const detail = useRemoteDetail<TopMenuEntity, string>(async id => {
-  const response = await getDetail<TopMenuEntity>(id);
+
+const detail = useRemoteDetail<TopMenuRecord, string>(async id => {
+  const response = await getDetail(id);
   return response.data.data;
 });
 const { loading: detailLoading, failed: detailFailed } = detail;
@@ -305,6 +352,20 @@ const clearTableSelection = () => {
   tableRef.value?.clearSelection();
 };
 watch(data, clearTableSelection, { flush: 'post' });
+
+const syncTopNavigation = async (deletedIds: string[] = []) => {
+  await userStore.GetTopMenu();
+  if (deletedIds.length && deletedIds.includes(userStore.activeTopMenuId)) {
+    await userStore.GetMenu('');
+    router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);
+  } else if (userStore.activeTopMenuId) {
+    // 当前正在激活某分组，刷新该分组菜单交集
+    const activeId = userStore.activeTopMenuId;
+    userStore.activeTopMenuId = '__reload__';
+    await userStore.GetMenu(activeId);
+    router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);
+  }
+};
 
 const handleSearch = () => void search({ ...searchForm.value });
 const handleReset = () => {
@@ -327,7 +388,7 @@ const openAdd = () => {
   dialogVisible.value = true;
   nextTick(() => formRef.value?.clearValidate());
 };
-const openDetail = async (row: TopMenuEntity, dialogMode: 'edit' | 'view') => {
+const openDetail = async (row: TopMenuRecord, dialogMode: 'edit' | 'view') => {
   resetDialogState();
   mode.value = dialogMode;
   form.value = createInitialForm();
@@ -345,13 +406,14 @@ const handleSubmit = async () => {
 
   submitting.value = true;
   try {
-    const submit = mode.value === 'add' ? add : update;
-    await submit({ ...form.value });
+    const submitFn = mode.value === 'add' ? add : update;
+    await submitFn({ ...form.value });
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    await syncTopNavigation();
+    ElMessage.success(t('system.common.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留当前输入供重试。
   } finally {
@@ -360,37 +422,44 @@ const handleSubmit = async () => {
 };
 
 const confirmDelete = async (deleteIds: string) => {
+  const idArray = deleteIds
+    .split(',')
+    .map(id => id.trim())
+    .filter(Boolean);
   try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('system.common.confirmDelete'), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    await syncTopNavigation(idArray);
+    ElMessage.success(t('system.common.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保持当前列表状态。
   }
 };
-const handleRowDelete = (row: TopMenuEntity) => void confirmDelete(row.id);
+const handleRowDelete = (row: TopMenuRecord) => void confirmDelete(row.id);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
+    ElMessage.warning(t('system.common.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
 };
 
-const handleSortChange = async (row: TopMenuEntity, nextSort?: number) => {
+const handleSortChange = async (row: TopMenuRecord, nextSort?: number) => {
   if (!canEdit.value || sortingId.value || nextSort == null || nextSort === row.sort) return;
   if (nextSort < 1 || nextSort > 100) return;
   sortingId.value = row.id;
   try {
-    await update({ ...row, sort: nextSort });
+    const latest = (await getDetail(row.id)).data.data;
+    await update({ ...latest, sort: nextSort });
     await refresh();
-    ElMessage.success('排序已更新');
+    await syncTopNavigation();
+    ElMessage.success(t('system.topmenu.sortUpdated'));
   } catch {
     // 列表实体未做乐观修改，失败后仍显示服务端确认值。
   } finally {
@@ -401,7 +470,7 @@ const handleSortChange = async (row: TopMenuEntity, nextSort?: number) => {
 const grantVisible = ref(false);
 const grantSubmitting = ref(false);
 const grantTargetIds = ref<TreeKey[]>([]);
-const grantTarget = ref<TopMenuEntity>();
+const grantTarget = ref<TopMenuRecord>();
 const grantTreeData = ref<TreeNode[]>([]);
 const grantKeys = ref<TreeKey[]>([]);
 const grantLinked = ref(false);
@@ -419,13 +488,13 @@ const clearGrant = () => {
   grantKeys.value = [];
   grantLinked.value = false;
 };
-const loadGrant = async (row: TopMenuEntity) => {
+const loadGrant = async (row: TopMenuRecord) => {
   const result = await grantDetail.load(row.id);
   if (!result) return;
   grantTreeData.value = result.tree;
   grantKeys.value = result.keys;
 };
-const openGrant = (row: TopMenuEntity) => {
+const openGrant = (row: TopMenuRecord) => {
   clearGrant();
   grantTarget.value = row;
   grantTargetIds.value = [row.id];
@@ -434,7 +503,7 @@ const openGrant = (row: TopMenuEntity) => {
 };
 const openGrantFromSelection = () => {
   if (selectedRows.value.length !== 1) {
-    ElMessage.warning('请选择一条顶部菜单数据');
+    ElMessage.warning(t('system.topmenu.selectOneToGrant'));
     return;
   }
   openGrant(selectedRows.value[0]);
@@ -452,11 +521,16 @@ const submitGrant = async () => {
   if (grantSubmitting.value || grantLoading.value || grantFailed.value) return;
   grantSubmitting.value = true;
   try {
-    await grant(grantTargetIds.value, grantKeys.value);
+    await grant(grantTargetIds.value, grantKeys.value, grantTreeData.value);
+    const verifyId = String(grantTargetIds.value[0] || '');
+    if (verifyId) {
+      await getGrantKeys(verifyId);
+    }
     grantVisible.value = false;
     clearGrant();
     await refresh();
-    ElMessage.success('操作成功!');
+    await syncTopNavigation();
+    ElMessage.success(t('system.topmenu.grantSaved'));
   } catch {
     // 配置失败时保留勾选状态供重试。
   } finally {
@@ -464,7 +538,9 @@ const submitGrant = async () => {
   }
 };
 
-onMounted(() => void load());
+onMounted(() => {
+  if (canList.value) void load();
+});
 </script>
 
 <style scoped lang="scss">

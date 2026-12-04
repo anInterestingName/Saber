@@ -2,6 +2,10 @@
   "name": "saber-admin",
   "version": "5.0.1",
   "scripts": {
+    "test:session": "node --test scripts/browser-session.test.mjs scripts/email-enrollment.test.mjs scripts/login-capabilities.test.mjs scripts/registration.test.mjs scripts/password-reset.test.mjs",
+    "test:oidc": "node --test scripts/oidc.test.mjs",
+    "test:i18n": "node --test scripts/i18n.test.mjs",
+    "i18n-audit": "node scripts/i18n-audit.mjs",
     "dev": "vite --host",
     "prod": "vite --mode production",
     "clean:dist": "node scripts/clean-dist.mjs",
@@ -13,6 +17,9 @@
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.2",
+    "@fontsource-variable/inter": "^5.3.0",
+    "@fontsource-variable/jetbrains-mono": "^5.3.0",
+    "@fontsource-variable/noto-sans-sc": "^5.3.1",
     "@vue/devtools-api": "8.1.5",
     "@wangeditor/editor": "5.1.23",
     "@wangeditor/editor-for-vue": "5.1.12",
@@ -22,6 +29,7 @@
     "dayjs": "^1.11.21",
     "dompurify": "3.4.14",
     "element-plus": "^2.14.3",
+    "jose": "6.1.3",
     "js-base64": "^3.9.2",
     "js-cookie": "^3.0.8",
     "nprogress": "^0.2.0",

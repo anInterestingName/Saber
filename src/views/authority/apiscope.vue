@@ -2,7 +2,7 @@
   <page-container layout="workspace">
     <div class="scope-page">
       <scope-menu-browser
-        title="API 权限菜单"
+        :title="t('authority.apiScope.title')"
         :can-configure="canConfigure"
         @configure="openDrawer"
       />
@@ -10,7 +10,11 @@
       <detail-drawer
         v-model="drawerVisible"
         class="scope-drawer"
-        :title="`[${activeMenu?.name || '菜单'}] 接口权限配置`"
+        :title="
+          t('authority.apiScope.drawerTitle', {
+            name: activeMenu?.name || t('authority.apiScope.defaultMenuName'),
+          })
+        "
         size="xl"
         :submitting="drawerLocked"
         @close="invalidateDrawerContext"
@@ -23,22 +27,26 @@
             @reset="handleReset"
           >
             <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="权限名称">
-                <el-input v-model="searchForm.scopeName" clearable placeholder="请输入权限名称" />
+              <el-form-item :label="t('authority.apiScope.scopeName')">
+                <el-input
+                  v-model="searchForm.scopeName"
+                  clearable
+                  :placeholder="t('authority.apiScope.scopeNamePlaceholder')"
+                />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="权限编号">
+              <el-form-item :label="t('authority.apiScope.resourceCode')">
                 <el-input
                   v-model="searchForm.resourceCode"
                   clearable
-                  placeholder="请输入权限编号"
+                  :placeholder="t('authority.apiScope.resourceCodePlaceholder')"
                 />
               </el-form-item>
             </el-col>
           </search-panel>
 
-          <list-panel title="API 权限规则" compact>
+          <list-panel :title="t('authority.apiScope.listTitle')" compact>
             <template #actions>
               <el-button
                 v-if="canConfigure"
@@ -47,7 +55,7 @@
                 :disabled="loading || deleting"
                 @click="openAdd"
               >
-                新增
+                {{ t('common.add') }}
               </el-button>
               <el-button
                 v-if="canConfigure"
@@ -58,17 +66,17 @@
                 :disabled="loading"
                 @click="handleBatchDelete"
               >
-                删除
+                {{ t('common.delete') }}
               </el-button>
             </template>
             <template #tools>
-              <el-tooltip content="刷新" placement="top">
+              <el-tooltip :content="t('common.refresh')" placement="top">
                 <el-button
                   circle
                   :icon="Refresh"
                   :loading="loading"
                   :disabled="deleting"
-                  aria-label="刷新"
+                  :aria-label="t('common.refresh')"
                   @click="refreshList"
                 />
               </el-tooltip>
@@ -85,28 +93,33 @@
               <el-table-column type="index" label="#" width="60" align="center" />
               <el-table-column
                 prop="scopeName"
-                label="权限名称"
+                :label="t('authority.apiScope.scopeName')"
                 min-width="180"
                 show-overflow-tooltip
               />
               <el-table-column
                 prop="resourceCode"
-                label="权限编号"
+                :label="t('authority.apiScope.resourceCode')"
                 min-width="150"
                 show-overflow-tooltip
               />
               <el-table-column
                 prop="scopePath"
-                label="权限路径"
+                :label="t('authority.apiScope.scopePath')"
                 min-width="220"
                 show-overflow-tooltip
               />
-              <el-table-column label="接口类型" width="130" align="center">
+              <el-table-column :label="t('authority.apiScope.scopeType')" min-width="130">
                 <template #default="{ row }">
                   <dict-tag code="api_scope_type" :value="row.scopeType" value-type="number" />
                 </template>
               </el-table-column>
-              <el-table-column label="操作" fixed="right" width="210" align="center">
+              <el-table-column
+                :label="t('common.actions')"
+                fixed="right"
+                width="170"
+                align="center"
+              >
                 <template #default="{ row }">
                   <row-actions
                     :show-view="canConfigure"
@@ -137,7 +150,7 @@
       <form-dialog
         v-model="dialogVisible"
         :mode="mode"
-        entity-name="API 权限"
+        :entity-name="t('authority.apiScope.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
         :confirm-disabled="formUnavailable"
@@ -155,7 +168,9 @@
         >
           <template #title>
             {{
-              detailFailed ? '详情加载失败，请关闭后重试' : '接口类型加载失败，请在接口类型字段重试'
+              detailFailed
+                ? t('authority.apiScope.detailLoadFailed')
+                : t('authority.apiScope.dictLoadFailed')
             }}
           </template>
         </el-alert>
@@ -164,31 +179,31 @@
           :model="form"
           :rules="formRules"
           :disabled="mode === 'view' || detailLoading || detailFailed"
-          label-width="88px"
+          label-width="auto"
         >
           <el-row :gutter="24">
             <el-col :xs="24" :sm="12">
-              <el-form-item label="权限名称" prop="scopeName">
+              <el-form-item :label="t('authority.apiScope.scopeName')" prop="scopeName">
                 <el-input v-model="form.scopeName" maxlength="255" show-word-limit />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="权限编号" prop="resourceCode">
+              <el-form-item :label="t('authority.apiScope.resourceCode')" prop="resourceCode">
                 <el-input v-model="form.resourceCode" maxlength="255" show-word-limit />
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="权限路径" prop="scopePath">
+              <el-form-item :label="t('authority.apiScope.scopePath')" prop="scopePath">
                 <el-input v-model="form.scopePath" maxlength="255" show-word-limit />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="接口类型" prop="scopeType">
+              <el-form-item :label="t('authority.apiScope.scopeType')" prop="scopeType">
                 <dict-select
                   :model-value="form.scopeType"
                   code="api_scope_type"
                   value-type="number"
-                  placeholder="请选择接口类型"
+                  :placeholder="t('authority.apiScope.scopeTypePlaceholder')"
                   @update:model-value="handleScopeTypeChange"
                   @load-error="dictionaryFailed = true"
                   @load-success="dictionaryFailed = false"
@@ -196,7 +211,7 @@
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="备注" prop="remark">
+              <el-form-item :label="t('authority.apiScope.remark')" prop="remark">
                 <el-input
                   v-model="form.remark"
                   type="textarea"
@@ -215,6 +230,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
 import { storeToRefs } from 'pinia';
@@ -277,6 +293,7 @@ const createInitialForm = (menu?: ScopeMenuEntity): ApiScopeForm => ({
   remark: '',
 });
 
+const { t } = useI18n();
 const { permission } = storeToRefs(useUserStore());
 const canConfigure = computed(() => validData(permission.value.api_scope_setting, false));
 const activeMenu = ref<ScopeMenuEntity>();
@@ -292,25 +309,33 @@ const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 let menuContextVersion = 0;
 
-const formRules: FormRules = {
-  scopeName: [{ required: true, message: '请输入权限名称', trigger: 'blur' }],
-  resourceCode: [{ required: true, message: '请输入权限编号', trigger: 'blur' }],
-  scopePath: [{ required: true, message: '请输入权限路径', trigger: 'blur' }],
-  scopeType: [{ required: true, message: '请选择接口类型', trigger: 'change' }],
-};
+const formRules = computed<FormRules>(() => ({
+  scopeName: [
+    { required: true, message: t('authority.apiScope.scopeNamePlaceholder'), trigger: 'blur' },
+  ],
+  resourceCode: [
+    { required: true, message: t('authority.apiScope.resourceCodePlaceholder'), trigger: 'blur' },
+  ],
+  scopePath: [
+    { required: true, message: t('authority.apiScope.scopePathPlaceholder'), trigger: 'blur' },
+  ],
+  scopeType: [
+    { required: true, message: t('authority.apiScope.scopeTypePlaceholder'), trigger: 'change' },
+  ],
+}));
 
 const listState = usePagedList<ApiScopeEntity, ScopeQuery, ApiScopeListResponse>({
   fetcher: async (current, size, query) => {
     const contextVersion = menuContextVersion;
     const menuId = activeMenu.value?.id;
-    if (!menuId) throw new Error('API 权限菜单上下文已失效');
+    if (!menuId) throw new Error(t('authority.apiScope.contextLost'));
     const response = await getApiScopeList<ApiScopeEntity>(current, size, {
       menuId,
       scopeName: query.scopeName?.trim() || undefined,
       resourceCode: query.resourceCode?.trim() || undefined,
     });
     if (contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) {
-      throw new Error('API 权限菜单上下文已变更');
+      throw new Error(t('authority.apiScope.contextChanged'));
     }
     return response;
   },
@@ -452,7 +477,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('authority.apiScope.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留表单和菜单上下文供重试。
   } finally {
@@ -465,9 +490,9 @@ const confirmDelete = async (deleteIds: string) => {
   const contextVersion = menuContextVersion;
   const menuId = activeMenu.value.id;
   try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('authority.apiScope.confirmDelete'), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
     if (
@@ -482,7 +507,7 @@ const confirmDelete = async (deleteIds: string) => {
     if (contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) return;
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('authority.apiScope.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保留列表、查询和选择状态。
   } finally {
@@ -493,7 +518,7 @@ const confirmDelete = async (deleteIds: string) => {
 const handleRowDelete = (row: ApiScopeEntity) => void confirmDelete(row.id);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
+    ElMessage.warning(t('authority.apiScope.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);

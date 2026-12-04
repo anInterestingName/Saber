@@ -1,43 +1,66 @@
 <template>
   <detail-drawer
     v-model="visible"
-    :title="category ? `${category.categoryName} - 标签管理` : '标签管理'"
+    :title="
+      category
+        ? t('system.tag.drawerTitleWithCategory', { name: category.categoryName })
+        : t('system.tag.drawerTitle')
+    "
     size="xl"
     :loading="loading"
     @close="resetDrawer"
   >
     <template v-if="category">
       <el-descriptions class="tag-tree-summary" :column="summaryColumns" border>
-        <el-descriptions-item label="分类编码">
+        <el-descriptions-item :label="t('system.tag.categoryCode')">
           <code>{{ category.categoryCode }}</code>
         </el-descriptions-item>
-        <el-descriptions-item label="选择规则">{{ selectionRuleText }}</el-descriptions-item>
-        <el-descriptions-item label="分类状态">
+        <el-descriptions-item :label="t('system.tag.selectionRule')">{{
+          selectionRuleText
+        }}</el-descriptions-item>
+        <el-descriptions-item :label="t('system.tag.categoryStatus')">
           <el-tag :type="category.status === 1 ? 'success' : 'info'">
-            {{ category.statusName || (category.status === 1 ? '启用' : '停用') }}
+            {{
+              category.statusName ||
+              (category.status === 1 ? t('common.enabled') : t('common.disabled'))
+            }}
           </el-tag>
         </el-descriptions-item>
-        <el-descriptions-item label="标签数量">{{ displayedTagCount }}</el-descriptions-item>
+        <el-descriptions-item :label="t('system.tag.tagCount')">{{
+          displayedTagCount
+        }}</el-descriptions-item>
       </el-descriptions>
 
       <div class="tag-tree-toolbar">
         <el-form class="tag-tree-toolbar__filters" :model="filterForm" inline>
-          <el-form-item label="名称">
-            <el-input v-model="filterForm.name" clearable placeholder="筛选标签名称" />
+          <el-form-item :label="t('system.tag.filterName')">
+            <el-input
+              v-model="filterForm.name"
+              clearable
+              :placeholder="t('system.tag.filterTagNamePlaceholder')"
+            />
           </el-form-item>
-          <el-form-item label="编码">
-            <el-input v-model="filterForm.code" clearable placeholder="筛选标签编码" />
+          <el-form-item :label="t('system.tag.filterCode')">
+            <el-input
+              v-model="filterForm.code"
+              clearable
+              :placeholder="t('system.tag.filterTagCodePlaceholder')"
+            />
           </el-form-item>
-          <el-form-item label="状态">
-            <el-select v-model="filterForm.status" clearable placeholder="全部状态">
-              <el-option label="启用" :value="1" />
-              <el-option label="停用" :value="0" />
+          <el-form-item :label="t('system.tag.filterStatus')">
+            <el-select
+              v-model="filterForm.status"
+              clearable
+              :placeholder="t('system.tag.allStatus')"
+            >
+              <el-option :label="t('common.enabled')" :value="1" />
+              <el-option :label="t('common.disabled')" :value="0" />
             </el-select>
           </el-form-item>
         </el-form>
         <div class="tag-tree-toolbar__actions">
           <el-button :icon="RefreshLeft" :disabled="!isFiltered" @click="resetFilter">
-            重置筛选
+            {{ t('system.tag.resetFilter') }}
           </el-button>
           <el-button
             v-if="canCreate"
@@ -46,15 +69,15 @@
             :disabled="!treeReady || Boolean(tagActionId)"
             @click="openAddRoot"
           >
-            新增根标签
+            {{ t('system.tag.addRootTag') }}
           </el-button>
-          <el-tooltip content="刷新" placement="top">
+          <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
               :icon="Refresh"
               :loading="loading"
               :disabled="loading || Boolean(tagActionId)"
-              aria-label="刷新标签树"
+              :aria-label="t('system.tag.refreshTreeAria')"
               @click="loadTree"
             />
           </el-tooltip>
@@ -64,11 +87,11 @@
       <el-result
         v-if="failed"
         icon="error"
-        title="标签树加载失败"
-        sub-title="旧数据已清空，请重新加载后继续"
+        :title="t('system.tag.treeLoadFailedTitle')"
+        :sub-title="t('system.tag.treeLoadFailedHint')"
       >
         <template #extra>
-          <el-button type="primary" @click="loadTree">重新加载</el-button>
+          <el-button type="primary" @click="loadTree">{{ t('common.reload') }}</el-button>
         </template>
       </el-result>
 
@@ -80,17 +103,29 @@
         :tree-props="{ children: 'children' }"
         @expand-change="handleTableExpandChange"
       >
-        <el-table-column prop="tagName" label="标签名称" min-width="190" show-overflow-tooltip />
-        <el-table-column prop="tagCode" label="标签编码" min-width="170" show-overflow-tooltip>
+        <el-table-column
+          prop="tagName"
+          :label="t('system.tag.tagName')"
+          min-width="190"
+          show-overflow-tooltip
+        />
+        <el-table-column
+          prop="tagCode"
+          :label="t('system.tag.tagCode')"
+          min-width="170"
+          show-overflow-tooltip
+        >
           <template #default="{ row }">
             <code>{{ row.tagCode }}</code>
           </template>
         </el-table-column>
-        <el-table-column label="层级" width="90" align="center">
-          <template #default="{ row }">第 {{ row.depth }} 级</template>
+        <el-table-column :label="t('system.tag.depth')" min-width="90">
+          <template #default="{ row }">{{
+            t('system.tag.depthValue', { depth: row.depth })
+          }}</template>
         </el-table-column>
-        <el-table-column prop="sort" label="排序" width="80" align="center" />
-        <el-table-column label="状态" width="110" align="center">
+        <el-table-column prop="sort" :label="t('system.tag.sort')" min-width="90" />
+        <el-table-column :label="t('common.status')" min-width="110">
           <template #default="{ row }">
             <el-switch
               v-if="canStatus"
@@ -98,18 +133,18 @@
               :loading="tagActionId === row.id"
               :disabled="Boolean(tagActionId) && tagActionId !== row.id"
               inline-prompt
-              active-text="启"
-              inactive-text="停"
+              :active-text="t('system.tag.switchOn')"
+              :inactive-text="t('system.tag.switchOff')"
               @change="value => handleStatusChange(row as TagTreeNode, Boolean(value))"
             />
             <el-tag v-else :type="row.status === 1 ? 'success' : 'info'">
-              {{ row.statusName || (row.status === 1 ? '启用' : '停用') }}
+              {{ row.statusName || (row.status === 1 ? t('common.enabled') : t('common.disabled')) }}
             </el-tag>
           </template>
         </el-table-column>
         <el-table-column
           v-if="hasAnyRowAction"
-          label="操作"
+          :label="t('common.actions')"
           fixed="right"
           width="320"
           align="center"
@@ -119,7 +154,9 @@
               :show-view="canView"
               :show-edit="canEdit"
               :show-delete="canDelete"
-              :actions="canCreate ? [{ key: 'add-child', label: '新增子标签', icon: Plus }] : []"
+              :actions="
+                canCreate ? [{ key: 'add-child', label: t('system.tag.addChildTag'), icon: Plus }] : []
+              "
               :disabled="Boolean(tagActionId)"
               @view="openView(row as TagTreeNode)"
               @edit="openEdit(row as TagTreeNode)"
@@ -132,7 +169,9 @@
         <template #empty>
           <div class="tag-tree-empty">
             <el-empty
-              :description="isFiltered ? '没有符合筛选条件的标签' : '当前分类暂无标签'"
+              :description="
+                isFiltered ? t('system.tag.emptyFilteredTags') : t('system.tag.emptyCategoryTags')
+              "
               :image-size="88"
             />
             <el-button
@@ -141,7 +180,7 @@
               :icon="Plus"
               @click="openAddRoot"
             >
-              新增根标签
+              {{ t('system.tag.addRootTag') }}
             </el-button>
           </div>
         </template>
@@ -168,6 +207,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Plus, Refresh, RefreshLeft } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
@@ -218,6 +258,7 @@ const emit = defineEmits<{
   changed: [];
 }>();
 
+const { t } = useI18n();
 const createInitialFilter = (): TagTreeFilter => ({});
 const filterForm = ref<TagTreeFilter>(createInitialFilter());
 const treeReady = ref(false);
@@ -241,8 +282,8 @@ const summaryColumns = computed(() => {
 const selectionRuleText = computed(() => {
   if (!props.category) return '-';
   return props.category.selectionMode === 1
-    ? '单选'
-    : `多选，最多 ${props.category.maxSelectCount} 项`;
+    ? t('system.tag.singleSelect')
+    : t('system.tag.multiSelectLimit', { count: props.category.maxSelectCount });
 });
 const hasAnyRowAction = computed(
   () => props.canView || props.canCreate || props.canEdit || props.canDelete
@@ -310,7 +351,7 @@ const recoverActionError = async (error: object) => {
     visible.value = false;
     emit('changed');
   } else if (error.code === 48102 || error.code === 48112) {
-    if (error.code === 48112) ElMessage.warning('数据已变化，已重新加载最新标签树');
+    if (error.code === 48112) ElMessage.warning(t('system.tag.treeRefreshedNotice'));
     await loadTree();
   }
 };
@@ -322,11 +363,13 @@ const handleStatusChange = async (row: TagTreeNode, enabled: boolean) => {
 
   try {
     await ElMessageBox.confirm(
-      enabled
-        ? '启用后仍受分类和祖先标签状态影响，确定继续吗？'
-        : '停用后该标签及其子树暂不作为有效选项，子标签自身状态不会改变。确定继续吗？',
-      `${enabled ? '启用' : '停用'}标签`,
-      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
+      enabled ? t('system.tag.enableTagConfirm') : t('system.tag.disableTagConfirm'),
+      enabled ? t('system.tag.enableTagTitle') : t('system.tag.disableTagTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+      }
     );
   } catch {
     return;
@@ -337,9 +380,11 @@ const handleStatusChange = async (row: TagTreeNode, enabled: boolean) => {
     await changeTagStatus({ id: row.id, status: nextStatus, lockVersion: row.lockVersion });
     await loadTree();
     emit('changed');
-    ElMessage.success('状态更新成功');
+    ElMessage.success(t('system.tag.statusUpdateSuccess'));
   } catch (error) {
-    await recoverActionError(error instanceof Error ? error : new Error('状态更新失败'));
+    await recoverActionError(
+      error instanceof Error ? error : new Error(t('system.tag.statusUpdateFailed'))
+    );
   } finally {
     tagActionId.value = '';
   }
@@ -348,15 +393,19 @@ const handleStatusChange = async (row: TagTreeNode, enabled: boolean) => {
 const handleDelete = async (row: TagTreeNode) => {
   if (!props.canDelete || tagActionId.value) return;
   if (row.children?.length) {
-    ElMessage.warning('请先处理该标签下的子标签');
+    ElMessage.warning(t('system.tag.deleteChildTagsFirst'));
     return;
   }
 
   try {
     await ElMessageBox.confirm(
-      `确定删除标签“${row.tagName}”吗？删除后该分类内编码不可复用。`,
-      '删除标签',
-      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
+      t('system.tag.deleteTagConfirm', { name: row.tagName }),
+      t('system.tag.deleteTagTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+      }
     );
   } catch {
     return;
@@ -367,9 +416,11 @@ const handleDelete = async (row: TagTreeNode) => {
     await removeTag({ id: row.id, lockVersion: row.lockVersion });
     await loadTree();
     emit('changed');
-    ElMessage.success('删除成功');
+    ElMessage.success(t('common.deleteSuccess'));
   } catch (error) {
-    await recoverActionError(error instanceof Error ? error : new Error('删除失败'));
+    await recoverActionError(
+      error instanceof Error ? error : new Error(t('system.tag.deleteFailed'))
+    );
   } finally {
     tagActionId.value = '';
   }
@@ -381,6 +432,9 @@ const handleEditorSaved = async () => {
 };
 
 const prepareDrawer = () => {
+  editorVisible.value = false;
+  editorTagId.value = undefined;
+  editorParentId.value = '0';
   filterForm.value = createInitialFilter();
   expandedRowKeys.value = [];
   query.value = { categoryId: props.category?.id ?? '' };
