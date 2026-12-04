@@ -1848,6 +1848,9 @@ export default {
         allowEpayLabel: '允许易支付渠道',
         allowEpayHint:
           '易支付 V1 无主动关单能力，未支付预占超时 30 分钟后自动释放；高面额优惠活动可按需关闭。',
+        previewLabel: '规则效果预览',
+        epayDisabledTag: '不含易支付',
+        tierBonusNoStackTag: '不叠加阶梯赠',
         validation: {
           nameRequired: '请输入活动名称',
           validRangeRequired: '请选择活动生效时间范围',
@@ -1860,7 +1863,10 @@ export default {
           maxBonusPointsInvalid: '最高加赠积分须为非负整数',
           minOrderInvalid: '消费门槛须为非负数（最多两位小数）',
           minPayableInvalid: '最低实付须在 ¥0.01 至 ¥1,000,000.00 之间（最多两位小数）',
+          amountExceedsMax: '金额不能超过 ¥1,000,000.00',
+          pointsExceedsMax: '积分数量超出系统上限',
           totalQuotaInvalid: '活动总名额须为非负整数',
+          totalQuotaBelowOccupied: '活动总名额不能低于当前已核销与预占数之和（{occupied}）',
           perUserLimitInvalid: '单用户限次须为非负整数',
         },
       },
@@ -1873,6 +1879,15 @@ export default {
         createCodesAction: '创建优惠码',
         lateCommittedAlert:
           '该活动存在 {count} 笔迟到核销（预占超时释放后渠道仍实收付款并已按资金优先原则入账），请前往「使用记录」核对。',
+        thresholdLabel: '消费门槛',
+        minPayableLabel: '最低实付',
+        totalQuotaLabel: '活动使用进度',
+        perUserLimitLabel: '单用户默认限次',
+        validWindowLabel: '生效时间',
+        allowStackLabel: '阶梯加赠叠加',
+        allowEpayLabel: '易支付渠道',
+        allowed: '允许',
+        disallowed: '不允许',
       },
       code: {
         keywordPlaceholder: '搜索优惠码或来源',
@@ -1916,6 +1931,8 @@ export default {
         createdExportPrompt: '已成功创建批次（共 {count} 个码），是否立即导出 CSV 文件？',
         exportNowAction: '立即导出 CSV',
         retrySameRequestHint: '上次发码提交未确认，点击提交将复用原幂等请求号避免重复发码。',
+        filteredByBatch: '当前按批次 {id} 筛选',
+        clearBatchFilter: '查看全部批次',
         validation: {
           sourceNameRequired: '请输入来源标签',
           customCodeInvalid: '请输入 4~32 位字母或数字（可含横杠，不支持其他符号）',
@@ -1923,6 +1940,7 @@ export default {
           codeCountInvalid: '生成数量须在 1 ~ 5000 之间',
           maxUsesInvalid: '单码可用次数须为非负整数',
           perUserLimitInvalid: '覆盖每人限次须为非负整数',
+          expiresBeforeStart: '截止时间必须晚于活动开始时间',
         },
       },
       batch: {
@@ -1956,6 +1974,8 @@ export default {
         promoBonusColumn: '优惠加赠',
         releaseReasonColumn: '释放原因',
         timeColumn: '预占 / 核销时间',
+        amountsSummary: '原 {original} · 减 {discount} · 实付 {payable}',
+        invalidUserId: '请输入有效的纯数字买家 ID',
         emptyList: '暂无优惠码使用记录',
       },
       checkout: {

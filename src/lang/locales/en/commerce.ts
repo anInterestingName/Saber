@@ -1962,6 +1962,9 @@ export default {
         allowEpayLabel: 'Allow EasyPay Channel',
         allowEpayHint:
           'EasyPay V1 lacks active close; unpaid reservations release after 30 minutes. Disable for high-value offers if needed.',
+        previewLabel: 'Offer Preview',
+        epayDisabledTag: 'No EasyPay',
+        tierBonusNoStackTag: 'No tier stack',
         validation: {
           nameRequired: 'Please enter a campaign name',
           validRangeRequired: 'Please select a validity window',
@@ -1975,7 +1978,11 @@ export default {
           minOrderInvalid: 'Minimum order amount must be non-negative (up to 2 decimals)',
           minPayableInvalid:
             'Minimum payable must be between ¥0.01 and ¥1,000,000.00 (up to 2 decimals)',
+          amountExceedsMax: 'Amount cannot exceed ¥1,000,000.00',
+          pointsExceedsMax: 'Points exceed the system maximum',
           totalQuotaInvalid: 'Total quota must be a non-negative integer',
+          totalQuotaBelowOccupied:
+            'Total quota cannot be lower than current used + reserved count ({occupied})',
           perUserLimitInvalid: 'Per-user limit must be a non-negative integer',
         },
       },
@@ -1988,6 +1995,15 @@ export default {
         createCodesAction: 'Create Promo Codes',
         lateCommittedAlert:
           'This campaign has {count} late-committed usage(s) where payment settled after reservation release. Inspect Usage Records for reconciliation.',
+        thresholdLabel: 'Min Order',
+        minPayableLabel: 'Min Payable',
+        totalQuotaLabel: 'Quota Usage',
+        perUserLimitLabel: 'Default Per-User',
+        validWindowLabel: 'Validity Window',
+        allowStackLabel: 'Tier Bonus Stack',
+        allowEpayLabel: 'EasyPay Channel',
+        allowed: 'Allowed',
+        disallowed: 'Not allowed',
       },
       code: {
         keywordPlaceholder: 'Search promo code or source',
@@ -2035,6 +2051,8 @@ export default {
         exportNowAction: 'Export CSV Now',
         retrySameRequestHint:
           'Previous code creation is unconfirmed. Retrying reuses the same idempotent request ID to avoid duplicates.',
+        filteredByBatch: 'Filtered by batch {id}',
+        clearBatchFilter: 'Show all batches',
         validation: {
           sourceNameRequired: 'Please enter a source tag',
           customCodeInvalid: 'Enter 4–32 letters or digits (hyphens allowed, no other symbols)',
@@ -2042,6 +2060,7 @@ export default {
           codeCountInvalid: 'Quantity must be between 1 and 5,000',
           maxUsesInvalid: 'Max uses must be a non-negative integer',
           perUserLimitInvalid: 'Per-user limit override must be a non-negative integer',
+          expiresBeforeStart: 'Expiry time must be later than campaign start time',
         },
       },
       batch: {
@@ -2075,6 +2094,8 @@ export default {
         promoBonusColumn: 'Promo Bonus',
         releaseReasonColumn: 'Release Reason',
         timeColumn: 'Reserved / Committed',
+        amountsSummary: 'Orig {original} · -{discount} · Paid {payable}',
+        invalidUserId: 'Please enter a valid numeric buyer ID',
         emptyList: 'No promo usage records yet',
       },
       checkout: {
