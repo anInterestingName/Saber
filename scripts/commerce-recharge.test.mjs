@@ -1565,3 +1565,512 @@ test('recharge-dialog 支持自定义金额无缝计价、48206 报价刷新重�
   await vue.nextTick();
   unmount();
 });
+
+// ---------- 7. 买家充值退款申请、撤销、通用工单进度与深链测试 (P1-FE-03) ----------
+
+test('rechargePresentation 新增退款审核态、不可退原因映射与脱敏进度轴', () => {
+  const mkOrder = overrides => ({
+    id: '2001',
+    package_name: '基础档',
+    amount_fen: '1000',
+    currency: 'CNY',
+    points: '1000',
+    method: 'ALIPAY',
+    payment_state: 'PAID',
+    credit_state: 'CREDITED',
+    created_at: '2026-12-01T10:00:00Z',
+    expires_at: '2026-12-01T10:15:00Z',
+    bonus_points: '0',
+    pricing_mode: 'PACKAGE',
+    user_refundable: false,
+    ...overrides,
+  });
+
+  // 1. 新增退款状态映射与双语词条校验
+  for (const state of ['PENDING_REVIEW', 'REJECTED', 'CANCELLED']) {
+    const statusKey = rechargePresentation.rechargeStatus(mkOrder({ refund_state: state }));
+    assert.equal(statusKey, `refund-${state}`);
+    assert.equal(typeof resolveLocaleKey(zhLocale, `commerce.recharge.status.${statusKey}`), 'string');
+    assert.equal(typeof resolveLocaleKey(enLocale, `commerce.recharge.status.${statusKey}`), 'string');
+  }
+
+  // 2. 服务端 user_refund_disabled_reason 映射与未知码安全降级
+  const reasonCodes = [
+    'NOT_PAID',
+    'MERCHANT_REFUND_DISABLED',
+    'USER_REFUND_DISABLED',
+    'WINDOW_EXPIRED',
+    'ACTIVE_REFUND_EXISTS',
+    'REJECTED_LIMIT_REACHED',
+    'CANCEL_LIMIT_REACHED',
+    'ACCOUNT_FROZEN',
+    'CREDIT_PENDING_GRACE',
+  ];
+  for (const code of reasonCodes) {
+    const key = rechargePresentation.getUserRefundDisabledReasonKey(code);
+    assert.equal(key, `commerce.recharge.userDisabledReason.${code}`);
+    assert.equal(typeof resolveLocaleKey(zhLocale, key), 'string');
+    assert.equal(typeof resolveLocaleKey(enLocale, key), 'string');
+  }
+  assert.equal(rechargePresentation.getUserRefundDisabledReasonKey(''), '');
+  assert.equal(
+    rechargePresentation.getUserRefundDisabledReasonKey('INTERNAL_SECRET_REASON'),
+    'commerce.recharge.userDisabledReason.USER_REFUND_DISABLED'
+  );
+
+  // 3. 常规已到账单无退款进度且展示到账成功态
+  const creditedOrder = mkOrder();
+  assert.equal(rechargePresentation.buildUserRefundProgress(creditedOrder), null);
+  assert.equal(rechargePresentation.isUserRechargeCreditedView(creditedOrder), true);
+  assert.equal(rechargePresentation.canCancelUserRefundTicket(creditedOrder), false);
+
+  // 4. PENDING_REVIEW 工单可撤销且处于 4 步审核中
+  const pendingReviewOrder = mkOrder({
+    refund_state: 'PENDING_REVIEW',
+    user_refund_ticket: {
+      id: '91001',
+      state: 'PENDING_REVIEW',
+      reason: '充值档位选错',
+      revision: '1',
+      created_at: '2026-12-02T08:00:00Z',
+    },
+  });
+  assert.equal(rechargePresentation.canCancelUserRefundTicket(pendingReviewOrder), true);
+  assert.equal(rechargePresentation.isUserRechargeCreditedView(pendingReviewOrder), false);
+  const pendingSteps = rechargePresentation.buildUserRefundProgress(pendingReviewOrder);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(pendingSteps.map(s => [s.key, s.status]))),
+    [
+      ['submitted', 'finish'],
+      ['reviewing', 'process'],
+      ['processing', 'wait'],
+      ['succeeded', 'wait'],
+    ]
+  );
+
+  // 5. 内部态 NEEDS_REVIEW / UNKNOWN / RESTORE_PENDING 统一脱敏收敛为审核通过退款中
+  for (const internalState of ['PENDING', 'UNKNOWN', 'NEEDS_REVIEW', 'RESTORE_PENDING']) {
+    const steps = rechargePresentation.buildUserRefundProgress(
+      mkOrder({
+        refund_state: internalState,
+        user_refund_ticket: {
+          id: '91002',
+          state: internalState,
+          reason: '测试',
+          revision: '2',
+          created_at: '2026-12-02T08:00:00Z',
+          reviewed_at: '2026-12-02T09:00:00Z',
+        },
+      })
+    );
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(steps.map(s => [s.key, s.status]))),
+      [
+        ['submitted', 'finish'],
+        ['reviewing', 'finish'],
+        ['processing', 'process'],
+        ['succeeded', 'wait'],
+      ]
+    );
+  }
+
+  // 6. REJECTED / CANCELLED / SUCCEEDED 分支及全部步骤词条存在
+  const rejectedSteps = rechargePresentation.buildUserRefundProgress(
+    mkOrder({
+      refund_state: 'REJECTED',
+      user_refund_ticket: {
+        id: '91003',
+        state: 'REJECTED',
+        reason: '误充值',
+        review_note: '积分已消费兑换卡密',
+        revision: '2',
+        created_at: '2026-12-02T08:00:00Z',
+        reviewed_at: '2026-12-02T09:00:00Z',
+      },
+    })
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(rejectedSteps.map(s => [s.key, s.status]))),
+    [
+      ['submitted', 'finish'],
+      ['reviewing', 'finish'],
+      ['rejected', 'error'],
+    ]
+  );
+  assert.equal(rechargePresentation.canCancelUserRefundTicket(mkOrder({
+    refund_state: 'REJECTED',
+    user_refund_ticket: { id: '91003', state: 'REJECTED', reason: 'x', revision: '2', created_at: '' },
+  })), false);
+
+  const cancelledSteps = rechargePresentation.buildUserRefundProgress(
+    mkOrder({
+      refund_state: 'CANCELLED',
+      user_refund_ticket: {
+        id: '91004',
+        state: 'CANCELLED',
+        reason: '误操作',
+        revision: '2',
+        created_at: '2026-12-02T08:00:00Z',
+        cancelled_at: '2026-12-02T08:05:00Z',
+      },
+    })
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(cancelledSteps.map(s => [s.key, s.status]))),
+    [
+      ['submitted', 'finish'],
+      ['cancelled', 'finish'],
+    ]
+  );
+
+  const succeededSteps = rechargePresentation.buildUserRefundProgress(
+    mkOrder({
+      credit_state: 'CANCELLED',
+      refund_state: 'SUCCEEDED',
+      user_refund_ticket: {
+        id: '91005',
+        state: 'SUCCEEDED',
+        reason: '申请退款',
+        revision: '3',
+        created_at: '2026-12-02T08:00:00Z',
+        reviewed_at: '2026-12-02T09:00:00Z',
+        refunded_at: '2026-12-02T09:01:00Z',
+      },
+    })
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(succeededSteps.map(s => [s.key, s.status]))),
+    [
+      ['submitted', 'finish'],
+      ['reviewing', 'finish'],
+      ['processing', 'finish'],
+      ['succeeded', 'finish'],
+    ]
+  );
+
+  for (const step of [...pendingSteps, ...rejectedSteps, ...cancelledSteps, ...succeededSteps]) {
+    assert.equal(typeof resolveLocaleKey(zhLocale, step.labelKey), 'string');
+    assert.equal(typeof resolveLocaleKey(enLocale, step.labelKey), 'string');
+  }
+});
+
+test('payment.ts applyMyRefund 透传 Idempotency-Key 且 cancelMyRefund 路径与载荷符合契约', async () => {
+  const posts = [];
+  const paymentApi = evaluate(read('src/api/commerce/payment.ts'), {
+    '@/axios': {
+      default: {
+        get: async () => ({ data: { data: null } }),
+        post: async (url, body, cfg) => {
+          posts.push({ url, body, cfg });
+          return { data: { data: body } };
+        },
+      },
+    },
+  });
+
+  await paymentApi.applyMyRefund({
+    recharge_id: '3001',
+    request_id: 'user-refund-req-0001',
+    reason: '买错了套餐',
+  });
+  await paymentApi.cancelMyRefund({ id: '91001', revision: '1' });
+
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].url, '/blade-commerce/me/recharge/refund');
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].body)), {
+    recharge_id: '3001',
+    request_id: 'user-refund-req-0001',
+    reason: '买错了套餐',
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].cfg)), {
+    meta: { silentError: true },
+    headers: { 'Idempotency-Key': 'user-refund-req-0001' },
+  });
+
+  assert.equal(posts[1].url, '/blade-commerce/me/recharge/refund/cancel');
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[1].body)), {
+    id: '91001',
+    revision: '1',
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[1].cfg)), { meta: { silentError: true } });
+});
+
+test('recharge-dialog 支持买家退款申请 sessionStorage 幂等保护、撤销确认、并发冲突刷新与视图脱敏', async () => {
+  const storage = createMemoryStorage();
+  const timers = createFakeTimers();
+  const emitted = [];
+  const applyCalls = [];
+  const cancelCalls = [];
+  let confirmResult = true;
+  let applyMode = 'timeout';
+  let cancelMode = 'success';
+
+  let currentOrder = {
+    id: '55001',
+    package_name: '百元档',
+    amount_fen: '10000',
+    currency: 'CNY',
+    points: '10000',
+    bonus_points: '0',
+    pricing_mode: 'PACKAGE',
+    method: 'ALIPAY',
+    payment_state: 'PAID',
+    credit_state: 'CREDITED',
+    created_at: '2026-12-03T10:00:00Z',
+    expires_at: '2026-12-03T10:15:00Z',
+    paid_at: '2026-12-03T10:01:00Z',
+    user_refundable: true,
+  };
+
+  const props = vue.reactive({
+    modelValue: true,
+    initialId: '55001',
+    frozen: false,
+    availablePoints: '10000',
+  });
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      'element-plus': {
+        ElMessage: { warning() {}, success() {}, error() {} },
+        ElMessageBox: {
+          confirm: async () => {
+            if (!confirmResult) throw new Error('cancel');
+            return 'confirm';
+          },
+        },
+      },
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => ({ enabled: true, methods: ['ALIPAY'], packages: [] }),
+        checkoutRecharge: async () => ({}),
+        getMyRecharge: async () => ({ order: currentOrder }),
+        getMyRecharges: async () => ({ records: [currentOrder], total: '1' }),
+        applyMyRefund: async payload => {
+          applyCalls.push(payload);
+          if (applyMode === 'timeout') throw new Error('network timeout');
+          if (applyMode === 'deterministic') throw new BladeBusinessError(48224, '已超过 30 天可申请退款期限');
+          currentOrder = {
+            ...currentOrder,
+            refund_state: 'PENDING_REVIEW',
+            user_refundable: false,
+            user_refund_disabled_reason: 'ACTIVE_REFUND_EXISTS',
+            user_refund_ticket: {
+              id: '99001',
+              state: 'PENDING_REVIEW',
+              reason: payload.reason,
+              revision: '1',
+              created_at: '2026-12-03T11:00:00Z',
+            },
+          };
+          return currentOrder.user_refund_ticket;
+        },
+        cancelMyRefund: async payload => {
+          cancelCalls.push(payload);
+          if (cancelMode === 'conflict') {
+            currentOrder = {
+              ...currentOrder,
+              refund_state: 'REJECTED',
+              user_refundable: false,
+              user_refund_disabled_reason: 'REJECTED_LIMIT_REACHED',
+              user_refund_ticket: {
+                id: '99001',
+                state: 'REJECTED',
+                reason: '误充值',
+                review_note: '已消费卡密不支持退款',
+                revision: '2',
+                created_at: '2026-12-03T11:00:00Z',
+                reviewed_at: '2026-12-03T11:05:00Z',
+              },
+            };
+            throw new BladeBusinessError(48226, '该退款申请已被处理');
+          }
+          currentOrder = {
+            ...currentOrder,
+            refund_state: 'CANCELLED',
+            user_refundable: true,
+            user_refund_ticket: {
+              id: '99001',
+              state: 'CANCELLED',
+              reason: '误充值',
+              revision: '2',
+              created_at: '2026-12-03T11:00:00Z',
+              cancelled_at: '2026-12-03T11:02:00Z',
+            },
+          };
+          return currentOrder.user_refund_ticket;
+        },
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: { setInterval: timers.setInterval, clearInterval: timers.clearInterval, location: { assign() {} } },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+      crypto: { randomUUID: () => 'buyer-refund-uuid-0001' },
+    },
+    props,
+    (event, ...args) => emitted.push({ event, args })
+  );
+
+  await vue.nextTick();
+  await flushMicrotasks();
+
+  assert.equal(state.started.value.order.id, '55001');
+  assert.equal(state.isCredited.value, true);
+
+  // 1. 打开退款弹窗并提交 -> 断网超时保留 sessionStorage + request_id
+  state.openRefundDialog(state.started.value.order);
+  assert.equal(state.refundDialogOpen.value, true);
+  state.refundDraft.value.reason = '  误充值想退款  ';
+  await state.submitUserRefund();
+  await flushMicrotasks();
+
+  assert.equal(applyCalls.length, 1);
+  assert.equal(applyCalls[0].request_id, 'buyer-refund-uuid-0001');
+  assert.equal(applyCalls[0].reason, '误充值想退款');
+  assert.equal(storage.store.size, 1);
+  assert.equal(state.refundDraft.value.request_id, 'buyer-refund-uuid-0001');
+  assert.match(state.refundError.value, /暂未确认|重复/);
+
+  // 2. 重新打开弹窗自动恢复未确认的 request_id，原样重试成功 -> 清理 sessionStorage 并触发 refundUpdated
+  state.refundDialogOpen.value = false;
+  state.openRefundDialog(state.started.value.order);
+  assert.equal(state.refundDraft.value.request_id, 'buyer-refund-uuid-0001');
+  assert.equal(state.refundDraft.value.reason, '误充值想退款');
+
+  applyMode = 'success';
+  await state.submitUserRefund();
+  await flushMicrotasks();
+
+  assert.equal(applyCalls.length, 2);
+  assert.equal(applyCalls[1].request_id, 'buyer-refund-uuid-0001');
+  assert.equal(storage.store.size, 0);
+  assert.equal(state.refundDialogOpen.value, false);
+  assert.ok(emitted.some(item => item.event === 'refundUpdated'));
+  assert.equal(state.started.value.order.refund_state, 'PENDING_REVIEW');
+  assert.equal(state.canCancelRefund.value, true);
+  assert.equal(state.isCredited.value, false);
+
+  // 3. 取消确认弹窗点取消 -> 不发撤销请求
+  confirmResult = false;
+  await state.cancelRefund(state.started.value.order);
+  assert.equal(cancelCalls.length, 0);
+
+  // 4. 确认撤销 -> 调用 cancelMyRefund 并刷新订单与触发 refundUpdated
+  confirmResult = true;
+  const refundUpdatedCountBeforeCancel = emitted.filter(item => item.event === 'refundUpdated').length;
+  await state.cancelRefund(state.started.value.order);
+  await flushMicrotasks();
+  assert.equal(cancelCalls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(cancelCalls[0])), { id: '99001', revision: '1' });
+  assert.equal(
+    emitted.filter(item => item.event === 'refundUpdated').length,
+    refundUpdatedCountBeforeCancel + 1
+  );
+  assert.equal(state.started.value.order.refund_state, 'CANCELLED');
+  assert.equal(state.canCancelRefund.value, false);
+
+  // 5. 确定性业务错误（如 48224 超 30 天）自动清理 sessionStorage 防止锁死
+  applyMode = 'deterministic';
+  state.openRefundDialog(state.started.value.order);
+  state.refundDraft.value.reason = '再次申请';
+  await state.submitUserRefund();
+  await flushMicrotasks();
+  assert.equal(storage.store.size, 0);
+  assert.equal(state.refundDraft.value.request_id, '');
+  assert.match(state.refundError.value, /30 天/);
+
+  // 6. 并发冲突（48226）撤销时自动刷新为最新 REJECTED 状态与不可退提示
+  currentOrder = {
+    ...currentOrder,
+    refund_state: 'PENDING_REVIEW',
+    user_refundable: false,
+    user_refund_ticket: {
+      id: '99001',
+      state: 'PENDING_REVIEW',
+      reason: '误充值',
+      revision: '1',
+      created_at: '2026-12-03T11:00:00Z',
+    },
+  };
+  await state.refreshDetail(false);
+  cancelMode = 'conflict';
+  await state.cancelRefund(state.started.value.order);
+  await flushMicrotasks();
+  assert.equal(state.started.value.order.refund_state, 'REJECTED');
+  assert.equal(state.detailDisabledReasonKey.value, 'commerce.recharge.userDisabledReason.REJECTED_LIMIT_REACHED');
+
+  // 7. 模板契约校验：严禁裸 el-dialog、强制 <app-dialog size="sm">、严禁暴露商户/通道/缺口字段
+  const dialogTemplate = read('src/views/commerce/components/recharge-dialog.vue');
+  assert.equal(/<el-dialog\b/i.test(dialogTemplate), false);
+  assert.match(dialogTemplate, /<app-dialog[\s\S]*size="sm"/);
+  for (const key of [
+    'commerce.recharge.userRefund.applyButton',
+    'commerce.recharge.userRefund.cancelButton',
+    'commerce.recharge.userRefund.dialogTitle',
+    'commerce.recharge.userRefund.neutralNotice',
+    'commerce.recharge.userRefund.progressTitle',
+    'commerce.recharge.userRefund.reviewNoteLabel',
+  ]) {
+    assert.ok(dialogTemplate.includes(`t('${key}')`), `recharge-dialog 模板应引用 ${key}`);
+  }
+  for (const forbidden of [
+    'merchant_id',
+    'merchant_order_no',
+    'merchant_refund_no',
+    'channel_trade_no',
+    'channel_refund_no',
+    'shortfall_points',
+  ]) {
+    assert.equal(dialogTemplate.includes(forbidden), false, `买家组件绝不可包含敏感字段 ${forbidden}`);
+  }
+
+  props.modelValue = false;
+  await vue.nextTick();
+  unmount();
+});
+
+test('my-assets 响应 ?recharge_id=<id> 深链自动打开订单详情并在关闭时清理查询参数', async () => {
+  const replaceCalls = [];
+  const route = vue.reactive({ query: { recharge_id: '889900' } });
+  const { state } = setupComponent('my-assets.vue', {
+    'vue-router': {
+      useRouter: () => ({
+        push() {},
+        replace: payload => {
+          replaceCalls.push(payload.query);
+          route.query = { ...payload.query };
+        },
+      }),
+      useRoute: () => route,
+    },
+    '@/store/user': { useUserStore: () => ({ permission: { 'commerce:me:recharge': true } }) },
+    '@/api/commerce/selfService': {
+      getMyAsset: async () => ({ id: '1', available: '500', status: 1 }),
+      getMyEntries: async () => ({ records: [], total: 0 }),
+    },
+  });
+
+  assert.equal(state.activeRechargeId.value, '889900');
+  assert.equal(state.rechargeOpen.value, true);
+
+  state.rechargeOpen.value = false;
+  await vue.nextTick();
+  assert.equal(state.activeRechargeId.value, undefined);
+  assert.equal(Object.hasOwn(replaceCalls.at(-1), 'recharge_id'), false);
+
+  // 非法 recharge_id 不会误打开弹窗
+  route.query = { recharge_id: 'invalid-id' };
+  await vue.nextTick();
+  assert.equal(state.rechargeOpen.value, false);
+  assert.equal(state.activeRechargeId.value, undefined);
+
+  // my-assets 模板监听 refund-updated 同步刷新余额与流水
+  const assetsTemplate = read('src/views/commerce/my-assets.vue');
+  assert.match(assetsTemplate, /@refund-updated="reload"/);
+});

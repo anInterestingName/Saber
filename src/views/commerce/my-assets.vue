@@ -241,6 +241,7 @@
       :frozen="Boolean(account?.id && account.status !== 1)"
       :available-points="account?.available ?? '0'"
       @credited="reload"
+      @refund-updated="reload"
       @select-order="syncRechargeQuery"
     />
   </page-container>
@@ -286,7 +287,10 @@ const syncRechargeQuery = (id: string) => {
   const nextId = parseRechargeId(id);
   activeRechargeId.value = nextId;
   if (returnOrderId.value === nextId) return;
-  return router.replace({ query: { ...route.query, recharge_id: nextId } });
+  const nextQuery = { ...route.query };
+  if (nextId) nextQuery.recharge_id = nextId;
+  else delete nextQuery.recharge_id;
+  return router.replace({ query: nextQuery });
 };
 const openNewRecharge = () => {
   activeRechargeId.value = undefined;

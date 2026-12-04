@@ -3,7 +3,7 @@
     v-model="visible"
     :title="t('commerce.recharge.title')"
     size="md"
-    :submitting="submitting"
+    :submitting="submitting || cancellingRefund"
   >
     <el-alert v-if="error" :title="error" type="warning" show-icon :closable="false" />
 
@@ -209,6 +209,117 @@
           <el-alert
             v-if="pollPaused && shouldAutoPoll(started)"
             :title="t('commerce.recharge.pollPaused')"
+            type="info"
+            show-icon
+            :closable="false"
+          />
+
+          <section v-if="refundProgress" class="refund-ticket-card">
+            <div class="refund-ticket-card__head">
+              <div class="refund-ticket-card__title-group">
+                <h4 class="refund-ticket-card__title">
+                  {{ t('commerce.recharge.userRefund.progressTitle') }}
+                </h4>
+                <commerce-status-tag
+                  :type="statusTagType(started.order)"
+                  :label="statusLabel(started.order)"
+                />
+              </div>
+              <el-button
+                v-if="canCancelRefund"
+                type="warning"
+                plain
+                size="small"
+                :loading="cancellingRefund"
+                @click="cancelRefund(started.order)"
+              >
+                {{ t('commerce.recharge.userRefund.cancelButton') }}
+              </el-button>
+            </div>
+
+            <ol class="refund-steps">
+              <li
+                v-for="(step, idx) in refundProgress"
+                :key="step.key"
+                class="refund-step"
+                :class="`refund-step--${step.status}`"
+              >
+                <div class="refund-step__rail">
+                  <span class="refund-step__node" aria-hidden="true">
+                    <el-icon v-if="step.status === 'finish'"><Check /></el-icon>
+                    <el-icon v-else-if="step.status === 'error'"><Close /></el-icon>
+                    <span v-else class="refund-step__index saber-mono">{{ idx + 1 }}</span>
+                  </span>
+                  <span
+                    v-if="idx < refundProgress.length - 1"
+                    class="refund-step__line"
+                    aria-hidden="true"
+                  />
+                </div>
+                <div class="refund-step__body">
+                  <span class="refund-step__label">{{ t(step.labelKey) }}</span>
+                  <span v-if="step.timestamp" class="refund-step__time saber-mono">
+                    {{ formatDateTime(step.timestamp) }}
+                  </span>
+                </div>
+              </li>
+            </ol>
+
+            <el-alert
+              v-if="userRefundTicket?.state === 'REJECTED' && userRefundTicket.review_note"
+              type="error"
+              show-icon
+              :closable="false"
+              :title="t('commerce.recharge.userRefund.reviewNoteLabel')"
+              :description="userRefundTicket.review_note"
+            />
+
+            <detail-section v-if="userRefundTicket" variant="plain" :divided="false">
+              <field-value
+                :label="t('commerce.recharge.userRefund.ticketIdLabel')"
+                :value="userRefundTicket.id"
+                mono
+                copyable
+              />
+              <field-value
+                :label="t('commerce.recharge.userRefund.reasonLabel')"
+                :value="userRefundTicket.reason"
+              />
+              <field-value
+                v-if="userRefundTicket.review_note && userRefundTicket.state !== 'REJECTED'"
+                :label="t('commerce.recharge.userRefund.reviewNoteLabel')"
+                :value="userRefundTicket.review_note"
+              />
+              <field-value
+                v-if="userRefundTicket.created_at"
+                :label="t('commerce.recharge.userRefund.submittedAtLabel')"
+                :value="formatDateTime(userRefundTicket.created_at)"
+                mono
+              />
+              <field-value
+                v-if="userRefundTicket.reviewed_at"
+                :label="t('commerce.recharge.userRefund.reviewedAtLabel')"
+                :value="formatDateTime(userRefundTicket.reviewed_at)"
+                mono
+              />
+              <field-value
+                v-if="userRefundTicket.refunded_at"
+                :label="t('commerce.recharge.userRefund.refundedAtLabel')"
+                :value="formatDateTime(userRefundTicket.refunded_at)"
+                mono
+              />
+              <field-value
+                v-if="userRefundTicket.cancelled_at"
+                :label="t('commerce.recharge.userRefund.cancelledAtLabel')"
+                :value="formatDateTime(userRefundTicket.cancelled_at)"
+                mono
+              />
+            </detail-section>
+          </section>
+
+          <el-alert
+            v-if="detailDisabledReasonKey"
+            :title="t(detailDisabledReasonKey)"
             type="info"
             show-icon
             :closable="false"
@@ -663,6 +774,29 @@
               </span>
             </div>
 
+            <p
+              v-if="
+                row.payment_state === 'PAID' &&
+                !row.user_refundable &&
+                row.user_refund_disabled_reason &&
+                !(row.user_refund_disabled_reason === 'ACTIVE_REFUND_EXISTS' && row.user_refund_ticket)
+              "
+              class="history-card__refund-hint"
+            >
+              <el-icon><InfoFilled /></el-icon>
+              <span>{{ t(getUserRefundDisabledReasonKey(row.user_refund_disabled_reason)) }}</span>
+            </p>
+            <p
+              v-if="row.user_refund_ticket?.state === 'REJECTED' && row.user_refund_ticket.review_note"
+              class="history-card__review-note"
+            >
+              <span>
+                {{ t('commerce.recharge.userRefund.reviewNoteLabel') }}：{{
+                  row.user_refund_ticket.review_note
+                }}
+              </span>
+            </p>
+
             <div class="history-card__footer">
               <div class="history-card__meta">
                 <el-button
@@ -678,17 +812,37 @@
                   {{ formatDateTime(row.created_at) }}
                 </span>
               </div>
-              <el-button
-                v-if="canContinuePay(row)"
-                type="primary"
-                size="small"
-                @click="openDetail(row.id)"
-              >
-                {{ t('commerce.recharge.continuePay') }}
-              </el-button>
-              <el-button v-else type="primary" link size="small" @click="openDetail(row.id)">
-                {{ t('commerce.recharge.viewDetail') }}
-              </el-button>
+              <div class="history-card__actions">
+                <el-button
+                  v-if="canCancelUserRefundTicket(row)"
+                  type="warning"
+                  plain
+                  size="small"
+                  :loading="cancellingRefund && cancellingRefundId === row.user_refund_ticket?.id"
+                  @click="cancelRefund(row)"
+                >
+                  {{ t('commerce.recharge.userRefund.cancelButton') }}
+                </el-button>
+                <el-button
+                  v-else-if="row.user_refundable"
+                  plain
+                  size="small"
+                  @click="openRefundDialog(row)"
+                >
+                  {{ t('commerce.recharge.userRefund.applyButton') }}
+                </el-button>
+                <el-button
+                  v-if="canContinuePay(row)"
+                  type="primary"
+                  size="small"
+                  @click="openDetail(row.id)"
+                >
+                  {{ t('commerce.recharge.continuePay') }}
+                </el-button>
+                <el-button v-else type="primary" link size="small" @click="openDetail(row.id)">
+                  {{ t('commerce.recharge.viewDetail') }}
+                </el-button>
+              </div>
             </div>
           </article>
         </div>
@@ -715,16 +869,39 @@
           <el-button :loading="detailLoading" @click="refreshDetail()">
             {{ t('common.refresh') }}
           </el-button>
+          <el-button
+            v-if="started?.order.user_refundable"
+            plain
+            @click="openRefundDialog(started.order)"
+          >
+            {{ t('commerce.recharge.userRefund.applyButton') }}
+          </el-button>
           <el-button type="primary" :disabled="submitting" @click="reset">
             {{ t('commerce.recharge.rechargeAgain') }}
           </el-button>
         </template>
         <template v-else>
-          <el-button :disabled="submitting" @click="reset">
+          <el-button :disabled="submitting || cancellingRefund" @click="reset">
             {{ t('commerce.recharge.newOrder') }}
           </el-button>
           <el-button :loading="detailLoading" @click="refreshDetail()">
             {{ t('commerce.recharge.refreshStatus') }}
+          </el-button>
+          <el-button
+            v-if="canCancelRefund && started"
+            type="warning"
+            plain
+            :loading="cancellingRefund"
+            @click="cancelRefund(started.order)"
+          >
+            {{ t('commerce.recharge.userRefund.cancelButton') }}
+          </el-button>
+          <el-button
+            v-else-if="started?.order.user_refundable"
+            plain
+            @click="openRefundDialog(started.order)"
+          >
+            {{ t('commerce.recharge.userRefund.applyButton') }}
           </el-button>
           <el-button v-if="redirect" type="primary" @click="goToPayment">
             {{ t('commerce.recharge.openCashier') }}
@@ -749,15 +926,103 @@
       </template>
     </template>
   </app-dialog>
+
+  <app-dialog
+    v-model="refundDialogOpen"
+    :title="t('commerce.recharge.userRefund.dialogTitle')"
+    size="sm"
+    :submitting="refundSubmitting"
+    :dirty="Boolean(refundDraft.reason.trim()) && !refundDraft.request_id"
+    destroy-on-close
+  >
+    <el-alert
+      :title="t('commerce.recharge.userRefund.neutralNotice')"
+      type="info"
+      show-icon
+      :closable="false"
+    />
+    <el-alert
+      v-if="refundError"
+      :title="refundError"
+      type="warning"
+      show-icon
+      :closable="false"
+    />
+
+    <detail-section
+      v-if="refundTargetOrder"
+      :title="t('commerce.recharge.receipt')"
+      variant="plain"
+      :divided="false"
+    >
+      <field-value :label="t('commerce.recharge.orderId')" :value="refundTargetOrder.id" mono />
+      <field-value
+        :label="t('commerce.payment.price')"
+        :value="formatRechargeMoney(refundTargetOrder.amount_fen)"
+        mono
+      />
+      <field-value
+        :label="t('commerce.payment.points')"
+        :value="`${formatPoints(refundTargetOrder.points)} ${t('commerce.common.pointsUnit')}`"
+        mono
+      />
+    </detail-section>
+
+    <el-form
+      ref="refundFormRef"
+      :model="refundDraft"
+      :rules="refundRules"
+      label-position="top"
+      class="refund-apply-form"
+    >
+      <el-form-item :label="t('commerce.recharge.userRefund.reasonLabel')" prop="reason">
+        <el-input
+          v-model="refundDraft.reason"
+          type="textarea"
+          :rows="4"
+          maxlength="500"
+          show-word-limit
+          :disabled="Boolean(refundDraft.request_id) || refundSubmitting"
+          :placeholder="t('commerce.recharge.userRefund.reasonPlaceholder')"
+        />
+      </el-form-item>
+    </el-form>
+
+    <template #footer="{ cancel }">
+      <el-button :disabled="refundSubmitting" @click="cancel">
+        {{ t('common.cancel') }}
+      </el-button>
+      <el-button
+        v-if="refundDraft.request_id"
+        :disabled="refundSubmitting"
+        @click="discardPendingRefund"
+      >
+        {{ t('common.reset') }}
+      </el-button>
+      <el-button
+        type="primary"
+        :loading="refundSubmitting"
+        :disabled="refundSubmitting"
+        @click="submitUserRefund"
+      >
+        {{
+          refundDraft.request_id
+            ? t('commerce.common.retryOriginalRequest')
+            : t('commerce.recharge.userRefund.submitButton')
+        }}
+      </el-button>
+    </template>
+  </app-dialog>
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   Check,
   CircleCheckFilled,
   Clock,
+  Close,
   CopyDocument,
   EditPen,
   InfoFilled,
@@ -765,12 +1030,15 @@ import {
   Tickets,
   Wallet,
 } from '@element-plus/icons-vue';
-import { ElMessage, type TagProps } from 'element-plus';
+import { ElMessage, ElMessageBox, type FormInstance, type TagProps } from 'element-plus';
 import {
+  applyMyRefund,
+  cancelMyRefund,
   checkoutRecharge,
   getMyRecharge,
   getMyRecharges,
   getRechargeOptions,
+  type ApplyMyRefundInput,
   type CheckoutRechargeInput,
   type PaymentMethod,
   type PaymentPricingMode,
@@ -791,11 +1059,15 @@ import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import CommerceStatusTag from './commerce-status-tag.vue';
 import PaymentBrandIcon from './payment-brand-icon.vue';
 import {
+  buildUserRefundProgress,
   calculateCustomRechargeQuote,
   calculatePackageBonus,
+  canCancelUserRefundTicket,
   fenToYuanInput,
   formatRechargeMoney,
   getBuyerMethodDeliveryKey,
+  getUserRefundDisabledReasonKey,
+  isUserRechargeCreditedView,
   rechargeRedirect,
   rechargeStatus,
   yuanTextToFen,
@@ -842,7 +1114,7 @@ const props = withDefaults(
   }
 );
 const visible = defineModel<boolean>({ required: true });
-const emit = defineEmits<{ credited: []; selectOrder: [id: string] }>();
+const emit = defineEmits<{ credited: []; refundUpdated: []; selectOrder: [id: string] }>();
 const { t } = useI18n();
 
 const customInputId = `recharge-custom-amount-${Math.random().toString(36).slice(2, 8)}`;
@@ -903,8 +1175,15 @@ const statusTagType = (order: RechargeOrder): TagProps['type'] => {
   if (state === 'credited') return 'success';
   if (state === 'creditPending') return 'primary';
   if (state === 'paymentPending') return 'warning';
-  if (state === 'checking' || state === 'closed' || state === 'refund-SUCCEEDED') return 'info';
-  if (state === 'refund-FAILED') return 'danger';
+  if (
+    state === 'checking' ||
+    state === 'closed' ||
+    state === 'refund-SUCCEEDED' ||
+    state === 'refund-CANCELLED'
+  ) {
+    return 'info';
+  }
+  if (state === 'refund-FAILED' || state === 'refund-REJECTED') return 'danger';
   return 'warning';
 };
 
@@ -1105,7 +1384,19 @@ const pendingDisplay = computed(() => {
   };
 });
 
-const isCredited = computed(() => started.value?.order.credit_state === 'CREDITED');
+const isCredited = computed(() => isUserRechargeCreditedView(started.value?.order));
+const userRefundTicket = computed(() => started.value?.order.user_refund_ticket);
+const refundProgress = computed(() => buildUserRefundProgress(started.value?.order));
+const canCancelRefund = computed(() => canCancelUserRefundTicket(started.value?.order));
+const detailDisabledReasonKey = computed(() => {
+  const order = started.value?.order;
+  if (!order || order.payment_state !== 'PAID' || order.user_refundable) return '';
+  if (!order.user_refund_disabled_reason) return '';
+  if (order.user_refund_disabled_reason === 'ACTIVE_REFUND_EXISTS' && refundProgress.value) {
+    return '';
+  }
+  return getUserRefundDisabledReasonKey(order.user_refund_disabled_reason);
+});
 const isExpired = computed(() => Boolean(started.value && isOrderExpired(started.value.order)));
 
 const remainingSeconds = computed(() => {
@@ -1454,6 +1745,10 @@ const openDetail = (id: string, updateRoute = true) => {
     requestSequence += 1;
     started.value = undefined;
     detailLoading.value = false;
+    refundDialogOpen.value = false;
+    refundTargetOrder.value = undefined;
+    refundError.value = '';
+    cancellingRefundId.value = '';
     resetPollingState();
   }
   detailId.value = id;
@@ -1468,6 +1763,9 @@ const reset = () => {
   detailLoading.value = false;
   started.value = undefined;
   error.value = '';
+  refundDialogOpen.value = false;
+  refundTargetOrder.value = undefined;
+  refundError.value = '';
   selectedKey.value = '';
   customYuanInput.value = '';
   method.value = undefined;
@@ -1614,6 +1912,231 @@ const goToPayment = () => {
   if (redirect.value) window.location.assign(redirect.value);
 };
 
+const refundDialogOpen = ref(false);
+const refundTargetOrder = ref<RechargeOrder>();
+const refundFormRef = ref<FormInstance>();
+const refundSubmitting = ref(false);
+const refundError = ref('');
+const refundDraft = ref<ApplyMyRefundInput>({ recharge_id: '', request_id: '', reason: '' });
+const cancellingRefund = ref(false);
+const cancellingRefundId = ref('');
+
+const refundRules = computed(() => ({
+  reason: [
+    {
+      required: true,
+      whitespace: true,
+      message: t('commerce.recharge.userRefund.reasonRequired'),
+      trigger: 'blur',
+    },
+    {
+      validator: (_rule: object, value: string, callback: (err?: Error) => void) => {
+        const trimmed = (value ?? '').trim();
+        if (!trimmed) {
+          callback(new Error(t('commerce.recharge.userRefund.reasonRequired')));
+          return;
+        }
+        if (Array.from(trimmed).length > 500) {
+          callback(new Error(t('commerce.recharge.userRefund.reasonPlaceholder')));
+          return;
+        }
+        callback();
+      },
+      trigger: 'change',
+    },
+  ],
+}));
+
+const refundStorageKey = (generation: string, rechargeId: string) =>
+  `commerce:user-refund:${generation}:${rechargeId}`;
+
+const clearRefundStorage = (generation: string, rechargeId: string) => {
+  try {
+    sessionStorage.removeItem(refundStorageKey(generation, rechargeId));
+  } catch {
+    // 忽略会话存储清理异常。
+  }
+};
+
+const isDeterministicRefundFailure = (cause: object) =>
+  cause instanceof BladeBusinessError &&
+  !(cause.code >= 500 && cause.code < 600) &&
+  cause.code !== 408 &&
+  cause.code !== 48201 &&
+  cause.code !== 48303;
+
+const openRefundDialog = (order: RechargeOrder) => {
+  if (!order.user_refundable || refundSubmitting.value) return;
+  const generation = getAuthSession()?.generation;
+  if (!generation) return;
+  refundTargetOrder.value = order;
+  refundError.value = '';
+  refundDraft.value = { recharge_id: order.id, request_id: '', reason: '' };
+  try {
+    const raw = sessionStorage.getItem(refundStorageKey(generation, order.id));
+    if (raw) {
+      const saved: ApplyMyRefundInput = JSON.parse(raw);
+      if (
+        saved &&
+        typeof saved === 'object' &&
+        saved.recharge_id === order.id &&
+        typeof saved.request_id === 'string' &&
+        REQUEST_ID_PATTERN.test(saved.request_id) &&
+        typeof saved.reason === 'string' &&
+        saved.reason.trim().length > 0 &&
+        Array.from(saved.reason.trim()).length <= 500
+      ) {
+        refundDraft.value = {
+          recharge_id: order.id,
+          request_id: saved.request_id,
+          reason: saved.reason.trim(),
+        };
+        refundError.value = t('commerce.recharge.unconfirmed');
+      }
+    }
+  } catch {
+    refundError.value = t('commerce.shop.sessionStorageError');
+  }
+  refundDialogOpen.value = true;
+  void nextTick(() => refundFormRef.value?.clearValidate());
+};
+
+const discardPendingRefund = () => {
+  if (refundSubmitting.value) return;
+  const generation = getAuthSession()?.generation;
+  if (generation && refundDraft.value.recharge_id) {
+    clearRefundStorage(generation, refundDraft.value.recharge_id);
+  }
+  refundDraft.value = {
+    recharge_id: refundDraft.value.recharge_id,
+    request_id: '',
+    reason: '',
+  };
+  refundError.value = '';
+  void nextTick(() => refundFormRef.value?.clearValidate());
+};
+
+const submitUserRefund = async () => {
+  const generation = getAuthSession()?.generation;
+  if (!generation || refundSubmitting.value || !refundDraft.value.recharge_id) return;
+  if (refundFormRef.value) {
+    const valid = await refundFormRef.value.validate().catch(() => false);
+    if (!valid || !isSessionCurrent(generation)) return;
+  }
+  const trimmedReason = refundDraft.value.reason.trim();
+  const reasonLength = Array.from(trimmedReason).length;
+  if (!trimmedReason || reasonLength > 500) {
+    refundError.value = t(
+      reasonLength > 500
+        ? 'commerce.recharge.userRefund.reasonPlaceholder'
+        : 'commerce.recharge.userRefund.reasonRequired'
+    );
+    return;
+  }
+  refundSubmitting.value = true;
+  refundError.value = '';
+  const payload: ApplyMyRefundInput = {
+    recharge_id: refundDraft.value.recharge_id,
+    request_id: refundDraft.value.request_id || crypto.randomUUID(),
+    reason: trimmedReason,
+  };
+  const key = refundStorageKey(generation, payload.recharge_id);
+  try {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(payload));
+      refundDraft.value = payload;
+    } catch {
+      refundError.value = t('commerce.shop.sessionStorageError');
+      return;
+    }
+    await applyMyRefund(payload);
+    if (!isSessionCurrent(generation)) return;
+    clearRefundStorage(generation, payload.recharge_id);
+    refundDraft.value = { recharge_id: '', request_id: '', reason: '' };
+    refundTargetOrder.value = undefined;
+    refundDialogOpen.value = false;
+    ElMessage.success(t('commerce.recharge.userRefund.submitSuccess'));
+    emit('refundUpdated');
+    if (detailId.value === payload.recharge_id) {
+      await refreshDetail();
+    } else if (tab.value === 'history') {
+      openDetail(payload.recharge_id);
+      void loadHistory();
+    }
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (isDeterministicRefundFailure(cause as object)) {
+      clearRefundStorage(generation, payload.recharge_id);
+      refundDraft.value = { ...refundDraft.value, request_id: '' };
+      refundError.value = (cause as BladeBusinessError).message;
+      if (detailId.value === payload.recharge_id) {
+        void refreshDetail();
+      } else if (tab.value === 'history') {
+        void loadHistory();
+      }
+    } else {
+      refundError.value = t('commerce.recharge.unconfirmed');
+    }
+  } finally {
+    refundSubmitting.value = false;
+  }
+};
+
+const cancelRefund = async (order: RechargeOrder) => {
+  const generation = getAuthSession()?.generation;
+  const ticket = order.user_refund_ticket;
+  if (!generation || cancellingRefund.value || !ticket || ticket.state !== 'PENDING_REVIEW') {
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      t('commerce.recharge.userRefund.cancelConfirmMessage'),
+      t('commerce.recharge.userRefund.cancelConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+      }
+    );
+  } catch {
+    return;
+  }
+  if (!isSessionCurrent(generation)) return;
+  cancellingRefund.value = true;
+  cancellingRefundId.value = ticket.id;
+  error.value = '';
+  try {
+    await cancelMyRefund({ id: ticket.id, revision: ticket.revision });
+    if (!isSessionCurrent(generation)) return;
+    clearRefundStorage(generation, order.id);
+    ElMessage.success(t('commerce.recharge.userRefund.cancelSuccess'));
+    emit('refundUpdated');
+    if (detailId.value === order.id) {
+      await refreshDetail();
+    } else if (tab.value === 'history') {
+      await loadHistory();
+    }
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (cause instanceof BladeBusinessError && (cause.code === 48205 || cause.code === 48226)) {
+      ElMessage.warning(cause.message || t('commerce.recharge.review.conflictRefreshed'));
+      emit('refundUpdated');
+      if (detailId.value === order.id) {
+        await refreshDetail();
+      } else if (tab.value === 'history') {
+        await loadHistory();
+      }
+    } else {
+      ElMessage.error(
+        cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed')
+      );
+    }
+  } finally {
+    cancellingRefund.value = false;
+    cancellingRefundId.value = '';
+  }
+};
+
 watch(needsCountdown, active => {
   if (active) startCountdownTimer();
   else stopCountdownTimer();
@@ -1622,7 +2145,9 @@ watch(needsCountdown, active => {
 watch(
   () => props.initialId,
   id => {
-    if (visible.value && id && id !== detailId.value) openDetail(id, false);
+    if (visible.value && id && (id !== detailId.value || tab.value !== 'checkout')) {
+      openDetail(id, false);
+    }
   }
 );
 
@@ -1632,6 +2157,9 @@ watch(
     if (!open) {
       stopPollingTimer();
       stopCountdownTimer();
+      refundDialogOpen.value = false;
+      refundTargetOrder.value = undefined;
+      refundError.value = '';
       return;
     }
     startPollingTimer();
@@ -2571,6 +3099,169 @@ onUnmounted(() => {
   justify-content: flex-end;
 }
 
+.history-card__refund-hint,
+.history-card__review-note {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  margin: 0;
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+  overflow-wrap: anywhere;
+}
+
+.history-card__refund-hint {
+  color: var(--saber-text-secondary);
+}
+
+.history-card__review-note {
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-pay-danger-soft);
+  color: var(--el-color-danger);
+}
+
+.history-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--saber-space-2);
+}
+
+.history-card__actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.refund-ticket-card {
+  display: grid;
+  gap: var(--saber-space-4);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.refund-ticket-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.refund-ticket-card__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.refund-ticket-card__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+}
+
+.refund-steps {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(0, 1fr));
+  gap: var(--saber-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.refund-step {
+  display: grid;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
+.refund-step__rail {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.refund-step__node {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: var(--saber-space-6);
+  height: var(--saber-space-6);
+  border: 1px solid var(--saber-border-strong);
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-surface);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+}
+
+.refund-step__line {
+  flex: 1 1 auto;
+  height: 2px;
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-border);
+}
+
+.refund-step--finish .refund-step__node {
+  border-color: var(--el-color-success);
+  background: var(--saber-pay-success-soft);
+  color: var(--el-color-success);
+}
+
+.refund-step--finish .refund-step__line {
+  background: var(--el-color-success);
+}
+
+.refund-step--process .refund-step__node {
+  border-color: var(--el-color-primary);
+  background: var(--saber-accent-soft);
+  color: var(--el-color-primary);
+}
+
+.refund-step--error .refund-step__node {
+  border-color: var(--el-color-danger);
+  background: var(--saber-pay-danger-soft);
+  color: var(--el-color-danger);
+}
+
+.refund-step__body {
+  display: grid;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.refund-step__label {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.refund-step--wait .refund-step__label {
+  color: var(--saber-text-tertiary);
+  font-weight: 400;
+}
+
+.refund-step--error .refund-step__label {
+  color: var(--el-color-danger);
+}
+
+.refund-step__time {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.refund-apply-form {
+  margin-top: var(--saber-space-3);
+}
+
 @media (max-width: 640px) {
   .balance-hero {
     padding: var(--saber-space-3) var(--saber-space-4);
@@ -2611,6 +3302,37 @@ onUnmounted(() => {
 
   .history-card {
     padding: var(--saber-space-3);
+  }
+
+  .history-card__actions {
+    width: 100%;
+    justify-content: flex-start;
+  }
+
+  .refund-ticket-card {
+    padding: var(--saber-space-3);
+  }
+
+  .refund-steps {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--saber-space-3);
+  }
+
+  .refund-step {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    gap: var(--saber-space-3);
+  }
+
+  .refund-step__rail {
+    flex-direction: column;
+    height: 100%;
+  }
+
+  .refund-step__line {
+    width: 2px;
+    min-height: var(--saber-space-4);
+    height: auto;
   }
 }
 </style>
