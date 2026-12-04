@@ -15,6 +15,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { ArrowLeft, ArrowRight, Expand, Fold } from '@element-plus/icons-vue';
 import { useCommonStore } from '@/store/common';
@@ -25,13 +26,16 @@ const props = defineProps<{
   variant: ToggleVariant;
 }>();
 
+const { t } = useI18n();
 const commonStore = useCommonStore();
 const { isCollapse, isMobileMenuOpen } = storeToRefs(commonStore);
 
 const isExpanded = computed(() => {
   return props.variant === 'edge' ? !isCollapse.value : isMobileMenuOpen.value;
 });
-const label = computed(() => `${isExpanded.value ? '收起' : '展开'}菜单`);
+const label = computed(() =>
+  t(isExpanded.value ? 'layout.collapseMenu' : 'layout.expandMenu')
+);
 const icon = computed(() => {
   if (props.variant === 'header') {
     return isExpanded.value ? Fold : Expand;

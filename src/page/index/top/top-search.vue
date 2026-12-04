@@ -79,8 +79,11 @@ export default {
       cb(results);
     },
     createFilter(queryString) {
+      const normalized = queryString.trim().toLowerCase();
       return restaurant => {
-        return restaurant[this.labelKey].toLowerCase().indexOf(queryString.toLowerCase()) === 0;
+        return String(restaurant[this.labelKey] || '')
+          .toLowerCase()
+          .includes(normalized);
       };
     },
     handleSelect(item) {

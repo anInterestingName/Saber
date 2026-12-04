@@ -6,15 +6,27 @@
 | --- | --- |
 | 功能/模块 | 资产管理、提示词草稿、预览与版本发布 |
 | 设计编号 | DESIGN-REQ-2026-009 |
-| 文档版本 | 0.5 |
+| 文档版本 | 0.6 |
 | 关联需求 | [REQ-2026-009 Saber 提示词管理](../requirements/REQ-2026-009-prompt-management.md) |
 | 关联测试 | [TEST-REQ-2026-009 Saber 提示词管理](../test/TEST-REQ-2026-009-prompt-management.md) |
-| 后端基线 | SpringBlade REQ-2026-001 0.3、REQ-2026-005 0.5 及当前 blade-ai Java 契约 |
+| 后端基线 | go-blade Batch 4B 当前工作区；提交待创建，目标环境版本待准备 |
 | 目标版本/迭代 | Saber 5.x / AI 能力第一阶段 |
 | 文档状态 | 开发中（已实现，待联调与业务验收） |
 | 设计负责人 | Codex |
 | 评审人 | 前端、后端、安全、测试待指定 |
-| 最后更新日期 | 2026-09-16 |
+| 最后更新日期 | 2026-11-09 |
+
+## 当前 Go 接入基线（0.6）
+
+本节是当前执行基线；下文 SpringBlade 专属脚本、API Scope 和 Java/Feign 引用保留为历史背景，不作为本次部署步骤。当前权限使用完整 action，经 blade_role_menu 授权，Gateway 和领域服务均执行检查，不使用独立 blade_scope_api。工程检查与正式业务验收分别记录。
+
+工单 26–28。业务由 services/ai/internal 管理；Gateway 经 AI gRPC 访问，AI 经 System GetUser RPC 查询实时身份、权限和 data_scope_types，禁止直接读取系统服务业务表。ALL 可管理本租户全部数据；其余有效范围保守收敛为 OWN。SYSTEM 及保留策略编码还需 ai:prompt:system-manage 与 ALL。
+
+普通模式只保存草稿；自动模式须发布权限及说明，并在单事务保存和发布。draftRevision 从 1 递增，lockVersion 从 0 递增，所有写操作使用锁版本比较，不自动重试。发布生成不可变快照；回滚从同提示词非当前历史版本生成 V(n+1)，保留当前草稿并置 draftDirty，停用时回滚恢复已发布状态。历史快照不被改写，摘要包含类型和内容边界。
+
+回滚确认并列展示当前生效内容和目标内容；冲突时保留说明，可加载最新状态后核对。异步表单校验后再次检查提交锁。变量键和 JSON 类型原样传递，默认值、必填、类型、长度、未声明变量和非递归替换由服务端校验；不调用模型。
+
+数据库与发布步骤见[数据库设计](../database/DB-REQ-2026-009-go-blade.md)。正式业务用例仍全部未执行，使用原用例验证当前 Go 契约；13 项提示词/10 项标签用例数量不变。先准备专用双租户及最小权限角色；完成后核对 Console、Network、浅色/深色和 1440px、1024px、375px 视口。工程证据登记在后端 .scratch/frontend-microservices-integration/batch4b-execution.md。
 
 ## 2. 设计摘要与范围
 
@@ -347,7 +359,7 @@ export class BladeBusinessError extends Error {
 visible = buttonPermission && serverAction && !contextLoading
 ```
 
-查看和版本只依赖 `prompt_view`；预览需要先加载详情。任何动作开始前保存目标 ID，不直接持有可能被列表刷新替换的
+查看和版本只依赖 `ai:prompt:view`；预览需要先加载详情。任何动作开始前保存目标 ID，不直接持有可能被列表刷新替换的
 row 对象。
 
 ### 7.2 提示词编辑器
@@ -409,7 +421,7 @@ conflict snapshot 和预览状态。
 “变量快照”和“技术信息”三个页签，分别承载两段正文、变量只读表单、来源与发布技术信息表单。正文和内容哈希提供
 只读复制操作；变量表单按变量分块，并展示名称、类型、必填、最大长度、默认值、示例值和说明。回滚按钮同时满足：
 
-- `prompt_rollback` 为 true。
+- `ai:prompt:rollback` 为 true。
 - 最新提示词详情 `actions.rollbackable=true`。
 - 目标版本不是 `currentVersionId`。
 - 当前无版本详情或其他写操作 loading。
@@ -437,8 +449,8 @@ SpringBlade 需在独立后端变更中提供下列数据，Saber 仓库不直�
 
 1. 顶级菜单：code=`asset`、name=`资产管理`、path=`/asset`、category=1。
 2. 子菜单：code=`prompt`、name=`提示词管理`、path=`/asset/prompt`、category=1；页面标题同为“提示词管理”。
-3. 九个按钮：`prompt_view`、`prompt_add`、`prompt_edit`、`prompt_copy`、`prompt_delete`、
-   `prompt_preview`、`prompt_publish`、`prompt_disable`、`prompt_rollback`。
+3. 九个按钮：`ai:prompt:view`、`ai:prompt:create`、`ai:prompt:edit`、`ai:prompt:copy`、`ai:prompt:delete`、
+   `ai:prompt:preview`、`ai:prompt:publish`、`ai:prompt:disable`、`ai:prompt:rollback`。
 4. 将现有九个管理 API Scope 的 `menu_id` 更新为提示词管理子菜单 ID；`ai:prompt:runtime` 不绑定前端按钮，
    是否放入该菜单的 API Scope 分组由后端权限设计确认。
 5. 角色需同时授权资产管理/提示词管理菜单、按钮和 API Scope。默认不把高风险权限自动授予普通租户管理员。
@@ -584,3 +596,5 @@ rg -n -i "avue|ant-design|\.ant-|\.avue-" src/views/asset src/api/ai src/axios.t
 | 2026-09-09 | 0.3 | 增加变量规范化工具，文本最大长度缺省为 255、非文本移除长度，并将保存成功行为改为关闭编辑器后刷新列表 | 修复文本长度被输入组件回填为 1 及保存后窗口未关闭的缺陷 | 变量编辑器、编辑弹窗、列表预览、测试与验收契约 | Codex |
 | 2026-09-16 | 0.4 | 对齐 SpringBlade REQ-2026-005，补充类型、发布方式、自动发布权限/说明和版本来源实现，并重新通过类型检查与生产构建 | 后端管理契约升级 | API 类型、主列表、编辑器、预览、版本抽屉和发布联调 | Codex |
 | 2026-09-16 | 0.5 | 列表全部业务列改为按最小宽度共同分配宽屏空间；查看模式使用详情中的当前版本变更说明并移除只读校验 | 修复列表前两列过度拉伸和查看弹窗要求填写禁用字段的问题 | 列表布局、查看弹窗、工程验证和手工回归 | Codex |
+
+| 2026-11-09 | 0.6 | 接入 Go Batch 4B，更新完整 action、并发与回滚规则和数据库关联；正式结果保持未执行 | Codex |

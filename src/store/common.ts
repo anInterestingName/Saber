@@ -1,9 +1,15 @@
 import { defineStore } from 'pinia';
+import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn';
 import website from '@/config/website';
-import type { AppSetting, ContentWidthMode, LayoutMode } from '@/types/setting';
+import { setI18nLanguage } from '@/lang';
+import { normalizeLanguage, toHtmlLang, type AppLanguage } from '@/lang/locale';
+import type { AppSetting, ContentWidthMode, LayoutMode, ThemeMode } from '@/types/setting';
 import { getStore, removeStore, setStore } from '@/utils/store';
 import { normalizePrimaryColor } from '@/utils/theme';
 import { SIDEBAR_MOBILE_BREAKPOINT } from '@/utils/util';
+
+export type { AppLanguage };
 
 const layoutSetting: Record<LayoutMode, Pick<AppSetting, 'sidebar' | 'menu'>> = {
   side: { sidebar: 'vertical', menu: false },
@@ -25,12 +31,16 @@ const isContentWidthMode = (value: string | undefined): value is ContentWidthMod
   return value === 'fluid' || value === 'fixed';
 };
 
+const isThemeMode = (value: string | undefined): value is ThemeMode => {
+  return value === 'light' || value === 'dark' || value === 'system';
+};
+
 const createSetting = (storedSetting?: object | string | number | boolean | null): AppSetting => {
   const stored = isSetting(storedSetting) ? storedSetting : {};
   const legacyLayout: LayoutMode =
     stored.sidebar === 'horizontal' ? 'top' : stored.menu === false ? 'side' : 'mix';
   const layout = isLayoutMode(stored.layout) ? stored.layout : legacyLayout;
-  const theme = stored.theme === 'dark' ? 'dark' : 'light';
+  const theme = isThemeMode(stored.theme) ? stored.theme : website.setting.theme;
   const contentWidth = isContentWidthMode(stored.contentWidth)
     ? stored.contentWidth
     : website.setting.contentWidth;
@@ -51,15 +61,21 @@ const getStoredString = (name: string, fallback = '') => {
   return typeof value === 'string' ? value : fallback;
 };
 
-export type AppLanguage = 'zh-cn' | 'en' | 'ja';
+/** 同步 HTML 根元素 lang 属性与 dayjs 语种，保证全局排版与日期本地化一致。 */
+export const applyDocumentLanguage = (language: AppLanguage) => {
+  const normalized = normalizeLanguage(language);
+  if (typeof document !== 'undefined') {
+    document.documentElement.lang = toHtmlLang(normalized);
+  }
+  dayjs.locale(normalized === 'en' ? 'en' : 'zh-cn');
+};
 
 const getInitialViewportWidth = () => {
   return typeof window === 'undefined' ? SIDEBAR_MOBILE_BREAKPOINT + 1 : window.innerWidth;
 };
 
 const getStoredLanguage = (): AppLanguage => {
-  const language = getStoredString('language', 'zh-cn');
-  return language === 'en' || language === 'ja' ? language : 'zh-cn';
+  return normalizeLanguage(getStoredString('language', 'zh-cn'));
 };
 
 export const useCommonStore = defineStore('common', {
@@ -84,8 +100,11 @@ export const useCommonStore = defineStore('common', {
   },
   actions: {
     setLanguage(language: AppLanguage) {
-      this.language = language;
-      setStore({ name: 'language', content: language });
+      const normalized = normalizeLanguage(language);
+      this.language = normalized;
+      setStore({ name: 'language', content: normalized });
+      setI18nLanguage(normalized);
+      applyDocumentLanguage(normalized);
     },
     toggleCollapse() {
       this.isCollapse = !this.isCollapse;

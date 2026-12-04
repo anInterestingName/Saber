@@ -1,11 +1,18 @@
 import type { RouteRecordRaw } from 'vue-router';
 // 显式标注为路由记录数组：字面量推断出的联合类型会与 RouteRecordRaw 的重定向分支互斥而无法赋值
 const routes: RouteRecordRaw[] = [
+  ...['login', 'consent', 'callback', 'logout', 'signed-out'].map(step => ({
+    path: `/oidc/${step}`,
+    name: `oidc-${step}`,
+    component: () => import('@/page/login/oidc-flow.vue'),
+    meta: { isAuth: false, isTab: false, keepAlive: false },
+  })),
   {
     path: '/login',
-    name: '登录页',
+    name: 'login',
     component: () => import('@/page/login/index.vue'),
     meta: {
+      i18n: 'login',
       keepAlive: true,
       isTab: false,
       isAuth: false,
@@ -13,9 +20,10 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/lock',
-    name: '锁屏页',
+    name: 'lock',
     component: () => import('@/page/lock/index.vue'),
     meta: {
+      i18n: 'lock',
       keepAlive: true,
       isTab: false,
       isAuth: false,
@@ -53,7 +61,7 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/',
-    name: '主页',
+    name: 'home',
     redirect: '/wel',
   },
 ];

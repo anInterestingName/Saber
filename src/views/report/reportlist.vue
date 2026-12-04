@@ -1,260 +1,364 @@
 <template>
-  <page-container layout="workspace">
-    <div class="report-list-page">
-      <search-panel
-        :model="searchForm"
-        :loading="loading"
-        @search="handleSearch"
-        @reset="handleReset"
+  <page-container layout="workspace" :title="t('report.title')" :show-breadcrumb="false">
+    <search-panel
+      :model="queryForm"
+      :loading="loading"
+      @search="search(queryForm)"
+      @reset="resetQuery"
+      ><el-col :xs="24" :sm="12"
+        ><el-form-item :label="t('report.reportName')"
+          ><el-input v-model="queryForm.name" clearable /></el-form-item></el-col
+    ></search-panel>
+    <list-panel :title="t('report.title')">
+      <template #actions
+        ><el-button v-if="permission.add.value" type="primary" @click="create">
+          {{ t('report.createReport') }}
+        </el-button></template
       >
-        <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="文件名">
-            <el-input v-model="searchForm.name" clearable placeholder="请输入文件名" />
-          </el-form-item>
-        </el-col>
-      </search-panel>
-
-      <list-panel title="报表列表">
-        <template #actions>
-          <el-button
-            type="danger"
-            plain
-            :icon="Delete"
-            :disabled="loading"
-            @click="handleBatchDelete"
-          >
-            删除
-          </el-button>
-        </template>
-        <template #tools>
-          <el-tooltip content="刷新" placement="top">
+      <template #tools
+        ><el-button :loading="loading" @click="refresh">{{
+          t('common.refresh')
+        }}</el-button></template
+      >
+      <el-table v-loading="loading" :data="data" row-key="id">
+        <el-table-column prop="name" :label="t('report.name')" min-width="180" /><el-table-column
+          prop="revision"
+          :label="t('report.revision')"
+          min-width="90"
+        /><el-table-column prop="state" :label="t('report.operationState')" min-width="130" />
+        <el-table-column :label="t('common.actions')" width="280" fixed="right" align="center"
+          ><template #default="{ row }">
             <el-button
-              circle
-              :icon="Refresh"
-              :loading="loading"
-              aria-label="刷新"
-              @click="refresh"
-            />
-          </el-tooltip>
-        </template>
-
-        <el-table
-          ref="tableRef"
-          v-loading="loading"
-          :data="data"
-          row-key="id"
-          @selection-change="handleSelectionChange"
+              v-if="canPreview"
+              link
+              :disabled="busy || row.state !== 'ready'"
+              @click="openPreview(row as ReportRecord)"
+              >{{ t('report.preview') }}</el-button
+            >
+            <el-button
+              v-if="permission.edit.value"
+              link
+              :disabled="busy || row.state.startsWith('delete_')"
+              @click="edit(row as ReportRecord)"
+              >{{
+                row.state === 'ready' ? t('report.design') : t('report.recoverSave')
+              }}</el-button
+            >
+            <el-button
+              v-if="permission.delete.value"
+              link
+              type="danger"
+              :disabled="busy || row.state === 'sync_pending'"
+              @click="deleteRow(row as ReportRecord)"
+              >{{
+                row.state.startsWith('delete_') ? t('report.retryDelete') : t('common.delete')
+              }}</el-button
+            >
+          </template></el-table-column
         >
-          <el-table-column type="selection" fixed="left" width="48" />
-          <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
-          <el-table-column prop="name" label="文件名" min-width="240" show-overflow-tooltip>
-            <template #default="{ row }">
-              <el-button
-                type="primary"
-                link
-                :disabled="!row.name || loading"
-                @click="handlePreview(row.name)"
-              >
-                {{ row.name || '-' }}
-              </el-button>
-            </template>
-          </el-table-column>
-          <el-table-column
-            prop="createTime"
-            label="创建时间"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <el-table-column
-            prop="updateTime"
-            label="更新时间"
-            min-width="180"
-            show-overflow-tooltip
-          />
-          <el-table-column label="操作" fixed="right" width="200" align="center">
-            <template #default="{ row }">
-              <div class="report-actions">
-                <el-button
-                  type="primary"
-                  link
-                  :icon="Edit"
-                  :disabled="!row.name || loading"
-                  @click="handleDesign(row.name)"
-                >
-                  设计
-                </el-button>
-                <el-button
-                  type="primary"
-                  link
-                  :icon="View"
-                  :disabled="!row.name || loading"
-                  @click="handlePreview(row.name)"
-                >
-                  预览
-                </el-button>
-                <el-button
-                  type="danger"
-                  link
-                  :icon="Delete"
-                  :disabled="loading"
-                  @click="handleRowDelete(row as ReportEntity)"
-                >
-                  删除
-                </el-button>
-              </div>
-            </template>
-          </el-table-column>
-        </el-table>
-
-        <template #footer>
-          <list-pagination
-            v-model:current-page="page.currentPage"
-            v-model:page-size="page.pageSize"
-            :total="page.total"
-            :disabled="loading"
-            @change="handlePageChange"
-          />
-        </template>
-      </list-panel>
-    </div>
+      </el-table>
+      <list-pagination
+        :current-page="page.currentPage"
+        :page-size="page.pageSize"
+        :total="page.total"
+        @change="changePagination"
+      />
+    </list-panel>
+    <form-dialog
+      v-model="designVisible"
+      :mode="form.id ? 'edit' : 'add'"
+      :entity-name="t('report.designEntity')"
+      :submitting="busy"
+      :loading="detailLoading"
+      :failed="detailFailed"
+      @confirm="save"
+      @cancel="closeDesign"
+    >
+      <el-alert :title="t('report.htmlRuleHint')" type="info" :closable="false" />
+      <el-alert
+        v-if="expiresAt"
+        :title="t('report.sessionValidUntil', { time: expiresAt })"
+        type="warning"
+        :closable="false"
+      />
+      <el-alert
+        v-if="pending"
+        :title="t('report.pendingSaveHint')"
+        type="warning"
+        :closable="false"
+      />
+      <el-form
+        ref="formRef"
+        :model="form"
+        label-position="top"
+        :disabled="busy || detailLoading || detailFailed || !!pending"
+        @submit.prevent
+      >
+        <el-form-item :label="t('report.name')" prop="name" :rules="nameRules"
+          ><el-input v-model="form.name" maxlength="100"
+        /></el-form-item>
+        <el-form-item :label="t('report.htmlTemplate')" prop="content" :rules="contentRules"
+          ><el-input v-model="form.content" type="textarea" :rows="16" maxlength="65536"
+        /></el-form-item>
+      </el-form>
+    </form-dialog>
+    <app-dialog
+      v-model="previewVisible"
+      :title="t('report.previewDialogTitle')"
+      size="lg"
+      @close="clearPreview"
+    >
+      <el-form inline @submit.prevent
+        ><el-form-item :label="t('report.month')"
+          ><el-date-picker
+            v-model="month"
+            type="month"
+            value-format="YYYY-MM"
+            :clearable="false" /></el-form-item
+        ><el-button :loading="previewLoading" @click="renderPreview">
+          {{ t('report.refreshPreview') }}
+        </el-button></el-form
+      >
+      <el-alert
+        class="report-preview-alert"
+        :title="t('report.previewScopeHint')"
+        type="info"
+        :closable="false"
+      />
+      <div v-loading="previewLoading">
+        <iframe
+          v-if="previewHTML"
+          :title="t('report.previewFrameTitle')"
+          sandbox=""
+          referrerpolicy="no-referrer"
+          :srcdoc="previewHTML"
+          class="report-frame"
+        /><el-empty v-else :description="t('report.selectMonthHint')" />
+      </div>
+    </app-dialog>
   </page-container>
 </template>
-
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue';
-import { Delete, Edit, Refresh, View } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ElForm, ElMessage, ElMessageBox } from 'element-plus';
+import dayjs from 'dayjs';
+import PageContainer from '@/components/page-container/main.vue';
+import AppDialog from '@/components/app-dialog/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
+import FormDialog from '@/components/form-dialog/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
-import { useTableSelection } from '@/composables/useTableSelection';
-import { getList, remove } from '@/api/report/report';
-import website from '@/config/website';
+import { useCrudPermission } from '@/composables/useCrudPermission';
+import { hasActionPermission } from '@/utils/permission';
+import { useUserStore } from '@/store/user';
+import {
+  getList,
+  saveReport,
+  remove,
+  openDesign,
+  readDesign,
+  previewReport,
+  type ReportRecord,
+  type ReportSave,
+} from '@/api/report/report';
 import type { PaginationChange } from '@/types/list';
-
-interface ReportEntity {
-  id: string;
-  name?: string;
-  createTime?: string;
-  updateTime?: string;
-}
-
-interface ReportQuery {
-  name?: string;
-}
-
-type ReportListResponse = Awaited<ReturnType<typeof getList>>;
-type ReportPage = 'designer' | 'preview';
-
-const createInitialQuery = (): ReportQuery => ({});
-
-const searchForm = ref<ReportQuery>(createInitialQuery());
-const tableRef = ref<TableInstance>();
-
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  ReportEntity,
-  ReportQuery,
-  ReportListResponse
->({
-  fetcher: (current, size, query) => getList(current, size, query),
-  resolveResponse: response => ({
-    records: response.data.data.records,
-    total: response.data.data.total,
-  }),
-  createInitialQuery,
+const { t } = useI18n();
+const user = useUserStore();
+const permission = useCrudPermission('report', {
+  list: 'report:view',
+  view: 'report:view',
+  add: 'report:create',
+  edit: 'report:design',
+  delete: 'report:delete',
 });
-const { selectedRows, ids, handleSelectionChange, clearSelection } =
-  useTableSelection<ReportEntity>();
-
-const clearTableSelection = () => {
-  clearSelection();
-  tableRef.value?.clearSelection();
-};
-
-watch(data, clearTableSelection, { flush: 'post' });
-
-const handleSearch = () => {
-  void search({ ...searchForm.value });
-};
-
-const handleReset = () => {
-  searchForm.value = createInitialQuery();
+const canPreview = computed(() =>
+  hasActionPermission(user.permission, 'report:preview', user.isAdmin)
+);
+const nameRules = computed(() => [{ required: true, message: t('report.nameRequired') }]);
+const contentRules = computed(() => [{ required: true, message: t('report.contentRequired') }]);
+const queryForm = ref({ name: '' });
+const { data, page, loading, search, reset, load, refresh, changePage, changeSize } = usePagedList({
+  fetcher: getList,
+  resolveResponse: r => r.data.data,
+  createInitialQuery: () => ({ name: '' }),
+});
+const resetQuery = () => {
+  queryForm.value = { name: '' };
   void reset();
 };
-
-const handlePageChange = (nextPage: PaginationChange) => {
-  page.value = { ...page.value, ...nextPage };
-  void load();
+const changePagination = (p: PaginationChange) =>
+  p.pageSize !== page.value.pageSize ? changeSize(p.pageSize) : changePage(p.currentPage);
+const getSample = () =>
+  `<h1>{{title}}</h1><p>{{month}}</p><table><thead><tr><th>${t('report.sample.dept')}</th><th>${t(
+    'report.sample.totalUsers'
+  )}</th><th>${t('report.sample.newUsers')}</th><th>${t(
+    'report.sample.activeUsers'
+  )}</th></tr></thead><tbody>{{#each rows}}<tr><td>{{deptName}}</td><td>{{totalUsers}}</td><td>{{newUsers}}</td><td>{{activeUsers}}</td></tr>{{/each}}</tbody></table>`;
+const initialForm = (): ReportSave => ({
+  name: t('report.defaultName'),
+  content: getSample(),
+  revision: 0,
+  operationKey: crypto.randomUUID(),
+});
+const form = ref<ReportSave>(initialForm()),
+  formRef = ref<InstanceType<typeof ElForm>>();
+const designVisible = ref(false),
+  busy = ref(false),
+  detailLoading = ref(false),
+  detailFailed = ref(false),
+  expiresAt = ref('');
+let designSequence = 0;
+const pending = ref<ReportSave>();
+const closeDesign = () => {
+  ++designSequence;
+  form.value = initialForm();
+  expiresAt.value = '';
+  pending.value = undefined;
 };
-
-const confirmDelete = async (deleteIds: string) => {
+const create = () => {
+  if (busy.value || !permission.add.value) return;
+  closeDesign();
+  detailLoading.value = false;
+  detailFailed.value = false;
+  designVisible.value = true;
+};
+const edit = async (row: ReportRecord) => {
+  if (busy.value || !permission.edit.value) return;
+  closeDesign();
+  const n = ++designSequence,
+    tenant = user.tenantId;
+  designVisible.value = true;
+  detailLoading.value = true;
+  detailFailed.value = false;
   try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    const opened = await openDesign(row.id);
+    const r = await readDesign(opened.data.data.session);
+    if (n !== designSequence || tenant !== user.tenantId) return;
+    const d = r.data.data;
+    expiresAt.value = d.expiresAt;
+    form.value = {
+      id: row.id,
+      name: d.pendingName || d.report.name,
+      content: d.pendingContent || d.content,
+      revision: d.report.revision,
+      operationKey: d.report.state === 'ready' ? crypto.randomUUID() : d.report.operationKey,
+      session: d.session,
+    };
+    if (d.report.state !== 'ready') pending.value = { ...form.value };
+  } catch {
+    if (n === designSequence) detailFailed.value = true;
+  } finally {
+    if (n === designSequence) detailLoading.value = false;
+  }
+};
+const save = async () => {
+  if (
+    busy.value ||
+    detailFailed.value ||
+    !(form.value.id ? permission.edit.value : permission.add.value)
+  )
+    return;
+  if (!(await formRef.value?.validate().catch(() => false))) return;
+  busy.value = true;
+  const tenant = user.tenantId;
+  if (!pending.value) pending.value = { ...form.value };
+  try {
+    await saveReport(pending.value);
+    if (tenant !== user.tenantId) return;
+    designVisible.value = false;
+    closeDesign();
+    ElMessage.success(t('report.saveSuccess'));
+    await refresh();
+  } catch {
+    await refresh();
+  } finally {
+    busy.value = false;
+  }
+};
+const deleteRow = async (row: ReportRecord) => {
+  if (busy.value || !permission.delete.value) return;
+  try {
+    await ElMessageBox.confirm(t('report.deleteConfirm'), t('report.deleteConfirmTitle'), {
       type: 'warning',
     });
-    await remove(deleteIds);
-    clearTableSelection();
-    await refresh();
-    ElMessage.success('操作成功!');
   } catch {
-    // 用户取消或接口失败时保留当前列表和选择状态。
-  }
-};
-
-const handleRowDelete = (row: ReportEntity) => {
-  void confirmDelete(row.id);
-};
-
-const handleBatchDelete = () => {
-  if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
     return;
   }
-  void confirmDelete(ids.value);
+  busy.value = true;
+  try {
+    await remove(row);
+    ElMessage.success(t('report.deleteSuccess'));
+    await refresh();
+  } catch {
+    await refresh();
+  } finally {
+    busy.value = false;
+  }
 };
-
-const buildReportUrl = (pageName: ReportPage, name: string) => {
-  const url = new URL(website.reportUrl, window.location.origin);
-  url.pathname = `${url.pathname.replace(/\/$/, '')}/${pageName}`;
-  url.searchParams.set('_u', `blade-${name}`);
-  return url.toString();
+const previewVisible = ref(false),
+  previewLoading = ref(false),
+  previewHTML = ref(''),
+  month = ref(dayjs().format('YYYY-MM'));
+let previewID = '';
+let previewSequence = 0;
+const clearPreview = () => {
+  ++previewSequence;
+  previewHTML.value = '';
+  previewID = '';
 };
-
-const openReport = (pageName: ReportPage, name?: string) => {
-  if (!name) return;
-  const reportWindow = window.open(buildReportUrl(pageName, name), '_blank', 'noopener,noreferrer');
-  if (!reportWindow) ElMessage.warning('报表页面未能打开，请检查浏览器弹窗设置');
+const openPreview = async (row: ReportRecord) => {
+  if (!canPreview.value) return;
+  clearPreview();
+  previewID = row.id;
+  previewVisible.value = true;
+  await renderPreview();
 };
-
-const handleDesign = (name?: string) => openReport('designer', name);
-const handlePreview = (name?: string) => openReport('preview', name);
-
-onMounted(() => {
-  void load();
+const renderPreview = async () => {
+  if (!previewID || !canPreview.value) return;
+  const n = ++previewSequence,
+    tenant = user.tenantId;
+  previewLoading.value = true;
+  previewHTML.value = '';
+  try {
+    const r = await previewReport(previewID, month.value);
+    if (n !== previewSequence || tenant !== user.tenantId) return;
+    previewHTML.value =
+      "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'none'; form-action 'none'; base-uri 'none'\">" +
+      r.data.data.html;
+  } catch {
+    /* 统一提示，清空旧结果 */
+  } finally {
+    if (n === previewSequence) previewLoading.value = false;
+  }
+};
+watch(
+  () => user.tenantId,
+  () => {
+    designVisible.value = false;
+    previewVisible.value = false;
+    closeDesign();
+    clearPreview();
+    void reset();
+  }
+);
+onMounted(() => void load());
+onBeforeUnmount(() => {
+  closeDesign();
+  clearPreview();
 });
 </script>
-
-<style scoped lang="scss">
-.report-list-page {
-  min-width: 0;
+<style scoped>
+.report-preview-alert {
+  margin: var(--saber-space-3) 0 var(--saber-space-4);
 }
-
-.report-actions {
-  display: inline-flex;
-  min-height: 32px;
-  align-items: center;
-  justify-content: center;
-  white-space: nowrap;
-  gap: var(--saber-space-1);
-
-  :deep(.el-button) {
-    min-width: 52px;
-    height: 32px;
-    margin-left: 0;
-    padding: var(--saber-space-1) var(--saber-space-2);
-  }
+.report-frame {
+  width: 100%;
+  height: 60vh;
+  min-height: 300px;
+  border: 1px solid var(--el-border-color);
+  color-scheme: light;
+  background: Canvas;
 }
 </style>

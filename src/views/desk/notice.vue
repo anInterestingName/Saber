@@ -1,6 +1,26 @@
 <template>
   <page-container layout="workspace">
     <div class="notice-management-page">
+      <el-alert :title="realtime.label" type="info" :closable="false">
+        <el-switch
+          :model-value="realtime.enabled"
+          :active-text="t('desk.notice.liveNotifications')"
+          @change="realtime.setEnabled(Boolean($event))"
+        />
+        <el-button
+          v-if="realtime.enabled && ['paused', 'unavailable'].includes(realtime.status)"
+          link
+          type="primary"
+          @click="realtime.retry"
+          >{{ t('common.noticeRealtime.retry') }}</el-button
+        >
+      </el-alert>
+      <el-alert
+        v-if="realtime.revision > 1"
+        :title="t('desk.notice.updatedBanner')"
+        type="info"
+        :closable="true"
+      />
       <search-panel
         :model="searchForm"
         :loading="loading"
@@ -8,25 +28,31 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="通知标题">
-            <el-input v-model="searchForm.title" clearable placeholder="请输入通知标题" />
+          <el-form-item :label="t('desk.notice.title')">
+            <el-input
+              v-model="searchForm.title"
+              clearable
+              :placeholder="t('desk.notice.titlePlaceholder')"
+            />
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item label="通知类型">
+          <el-form-item :label="t('desk.notice.category')">
             <dict-select
               v-model="searchForm.category"
               code="notice"
               value-type="number"
-              placeholder="请选择通知类型"
+              :placeholder="t('desk.notice.categoryPlaceholder')"
             />
           </el-form-item>
         </el-col>
       </search-panel>
 
-      <list-panel title="通知公告列表">
+      <list-panel :title="t('desk.notice.listTitle')">
         <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">新增</el-button>
+          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">{{
+            t('common.add')
+          }}</el-button>
           <el-button
             v-if="canDelete"
             type="danger"
@@ -35,16 +61,16 @@
             :disabled="loading"
             @click="handleBatchDelete"
           >
-            删除
+            {{ t('common.delete') }}
           </el-button>
         </template>
         <template #tools>
-          <el-tooltip content="刷新" placement="top">
+          <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
               :icon="Refresh"
               :loading="loading"
-              aria-label="刷新"
+              :aria-label="t('common.refresh')"
               @click="refresh"
             />
           </el-tooltip>
@@ -59,29 +85,34 @@
         >
           <el-table-column type="selection" fixed="left" width="48" />
           <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
-          <el-table-column prop="title" label="通知标题" min-width="220" show-overflow-tooltip />
-          <el-table-column prop="category" label="通知类型" min-width="130">
+          <el-table-column
+            prop="title"
+            :label="t('desk.notice.title')"
+            min-width="220"
+            show-overflow-tooltip
+          />
+          <el-table-column prop="category" :label="t('desk.notice.category')" min-width="130">
             <template #default="{ row }">
               <dict-tag code="notice" :value="row.category" value-type="number" />
             </template>
           </el-table-column>
           <el-table-column
             prop="releaseTime"
-            label="通知日期"
+            :label="t('desk.notice.releaseTime')"
             min-width="180"
             show-overflow-tooltip
           />
           <el-table-column
             prop="contentSummary"
-            label="通知内容"
+            :label="t('desk.notice.content')"
             min-width="280"
             show-overflow-tooltip
           />
           <el-table-column
             v-if="canView || canEdit || canDelete"
-            label="操作"
+            :label="t('common.actions')"
             fixed="right"
-            width="200"
+            width="180"
             align="center"
           >
             <template #default="{ row }">
@@ -112,7 +143,7 @@
       <form-dialog
         v-model="dialogVisible"
         :mode="mode"
-        entity-name="通知公告"
+        :entity-name="t('desk.notice.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
         :confirm-disabled="formUnavailable"
@@ -121,9 +152,11 @@
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
       >
-        <el-result v-if="detailFailed" status="error" title="通知公告详情加载失败">
+        <el-result v-if="detailFailed" status="error" :title="t('desk.notice.detailLoadFailed')">
           <template #extra>
-            <el-button type="primary" :icon="Refresh" @click="retryDetail">重新加载</el-button>
+            <el-button type="primary" :icon="Refresh" @click="retryDetail">{{
+              t('common.reload')
+            }}</el-button>
           </template>
         </el-result>
         <el-form
@@ -132,44 +165,44 @@
           :model="form"
           :rules="formRules"
           :disabled="mode === 'view' || detailLoading"
-          label-width="88px"
+          label-width="auto"
         >
           <el-row :gutter="24">
             <el-col :span="24">
-              <el-form-item label="通知标题" prop="title">
-                <el-input v-model="form.title" placeholder="请输入通知标题" />
+              <el-form-item :label="t('desk.notice.title')" prop="title">
+                <el-input v-model="form.title" :placeholder="t('desk.notice.titlePlaceholder')" />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="通知类型" prop="category">
+              <el-form-item :label="t('desk.notice.category')" prop="category">
                 <dict-select
                   v-model="form.category"
                   code="notice"
                   value-type="number"
                   :disabled="mode === 'view'"
-                  placeholder="请选择通知类型"
+                  :placeholder="t('desk.notice.categoryPlaceholder')"
                 />
               </el-form-item>
             </el-col>
             <el-col :xs="24" :sm="12">
-              <el-form-item label="通知日期" prop="releaseTime">
+              <el-form-item :label="t('desk.notice.releaseTime')" prop="releaseTime">
                 <el-date-picker
                   v-model="form.releaseTime"
                   type="datetime"
                   format="YYYY-MM-DD HH:mm:ss"
                   value-format="YYYY-MM-DD HH:mm:ss"
-                  placeholder="请选择通知日期"
+                  :placeholder="t('desk.notice.releaseTimePlaceholder')"
                 />
               </el-form-item>
             </el-col>
             <el-col :span="24">
-              <el-form-item label="通知内容">
+              <el-form-item :label="t('desk.notice.content')">
                 <el-alert
                   v-if="contentCompatibilityRisk"
                   class="notice-management-page__editor-alert"
                   type="warning"
                   :closable="false"
-                  title="历史内容包含当前安全白名单不支持的结构，仅允许查看，不能直接覆盖保存。"
+                  :title="t('desk.notice.compatibilityRisk')"
                   show-icon
                 />
                 <el-alert
@@ -177,12 +210,12 @@
                   class="notice-management-page__editor-alert"
                   type="error"
                   :closable="false"
-                  title="富文本编辑器加载失败，已禁止提交。"
+                  :title="t('desk.notice.editorLoadFailed')"
                   show-icon
                 >
                   <template #default>
                     <el-button type="primary" link :icon="Refresh" @click="retryEditor">
-                      重新加载编辑器
+                      {{ t('desk.notice.reloadEditor') }}
                     </el-button>
                   </template>
                 </el-alert>
@@ -207,6 +240,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -219,6 +253,7 @@ import DictTag from '@/components/dict-tag/main.vue';
 import NoticeEditor from '@/views/desk/components/notice-editor.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { usePagedList } from '@/composables/usePagedList';
+import { useNoticeRealtimeStore } from '@/store/noticeRealtime';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { add, getList, getNotice, remove, update } from '@/api/desk/notice';
@@ -238,6 +273,7 @@ interface NoticeEntity {
   categoryName?: string;
   releaseTime?: string;
   content?: string;
+  status?: number;
 }
 
 type NoticeListItem = Omit<NoticeEntity, 'content'> & { contentSummary: string };
@@ -253,6 +289,7 @@ interface NoticeForm {
   category?: number;
   releaseTime: string;
   content: string;
+  status: number;
 }
 
 type NoticeListResponse = Awaited<ReturnType<typeof getList>>;
@@ -263,9 +300,11 @@ const createInitialForm = (): NoticeForm => ({
   category: undefined,
   releaseTime: '',
   content: '',
+  status: 1,
 });
 const toForm = (entity: NoticeEntity): NoticeForm => ({
   id: entity.id,
+  status: entity.status ?? 1,
   title: entity.title ?? '',
   category: entity.category === undefined ? undefined : Number(entity.category),
   releaseTime: entity.releaseTime ?? '',
@@ -276,7 +315,9 @@ const toListItem = (entity: NoticeEntity): NoticeListItem => {
   return { ...item, contentSummary: extractNoticeText(content) };
 };
 
+const { t } = useI18n();
 const searchForm = ref<NoticeQuery>(createInitialQuery());
+const realtime = useNoticeRealtimeStore();
 const form = ref<NoticeForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
@@ -290,11 +331,13 @@ const contentCompatibilityRisk = ref(false);
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 
-const formRules: FormRules = {
-  title: [{ required: true, message: '请输入通知标题', trigger: 'blur' }],
-  category: [{ required: true, message: '请选择通知类型', trigger: 'change' }],
-  releaseTime: [{ required: true, message: '请选择通知日期', trigger: 'change' }],
-};
+const formRules = computed<FormRules>(() => ({
+  title: [{ required: true, message: t('desk.notice.titleRequired'), trigger: 'blur' }],
+  category: [{ required: true, message: t('desk.notice.categoryRequired'), trigger: 'change' }],
+  releaseTime: [
+    { required: true, message: t('desk.notice.releaseTimeRequired'), trigger: 'change' },
+  ],
+}));
 
 const { data, page, loading, load, search, reset, refresh } = usePagedList<
   NoticeListItem,
@@ -315,7 +358,12 @@ const {
   view: canView,
   edit: canEdit,
   delete: canDelete,
-} = useCrudPermission('notice');
+} = useCrudPermission('notice', {
+  add: 'notice:add',
+  edit: 'notice:add',
+  view: 'desk:notice:view',
+  delete: 'notice:delete',
+});
 const {
   data: detailData,
   loading: detailLoading,
@@ -459,7 +507,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('common.operationSuccess'));
   } catch {
     // Axios 已处理错误提示，保留标题、时间和富文本内容供用户重试。
   } finally {
@@ -469,15 +517,15 @@ const handleSubmit = async () => {
 
 const confirmDelete = async (deleteIds: string) => {
   try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
+    await ElMessageBox.confirm(t('common.confirmDelete'), {
+      confirmButtonText: t('common.confirm'),
+      cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('common.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保留当前列表和选择状态。
   }
@@ -489,7 +537,7 @@ const handleRowDelete = (row: NoticeListItem) => {
 
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
+    ElMessage.warning(t('desk.notice.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);

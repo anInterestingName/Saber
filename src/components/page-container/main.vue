@@ -167,11 +167,12 @@ const hasHeader = computed(
   font-size: 20px;
   font-weight: 600;
   line-height: 1.4;
-  letter-spacing: 0;
+  letter-spacing: var(--saber-tracking-tight);
 }
 
 .page-container--content .page-container__title {
   font-size: 24px;
+  letter-spacing: var(--saber-tracking-display);
 }
 
 .page-container__description {

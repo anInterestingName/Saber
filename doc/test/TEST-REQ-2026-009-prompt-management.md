@@ -7,15 +7,27 @@
 | 测试编号 | TEST-REQ-2026-009 |
 | 关联需求 | [REQ-2026-009 Saber 提示词管理](../requirements/REQ-2026-009-prompt-management.md) |
 | 关联设计 | [DESIGN-REQ-2026-009 Saber 提示词管理](../design/DESIGN-REQ-2026-009-prompt-management.md) |
-| 后端依据 | SpringBlade REQ-2026-001 0.3、REQ-2026-005 0.5、TEST-REQ-2026-005 0.1 |
+| 后端基线 | go-blade Batch 4B 当前工作区；提交待创建，目标环境版本待准备 |
 | 测试负责人 | 待指定 |
 | 文档状态 | 待执行 |
 | 测试日期 | 待执行 |
-| 文档版本 | 0.5 |
+| 文档版本 | 0.6 |
 | 创建日期 | 2026-09-09 |
-| 最后更新日期 | 2026-09-16 |
+| 最后更新日期 | 2026-11-10 |
 | 前端版本/提交 | Saber 5.0.1；实现后记录提交 |
-| 后端版本/提交 | SpringBlade 当前提示词管理工作区；联调时记录提交 |
+| 后端基线 | go-blade Batch 4B 当前工作区；提交待创建，目标环境版本待准备 |
+
+## 当前 Go 接入基线（0.6）
+
+本节是当前执行基线；下文 SpringBlade 专属脚本、API Scope 和 Java/Feign 引用保留为历史背景，不作为本次部署步骤。当前权限使用完整 action，经 blade_role_menu 授权，Gateway 和领域服务均执行检查，不使用独立 blade_scope_api。工程检查与正式业务验收分别记录。
+
+工单 26–28。业务由 services/ai/internal 管理；Gateway 经 AI gRPC 访问，AI 经 System GetUser RPC 查询实时身份、权限和 data_scope_types，禁止直接读取系统服务业务表。ALL 可管理本租户全部数据；其余有效范围保守收敛为 OWN。SYSTEM 及保留策略编码还需 ai:prompt:system-manage 与 ALL。
+
+普通模式只保存草稿；自动模式须发布权限及说明，并在单事务保存和发布。draftRevision 从 1 递增，lockVersion 从 0 递增，所有写操作使用锁版本比较，不自动重试。发布生成不可变快照；回滚从同提示词非当前历史版本生成 V(n+1)，保留当前草稿并置 draftDirty，停用时回滚恢复已发布状态。历史快照不被改写，摘要包含类型和内容边界。
+
+回滚确认并列展示当前生效内容和目标内容；冲突时保留说明，可加载最新状态后核对。异步表单校验后再次检查提交锁。变量键和 JSON 类型原样传递，默认值、必填、类型、长度、未声明变量和非递归替换由服务端校验；不调用模型。
+
+数据库与发布步骤见[数据库设计](../database/DB-REQ-2026-009-go-blade.md)。正式业务用例仍全部未执行，使用原用例验证当前 Go 契约；13 项提示词/10 项标签用例数量不变。先准备专用双租户及最小权限角色；完成后核对 Console、Network、浅色/深色和 1440px、1024px、375px 视口。工程证据登记在后端 .scratch/frontend-microservices-integration/batch4b-execution.md。
 
 ## 2. 测试范围
 
@@ -65,11 +77,11 @@
 - 测试步骤与预期结果：
   1. 使用无权限角色登录。
      预期：不显示提示词菜单；直接访问 `/asset/prompt` 不能取得受保护数据。
-  2. 使用只有 `prompt_view` 和 `ai:prompt:view` 的查看角色登录。
+  2. 使用只有 `ai:prompt:view` 和 `ai:prompt:view` 的查看角色登录。
      预期：菜单、列表、详情和版本入口可用，所有写操作隐藏。
-  3. 使用只有查看和 `prompt_preview`/`ai:prompt:preview` 的角色打开详情和预览。
+  3. 使用只有查看和 `ai:prompt:preview`/`ai:prompt:preview` 的角色打开详情和预览。
      预期：可以预览，新增、编辑、复制、删除、发布、停用、回滚不可执行。
-  4. 为角色保留 `prompt_publish` 按钮但移除 `ai:prompt:publish` Scope，尝试发布测试草稿。
+  4. 为角色保留 `ai:prompt:publish` 按钮但移除 `ai:prompt:publish` Scope，尝试发布测试草稿。
      预期：按钮可见但接口被后端拒绝；页面不显示成功，列表状态和版本号不改变。
   5. 恢复最小权限配置并重新登录。
      预期：按钮权限刷新，无上一角色残留。
@@ -369,7 +381,7 @@
 - 优先级：P0
 - 关联验收标准：REQ-2026-005 AC-001 至 AC-008，以及 REQ-2026-009 AC-005、AC-014、AC-025、AC-026。
 - 模块与页面入口：提示词列表、编辑器、预览抽屉和版本抽屉。
-- 前置条件：准备有/无 prompt_publish 与 ai:prompt:publish 的编辑角色；后端已部署 REQ-2026-005。
+- 前置条件：准备有/无 ai:prompt:publish 与 ai:prompt:publish 的编辑角色；后端已部署 REQ-2026-005。
 - 依赖：类型、发布方式和 DataScope 初始化完成。
 - 执行方式：手工；写操作使用 REQ2026009_TC013_ 前缀。
 - 测试步骤与预期结果：
@@ -447,3 +459,15 @@
 | 2026-09-09 | 0.3 | 更新文本变量默认长度、非文本长度清理和保存后关闭窗口的验收步骤；正式业务结果仍为未执行 | Codex |
 | 2026-09-16 | 0.4 | 增加类型、发布方式、自动发布、DataScope 联调用例，并记录类型检查和生产构建再次通过；正式业务结果仍为未执行 | Codex |
 | 2026-09-16 | 0.5 | 补充宽屏列表列宽均衡和查看模式回填最近发布说明的回归步骤；正式业务结果保持未执行 | Codex |
+
+| 2026-11-09 | 0.6 | 接入 Go Batch 4B，更新完整 action、并发与回滚规则和数据库关联；正式结果保持未执行 | Codex |
+
+
+## 2026-11-10 后端运行补充
+
+独立Gateway→AI→System及真实MySQL已验证普通角色提示词草稿/预览/发布/停用/版本/回滚、不可变历史、草稿保留及租户/过期/撤权负例；自动发布等完整页面步骤未执行。 完整证据见[Batch 6执行记录](../../../go-blade/.scratch/frontend-microservices-integration/batch6-execution.md)。以上仅为后端子步骤，原正式用例结果及汇总均保持未执行，不记整项通过。浏览器已准备本轮合成账号登录页，因完成CAPTCHA需执行前确认，未提交验证码；没有本轮Network/Console、主题及视口验收结论。临时环境已按隔离项目范围清理，不记录凭据。
+
+
+## 2026-11-10 测试结束更新
+
+用户已授权本轮验证码登录，代理完成登录/菜单加载及标签、提示词若干子步骤后，用户要求“结束测试吧，后续我自己测试”。正式用例未形成整项通过，现有未执行结果不变；具体已执行、失败与未执行范围见[页面执行记录](../../../go-blade/.scratch/frontend-microservices-integration/browser-acceptance/execution.md)。代理已停止测试，保留隔离环境至16:48（北京时间）供用户接手。

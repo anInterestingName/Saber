@@ -25,6 +25,8 @@ export const ruleLevels = {
   UI010: 'error',
   UI011: 'error',
   UI012: 'error',
+  UI013: 'error',
+  UI014: 'error',
 };
 
 export const ruleNames = {
@@ -40,6 +42,8 @@ export const ruleNames = {
   UI010: 'forbidden-ui',
   UI011: 'raw-overlay-size',
   UI012: 'unscoped-global',
+  UI013: 'raw-font-family',
+  UI014: 'overlay-token-override',
 };
 
 export const pageLayouts = {
@@ -49,11 +53,22 @@ export const pageLayouts = {
   'src/views/authority/datascope.vue': 'workspace',
   'src/views/authority/role.vue': 'workspace',
   'src/views/base/region.vue': 'workspace',
+  'src/views/commerce/catalog.vue': 'workspace',
+  'src/views/commerce/inventory.vue': 'workspace',
+  'src/views/commerce/my-assets.vue': 'content',
+  'src/views/commerce/my-orders.vue': 'content',
+  'src/views/commerce/orders.vue': 'workspace',
+  'src/views/commerce/points.vue': 'workspace',
+  'src/views/commerce/reconciliation.vue': 'workspace',
+  'src/views/commerce/settings.vue': 'content',
+  'src/views/commerce/shop.vue': 'content',
   'src/views/desk/notice.vue': 'workspace',
   'src/views/monitor/log/api.vue': 'workspace',
   'src/views/monitor/log/error.vue': 'workspace',
   'src/views/monitor/log/usual.vue': 'workspace',
   'src/views/report/reportlist.vue': 'workspace',
+  'src/views/resource/attach.vue': 'workspace',
+  'src/views/resource/oss.vue': 'workspace',
   'src/views/system/client.vue': 'workspace',
   'src/views/system/dept.vue': 'workspace',
   'src/views/system/dict.vue': 'workspace',
@@ -75,11 +90,26 @@ export const pageLayouts = {
   'src/views/util/table.vue': 'content',
   'src/views/util/tags.vue': 'content',
   'src/views/util/test.vue': 'content',
+  'src/views/vpn/accounts.vue': 'workspace',
+  'src/views/vpn/my-subscriptions.vue': 'content',
+  'src/views/vpn/panel.vue': 'workspace',
+  'src/views/vpn/plans.vue': 'workspace',
+  'src/views/vpn/settings.vue': 'content',
   'src/views/wel/dashboard.vue': 'content',
   'src/views/wel/index.vue': 'content',
 };
 
-export const routePageExceptions = [];
+// 模块内嵌子组件（由所属路由页承载 PageContainer，不单独声明页面布局）
+export const routePageExceptions = [
+  'src/views/vpn/account-management.vue',
+  'src/views/vpn/account-records.vue',
+  'src/views/vpn/account-workspace.vue',
+  'src/views/vpn/panel-editor.vue',
+  'src/views/vpn/PanelPlanBindings.vue',
+  'src/views/vpn/subscription-grant.vue',
+  'src/views/vpn/vpn-option-select.vue',
+  'src/views/vpn/vpn-quota-input.vue',
+];
 
 export const exceptions = [
   ...createExceptions(
@@ -254,7 +284,7 @@ export const exceptions = [
       '#52c41a',
       '#2f54eb',
       '#722ed1',
-      '#1b1f26',
+      '#161b22',
       '#ffffff',
       '#000000',
     ],
@@ -299,4 +329,12 @@ export const exceptions = [
     reason: '界面设置抽屉保持窄工具面板宽度。',
     owner: 'layout-setting',
   },
+  ...createExceptions(
+    'UI013',
+    'src/styles/iconfont.scss',
+    ['iconfont'],
+    'third-party-adapter',
+    '图标字体家族声明需要保留 iconfont 字体标识。',
+    'icon'
+  ),
 ];

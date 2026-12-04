@@ -1,0 +1,1567 @@
+import assert from 'node:assert/strict';
+import { webcrypto } from 'node:crypto';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import { runInNewContext } from 'node:vm';
+import { compileScript, parse } from '@vue/compiler-sfc';
+import ts from 'typescript';
+import * as vue from 'vue';
+
+const read = filePath => readFileSync(filePath, 'utf8');
+
+const loadLocaleObject = entryFile => {
+  const cache = new Map();
+  const loadSync = target => {
+    const abs = path.resolve(target);
+    if (cache.has(abs)) return cache.get(abs);
+    const out = ts.transpileModule(read(abs), {
+      compilerOptions: {
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.CommonJS,
+        esModuleInterop: true,
+      },
+      fileName: abs,
+    }).outputText;
+    const mod = { exports: {} };
+    cache.set(abs, mod.exports);
+    runInNewContext(out, {
+      exports: mod.exports,
+      module: mod,
+      require: spec => {
+        const base = path.resolve(path.dirname(abs), spec);
+        for (const candidate of [base, `${base}.ts`, path.join(base, 'index.ts')]) {
+          if (existsSync(candidate) && statSync(candidate).isFile()) {
+            return loadSync(candidate);
+          }
+        }
+        throw new Error(`缺少语言包依赖 ${spec}`);
+      },
+    });
+    cache.set(abs, mod.exports);
+    return mod.exports;
+  };
+  const loaded = loadSync(entryFile);
+  return loaded.default ?? loaded;
+};
+
+const zhLocale = loadLocaleObject('src/lang/locales/zh-cn/index.ts');
+const t = (key, params = {}) => {
+  const msg = key.split('.').reduce((acc, part) => acc?.[part], zhLocale);
+  if (msg === undefined) return key;
+  return String(msg).replace(/\{(\w+)\}/g, (_, k) =>
+    Object.hasOwn(params, k) ? String(params[k]) : `{${k}}`
+  );
+};
+const langModule = { t };
+
+const evaluate = (source, modules = {}, globals = {}) => {
+  const code = ts.transpileModule(source, {
+    compilerOptions: {
+      module: ts.ModuleKind.CommonJS,
+      target: ts.ScriptTarget.ES2022,
+    },
+  }).outputText;
+  const exports = {};
+  const mergedModules = { '@/lang': langModule, ...modules };
+  runInNewContext(code, {
+    exports,
+    require: name => {
+      if (Object.hasOwn(mergedModules, name)) return mergedModules[name];
+      if (name.endsWith('.vue')) return { default: {} };
+      throw new Error(`缺少测试依赖 ${name}`);
+    },
+    TextDecoder,
+    TextEncoder,
+    URL,
+    URLSearchParams,
+    AbortController,
+    crypto: webcrypto,
+    ...globals,
+  });
+  return exports;
+};
+
+const qrCode = evaluate(read('src/utils/qrCode.ts'));
+const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePresentation.ts'), {
+  dayjs: () => ({ isValid: () => true, format: () => '2026-12-02 10:00:00' }),
+});
+const pagedList = evaluate(read('src/composables/usePagedList.ts'), { vue });
+const remoteDetail = evaluate(read('src/composables/useRemoteDetail.ts'), { vue });
+
+class BladeBusinessError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+// ---------- 独立 ISO/IEC 18004 标准二维码解码校验器 ----------
+// 严格对照 ISO/IEC 18004 Table 9 / Annex C / Annex D / Annex E 独立实现，不复用 qrCode.ts 内部代码
+
+const ISO_L_BLOCKS = {
+  1: { total: 26, ec: 7, groups: [[1, 19]] },
+  2: { total: 44, ec: 10, groups: [[1, 34]] },
+  3: { total: 70, ec: 15, groups: [[1, 55]] },
+  4: { total: 100, ec: 20, groups: [[1, 80]] },
+  5: { total: 134, ec: 26, groups: [[1, 108]] },
+  6: { total: 172, ec: 18, groups: [[2, 68]] },
+  7: { total: 196, ec: 20, groups: [[2, 78]] },
+  8: { total: 242, ec: 24, groups: [[2, 97]] },
+  9: { total: 292, ec: 30, groups: [[2, 116]] },
+  10: { total: 346, ec: 18, groups: [[2, 68], [2, 69]] },
+  11: { total: 404, ec: 20, groups: [[4, 81]] },
+  12: { total: 466, ec: 24, groups: [[2, 92], [2, 93]] },
+  13: { total: 532, ec: 26, groups: [[4, 107]] },
+  14: { total: 581, ec: 30, groups: [[3, 115], [1, 116]] },
+  15: { total: 655, ec: 22, groups: [[5, 87], [1, 88]] },
+  16: { total: 733, ec: 24, groups: [[5, 98], [1, 99]] },
+  17: { total: 815, ec: 28, groups: [[1, 107], [5, 108]] },
+  18: { total: 901, ec: 30, groups: [[5, 120], [1, 121]] },
+  19: { total: 991, ec: 28, groups: [[3, 113], [4, 114]] },
+  20: { total: 1085, ec: 28, groups: [[3, 107], [5, 108]] },
+};
+
+const isoAlignmentCoords = version => {
+  if (version === 1) return [];
+  const size = version * 4 + 17;
+  const count = Math.floor(version / 7) + 2;
+  const step = Math.ceil((size - 13) / (count * 2 - 2)) * 2;
+  const coords = [6];
+  for (let pos = size - 7; coords.length < count; pos -= step) {
+    coords.splice(1, 0, pos);
+  }
+  return coords;
+};
+
+const VALID_FORMAT_TABLE = (() => {
+  const table = new Map();
+  for (let data = 0; data < 32; data++) {
+    let rem = data << 10;
+    for (let bit = 14; bit >= 10; bit--) {
+      if ((rem >>> bit) & 1) rem ^= 0x537 << (bit - 10);
+    }
+    const masked = ((data << 10) | rem) ^ 0x5412;
+    table.set(masked, { ecc: data >>> 3, mask: data & 0x7 });
+  }
+  return table;
+})();
+
+const VALID_VERSION_TABLE = (() => {
+  const table = new Map();
+  for (let ver = 7; ver <= 40; ver++) {
+    let rem = ver << 12;
+    for (let bit = 17; bit >= 12; bit--) {
+      if ((rem >>> bit) & 1) rem ^= 0x1f25 << (bit - 12);
+    }
+    table.set((ver << 12) | rem, ver);
+  }
+  return table;
+})();
+
+const GF_EXP = new Uint8Array(512);
+const GF_LOG = new Uint8Array(256);
+(() => {
+  let x = 1;
+  for (let i = 0; i < 255; i++) {
+    GF_EXP[i] = x;
+    GF_LOG[x] = i;
+    x <<= 1;
+    if (x & 0x100) x ^= 0x11d;
+  }
+  for (let i = 255; i < 512; i++) GF_EXP[i] = GF_EXP[i - 255];
+})();
+
+const gfMul = (a, b) => (a === 0 || b === 0 ? 0 : GF_EXP[GF_LOG[a] + GF_LOG[b]]);
+
+const assertZeroSyndromes = (blockBytes, ecLen) => {
+  for (let k = 0; k < ecLen; k++) {
+    let sum = 0;
+    const root = GF_EXP[k];
+    for (const byte of blockBytes) {
+      sum = gfMul(sum, root) ^ byte;
+    }
+    assert.equal(sum, 0, `RS 伴随式 S_${k} 应为 0，实际为 ${sum}`);
+  }
+};
+
+const isoMaskPredicate = (mask, r, c) => {
+  switch (mask) {
+    case 0:
+      return (r + c) % 2 === 0;
+    case 1:
+      return r % 2 === 0;
+    case 2:
+      return c % 3 === 0;
+    case 3:
+      return (r + c) % 3 === 0;
+    case 4:
+      return (Math.floor(r / 2) + Math.floor(c / 3)) % 2 === 0;
+    case 5:
+      return ((r * c) % 2) + ((r * c) % 3) === 0;
+    case 6:
+      return (((r * c) % 2) + ((r * c) % 3)) % 2 === 0;
+    case 7:
+      return (((r + c) % 2) + ((r * c) % 3)) % 2 === 0;
+    default:
+      throw new Error(`未知 mask ${mask}`);
+  }
+};
+
+const decodeIsoQrMatrix = matrix => {
+  assert.ok(Array.isArray(matrix) && matrix.length >= 21, '矩阵应至少为 21x21');
+  const size = matrix.length;
+  assert.equal((size - 17) % 4, 0, `非法 QR 尺寸 ${size}`);
+  const version = (size - 17) / 4;
+  for (let r = 0; r < size; r++) {
+    assert.equal(matrix[r].length, size, `第 ${r} 行长度不等于 ${size}`);
+  }
+
+  // 1. 核验固定暗模块 (4*V + 9, 8) === true
+  assert.equal(matrix[4 * version + 9][8], true, `Version ${version} 固定暗模块必须为 true`);
+
+  // 2. 核验三个 7x7 定位符 + 白色分隔区与时序图
+  const isFunction = Array.from({ length: size }, () => new Array(size).fill(false));
+  const verifyFinder = (r0, c0) => {
+    for (let dr = -1; dr <= 7; dr++) {
+      for (let dc = -1; dc <= 7; dc++) {
+        const r = r0 + dr;
+        const c = c0 + dc;
+        if (r < 0 || r >= size || c < 0 || c >= size) continue;
+        const inBox = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+        const expected =
+          inBox &&
+          (dr === 0 ||
+            dr === 6 ||
+            dc === 0 ||
+            dc === 6 ||
+            (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+        assert.equal(matrix[r][c], expected, `定位符模块 (${r},${c}) 不符`);
+        isFunction[r][c] = true;
+      }
+    }
+  };
+  verifyFinder(0, 0);
+  verifyFinder(0, size - 7);
+  verifyFinder(size - 7, 0);
+
+  // 3. 核验对齐图案
+  const aligns = isoAlignmentCoords(version);
+  for (const r0 of aligns) {
+    for (const c0 of aligns) {
+      if (isFunction[r0][c0]) continue;
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const expected = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+          assert.equal(matrix[r0 + dr][c0 + dc], expected, `对齐图案 (${r0 + dr},${c0 + dc}) 不符`);
+          isFunction[r0 + dr][c0 + dc] = true;
+        }
+      }
+    }
+  }
+
+  // 4. 核验时序图
+  for (let i = 8; i < size - 8; i++) {
+    assert.equal(matrix[6][i], i % 2 === 0, `水平时序图 (6,${i}) 不符`);
+    assert.equal(matrix[i][6], i % 2 === 0, `垂直时序图 (${i},6) 不符`);
+    isFunction[6][i] = true;
+    isFunction[i][6] = true;
+  }
+
+  // 5. 严格按 ISO/IEC 18004 Figure 25 提取两份 15-bit 格式信息并校验 BCH(15,5) 汉明距离为 0
+  let fmt1 = 0;
+  for (let i = 0; i <= 5; i++) fmt1 |= (matrix[i][8] ? 1 : 0) << i;
+  fmt1 |= (matrix[7][8] ? 1 : 0) << 6;
+  fmt1 |= (matrix[8][8] ? 1 : 0) << 7;
+  fmt1 |= (matrix[8][7] ? 1 : 0) << 8;
+  for (let i = 9; i < 15; i++) fmt1 |= (matrix[8][14 - i] ? 1 : 0) << i;
+
+  let fmt2 = 0;
+  for (let i = 0; i < 8; i++) fmt2 |= (matrix[8][size - 1 - i] ? 1 : 0) << i;
+  for (let i = 8; i < 15; i++) fmt2 |= (matrix[size - 15 + i][8] ? 1 : 0) << i;
+
+  assert.equal(fmt1, fmt2, `两份格式信息不一致: 0x${fmt1.toString(16)} vs 0x${fmt2.toString(16)}`);
+  const formatDecoded = VALID_FORMAT_TABLE.get(fmt1);
+  assert.ok(formatDecoded, `格式信息 0x${fmt1.toString(16)} 未通过 BCH(15,5) 精确校验`);
+  assert.equal(formatDecoded.ecc, 0b01, 'ECC 等级应为 Level L (01)');
+
+  // 标记格式信息与暗模块为功能区
+  isFunction[size - 8][8] = true;
+  for (let i = 0; i < 9; i++) {
+    isFunction[8][i] = true;
+    isFunction[i][8] = true;
+  }
+  for (let i = 0; i < 8; i++) {
+    isFunction[8][size - 1 - i] = true;
+    isFunction[size - 1 - i][8] = true;
+  }
+
+  // 6. Version >= 7 时提取两份 18-bit 版本信息并校验 Golay(18,6) 精确匹配
+  if (version >= 7) {
+    let ver1 = 0;
+    let ver2 = 0;
+    for (let i = 0; i < 18; i++) {
+      const r = Math.floor(i / 3);
+      const c = size - 11 + (i % 3);
+      ver1 |= (matrix[r][c] ? 1 : 0) << i;
+      ver2 |= (matrix[c][r] ? 1 : 0) << i;
+      isFunction[r][c] = true;
+      isFunction[c][r] = true;
+    }
+    assert.equal(ver1, ver2, '两份版本信息不一致');
+    assert.equal(VALID_VERSION_TABLE.get(ver1), version, '版本信息未通过 Golay(18,6) 精确校验');
+  }
+
+  // 7. 解 mask 后逆向按标准 zigzag 读出所有数据/纠错码字
+  const spec = ISO_L_BLOCKS[version];
+  assert.ok(spec, `不支持的版本 ${version}`);
+  const bits = [];
+  let upward = true;
+  for (let right = size - 1; right >= 1; right -= 2) {
+    if (right === 6) right = 5;
+    for (let step = 0; step < size; step++) {
+      const r = upward ? size - 1 - step : step;
+      for (const c of [right, right - 1]) {
+        if (!isFunction[r][c]) {
+          const unmasked = matrix[r][c] !== isoMaskPredicate(formatDecoded.mask, r, c);
+          bits.push(unmasked ? 1 : 0);
+        }
+      }
+    }
+    upward = !upward;
+  }
+
+  const totalCodewords = Math.floor(bits.length / 8);
+  assert.equal(totalCodewords, spec.total, `Version ${version} 码字容量不符`);
+  // 余数位应全部为 0
+  for (let i = totalCodewords * 8; i < bits.length; i++) {
+    assert.equal(bits[i], 0, '余数位必须为 0');
+  }
+
+  const codewords = [];
+  for (let i = 0; i < totalCodewords; i++) {
+    let cw = 0;
+    for (let b = 0; b < 8; b++) cw = (cw << 1) | bits[i * 8 + b];
+    codewords.push(cw);
+  }
+
+  // 8. 去交错并对每一块做 GF(256) RS 伴随式零校验
+  const dataBlocks = [];
+  const ecBlocks = [];
+  for (const [count, dataLen] of spec.groups) {
+    for (let i = 0; i < count; i++) {
+      dataBlocks.push(new Array(dataLen));
+      ecBlocks.push(new Array(spec.ec));
+    }
+  }
+  const maxDataLen = Math.max(...dataBlocks.map(b => b.length));
+  let cursor = 0;
+  for (let i = 0; i < maxDataLen; i++) {
+    for (const block of dataBlocks) {
+      if (i < block.length) block[i] = codewords[cursor++];
+    }
+  }
+  for (let i = 0; i < spec.ec; i++) {
+    for (const block of ecBlocks) block[i] = codewords[cursor++];
+  }
+  assert.equal(cursor, spec.total);
+
+  for (let i = 0; i < dataBlocks.length; i++) {
+    assertZeroSyndromes([...dataBlocks[i], ...ecBlocks[i]], spec.ec);
+  }
+
+  // 9. 按 Byte mode 解码数据流，完全还原 UTF-8 原始字符串
+  const dataBits = [];
+  for (const block of dataBlocks) {
+    for (const byte of block) {
+      for (let b = 7; b >= 0; b--) dataBits.push((byte >>> b) & 1);
+    }
+  }
+  let pos = 0;
+  const readBits = count => {
+    let val = 0;
+    for (let i = 0; i < count; i++) val = (val << 1) | dataBits[pos++];
+    return val;
+  };
+  const mode = readBits(4);
+  assert.equal(mode, 0b0100, '模式指示符应为 Byte Mode (0100)');
+  const charCountBits = version <= 9 ? 8 : 16;
+  const byteLen = readBits(charCountBits);
+  const payload = new Uint8Array(byteLen);
+  for (let i = 0; i < byteLen; i++) payload[i] = readBits(8);
+
+  return {
+    version,
+    mask: formatDecoded.mask,
+    text: new TextDecoder('utf-8', { fatal: true }).decode(payload),
+  };
+};
+
+// ---------- 1. QR 矩阵生成与 ISO/IEC 18004 完整解码测试 ----------
+
+test('qrCode 生成的 Version 1/3/7/10/12/16/20 及真实支付长链均可严格通过 ISO/IEC 18004 解码校验', () => {
+  const cases = [
+    { name: 'V1 短串', text: 'hello', expectedVersion: 1 },
+    { name: 'V1 满容量 17B', text: 'A'.repeat(17), expectedVersion: 1 },
+    {
+      name: 'V3 微信 Native 支付码',
+      text: 'weixin://wxpay/bizpayurl?pr=AbCdEfGh1234567890xyz',
+      expectedVersion: 3,
+    },
+    { name: 'V7 含版本信息 154B', text: `https://qr.alipay.com/${'b'.repeat(132)}`, expectedVersion: 7 },
+    { name: 'V10 16位长度字段 271B', text: `https://pay.allinpay.example/${'c'.repeat(242)}`, expectedVersion: 10 },
+    { name: 'V12 原上限 367B', text: `https://pay.epay.example/q?d=${'d'.repeat(338)}`, expectedVersion: 12 },
+    {
+      name: 'V16 超长支付宝/易支付签名链 550B',
+      text: `https://openapi.alipay.com/gateway.do?app_id=2021000001&charset=utf-8&sign_type=RSA2&biz_content=${'e'.repeat(450)}`,
+      expectedVersion: 16,
+    },
+    {
+      name: 'V20 最大容量 858B',
+      text: `https://cashier.epay.example/submit.php?pid=1001&sig=${'f'.repeat(805)}`,
+      expectedVersion: 20,
+    },
+    {
+      name: '含中文 UTF-8 支付链接',
+      text: 'https://pay.example.com/order?subject=积分充值套餐100元&out_trade_no=R202612020001',
+      expectedVersion: 5,
+    },
+  ];
+
+  for (const item of cases) {
+    const matrix = qrCode.generateQrMatrix(item.text);
+    assert.ok(matrix, `${item.name} 应成功生成矩阵`);
+    const decoded = decodeIsoQrMatrix(matrix);
+    assert.equal(decoded.version, item.expectedVersion, `${item.name} 版本不符`);
+    assert.equal(decoded.text, item.text, `${item.name} 解码原文不符`);
+  }
+
+  assert.equal(qrCode.generateQrMatrix(''), undefined);
+  assert.equal(qrCode.generateQrMatrix('x'.repeat(859)), undefined);
+});
+
+test('qrCode Version 1 到 20 全部 20 个版本的满容量边界均可精确解码且 RS 伴随式全零', () => {
+  for (let ver = 1; ver <= 20; ver++) {
+    const spec = ISO_L_BLOCKS[ver];
+    const totalData = spec.groups.reduce((sum, [count, dataLen]) => sum + count * dataLen, 0);
+    const maxBytes = totalData - (ver <= 9 ? 2 : 3);
+    const payload = `V${String(ver).padStart(2, '0')}:`.padEnd(maxBytes, '0123456789abcdef');
+    const matrix = qrCode.generateQrMatrix(payload);
+    assert.ok(matrix, `Version ${ver} (${maxBytes}B) 应生成矩阵`);
+    const decoded = decodeIsoQrMatrix(matrix);
+    assert.equal(decoded.version, ver, `Version ${ver} 实际版本应为 ${ver}`);
+    assert.equal(decoded.text, payload, `Version ${ver} 解码内容应完全一致`);
+  }
+});
+
+// ---------- 2. rechargePresentation.ts 单元测试 ----------
+
+test('rechargeRedirect 支持支付宝与易支付等安全 HTTPS 收银台，并阻断 XSS 与非法 URL', () => {
+  const mk = (method, kind, value) => ({
+    order: { method },
+    instruction: kind ? { kind, value } : undefined,
+  });
+
+  // 合法 HTTPS 重定向（支付宝、易支付支付宝、易支付微信、带端口）
+  assert.equal(
+    rechargePresentation.rechargeRedirect(
+      mk('ALIPAY', 'REDIRECT', 'https://openapi.alipay.com/gateway.do?charset=utf-8&sign=abc')
+    ),
+    'https://openapi.alipay.com/gateway.do?charset=utf-8&sign=abc'
+  );
+  assert.equal(
+    rechargePresentation.rechargeRedirect(
+      mk('ALIPAY', 'REDIRECT', 'https://epay.merchant.example/submit.php?pid=1001&type=alipay')
+    ),
+    'https://epay.merchant.example/submit.php?pid=1001&type=alipay'
+  );
+  assert.equal(
+    rechargePresentation.rechargeRedirect(
+      mk('WECHAT', 'REDIRECT', 'https://epay.merchant.example:8443/submit.php?pid=1001&type=wxpay')
+    ),
+    'https://epay.merchant.example:8443/submit.php?pid=1001&type=wxpay'
+  );
+
+  // 非 REDIRECT 指令
+  assert.equal(rechargePresentation.rechargeRedirect(mk('WECHAT', 'QR', 'https://pay.example/q')), '');
+  assert.equal(rechargePresentation.rechargeRedirect(mk('ALIPAY', undefined, '')), '');
+  assert.equal(rechargePresentation.rechargeRedirect(undefined), '');
+
+  // 恶意或非法 URL 全部拦截
+  const blocked = [
+    'javascript:alert(1)',
+    'JAVASCRIPT:alert(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'http://openapi.alipay.com/gateway.do?a=1',
+    'http://epay.merchant.example/submit.php',
+    'https://pay.example/cashier#fragment',
+    'https://pay.example/cashier#',
+    'https://user@pay.example/cashier',
+    'https://user:pass@pay.example/cashier',
+    'https://evil.example\\@pay.example/cashier',
+    'https://pay.example/a\\b',
+    'https://pay.example/cashier\nX-Injected: 1',
+    'https://pay.example/cashier\r\n',
+    'https://pay.example/\tcashier',
+    ' https://pay.example/cashier',
+    'https://pay.example/cashier ',
+    'not-a-url',
+  ];
+  for (const bad of blocked) {
+    assert.equal(
+      rechargePresentation.rechargeRedirect(mk('ALIPAY', 'REDIRECT', bad)),
+      '',
+      `应拦截非法重定向: ${JSON.stringify(bad)}`
+    );
+  }
+});
+
+test('rechargeStatus 与 formatRechargeMoney 完整覆盖所有状态及大数分格式化', () => {
+  const order = overrides => ({
+    id: '1',
+    package_name: '基础档',
+    amount_fen: '100',
+    currency: 'CNY',
+    points: '100',
+    method: 'ALIPAY',
+    payment_state: 'CREATED',
+    credit_state: 'UNPAID',
+    created_at: '2026-12-02T10:00:00Z',
+    expires_at: '2026-12-02T10:15:00Z',
+    ...overrides,
+  });
+
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'CREATED' })), 'checking');
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'UNKNOWN' })), 'checking');
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PENDING' })), 'paymentPending');
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'CLOSED' })), 'closed');
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'PENDING' })), 'creditPending');
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'CREDITED' })), 'credited');
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'REFUND_HELD' })), 'refund-PENDING');
+  assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'CANCELLED' })), 'refund-SUCCEEDED');
+  assert.equal(
+    rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'CREDITED', refund_state: 'NEEDS_REVIEW' })),
+    'refund-NEEDS_REVIEW'
+  );
+  assert.equal(
+    rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'CREDITED', refund_state: 'RESTORE_PENDING' })),
+    'refund-RESTORE_PENDING'
+  );
+  assert.equal(
+    rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'CREDITED', refund_state: 'FAILED' })),
+    'credited'
+  );
+
+  assert.equal(rechargePresentation.formatRechargeMoney('0'), '¥0.00');
+  assert.equal(rechargePresentation.formatRechargeMoney('1'), '¥0.01');
+  assert.equal(rechargePresentation.formatRechargeMoney('50'), '¥0.50');
+  assert.equal(rechargePresentation.formatRechargeMoney('100'), '¥1.00');
+  assert.equal(rechargePresentation.formatRechargeMoney('9223372036854775807'), '¥92233720368547758.07');
+  assert.equal(rechargePresentation.formatRechargeMoney('-5'), '-¥0.05');
+});
+
+const enLocale = loadLocaleObject('src/lang/locales/en/index.ts');
+const resolveLocaleKey = (localeObj, key) =>
+  key.split('.').reduce((acc, part) => acc?.[part], localeObj);
+
+test('yuanTextToFen 与 fenToYuanInput 全程使用字符串与 BigInt 精确互转，无浮点误差', () => {
+  const validCases = [
+    ['10', '1000'],
+    ['10.5', '1050'],
+    ['10.05', '1005'],
+    ['0.01', '1'],
+    ['0.1', '10'],
+    ['0.29', '29'],
+    ['1.15', '115'],
+    ['19.99', '1999'],
+    ['  25.50  ', '2550'],
+    ['0010.50', '1050'],
+    ['90071992547409.93', '9007199254740993'],
+    ['92233720368547758.07', '9223372036854775807'],
+  ];
+  for (const [yuan, expectedFen] of validCases) {
+    assert.equal(
+      rechargePresentation.yuanTextToFen(yuan),
+      expectedFen,
+      `yuanTextToFen(${JSON.stringify(yuan)}) 应返回 ${expectedFen}`
+    );
+  }
+
+  const invalidCases = [
+    '',
+    '   ',
+    '0',
+    '0.0',
+    '0.00',
+    '-10',
+    '+10',
+    '.5',
+    '10.',
+    '10.005',
+    '10.5.5',
+    '1,000',
+    '1e2',
+    'abc',
+  ];
+  for (const bad of invalidCases) {
+    assert.equal(
+      rechargePresentation.yuanTextToFen(bad),
+      null,
+      `yuanTextToFen(${JSON.stringify(bad)}) 应拒绝非法输入`
+    );
+  }
+
+  assert.equal(rechargePresentation.fenToYuanInput('1000'), '10');
+  assert.equal(rechargePresentation.fenToYuanInput('1050'), '10.5');
+  assert.equal(rechargePresentation.fenToYuanInput('1005'), '10.05');
+  assert.equal(rechargePresentation.fenToYuanInput('10'), '0.1');
+  assert.equal(rechargePresentation.fenToYuanInput('1'), '0.01');
+  assert.equal(rechargePresentation.fenToYuanInput('0'), '0');
+  assert.equal(rechargePresentation.fenToYuanInput('-50'), '-0.5');
+  assert.equal(rechargePresentation.fenToYuanInput('9223372036854775807'), '92233720368547758.07');
+  assert.equal(rechargePresentation.fenToYuanInput(''), '');
+  assert.equal(rechargePresentation.fenToYuanInput('abc'), '');
+
+  for (const fen of ['1', '10', '100', '500', '1050', '1999', '9223372036854775807']) {
+    assert.equal(rechargePresentation.yuanTextToFen(rechargePresentation.fenToYuanInput(fen)), fen);
+  }
+});
+
+test('calculateCustomRechargeQuote 与后端 BE-03 纯整数算术、界限、阶梯加赠最高比例及防溢出完全一致', () => {
+  const basePolicy = {
+    enabled: true,
+    points_per_yuan: '100',
+    min_amount_fen: '500',
+    max_amount_fen: '500000',
+    integer_yuan_only: true,
+    apply_tier_bonus: true,
+    quick_amounts_fen: ['2000', '5000', '20000'],
+    revision: '1',
+  };
+  const mkPkg = overrides => ({
+    id: '1',
+    name: '标准档',
+    amount_fen: '10000',
+    points: '11000',
+    sort: 1,
+    enabled: true,
+    revision: '1',
+    badge: '',
+    ...overrides,
+  });
+
+  // 1. 策略关闭与非法边界
+  const disabled = rechargePresentation.calculateCustomRechargeQuote(
+    '1000',
+    { ...basePolicy, enabled: false },
+    []
+  );
+  assert.equal(disabled.valid, false);
+  assert.equal(disabled.errorKey, 'commerce.recharge.customDisabled');
+
+  const invalidPolicy = rechargePresentation.calculateCustomRechargeQuote(
+    '1000',
+    { ...basePolicy, min_amount_fen: '5000', max_amount_fen: '1000' },
+    []
+  );
+  assert.equal(invalidPolicy.valid, false);
+  assert.equal(invalidPolicy.errorKey, 'commerce.recharge.customPolicyInvalid');
+
+  // 2. 空值、非法金额、超上下限与整数元限制
+  const errorExpectations = [
+    ['', basePolicy, 'commerce.recharge.customAmountRequired'],
+    ['0', basePolicy, 'commerce.recharge.customAmountInvalid'],
+    ['-100', basePolicy, 'commerce.recharge.customAmountInvalid'],
+    ['10.5', basePolicy, 'commerce.recharge.customAmountInvalid'],
+    ['400', basePolicy, 'commerce.recharge.customBelowMin'],
+    ['500100', basePolicy, 'commerce.recharge.customAboveMax'],
+    ['1050', basePolicy, 'commerce.recharge.customIntegerOnly'],
+  ];
+  for (const [amountFen, policy, expectedKey] of errorExpectations) {
+    const quote = rechargePresentation.calculateCustomRechargeQuote(amountFen, policy, []);
+    assert.equal(quote.valid, false);
+    assert.equal(quote.errorKey, expectedKey);
+    assert.equal(typeof resolveLocaleKey(zhLocale, expectedKey), 'string');
+    assert.equal(typeof resolveLocaleKey(enLocale, expectedKey), 'string');
+  }
+
+  // 3. 小数元开启时的向下取整与不足 1 积分拦截
+  const decimalPolicy = {
+    ...basePolicy,
+    points_per_yuan: '3',
+    min_amount_fen: '10',
+    integer_yuan_only: false,
+    apply_tier_bonus: false,
+  };
+  const floorQuote = rechargePresentation.calculateCustomRechargeQuote('50', decimalPolicy, []);
+  assert.equal(floorQuote.valid, true);
+  assert.equal(floorQuote.basePoints, '1'); // floor(50 * 3 / 100) = 1
+  assert.equal(floorQuote.bonusPoints, '0');
+  assert.equal(floorQuote.totalPoints, '1');
+
+  const tooSmallQuote = rechargePresentation.calculateCustomRechargeQuote(
+    '50',
+    { ...decimalPolicy, points_per_yuan: '1' },
+    []
+  );
+  assert.equal(tooSmallQuote.valid, false);
+  assert.equal(tooSmallQuote.errorKey, 'commerce.recharge.customPointsTooSmall');
+
+  // 4. 满额阶梯加赠：忽略停用档与未达门槛档，严格以交叉乘法命中最高加赠比例
+  const packages = [
+    mkPkg({ id: '1', name: '停用高赠档', amount_fen: '500', points: '1000', enabled: false }),
+    mkPkg({ id: '2', name: '50元高赠档', amount_fen: '5000', points: '6000', enabled: true }), // +20%
+    mkPkg({ id: '3', name: '100元常规档', amount_fen: '10000', points: '11000', enabled: true }), // +10%
+    mkPkg({ id: '4', name: '500元未达门槛档', amount_fen: '50000', points: '75000', enabled: true }), // +50%
+  ];
+  const highestRateQuote = rechargePresentation.calculateCustomRechargeQuote(
+    '15000',
+    basePolicy,
+    packages
+  );
+  assert.equal(highestRateQuote.valid, true);
+  assert.equal(highestRateQuote.amountFen, '15000');
+  assert.equal(highestRateQuote.basePoints, '15000');
+  assert.equal(highestRateQuote.bonusPoints, '3000'); // 15000 * 1000 / 5000 = 3000 (+20%)
+  assert.equal(highestRateQuote.bonusPercent, 20);
+  assert.equal(highestRateQuote.matchedPackageName, '50元高赠档');
+  assert.equal(highestRateQuote.totalPoints, '18000');
+
+  // 关闭 apply_tier_bonus 后不触发加赠
+  const noBonusQuote = rechargePresentation.calculateCustomRechargeQuote(
+    '15000',
+    { ...basePolicy, apply_tier_bonus: false },
+    packages
+  );
+  assert.equal(noBonusQuote.valid, true);
+  assert.equal(noBonusQuote.bonusPoints, '0');
+  assert.equal(noBonusQuote.bonusPercent, 0);
+  assert.equal(noBonusQuote.matchedPackageName, '');
+  assert.equal(noBonusQuote.totalPoints, '15000');
+
+  // 相同加赠率时积分一致且优先展示更高门槛档位名
+  const tiedPackages = [
+    mkPkg({ id: '1', name: '100元档', amount_fen: '10000', points: '11000' }), // +10%
+    mkPkg({ id: '2', name: '200元档', amount_fen: '20000', points: '22000' }), // +10%
+  ];
+  const tiedQuote = rechargePresentation.calculateCustomRechargeQuote(
+    '25000',
+    basePolicy,
+    tiedPackages
+  );
+  assert.equal(tiedQuote.valid, true);
+  assert.equal(tiedQuote.bonusPoints, '2500');
+  assert.equal(tiedQuote.matchedPackageName, '200元档');
+
+  // 非整除加赠比例（+1/3）保持 BigInt 精确向下取整
+  const thirdPkg = [mkPkg({ id: '1', name: '30元加赠档', amount_fen: '3000', points: '4000' })]; // +1000/3000 = +1/3
+  const thirdQuote = rechargePresentation.calculateCustomRechargeQuote(
+    '10000',
+    basePolicy,
+    thirdPkg
+  );
+  assert.equal(thirdQuote.valid, true);
+  assert.equal(thirdQuote.basePoints, '10000');
+  assert.equal(thirdQuote.bonusPoints, '3333'); // floor(10000 * 1000 / 3000)
+  assert.equal(thirdQuote.bonusPercent, 33.3);
+  assert.equal(thirdQuote.totalPoints, '13333');
+
+  // 大额 BigInt 精度与溢出上限（10_000_000_000_000_000）校验
+  const hugePolicy = {
+    ...basePolicy,
+    points_per_yuan: '10000000',
+    max_amount_fen: '100000000000',
+    apply_tier_bonus: false,
+  };
+  const exactCap = rechargePresentation.calculateCustomRechargeQuote(
+    '100000000000',
+    hugePolicy,
+    []
+  );
+  assert.equal(exactCap.valid, true);
+  assert.equal(exactCap.totalPoints, '10000000000000000');
+
+  const overCap = rechargePresentation.calculateCustomRechargeQuote(
+    '100000000100',
+    { ...hugePolicy, max_amount_fen: '100000000100' },
+    []
+  );
+  assert.equal(overCap.valid, false);
+  assert.equal(overCap.errorKey, 'commerce.recharge.customPointsOverflow');
+  assert.equal(typeof resolveLocaleKey(zhLocale, overCap.errorKey), 'string');
+  assert.equal(typeof resolveLocaleKey(enLocale, overCap.errorKey), 'string');
+
+  // 单个档位加赠辅助计算
+  const bonusHit = rechargePresentation.calculatePackageBonus(
+    { amount_fen: '5000', points: '6000' },
+    '100'
+  );
+  assert.deepEqual(
+    { ...bonusHit },
+    { basePoints: '5000', bonusPoints: '1000', bonusPercent: 20 }
+  );
+  const bonusNone = rechargePresentation.calculatePackageBonus(
+    { amount_fen: '1000', points: '1000' },
+    '100'
+  );
+  assert.deepEqual(
+    { ...bonusNone },
+    { basePoints: '1000', bonusPoints: '0', bonusPercent: 0 }
+  );
+});
+
+test('getChannelCapabilities、getTerminalDeliveryInfo 与 buildMerchantNotifyUrl 对齐后端能力契约', () => {
+  const alipayOff = rechargePresentation.getChannelCapabilities('ALIPAY', { wap_enabled: false });
+  assert.equal(alipayOff.category, 'direct');
+  assert.deepEqual(Array.from(alipayOff.methods), ['ALIPAY']);
+  assert.equal(alipayOff.desktop, true);
+  assert.equal(alipayOff.mobile, false);
+  assert.equal(alipayOff.mobileConfigurable, true);
+  assert.equal(alipayOff.refund, true);
+  assert.equal(alipayOff.reconcile, true);
+
+  const alipayOn = rechargePresentation.getChannelCapabilities('ALIPAY', { wap_enabled: true });
+  assert.equal(alipayOn.mobile, true);
+  assert.equal(alipayOn.mobileDelivery, 'REDIRECT');
+
+  const wechat = rechargePresentation.getChannelCapabilities('WECHAT');
+  assert.equal(wechat.category, 'direct');
+  assert.equal(wechat.desktop, true);
+  assert.equal(wechat.desktopDelivery, 'QR');
+  assert.equal(wechat.mobile, false);
+  assert.equal(wechat.refund, true);
+  assert.equal(wechat.reconcile, true);
+
+  const allinpay = rechargePresentation.getChannelCapabilities('ALLINPAY');
+  assert.equal(allinpay.category, 'aggregator');
+  assert.deepEqual(Array.from(allinpay.methods), ['ALIPAY', 'WECHAT']);
+  assert.equal(allinpay.desktop, true);
+  assert.equal(allinpay.desktopDelivery, 'QR');
+  assert.equal(allinpay.mobile, false);
+  assert.equal(allinpay.refund, true);
+  assert.equal(allinpay.reconcileMode, 'QUERY_ONLY');
+
+  const epay = rechargePresentation.getChannelCapabilities('EPAY');
+  assert.equal(epay.category, 'aggregator');
+  assert.deepEqual(Array.from(epay.methods), ['ALIPAY', 'WECHAT']);
+  assert.equal(epay.desktop, true);
+  assert.equal(epay.mobile, true);
+  assert.equal(epay.refund, false);
+  assert.equal(epay.reconcileMode, 'QUERY_ONLY');
+
+  // 所有终端交付文案键在双语词典中均有定义
+  for (const channel of ['ALIPAY', 'WECHAT', 'ALLINPAY', 'EPAY']) {
+    for (const terminal of ['DESKTOP', 'MOBILE']) {
+      for (const merchant of [undefined, { wap_enabled: true }, { wap_enabled: false }]) {
+        const info = rechargePresentation.getTerminalDeliveryInfo(channel, terminal, merchant);
+        assert.equal(
+          typeof resolveLocaleKey(zhLocale, info.labelKey),
+          'string',
+          `zh-cn 缺少 ${info.labelKey}`
+        );
+        assert.equal(
+          typeof resolveLocaleKey(enLocale, info.labelKey),
+          'string',
+          `en 缺少 ${info.labelKey}`
+        );
+        assert.equal(
+          typeof resolveLocaleKey(zhLocale, info.hintKey),
+          'string',
+          `zh-cn 缺少 ${info.hintKey}`
+        );
+        assert.equal(
+          typeof resolveLocaleKey(enLocale, info.hintKey),
+          'string',
+          `en 缺少 ${info.hintKey}`
+        );
+      }
+    }
+  }
+
+  for (const method of ['ALIPAY', 'WECHAT']) {
+    for (const terminal of ['DESKTOP', 'MOBILE']) {
+      const key = rechargePresentation.getBuyerMethodDeliveryKey(method, terminal);
+      assert.equal(typeof resolveLocaleKey(zhLocale, key), 'string');
+      assert.equal(typeof resolveLocaleKey(enLocale, key), 'string');
+    }
+  }
+
+  assert.equal(
+    rechargePresentation.buildMerchantNotifyUrl('https://api.example.com/', 'ALIPAY', '12345'),
+    'https://api.example.com/blade-commerce/payment/notify/ALIPAY/12345'
+  );
+  assert.equal(rechargePresentation.buildMerchantNotifyUrl('', 'ALIPAY', '12345'), '');
+  assert.equal(rechargePresentation.buildMerchantNotifyUrl('https://api.example.com', 'EPAY', ''), '');
+});
+
+test('payment.ts 新增 saveCustomRechargePolicy 与 testPaymentMerchant 接口路径与载荷符合后端契约', async () => {
+  const posts = [];
+  const paymentApi = evaluate(read('src/api/commerce/payment.ts'), {
+    '@/axios': {
+      default: {
+        get: async () => ({ data: { data: null } }),
+        post: async (url, body, cfg) => {
+          posts.push({ url, body, cfg });
+          return { data: { data: body } };
+        },
+      },
+    },
+  });
+
+  const policy = {
+    enabled: true,
+    points_per_yuan: '100',
+    min_amount_fen: '500',
+    max_amount_fen: '500000',
+    integer_yuan_only: true,
+    apply_tier_bonus: true,
+    quick_amounts_fen: ['2000', '5000'],
+    revision: '0',
+  };
+  await paymentApi.saveCustomRechargePolicy(policy);
+  await paymentApi.testPaymentMerchant('998877');
+
+  assert.equal(posts.length, 2);
+  assert.equal(posts[0].url, '/blade-commerce/payment/custom-policy/submit');
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].body)), policy);
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].cfg)), { meta: { silentError: true } });
+
+  assert.equal(posts[1].url, '/blade-commerce/payment/merchant/test');
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[1].body)), { id: '998877' });
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[1].cfg)), { meta: { silentError: true } });
+});
+
+// ---------- 3. Vue 组件测试辅助 ----------
+
+const createMemoryStorage = initial => {
+  const store = new Map(Object.entries(initial ?? {}));
+  return {
+    store,
+    api: {
+      getItem: key => (store.has(key) ? store.get(key) : null),
+      setItem: (key, value) => store.set(key, String(value)),
+      removeItem: key => store.delete(key),
+    },
+  };
+};
+
+const createFakeTimers = () => {
+  let nextId = 1;
+  const intervals = new Map();
+  return {
+    intervals,
+    setInterval(fn, ms) {
+      const id = nextId++;
+      intervals.set(id, { fn, ms });
+      return id;
+    },
+    clearInterval(id) {
+      intervals.delete(id);
+    },
+    tickAll() {
+      for (const item of [...intervals.values()]) item.fn();
+    },
+  };
+};
+
+const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy = () => {}) => {
+  const filename = `src/views/commerce/${relFile}`;
+  const { content } = compileScript(parse(read(filename), { filename }).descriptor, {
+    id: relFile.replace(/[^a-z0-9]/gi, '_'),
+  });
+  const unmountedHooks = [];
+  const vueHooks = {
+    ...vue,
+    useModel(targetProps, name) {
+      return vue.computed({
+        get: () => targetProps[name],
+        set: val => emitSpy(`update:${name}`, val),
+      });
+    },
+    onMounted() {},
+    onUnmounted(fn) {
+      unmountedHooks.push(fn);
+    },
+    onBeforeUnmount() {},
+    onDeactivated() {},
+  };
+  let session = { generation: 'gen-1' };
+  const deps = {
+    vue: vueHooks,
+    'vue-i18n': { useI18n: () => ({ t }) },
+    'vue-router': {
+      useRouter: () => ({ push() {}, replace() {} }),
+      useRoute: () => ({ query: {} }),
+    },
+    '@element-plus/icons-vue': { Refresh: {}, Search: {}, Check: {}, Share: {}, Ticket: {}, Connection: {}, Document: {}, Download: {} },
+    'element-plus': { ElMessage: { warning() {}, success() {}, error() {} } },
+    '@/axios': { BladeBusinessError },
+    '@/composables/usePagedList': pagedList,
+    '@/composables/useRemoteDetail': remoteDetail,
+    '@/utils/qrCode': qrCode,
+    '@/utils/session': {
+      getAuthSession: () => session,
+      isSessionCurrent: generation => generation === session?.generation,
+    },
+    '@/store/user': { useUserStore: () => ({ permission: {} }) },
+    './adminSupport': { useCommerceAction: () => vue.ref(true) },
+    '../rechargePresentation': rechargePresentation,
+    './rechargePresentation': rechargePresentation,
+    '../selfServicePresentation': selfServicePresentation,
+    './selfServicePresentation': selfServicePresentation,
+    './entitlementPresentation': { formatVpnAllowance: () => '100 GiB' },
+    ...modules,
+  };
+  const { default: component } = evaluate(content, deps, globals);
+  const state = component.setup(props, { emit: emitSpy, expose() {} });
+  return {
+    state,
+    unmount: () => unmountedHooks.forEach(fn => fn()),
+  };
+};
+
+// ---------- 4. recharge-dialog.vue 异常态、轮询生命周期与历史表测试 ----------
+
+test('recharge-dialog 恢复 pending 展示详情且支持放弃重选，确定性 4xx/业务错误自动清理不锁死', async () => {
+  const pendingPayload = {
+    package_id: '101',
+    package_revision: '2',
+    method: 'ALIPAY',
+    terminal: 'DESKTOP',
+    request_id: 'req_1234567890abcdef',
+    meta: { package_name: '10元档', amount_fen: '1000', points: '100' },
+  };
+  const storage = createMemoryStorage({
+    'commerce:recharge:gen-1': JSON.stringify(pendingPayload),
+  });
+  const timers = createFakeTimers();
+  let optionsCalls = 0;
+  let checkoutError = new Error('network timeout');
+  const checkoutSent = [];
+
+  const visibleModel = vue.ref(true);
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => {
+          optionsCalls += 1;
+          return {
+            enabled: true,
+            methods: ['ALIPAY', 'WECHAT'],
+            packages: [{ id: '101', name: '10元档', amount_fen: '1000', points: '100', revision: '3', enabled: true, sort: 1 }],
+          };
+        },
+        checkoutRecharge: async payload => {
+          checkoutSent.push(payload);
+          throw checkoutError;
+        },
+        getMyRecharge: async () => ({}),
+        getMyRecharges: async () => ({ records: [], total: '0' }),
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: { setInterval: timers.setInterval, clearInterval: timers.clearInterval, location: { assign() {} } },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+    },
+    {
+      modelValue: true,
+      'onUpdate:modelValue': val => {
+        visibleModel.value = val;
+      },
+      frozen: false,
+    }
+  );
+
+  // 恢复 pending 时不发 options，保留展示摘要且协议载荷干净（不含 meta）
+  assert.equal(optionsCalls, 0);
+  assert.equal(state.pending.value.package_id, '101');
+  assert.equal(Object.hasOwn(state.pending.value, 'meta'), false);
+  assert.equal(state.pendingDisplay.value.packageName, '10元档');
+  assert.equal(state.pendingDisplay.value.amountFen, '1000');
+
+  // 网络超时：保留 pending 供幂等回查
+  await state.submit(state.pending.value);
+  assert.equal(checkoutSent.length, 1);
+  assert.ok(state.pending.value);
+  assert.equal(storage.store.size, 1);
+
+  // 确定性不可重试错误（400/403/404/48201/48205/48206/48209/48211/48214/48221）：全部自动清理 pending 不锁死
+  for (const code of [400, 403, 404, 48201, 48205, 48206, 48209, 48211, 48214, 48221]) {
+    storage.api.setItem('commerce:recharge:gen-1', JSON.stringify(pendingPayload));
+    state.readPending();
+    assert.ok(state.pending.value, `错误码 ${code} 测试前应存在 pending`);
+    checkoutError = new BladeBusinessError(code, `err-${code}`);
+    await state.submit(state.pending.value);
+    assert.equal(state.pending.value, undefined, `错误码 ${code} 后应清理 pending`);
+    assert.equal(storage.store.size, 0, `错误码 ${code} 后应清理 sessionStorage`);
+  }
+
+  // 再次注入 pending 并点击放弃重试（discardPending）
+  const beforeDiscardCalls = optionsCalls;
+  storage.api.setItem('commerce:recharge:gen-1', JSON.stringify(pendingPayload));
+  state.readPending();
+  assert.ok(state.pending.value);
+  state.discardPending();
+  await Promise.resolve();
+  assert.equal(state.pending.value, undefined);
+  assert.equal(storage.store.size, 0);
+  assert.equal(optionsCalls, beforeDiscardCalls + 1);
+
+  unmount();
+});
+
+test('recharge-dialog 处理二维码降级、订单过期、轮询上限/连续失败及关闭停表', async () => {
+  const storage = createMemoryStorage();
+  const timers = createFakeTimers();
+  let detailCalls = 0;
+  let nextDetailResponse = null;
+
+  const props = vue.reactive({
+    modelValue: false,
+    initialId: undefined,
+    frozen: false,
+  });
+
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => ({ enabled: true, methods: ['WECHAT'], packages: [] }),
+        checkoutRecharge: async () => ({}),
+        getMyRecharge: async () => {
+          detailCalls += 1;
+          if (nextDetailResponse instanceof Error) throw nextDetailResponse;
+          return nextDetailResponse;
+        },
+        getMyRecharges: async () => ({ records: [], total: '0' }),
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: { setInterval: timers.setInterval, clearInterval: timers.clearInterval, location: { assign() {} } },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+    },
+    props,
+    (event, val) => {
+      if (event === 'update:modelValue') props.modelValue = val;
+    }
+  );
+
+  // 关闭态不启动定时器
+  assert.equal(timers.intervals.size, 0);
+
+  // 1. 打开弹窗加载超长 QR 订单 -> qrUnavailable = true
+  const future = new Date(Date.now() + 600_000).toISOString();
+  nextDetailResponse = {
+    order: {
+      id: '9001',
+      package_name: '大额档',
+      amount_fen: '5000',
+      currency: 'CNY',
+      points: '500',
+      method: 'WECHAT',
+      payment_state: 'PENDING',
+      credit_state: 'UNPAID',
+      created_at: new Date().toISOString(),
+      expires_at: future,
+    },
+    instruction: { kind: 'QR', value: 'x'.repeat(900) },
+  };
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 4; i++) await Promise.resolve();
+  };
+
+  props.initialId = '9001';
+  props.modelValue = true;
+  await vue.nextTick();
+  await flushMicrotasks();
+
+  // 打开待支付订单后：1 个 5000ms 状态轮询定时器 + 1 个 1000ms 倒计时刷新定时器
+  assert.equal(timers.intervals.size, 2);
+  assert.equal(state.qr.value, undefined);
+  assert.equal(state.qrUnavailable.value, true);
+  assert.equal(state.isExpired.value, false);
+  assert.equal(state.canContinuePay(nextDetailResponse.order), true);
+
+  // 2. 后台轮询连续 3 次失败 -> pollFailed = true，随后成功恢复清零
+  nextDetailResponse = new Error('transient error');
+  for (let i = 0; i < 3; i++) {
+    timers.tickAll();
+    await flushMicrotasks();
+  }
+  assert.equal(state.pollFailed.value, true);
+
+  nextDetailResponse = {
+    order: {
+      id: '9001',
+      package_name: '大额档',
+      amount_fen: '5000',
+      currency: 'CNY',
+      points: '500',
+      method: 'WECHAT',
+      payment_state: 'PENDING',
+      credit_state: 'UNPAID',
+      created_at: new Date().toISOString(),
+      expires_at: future,
+    },
+    instruction: { kind: 'QR', value: 'weixin://wxpay/bizpayurl?pr=valid123' },
+  };
+  timers.tickAll();
+  await flushMicrotasks();
+  assert.equal(state.pollFailed.value, false);
+  assert.ok(state.qr.value);
+
+  // 3. 达到 180 次自动轮询上限后暂停，手动刷新可重置恢复
+  const callsBeforeCap = detailCalls;
+  for (let i = 0; i < 185; i++) {
+    timers.tickAll();
+    await flushMicrotasks();
+  }
+  assert.equal(state.pollPaused.value, true);
+  assert.equal(detailCalls - callsBeforeCap, 176); // 前面已自动轮询 4 次，合计正好 180 次
+
+  await state.refreshDetail(false);
+  assert.equal(state.pollPaused.value, false);
+
+  // 4. 订单过期 -> isExpired = true，倒计时定时器自动释放，不再继续自动轮询，且 canContinuePay = false
+  const expiredOrder = {
+    ...nextDetailResponse.order,
+    expires_at: new Date(Date.now() - 10_000).toISOString(),
+  };
+  nextDetailResponse = { order: expiredOrder, instruction: { kind: 'QR', value: 'weixin://expired' } };
+  await state.refreshDetail(false);
+  await vue.nextTick();
+  assert.equal(state.isExpired.value, true);
+  assert.equal(state.usableInstruction.value, undefined);
+  assert.equal(state.canContinuePay(expiredOrder), false);
+  assert.equal(timers.intervals.size, 1);
+
+  const callsAfterExpired = detailCalls;
+  timers.tickAll();
+  await flushMicrotasks();
+  assert.equal(detailCalls, callsAfterExpired);
+
+  // 5. 关闭弹窗立刻清理定时器
+  props.modelValue = false;
+  await vue.nextTick();
+  assert.equal(timers.intervals.size, 0);
+
+  unmount();
+});
+
+// ---------- 5. my-assets.vue 同步传入订单 ID 防竞态 & 退款筛选 ----------
+
+test('my-assets 点击查看充值订单同步设置 activeRechargeId 避免闪现选档，并补齐退款流水筛选', async () => {
+  const replaceCalls = [];
+  const entryQueries = [];
+  const { state } = setupComponent('my-assets.vue', {
+    'vue-router': {
+      useRouter: () => ({
+        push() {},
+        replace: async payload => {
+          // 刻意模拟异步延迟，确认 activeRechargeId 不依赖异步路由完成
+          await new Promise(resolve => setTimeout(resolve, 20));
+          replaceCalls.push(payload.query);
+        },
+      }),
+      useRoute: () => ({ query: {} }),
+    },
+    '@/store/user': { useUserStore: () => ({ permission: { 'commerce:me:recharge': true } }) },
+    '@/api/commerce/selfService': {
+      getMyAsset: async () => ({ id: '1', available: '100', status: 1 }),
+      getMyEntries: async (current, size, query) => {
+        entryQueries.push({ current, size, ...query });
+        return { records: [], total: 0 };
+      },
+    },
+  });
+
+  state.showRecharge('778899');
+  assert.equal(state.activeRechargeId.value, '778899');
+  assert.equal(state.rechargeOpen.value, true);
+
+  state.openNewRecharge();
+  assert.equal(state.activeRechargeId.value, undefined);
+  assert.equal(state.rechargeOpen.value, true);
+
+  const tabValues = state.sourceTabs.value.map(item => item.value);
+  assert.ok(tabValues.includes('REFUND_HOLD'));
+  assert.ok(tabValues.includes('REFUND_RELEASE'));
+
+  await state.selectSource('REFUND_HOLD');
+  assert.equal(entryQueries.at(-1).source_type, 'REFUND_HOLD');
+  await state.selectSource('REFUND_RELEASE');
+  assert.equal(entryQueries.at(-1).source_type, 'REFUND_RELEASE');
+});
+
+// ---------- 6. shop.vue 积分不足原位打开充值并在到账后自动刷新可继续兑换 ----------
+
+test('shop 积分不足时按 commerce:me:recharge 精确权限开放原位充值，到账后自动刷新余额与报价', async () => {
+  const storage = createMemoryStorage();
+  let availablePoints = '10';
+  let previewCalls = 0;
+  const userStore = vue.reactive({
+    tenantId: '000000',
+    userInfo: { userId: '5' },
+    permission: {},
+  });
+
+  const { state } = setupComponent(
+    'shop.vue',
+    {
+      '@/store/user': { useUserStore: () => userStore },
+      '@/api/commerce/selfService': {
+        getShopProducts: async () => ({ records: [], total: 0 }),
+        getShopCategories: async () => ({ records: [], total: 0 }),
+        getBuyerShopPolicy: async () => ({ default_exchange_notice: '', lock_version: '0' }),
+        getShopProduct: async id => ({
+          product: { id, name: '加速包', delivery_type: 'SERVICE' },
+          skus: [
+            {
+              id: '7',
+              name: '月卡',
+              points_price: '50',
+              sale_revision: '1',
+              redeemable: true,
+              vpn_purchase_preview: true,
+              entitlement_version: { max_quantity: 1 },
+            },
+          ],
+        }),
+        getVpnPurchasePreview: async () => {
+          previewCalls += 1;
+          return {
+            action: 'activate',
+            points_price: '50',
+            sale_revision: '1',
+            confirmation: 'a'.repeat(64),
+          };
+        },
+        getMyAsset: async () => ({ id: '9', available: availablePoints, status: 1 }),
+        redeem: async () => ({}),
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: { setTimeout, clearTimeout },
+    }
+  );
+
+  // 无精确权限时不可充值
+  assert.equal(state.canRecharge.value, false);
+  state.openRecharge();
+  assert.equal(state.rechargeOpen.value, false);
+
+  // 授予精确权限 commerce:me:recharge
+  userStore.permission = { 'commerce:me:recharge': true };
+  assert.equal(state.canRecharge.value, true);
+
+  await state.openCheckout('3', '7');
+  assert.match(state.pointsFeedback.value, /40/);
+  assert.equal(state.canConfirm.value, false);
+
+  // 原位打开充值弹窗
+  state.openRecharge();
+  assert.equal(state.rechargeOpen.value, true);
+
+  // 充值到账 100 积分 -> 触发 credited 回调自动刷新余额和 VPN 报价
+  availablePoints = '110';
+  const beforePreview = previewCalls;
+  await state.handleRechargeCredited();
+  assert.equal(state.balance.value.available, '110');
+  assert.equal(previewCalls, beforePreview + 1);
+  assert.equal(state.pointsFeedback.value, '');
+  assert.equal(state.canConfirm.value, true);
+
+  // 确认模板使用约定精确 i18n Key
+  const modalTemplate = read('src/views/commerce/components/shop-redemption-modal.vue');
+  assert.match(modalTemplate, /t\('commerce\.recharge\.rechargeNow'\)/);
+  const dialogTemplate = read('src/views/commerce/components/recharge-dialog.vue');
+  for (const key of [
+    'commerce.recharge.openCashier',
+    'commerce.recharge.discardPending',
+    'commerce.recharge.pendingSummary',
+    'commerce.recharge.expired',
+    'commerce.recharge.continuePay',
+    'commerce.recharge.pollPaused',
+    'commerce.recharge.pollFailed',
+    'commerce.recharge.qrUnavailable',
+  ]) {
+    assert.ok(dialogTemplate.includes(`t('${key}')`), `recharge-dialog 模板应引用 ${key}`);
+  }
+});
+
+test('recharge-dialog 支持自定义金额无缝计价、48206 报价刷新重确认及 CUSTOM 挂起态恢复', async () => {
+  const storage = createMemoryStorage();
+  const timers = createFakeTimers();
+  let optionsRevision = '1';
+  let checkoutAttempts = 0;
+  let lastPayload = null;
+
+  const props = vue.reactive({
+    modelValue: false,
+    initialId: undefined,
+    frozen: false,
+    availablePoints: '2500',
+  });
+
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => ({
+          enabled: true,
+          methods: ['WECHAT', 'ALIPAY'],
+          packages: [
+            {
+              id: '501',
+              name: '进阶档',
+              amount_fen: '10000',
+              points: '12000',
+              sort: 1,
+              enabled: true,
+              revision: '1',
+              badge: '最划算',
+            },
+          ],
+          custom_policy: {
+            enabled: true,
+            points_per_yuan: optionsRevision === '1' ? '100' : '120',
+            min_amount_fen: '500',
+            max_amount_fen: '500000',
+            integer_yuan_only: true,
+            apply_tier_bonus: true,
+            quick_amounts_fen: ['2000', '5000', '20000'],
+            revision: optionsRevision,
+          },
+        }),
+        checkoutRecharge: async payload => {
+          checkoutAttempts += 1;
+          lastPayload = payload;
+          if (checkoutAttempts === 1) {
+            optionsRevision = '2';
+            throw new BladeBusinessError(48206, '成交条件已变化');
+          }
+          return {
+            order: {
+              id: '88001',
+              package_name: '自定义金额充值',
+              amount_fen: payload.amount_fen,
+              currency: 'CNY',
+              points: payload.expected_points,
+              method: payload.method,
+              payment_state: 'PENDING',
+              credit_state: 'UNPAID',
+              created_at: new Date().toISOString(),
+              expires_at: new Date(Date.now() + 600_000).toISOString(),
+              pricing_mode: 'CUSTOM',
+              bonus_points: '3600',
+            },
+            instruction: { kind: 'QR', value: 'weixin://wxpay/bizpayurl?pr=custom01' },
+          };
+        },
+        getMyRecharge: async () => ({}),
+        getMyRecharges: async () => ({ records: [], total: '0' }),
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: { setInterval: timers.setInterval, clearInterval: timers.clearInterval, location: { assign() {} } },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+      crypto: { randomUUID: () => 'custom-recharge-req-0001' },
+    },
+    props,
+    (event, val) => {
+      if (event === 'update:modelValue') props.modelValue = val;
+    }
+  );
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  props.modelValue = true;
+  await vue.nextTick();
+  await flushMicrotasks();
+
+  // 切换到自定义金额模式并输入 ¥150（命中 ¥100 档位 +20% 加赠：15000 + 3000 = 18000）
+  state.selectOffer('CUSTOM');
+  state.customYuanInput.value = '150';
+  await vue.nextTick();
+  assert.equal(state.isCustomMode.value, true);
+  assert.equal(state.customQuote.value.valid, true);
+  assert.equal(state.customQuote.value.totalPoints, '18000');
+  assert.equal(state.customQuote.value.bonusPoints, '3000');
+  assert.equal(state.projectedAfterPoints.value, '20500');
+  assert.equal(state.canSubmit.value, true);
+
+  // 非整数元被立即拦截
+  state.customYuanInput.value = '150.5';
+  await vue.nextTick();
+  assert.equal(state.customQuote.value.valid, false);
+  assert.equal(state.canSubmit.value, false);
+
+  // 恢复合法输入提交：首次遇到 48206 自动刷新最新汇率（120/元）并保留自定义输入让用户重确认
+  state.customYuanInput.value = '150';
+  await vue.nextTick();
+  state.confirm();
+  await flushMicrotasks();
+  assert.equal(checkoutAttempts, 1);
+  assert.equal(lastPayload.pricing_mode, 'CUSTOM');
+  assert.equal(lastPayload.amount_fen, '15000');
+  assert.equal(lastPayload.expected_points, '18000');
+  assert.equal(state.pending.value, undefined);
+  assert.equal(state.isCustomMode.value, true);
+  assert.equal(state.customYuanInput.value, '150');
+  assert.equal(state.options.value.custom_policy.revision, '2');
+  assert.match(state.error.value, /汇率|加赠规则|刷新最新方案/);
+  // 120/元下 100 元档位 12000 积分无加赠，因此新报价为 150 * 120 = 18000
+  assert.equal(state.customQuote.value.totalPoints, '18000');
+
+  // 二次确认下单成功
+  state.confirm();
+  await flushMicrotasks();
+  assert.equal(checkoutAttempts, 2);
+  assert.equal(lastPayload.policy_revision, '2');
+  assert.equal(state.started.value.order.id, '88001');
+  assert.equal(state.started.value.order.pricing_mode, 'CUSTOM');
+
+  // 关闭再模拟带 CUSTOM pending 的恢复
+  props.modelValue = false;
+  await vue.nextTick();
+  storage.api.setItem(
+    'commerce:recharge:gen-1',
+    JSON.stringify({
+      pricing_mode: 'CUSTOM',
+      amount_fen: '20000',
+      policy_revision: '2',
+      expected_points: '24000',
+      method: 'ALIPAY',
+      terminal: 'DESKTOP',
+      request_id: 'custom-pending-req-0001',
+      meta: {
+        pricing_mode: 'CUSTOM',
+        package_name: '自定义金额充值',
+        amount_fen: '20000',
+        points: '24000',
+        bonus_points: '0',
+      },
+    })
+  );
+  props.modelValue = true;
+  await vue.nextTick();
+  await flushMicrotasks();
+  assert.equal(state.pending.value.pricing_mode, 'CUSTOM');
+  assert.equal(state.pending.value.amount_fen, '20000');
+  assert.equal(state.pendingDisplay.value.points, '24000');
+
+  props.modelValue = false;
+  await vue.nextTick();
+  unmount();
+});

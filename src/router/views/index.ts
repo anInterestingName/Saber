@@ -9,7 +9,7 @@ const routes: RouteRecordRaw[] = [
     children: [
       {
         path: 'index',
-        name: '首页',
+        name: 'dashboard',
         meta: {
           i18n: 'dashboard',
         },
@@ -17,7 +17,7 @@ const routes: RouteRecordRaw[] = [
       },
       {
         path: 'more',
-        name: '控制台',
+        name: 'more',
         meta: {
           i18n: 'more',
           menu: false,
@@ -45,13 +45,28 @@ const routes: RouteRecordRaw[] = [
     children: [
       {
         path: 'index',
-        name: '个人信息',
+        name: 'info',
         meta: {
           i18n: 'info',
         },
         component: () => import(/* webpackChunkName: "views" */ '@/views/user/info.vue'),
       },
     ],
+  },
+  {
+    path: '/commerce/payment-settings',
+    name: 'commerce-payment-settings-legacy-redirect',
+    meta: {
+      menu: false,
+      isTab: false,
+    },
+    redirect: to => ({
+      path: '/commerce/settings',
+      query: {
+        ...to.query,
+        section: 'payment-providers',
+      },
+    }),
   },
 ];
 

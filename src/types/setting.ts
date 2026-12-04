@@ -1,5 +1,5 @@
 export type LayoutMode = 'side' | 'top' | 'mix';
-export type ThemeMode = 'light' | 'dark';
+export type ThemeMode = 'light' | 'dark' | 'system';
 export type ContentWidthMode = 'fluid' | 'fixed';
 
 export interface AppSetting {

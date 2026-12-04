@@ -1,32 +1,59 @@
 import { defineStore } from 'pinia';
-import { ElMessage } from 'element-plus';
+import { getUserInfo, loginByUsername, logout } from '@/api/user';
 import {
-  getButtons,
-  getUserInfo,
-  loginBySocial,
-  loginByUsername,
-  logout,
-  refreshToken,
-} from '@/api/user';
-import { getRoutes, getTopMenu } from '@/api/system/menu';
+  getBrowserSessionConfig,
+  loginBrowserSession,
+  refreshBrowserSession,
+  logoutBrowserSession,
+  type BrowserSessionResult,
+} from '@/api/session';
+import { finishPendingLogout, withBrowserSessionLock } from '@/utils/browserSession';
+import { verifyEmailCode } from '@/api/email';
+import { getRoutes, getTopMenu, type TopMenuGroupItem } from '@/api/system/menu';
+import { resolveResourceLink } from '@/api/resource/file';
+import { normalizeBackendRoutes } from '@/router/menu';
+import { clearDynamicRoutes } from '@/router/dynamic-router';
 import type { MenuItem } from '@/types/menu';
-import { formatMenuPaths } from '@/router/menu';
-import { removeRefreshToken, removeToken, setRefreshToken, setToken } from '@/utils/auth';
-import { encrypt } from '@/utils/sm2';
-import { getStore, removeStore, setStore } from '@/utils/store';
-import { deepClone } from '@/utils/util';
+import type { TokenResult } from '@/types/auth';
+import website from '@/config/website';
+import { removeStore, setStore } from '@/utils/store';
+import {
+  clearAuthSession,
+  createAuthSession,
+  createBrowserSession,
+  beginSessionGeneration,
+  sessionGeneration,
+  currentAuthMethod,
+  logoutIntent,
+  setLogoutIntent,
+  clearLogoutIntent,
+  getAuthSession,
+  isSessionCurrent,
+  saveAuthSession,
+  StaleSessionError,
+  subscribeAuthSession,
+  type AuthSession,
+} from '@/utils/session';
+import { BladeBusinessError, notifySessionExpired, setSessionRefreshHandler } from '@/axios';
+import { t } from '@/lang';
+import { clearOidcLogin, prepareOidcLogout } from '@/utils/oidc';
 import { useCommonStore } from './common';
 import { useTagsStore } from './tags';
 
 export interface UserInfo {
-  userId?: string | number;
+  userId?: string;
   userName?: string;
+  tenantId?: string;
   account?: string;
   avatar?: string;
   authority?: string;
   oauthId?: string | number;
-  accessToken?: string;
-  refreshToken?: string;
+  realName?: string;
+  email?: string;
+  phone?: string;
+  deptId?: string;
+  postId?: string;
+  roleId?: string;
 }
 
 export interface PermissionMap {
@@ -34,6 +61,7 @@ export interface PermissionMap {
 }
 
 export interface LoginPayload {
+  rememberLogin?: boolean;
   tenantId?: string;
   username?: string;
   password?: string;
@@ -45,258 +73,538 @@ export interface LoginPayload {
   phone?: string;
 }
 
-interface PermissionNode {
-  code?: string;
-  children?: PermissionNode[];
-}
+let refreshTask: Promise<AuthSession> | null = null;
+let refreshGeneration = '';
+let menuTask: Promise<MenuItem[]> | null = null;
+let menuTaskGroupId = '';
+let refreshTimer: ReturnType<typeof setTimeout> | undefined;
+let sessionSubscribed = false;
+let loginAttempt = 0;
+let startupTask: Promise<void> | null = null;
+let startupComplete = false;
 
-interface UserContextResponse extends UserInfo {
-  roles?: string[];
-  user?: UserInfo;
-  userInfo?: UserInfo;
-}
-
-const userInfoKeys: Array<keyof UserInfo> = [
-  'userId',
-  'userName',
-  'account',
-  'avatar',
-  'authority',
-  'oauthId',
-  'accessToken',
-  'refreshToken',
-];
-
-const normalizeUserInfo = (
-  value: object | string | number | boolean | null | undefined
-): UserInfo | null => {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
-  return userInfoKeys.some(key => Reflect.has(value, key)) ? (value as UserInfo) : null;
-};
-
-const normalizePermission = (
-  value: object | string | number | boolean | null | undefined
-): PermissionMap => {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-    ? (value as PermissionMap)
-    : {};
-};
-
-const normalizeMenu = (value: object | string | number | boolean | null | undefined) => {
-  return Array.isArray(value) ? (value as MenuItem[]) : [];
-};
-
-const getStoredString = (name: string) => {
-  const value = getStore({ name });
-  return typeof value === 'string' ? value : '';
-};
-
-const buildPermissionMap = (nodes: PermissionNode[] = []) => {
-  const permission: PermissionMap = {};
-  const collect = (list: PermissionNode[]) => {
-    list.forEach(node => {
-      if (node.children?.length) {
-        collect(node.children);
-      } else if (node.code) {
-        permission[node.code] = true;
-      }
-    });
-  };
-  collect(nodes);
-  return permission;
+const permissionMap = (actions: string[] = []) => {
+  const result: PermissionMap = {};
+  actions.forEach(action => {
+    if (typeof action === 'string' && action) result[action] = true;
+  });
+  return result;
 };
 
 export const useUserStore = defineStore('user', {
-  state: () => ({
-    userInfo: normalizeUserInfo(getStore({ name: 'userInfo' })),
-    permission: normalizePermission(getStore({ name: 'permission' })),
-    roles: [] as string[],
-    menu: normalizeMenu(getStore({ name: 'menu' })),
-    menuAll: normalizeMenu(getStore({ name: 'menuAll' })),
-    token: getStoredString('token'),
-    refreshToken: getStoredString('refreshToken'),
-  }),
+  state: () => {
+    const session = getAuthSession();
+    return {
+      userInfo: null as UserInfo | null,
+      permission: {} as PermissionMap,
+      roles: [] as string[],
+      menu: [] as MenuItem[],
+      menuAll: [] as MenuItem[],
+      topMenuGroups: [] as TopMenuGroupItem[],
+      activeTopMenuId: '',
+      menusLoaded: false,
+      token: session?.accessToken || '',
+      refreshToken: session?.refreshToken || '',
+      tenantId: session?.tenantId || '',
+      expiresAt: session?.expiresAt || 0,
+      sessionGeneration: session?.generation || '',
+      sessionNotice: '' as '' | 'expired' | 'unavailable',
+    };
+  },
   getters: {
     hasUserInfo: state => state.userInfo !== null,
-    isAdmin: state => state.userInfo?.authority?.includes('admin') ?? false,
+    isAdmin: state =>
+      state.roles.some(role => ['admin', 'administrator'].includes(role.toLowerCase())),
   },
   actions: {
-    setTokenValue(token: string) {
-      this.token = token;
-      setToken(token);
-      setStore({ name: 'token', content: token });
-    },
-    setRefreshTokenValue(token: string) {
-      this.refreshToken = token;
-      setRefreshToken(token);
-      setStore({ name: 'refreshToken', content: token });
-    },
-    setUserInfo(userInfo: UserInfo | null) {
-      this.userInfo = userInfo;
-      if (userInfo) {
-        setStore({ name: 'userInfo', content: userInfo });
-      } else {
-        removeStore({ name: 'userInfo' });
+    async EnsureSession() {
+      this.ensureSessionHooks();
+      if (startupComplete || currentAuthMethod() === 'oidc') return;
+      if (startupTask) return startupTask;
+      const task = (async () => {
+        if (!navigator.locks) {
+          startupComplete = true;
+          return;
+        }
+        await withBrowserSessionLock(async () => {
+          if (logoutIntent()) {
+            await finishPendingLogout();
+            startupComplete = true;
+            return;
+          }
+          const config = await getBrowserSessionConfig();
+          if (!config.data.data.enabled) {
+            startupComplete = true;
+            return;
+          }
+          const generation = sessionGeneration() || beginSessionGeneration();
+          try {
+            const response = await refreshBrowserSession();
+            if (generation !== sessionGeneration() || logoutIntent()) throw new StaleSessionError();
+            saveAuthSession(createBrowserSession(response.data.data, generation));
+          } catch (error) {
+            if (error instanceof BladeBusinessError && [401, 40001, 40002].includes(error.code)) {
+              this.sessionNotice = error.code === 40001 ? 'expired' : '';
+              this.clearSession(false);
+            } else {
+              // 无法确认轮换结果时不自动重放旧 Cookie；恢复联网后先撤销，再完整认证。
+              setLogoutIntent('pending');
+              this.clearSession();
+              throw new Error(t('errors.auth.sessionUnavailable'));
+            }
+          }
+          startupComplete = true;
+        });
+      })();
+      startupTask = task;
+      try {
+        await task;
+      } catch (error) {
+        this.sessionNotice = 'unavailable';
+        throw error;
+      } finally {
+        if (startupTask === task) startupTask = null;
       }
+    },
+    ensureSessionHooks() {
+      setSessionRefreshHandler(async () => {
+        await this.RefreshToken();
+      });
+      if (sessionSubscribed) return;
+      sessionSubscribed = true;
+      subscribeAuthSession((session, external) => {
+        const changed = this.sessionGeneration !== (session?.generation || '');
+        if (external && changed) ++loginAttempt;
+        this.applySession(session);
+        // 另一标签页更换身份时重建整个页面，清除仍驻留组件的数据和请求。
+        if (external) window.location.reload();
+      });
+      this.applySession(getAuthSession());
+    },
+    clearViewState() {
+      this.userInfo = null;
+      this.permission = {};
+      this.roles = [];
+      this.menu = [];
+      this.menuAll = [];
+      this.topMenuGroups = [];
+      this.activeTopMenuId = '';
+      this.menusLoaded = false;
+      menuTask = null;
+      menuTaskGroupId = '';
+      clearDynamicRoutes();
+      ['userInfo', 'permission', 'menu', 'menuAll'].forEach(name => {
+        removeStore({ name });
+        removeStore({ name, type: 'session' });
+      });
+      useTagsStore().resetTags();
+      useCommonStore().clearLock();
+    },
+    applySession(session: AuthSession | null) {
+      if (this.sessionGeneration !== (session?.generation || '')) this.clearViewState();
+      this.token = session?.accessToken || '';
+      this.refreshToken = session?.refreshToken || '';
+      this.tenantId = session?.tenantId || '';
+      this.expiresAt = session?.expiresAt || 0;
+      this.sessionGeneration = session?.generation || '';
+      this.scheduleRefresh();
+    },
+    scheduleRefresh() {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+      const session = getAuthSession();
+      if (!session) return;
+      // 不支持Web Locks时保留尚未过期的访问能力，到期重登而不冒险重放Refresh Token。
+      const advance =
+        session.authMethod === 'browser' &&
+        navigator.locks &&
+        (session.absoluteExpiresAt || 0) - Date.now() > 30000
+          ? 30000
+          : 0;
+      const delay = Math.max(0, session.expiresAt - Date.now() - advance);
+      refreshTimer = setTimeout(() => {
+        if (!isSessionCurrent(session.generation)) return;
+        void this.RefreshToken().catch(error => {
+          if (!(error instanceof StaleSessionError) && isSessionCurrent(session.generation)) {
+            void notifySessionExpired();
+          }
+        });
+      }, Math.min(delay, 2147483647));
+    },
+    StartSessionMaintenance() {
+      this.ensureSessionHooks();
+      this.scheduleRefresh();
+    },
+    StopSessionMaintenance() {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = undefined;
+    },
+    setUserInfo(user: UserInfo | null) {
+      this.userInfo = user;
+      if (user) setStore({ name: 'userInfo', content: user, type: 'session' });
+      else removeStore({ name: 'userInfo' });
     },
     setRoles(roles: string[]) {
       this.roles = Array.isArray(roles) ? roles : [];
     },
     setMenu(menu: MenuItem[]) {
       this.menu = menu;
-      setStore({ name: 'menu', content: menu });
+      this.menuAll = menu;
+      setStore({ name: 'menu', content: menu, type: 'session' });
+      setStore({ name: 'menuAll', content: menu, type: 'session' });
     },
-    mergeMenuAll(menuAll: MenuItem[]) {
-      const merged = [...this.menuAll];
-      menuAll.forEach(menuItem => {
-        const index = merged.findIndex(item => item.path === menuItem.path);
-        if (index === -1) merged.push(menuItem);
-        else merged[index] = menuItem;
-      });
-      this.menuAll = merged;
-      setStore({ name: 'menuAll', content: merged });
+    mergeMenuAll(menu: MenuItem[]) {
+      // 新后端一次下发完整授权菜单，不跨身份合并历史节点。
+      this.setMenu(menu);
     },
     setPermission(permission: PermissionMap) {
       this.permission = permission;
-      if (Object.keys(permission).length > 0) {
-        setStore({ name: 'permission', content: permission, type: 'session' });
-      } else {
-        removeStore({ name: 'permission', type: 'session' });
-      }
+      setStore({ name: 'permission', content: permission, type: 'session' });
     },
-    completeLogin(data: UserInfo) {
-      if (!data.accessToken) throw new Error('登录响应缺少访问令牌');
+    async completeLogin(token: TokenResult, tenantId: string, generation = sessionGeneration()) {
+      this.sessionNotice = '';
+      const session = createAuthSession(token, tenantId, generation);
+      clearLogoutIntent();
+      saveAuthSession(session);
+      startupComplete = true;
+      await this.GetUserInfo();
+    },
+    async completeBrowserLogin(result: BrowserSessionResult, generation: string) {
+      this.sessionNotice = '';
+      if (generation !== sessionGeneration()) throw new StaleSessionError();
+      clearLogoutIntent();
+      saveAuthSession(createBrowserSession(result, generation));
+      startupComplete = true;
+      await this.GetUserInfo();
+    },
+    async CompleteOidcLogin(token: TokenResult, tenantId: string, idToken: string) {
+      this.ensureSessionHooks();
       this.clearSession();
-      this.setTokenValue(data.accessToken);
-      if (data.refreshToken) this.setRefreshTokenValue(data.refreshToken);
-      this.setUserInfo(data);
-      this.setPermission({});
-      useTagsStore().resetTags();
-      useCommonStore().clearLock();
-    },
-    async LoginByUsername(userInfo: LoginPayload = {}) {
-      const response = await loginByUsername(
-        userInfo.tenantId,
-        userInfo.username,
-        encrypt(userInfo.password),
-        userInfo.type,
-        userInfo.key,
-        userInfo.code
-      );
-      const result = response.data;
-      if (!result.success) {
-        const message = result.msg || '登录失败';
-        ElMessage.error(message);
-        throw new Error(message);
-      }
-      this.completeLogin(result.data);
-    },
-    async LoginBySocial(userInfo: LoginPayload) {
-      const response = await loginBySocial(
-        userInfo.tenantId,
-        userInfo.source,
-        userInfo.code,
-        userInfo.state
-      );
-      const result = response.data;
-      if (!result.success) {
-        const message = result.msg || '登录失败';
-        ElMessage.error(message);
-        throw new Error(message);
-      }
-      this.completeLogin(result.data);
-    },
-    async LoginByPhone(userInfo: LoginPayload) {
-      const response = await loginByUsername(userInfo.phone, userInfo.code);
-      const result = response.data;
-      if (result.success === false) {
-        const message = result.msg || '登录失败';
-        ElMessage.error(message);
-        throw new Error(message);
-      }
-      const data = result.data;
-      if (typeof data === 'string') {
-        this.clearSession();
-        this.setTokenValue(data);
-        this.setPermission({});
-        useTagsStore().resetTags();
-        useCommonStore().clearLock();
-        return;
-      }
-      this.completeLogin(data);
-    },
-    async GetUserInfo() {
+      if (!token.access_token || !idToken || !(token.expires_in > 0))
+        throw new Error(t('errors.auth.oidcResponseInvalid'));
+      const session: AuthSession = {
+        generation: beginSessionGeneration(),
+        tenantId,
+        accessToken: token.access_token,
+        refreshToken: '',
+        expiresAt: Date.now() + token.expires_in * 1000,
+        authMethod: 'oidc',
+        idToken,
+      };
+      clearLogoutIntent();
+      saveAuthSession(session);
       try {
-        const response = await getUserInfo();
-        const data = response.data.data as UserContextResponse;
-        const roles = Array.isArray(data.roles) ? data.roles : [];
-        const recoveredUser =
-          normalizeUserInfo(data.userInfo) || normalizeUserInfo(data.user) || normalizeUserInfo(data);
-        this.setRoles(roles);
-        if (recoveredUser) {
-          this.setUserInfo({ ...this.userInfo, ...recoveredUser });
-        } else if (!this.userInfo) {
-          this.setUserInfo({ authority: roles.join(',') });
-        }
-        return data;
+        await this.GetUserInfo();
       } catch (error) {
-        this.setUserInfo(null);
-        this.setRoles([]);
+        if (isSessionCurrent(session.generation)) this.clearSession();
         throw error;
       }
     },
-    async RefreshToken() {
-      const response = await refreshToken(this.refreshToken);
-      const data = response.data.data;
-      this.setTokenValue(data.accessToken);
-      this.setRefreshTokenValue(data.refreshToken);
-      this.setUserInfo(data);
-      return response.data;
+    async LoginByUsername(payload: LoginPayload = {}) {
+      this.ensureSessionHooks();
+      this.clearSession();
+      const attempt = ++loginAttempt;
+      const generation = sessionGeneration();
+      const tenantId = payload.tenantId?.trim();
+      if (!tenantId) throw new Error(t('errors.auth.tenantRequired'));
+      try {
+        await withBrowserSessionLock(async () => {
+          await finishPendingLogout();
+          const config = await getBrowserSessionConfig();
+          if (attempt !== loginAttempt || generation !== sessionGeneration())
+            throw new StaleSessionError();
+          if (config.data.data.enabled) {
+            const response = await loginBrowserSession({
+              tenantId,
+              account: payload.username?.trim() || '',
+              password: payload.password || '',
+              captchaKey: payload.key,
+              captchaCode: payload.code,
+              rememberLogin: Boolean(payload.rememberLogin && navigator.locks),
+            });
+            if (attempt !== loginAttempt || generation !== sessionGeneration()) {
+              await logoutBrowserSession();
+              throw new StaleSessionError();
+            }
+            await this.completeBrowserLogin(response.data.data, generation);
+          } else {
+            const response = await loginByUsername(
+              tenantId,
+              payload.username?.trim() || '',
+              payload.password || '',
+              payload.type,
+              payload.key,
+              payload.code
+            );
+            if (attempt !== loginAttempt || generation !== sessionGeneration())
+              throw new StaleSessionError();
+            await this.completeLogin(response.data.data, tenantId, generation);
+          }
+        }, true);
+      } catch (error) {
+        if (attempt === loginAttempt && !(error instanceof StaleSessionError)) this.clearSession();
+        throw error;
+      }
     },
-    clearSession() {
-      removeToken();
-      removeRefreshToken();
+    async LoginByEmail(
+      payload: {
+        tenantId: string;
+        email: string;
+        code: string;
+        account?: string;
+        password?: string;
+        transaction?: string;
+        rememberLogin?: boolean;
+      },
+      isContextCurrent: () => boolean = () => true
+    ) {
+      this.ensureSessionHooks();
+      this.clearSession();
+      const attempt = ++loginAttempt;
+      const generation = sessionGeneration();
+      try {
+        await withBrowserSessionLock(async () => {
+          await finishPendingLogout();
+          const config = await getBrowserSessionConfig();
+          if (attempt !== loginAttempt || generation !== sessionGeneration() || !isContextCurrent())
+            throw new StaleSessionError();
+          if (config.data.data.enabled && payload.password && payload.transaction) {
+            const response = await loginBrowserSession({
+              tenantId: payload.tenantId,
+              account: payload.account || '',
+              password: payload.password,
+              transaction: payload.transaction,
+              emailCode: payload.code,
+              rememberLogin: Boolean(payload.rememberLogin && navigator.locks),
+            });
+            if (
+              attempt !== loginAttempt ||
+              generation !== sessionGeneration() ||
+              !isContextCurrent()
+            ) {
+              await logoutBrowserSession();
+              throw new StaleSessionError();
+            }
+            await this.completeBrowserLogin(response.data.data, generation);
+          } else {
+            const response = await verifyEmailCode(
+              'login',
+              payload.tenantId,
+              payload.email,
+              payload.code,
+              {
+                account: payload.account,
+                password: payload.password,
+                transaction: payload.transaction,
+              }
+            );
+            if (
+              attempt !== loginAttempt ||
+              generation !== sessionGeneration() ||
+              !isContextCurrent()
+            )
+              throw new StaleSessionError();
+            if (!response.data.data.token) throw new Error(t('errors.auth.emailResponseInvalid'));
+            await this.completeLogin(response.data.data.token, payload.tenantId, generation);
+          }
+        }, true);
+      } catch (error) {
+        if (attempt === loginAttempt && !(error instanceof StaleSessionError)) this.clearSession();
+        throw error;
+      }
+    },
+    async LoginBySocial(_payload: LoginPayload) {
+      throw new Error(t('errors.auth.socialLoginDisabled'));
+    },
+    async LoginByPhone(_payload: LoginPayload) {
+      throw new Error(t('errors.auth.phoneLoginDisabled'));
+    },
+    async GetUserInfo() {
+      this.ensureSessionHooks();
+      const session = getAuthSession();
+      if (!session) throw new StaleSessionError();
+      const response = await getUserInfo();
+      if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
+      const { user, roles, permissions } = response.data.data;
+      if (!user || user.tenant_id !== session.tenantId || user.status !== 1) {
+        throw new Error(t('errors.auth.userOrTenantInvalid'));
+      }
+      let resolvedAvatar = user.avatar || '';
+      if (resolvedAvatar) {
+        try {
+          resolvedAvatar = await resolveResourceLink(resolvedAvatar);
+        } catch {
+          resolvedAvatar = user.avatar || '';
+        }
+      }
+      if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
+      this.setRoles(roles || []);
+      this.setUserInfo({
+        userId: user.id,
+        userName: user.name,
+        tenantId: user.tenant_id,
+        account: user.account,
+        avatar: resolvedAvatar,
+        realName: user.real_name,
+        email: user.email,
+        phone: user.phone,
+        deptId: user.dept_id,
+        postId: user.post_id,
+        roleId: user.role_id,
+        authority: this.roles.join(','),
+      });
+      this.setPermission(permissionMap(permissions));
+      return response.data.data;
+    },
+    async RefreshToken(): Promise<AuthSession> {
+      this.ensureSessionHooks();
+      const initial = getAuthSession();
+      if (!initial) throw new StaleSessionError();
+      if (initial.authMethod !== 'browser') throw new Error(t('errors.auth.sessionExpiredRelogin'));
+      if (refreshTask && refreshGeneration === initial.generation) return refreshTask;
+      const task = withBrowserSessionLock(async () => {
+        if (!isSessionCurrent(initial.generation) || logoutIntent()) throw new StaleSessionError();
+        const response = await refreshBrowserSession();
+        if (!isSessionCurrent(initial.generation) || logoutIntent()) throw new StaleSessionError();
+        const updated = createBrowserSession(response.data.data, initial.generation);
+        if (updated.sessionId !== initial.sessionId || updated.tenantId !== initial.tenantId)
+          throw new StaleSessionError();
+        saveAuthSession(updated);
+        return updated;
+      });
+      refreshTask = task;
+      refreshGeneration = initial.generation;
+      try {
+        return await task;
+      } catch (error) {
+        if (!(error instanceof StaleSessionError) && isSessionCurrent(initial.generation)) {
+          this.sessionNotice =
+            error instanceof BladeBusinessError && error.code === 40001 ? 'expired' : 'unavailable';
+          setLogoutIntent(
+            error instanceof BladeBusinessError && [401, 40001, 40002].includes(error.code)
+              ? 'confirmed'
+              : 'pending'
+          );
+          this.clearSession();
+        }
+        throw error;
+      } finally {
+        if (refreshTask === task) {
+          refreshTask = null;
+          refreshGeneration = '';
+        }
+      }
+    },
+    clearSession(broadcast = true) {
+      clearOidcLogin();
+      ++loginAttempt;
+      refreshTask = null;
+      refreshGeneration = '';
+      this.StopSessionMaintenance();
+      this.clearViewState();
       this.token = '';
       this.refreshToken = '';
-      this.userInfo = null;
-      this.permission = {};
-      this.roles = [];
-      this.menu = [];
-      this.menuAll = [];
-      removeStore({ name: 'token' });
-      removeStore({ name: 'refreshToken' });
-      removeStore({ name: 'userInfo' });
-      removeStore({ name: 'permission', type: 'session' });
-      removeStore({ name: 'menu' });
-      removeStore({ name: 'menuAll' });
-      useTagsStore().resetTags();
-      useCommonStore().clearLock();
+      this.tenantId = '';
+      this.expiresAt = 0;
+      this.sessionGeneration = '';
+      clearAuthSession(broadcast);
     },
     async LogOut() {
-      await logout();
+      const initial = getAuthSession();
+      if (!initial) {
+        setLogoutIntent('pending');
+        this.clearSession();
+        await withBrowserSessionLock(finishPendingLogout, true);
+        return;
+      }
+      this.StopSessionMaintenance();
+      if (initial.authMethod === 'oidc') {
+        try {
+          const response = await logout(initial.accessToken, '');
+          if (!response.data.data?.revoked) throw new Error(t('errors.auth.tokenRevokeUnconfirmed'));
+          const redirect = await prepareOidcLogout(initial.accessToken, initial.idToken || '');
+          if (!isSessionCurrent(initial.generation)) throw new StaleSessionError();
+          setLogoutIntent('confirmed');
+          this.clearSession();
+          window.location.assign(redirect);
+        } finally {
+          if (isSessionCurrent(initial.generation)) this.clearSession();
+        }
+        return;
+      }
+      setLogoutIntent('pending');
       this.clearSession();
+      await withBrowserSessionLock(async () => {
+        if (initial.authMethod === 'browser') {
+          const response = await logoutBrowserSession(initial.accessToken);
+          if (!response.data.data.revoked)
+            throw new Error(t('errors.auth.sessionRevokeUnconfirmed'));
+        } else {
+          const response = await logout(initial.accessToken, '');
+          if (!response.data.data?.revoked) throw new Error(t('errors.auth.tokenRevokeUnconfirmed'));
+        }
+        setLogoutIntent('confirmed');
+      }, true);
     },
     async FedLogOut() {
+      setLogoutIntent('confirmed');
       this.clearSession();
     },
     async GetTopMenu() {
-      const response = await getTopMenu();
-      return response.data.data || [];
+      this.ensureSessionHooks();
+      const session = getAuthSession();
+      if (!session) throw new StaleSessionError();
+      try {
+        const response = await getTopMenu();
+        if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
+        this.topMenuGroups = Array.isArray(response.data.data) ? response.data.data : [];
+      } catch (error) {
+        if (error instanceof StaleSessionError) throw error;
+        this.topMenuGroups = [];
+      }
+      if (
+        this.activeTopMenuId &&
+        !this.topMenuGroups.some(group => group.id === this.activeTopMenuId)
+      ) {
+        this.activeTopMenuId = '';
+      }
+      return this.topMenuGroups;
     },
     async GetMenu(topMenuId?: string | number) {
-      const response = await getRoutes(topMenuId === undefined ? undefined : String(topMenuId));
-      const menu = deepClone(response.data.data || []) as MenuItem[];
-      menu.forEach(menuItem => formatMenuPaths(menuItem, true));
-      this.setMenu(menu);
-      this.mergeMenuAll(menu);
-      void this.GetButtons().catch(() => undefined);
-      return menu;
+      this.ensureSessionHooks();
+      const targetGroupId =
+        topMenuId != null && String(topMenuId).trim() && String(topMenuId).trim() !== '0'
+          ? String(topMenuId).trim()
+          : '';
+      if (this.menusLoaded && targetGroupId === this.activeTopMenuId) return this.menu;
+      if (menuTask && menuTaskGroupId === targetGroupId) return menuTask;
+      const session = getAuthSession();
+      if (!session) throw new StaleSessionError();
+      const task = (async () => {
+        const response = await getRoutes(targetGroupId || undefined);
+        if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
+        const data = response.data.data;
+        const menu = normalizeBackendRoutes(data.routes || []);
+        this.activeTopMenuId = targetGroupId;
+        this.setMenu(menu);
+        this.setPermission(permissionMap(data.buttons));
+        this.menusLoaded = true;
+        return menu;
+      })();
+      menuTask = task;
+      menuTaskGroupId = targetGroupId;
+      try {
+        return await task;
+      } finally {
+        if (menuTask === task) {
+          menuTask = null;
+          menuTaskGroupId = '';
+        }
+      }
     },
     async GetButtons() {
-      this.setPermission({});
-      const response = await getButtons();
-      const nodes = Array.isArray(response.data.data) ? response.data.data : [];
-      this.setPermission(buildPermissionMap(nodes));
+      if (!this.menusLoaded) await this.GetMenu();
+      return this.permission;
     },
   },
 });

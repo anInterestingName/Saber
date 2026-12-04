@@ -7,9 +7,9 @@ const setting: AppSetting = {
   theme: 'light',
   colorPrimary: '#1677ff',
   layout: 'mix',
-  contentWidth: 'fluid',
+  contentWidth: 'fixed',
   sidebar: 'vertical',
-  tag: true,
+  tag: false,
   debug: false,
   collapse: true,
   search: false,
@@ -20,22 +20,27 @@ const setting: AppSetting = {
 
 export default {
   title: 'staratlas',
-  logo: '星',
+  logo: 'S',
   key: 'saber', //配置主键,目前用于存储
-  indexTitle: '星图 staratlas',
+  indexTitle: 'staratlas',
   clientId: 'saber', // 客户端id
   clientSecret: 'saber_secret', // 客户端密钥
   tenantMode: true, // 是否开启租户模式
-  captchaMode: false, // 是否开启验证码模式
-  tokenTime: 3000, //token过期时间
+  loginTenantVisible: false, // 登录与注册入口隐藏租户选择，沿用配置或既有认证上下文
+  captchaMode: true, // 新认证中心强制图形验证码
+  defaultTenantId: '000000', // 未登录时使用的默认租户
+  tokenTime: 3000, // 历史配置；新会话刷新以expires_in为准
   Authorization: 'Blade-Auth',
   //http的status默认放行不才用统一处理的,
   statusWhiteList: [],
   //配置首页不可关闭
   setting,
   firstPage: {
-    name: '首页',
+    name: 'dashboard',
     path: '/wel/index',
+    meta: {
+      i18n: 'dashboard',
+    },
   },
   //配置菜单的属性
   menu: {

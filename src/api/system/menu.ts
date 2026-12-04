@@ -1,6 +1,7 @@
 import request from '@/axios';
 import type { BladeResponse } from '@/types/option';
 import type { TreeKey, TreeNode } from '@/types/tree';
+import type { BackendMenuRoutes } from '@/types/menu';
 
 export const getList = <T extends TreeNode>(params: object) =>
   request<BladeResponse<T[]>>({
@@ -56,15 +57,28 @@ export const getLazyMenuList = <T extends TreeNode = TreeNode>(
     },
   });
 
-export const getTopMenu = () =>
-  request({
-    url: '/blade-system/menu/top-menu',
-    method: 'get',
-  });
+export interface TopMenuGroupItem {
+  id: string;
+  tenant_id?: string;
+  code: string;
+  name: string;
+  source: string;
+  path: string;
+  sort: number;
+}
 
-export const getRoutes = (topMenuId: string) =>
-  request({
+export const getRoutes = (topMenuId?: string | number) =>
+  request<BladeResponse<BackendMenuRoutes>>({
     url: '/blade-system/menu/routes',
     method: 'get',
-    params: { topMenuId },
+    params:
+      topMenuId != null && String(topMenuId).trim() && String(topMenuId).trim() !== '0'
+        ? { topMenuId: String(topMenuId).trim() }
+        : undefined,
+  });
+
+export const getTopMenu = () =>
+  request<BladeResponse<TopMenuGroupItem[]>>({
+    url: '/blade-system/menu/top-menu',
+    method: 'get',
   });

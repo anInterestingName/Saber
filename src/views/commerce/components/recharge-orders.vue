@@ -1,0 +1,423 @@
+<template>
+  <search-panel :model="filters" :loading="loading" @search="search(filters)" @reset="resetSearch">
+    <el-col :xs="24" :md="6">
+      <el-form-item :label="t('commerce.recharge.buyerId')">
+        <el-input v-model.trim="filters.buyer_id" maxlength="19" clearable />
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :md="6">
+      <el-form-item :label="t('commerce.recharge.merchantOrderNo')">
+        <el-input v-model.trim="filters.merchant_order_no" maxlength="32" clearable />
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :md="6">
+      <el-form-item :label="t('commerce.recharge.paymentState')">
+        <el-select v-model="filters.payment_state" clearable>
+          <el-option
+            v-for="state in paymentStates"
+            :key="state"
+            :value="state"
+            :label="t(`commerce.recharge.paymentStateName.${state}`)"
+          />
+        </el-select>
+      </el-form-item>
+    </el-col>
+  </search-panel>
+
+  <list-panel :title="t('commerce.recharge.adminTitle')">
+    <el-table v-loading="loading" :data="data" :row-key="(row: AdminRechargeOrder) => row.order.id">
+      <el-table-column :label="t('commerce.recharge.orderId')" min-width="160">
+        <template #default="{ row }">
+          <el-button type="primary" link class="saber-mono" @click="openOrder(row.order.id)">{{
+            row.order.id
+          }}</el-button>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('commerce.recharge.buyerId')" min-width="140">
+        <template #default="{ row }">
+          <span class="saber-mono">{{ row.buyer_id }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column
+        prop="order.package_name"
+        :label="t('commerce.payment.name')"
+        min-width="140"
+      />
+      <el-table-column :label="t('commerce.payment.price')" min-width="100">
+        <template #default="{ row }">
+          <span class="saber-mono">{{ formatRechargeMoney(row.order.amount_fen) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('commerce.payment.points')" min-width="110">
+        <template #default="{ row }">
+          <span class="saber-mono">{{ formatPoints(row.order.points) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('common.status')" min-width="150">
+        <template #default="{ row }">{{ status(row.order) }}</template>
+      </el-table-column>
+      <el-table-column :label="t('commerce.myAssets.createdAt')" min-width="175">
+        <template #default="{ row }">
+          <span class="saber-mono">{{ formatDateTime(row.order.created_at) }}</span>
+        </template>
+      </el-table-column>
+    </el-table>
+    <template v-if="page.total > page.pageSize || page.currentPage > 1" #footer>
+      <list-pagination
+        :current-page="page.currentPage"
+        :page-size="page.pageSize"
+        :total="page.total"
+        @change="paginate"
+      />
+    </template>
+  </list-panel>
+
+  <detail-drawer
+    v-model="drawer"
+    :title="t('commerce.recharge.receipt')"
+    size="lg"
+    :loading="detailLoading"
+    :failed="detailFailed"
+    @retry="loadOrder(orderId)"
+  >
+    <template v-if="order">
+      <detail-section :title="t('commerce.recharge.receipt')" :columns="2">
+        <field-value
+          :label="t('commerce.recharge.orderId')"
+          :value="order.order.id"
+          mono
+          copyable
+        />
+        <field-value :label="t('commerce.recharge.buyerId')" :value="order.buyer_id" mono />
+        <field-value :label="t('commerce.payment.merchant')" :value="order.merchant_id" mono />
+        <field-value
+          :label="t('commerce.payment.channel')"
+          :value="t(`commerce.payment.channelName.${order.channel}`)"
+        />
+        <field-value
+          :label="t('commerce.recharge.merchantOrderNo')"
+          :value="order.merchant_order_no"
+          mono
+          copyable
+        />
+        <field-value
+          :label="t('commerce.recharge.channelTradeNo')"
+          :value="order.channel_trade_no"
+          mono
+        />
+        <field-value
+          :label="t('commerce.payment.price')"
+          :value="formatRechargeMoney(order.order.amount_fen)"
+          mono
+        />
+        <field-value
+          :label="t('commerce.payment.points')"
+          :value="formatPoints(order.order.points)"
+          mono
+        />
+        <field-value :label="t('common.status')" :value="status(order.order)" />
+        <field-value
+          :label="t('commerce.recharge.creditEntry')"
+          :value="order.order.credit_entry_id"
+          mono
+        />
+        <field-value
+          v-if="order.credit_failure_code"
+          :label="t('commerce.recharge.failure')"
+          :value="failure(order.credit_failure_code)"
+        />
+      </detail-section>
+      <detail-section
+        v-for="refund in order.refunds"
+        :key="refund.id"
+        :title="t('commerce.recharge.refund')"
+        :columns="2"
+      >
+        <field-value
+          :label="t('commerce.recharge.refundNo')"
+          :value="refund.merchant_refund_no"
+          mono
+        />
+        <field-value
+          :label="t('commerce.recharge.channelRefundNo')"
+          :value="refund.channel_refund_no"
+          mono
+        />
+        <field-value
+          :label="t('common.status')"
+          :value="t(`commerce.recharge.status.refund-${refund.state}`)"
+        />
+        <field-value
+          :label="t('commerce.recharge.heldPoints')"
+          :value="formatPoints(refund.held_points)"
+          mono
+        />
+        <field-value :label="t('commerce.recharge.holdEntry')" :value="refund.hold_entry_id" mono />
+        <field-value
+          :label="t('commerce.recharge.releaseEntry')"
+          :value="refund.release_entry_id"
+          mono
+        />
+        <field-value :label="t('commerce.recharge.reason')" :value="refund.reason" />
+        <field-value
+          v-if="refund.failure_code"
+          :label="t('commerce.recharge.failure')"
+          :value="failure(refund.failure_code)"
+        />
+      </detail-section>
+    </template>
+    <template v-if="order" #footer>
+      <el-button :loading="detailLoading" @click="loadOrder(orderId)">{{
+        t('common.refresh')
+      }}</el-button>
+      <el-tooltip
+        v-if="showRefundAction && isEpayOrder"
+        :content="t('commerce.recharge.epayRefundUnsupported')"
+        placement="top"
+      >
+        <span class="recharge-orders__disabled-action">
+          <el-button type="danger" disabled>
+            {{ t('commerce.recharge.refund') }}
+          </el-button>
+        </span>
+      </el-tooltip>
+      <el-button v-else-if="canSubmitRefund" type="danger" @click="openRefund">
+        {{ t(reviewRefund ? 'commerce.recharge.retryRefund' : 'commerce.recharge.refund') }}
+      </el-button>
+    </template>
+  </detail-drawer>
+
+  <app-dialog
+    v-model="refundOpen"
+    :title="t(reviewRefund ? 'commerce.recharge.retryRefund' : 'commerce.recharge.refund')"
+    :submitting="saving"
+    size="sm"
+    destroy-on-close
+  >
+    <el-alert
+      v-if="order"
+      :title="
+        t('commerce.recharge.refundHint', {
+          amount: formatRechargeMoney(order.order.amount_fen),
+          points: formatPoints(order.order.points),
+        })
+      "
+      type="warning"
+      show-icon
+      :closable="false"
+    />
+    <el-alert v-if="submitError" :title="submitError" type="warning" show-icon :closable="false" />
+    <el-form ref="form" :model="draft" :rules="rules" label-position="top">
+      <el-form-item :label="t('commerce.recharge.reason')" prop="reason">
+        <el-input
+          v-model="draft.reason"
+          :disabled="Boolean(draft.request_id)"
+          type="textarea"
+          maxlength="500"
+          show-word-limit
+        />
+      </el-form-item>
+    </el-form>
+    <template #footer="{ cancel }">
+      <el-button :disabled="saving" @click="cancel">{{ t('common.cancel') }}</el-button>
+      <el-button type="danger" :loading="saving" :disabled="saving" @click="submitRefund">
+        {{ t('commerce.recharge.confirmRefund') }}
+      </el-button>
+    </template>
+  </app-dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { ElMessage, type FormInstance } from 'element-plus';
+import { useI18n } from 'vue-i18n';
+import {
+  getAdminRecharge,
+  getAdminRecharges,
+  refundRecharge,
+  type AdminRechargeOrder,
+  type AdminRechargeQuery,
+  type RechargeOrder,
+  type RechargePaymentState,
+  type RefundRechargeInput,
+} from '@/api/commerce/payment';
+import { BladeBusinessError } from '@/axios';
+import AppDialog from '@/components/app-dialog/main.vue';
+import DetailDrawer from '@/components/detail-drawer/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import ListPagination from '@/components/list-pagination/main.vue';
+import ListPanel from '@/components/list-panel/main.vue';
+import SearchPanel from '@/components/search-panel/main.vue';
+import { usePagedList } from '@/composables/usePagedList';
+import { useRemoteDetail } from '@/composables/useRemoteDetail';
+import { useUserStore } from '@/store/user';
+import type { PaginationChange } from '@/types/list';
+import { getAuthSession, isSessionCurrent } from '@/utils/session';
+import { formatRechargeMoney, rechargeStatus } from '../rechargePresentation';
+import { formatDateTime, formatPoints } from '../selfServicePresentation';
+
+const emit = defineEmits<{
+  'update:loading': [loading: boolean];
+}>();
+
+const { t, te } = useI18n();
+const user = useUserStore();
+const canRefund = computed(() => user.permission['commerce:payment:refund'] === true);
+const paymentStates: RechargePaymentState[] = ['CREATED', 'UNKNOWN', 'PENDING', 'PAID', 'CLOSED'];
+const emptyFilters = (): AdminRechargeQuery => ({
+  buyer_id: '',
+  merchant_order_no: '',
+  payment_state: '',
+});
+const filters = ref(emptyFilters());
+const { data, page, loading, load, search, changePage, changeSize } = usePagedList({
+  fetcher: getAdminRecharges,
+  createInitialQuery: emptyFilters,
+  resolveResponse: response => ({ records: response.records, total: Number(response.total) }),
+});
+const resetSearch = () => {
+  filters.value = emptyFilters();
+  return search(filters.value);
+};
+const paginate = ({ currentPage, pageSize }: PaginationChange) =>
+  pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
+const status = (row: RechargeOrder) => t(`commerce.recharge.status.${rechargeStatus(row)}`);
+const failure = (code: string) =>
+  te(`commerce.recharge.failureName.${code}`) ? t(`commerce.recharge.failureName.${code}`) : code;
+
+const drawer = ref(false);
+const orderId = ref('');
+const {
+  data: order,
+  load: loadOrder,
+  loading: detailLoading,
+  failed: detailFailed,
+} = useRemoteDetail(getAdminRecharge);
+const openOrder = (id: string) => {
+  orderId.value = id;
+  drawer.value = true;
+  void loadOrder(id);
+};
+const reviewRefund = computed(() =>
+  order.value?.refunds.find(refund => refund.state === 'NEEDS_REVIEW')
+);
+const isEpayOrder = computed(() => order.value?.channel === 'EPAY');
+const showRefundAction = computed(
+  () =>
+    canRefund.value &&
+    order.value?.order.payment_state === 'PAID' &&
+    (Boolean(reviewRefund.value?.request_id && reviewRefund.value?.reason) ||
+      (order.value.refunds.every(refund => refund.state === 'FAILED') &&
+        ['PENDING', 'CREDITED'].includes(order.value.order.credit_state)))
+);
+const canSubmitRefund = computed(() => showRefundAction.value && !isEpayOrder.value);
+
+const refundOpen = ref(false);
+const form = ref<FormInstance>();
+const saving = ref(false);
+const submitError = ref('');
+const draft = ref<RefundRechargeInput>({ recharge_id: '', reason: '', request_id: '' });
+const rules = computed(() => ({
+  reason: [{ required: true, whitespace: true, message: t('commerce.payment.required') }],
+}));
+const requestKey = (generation: string, id: string) => `commerce:refund:${generation}:${id}`;
+const isDeterministicRefundFailure = (error: object) =>
+  error instanceof BladeBusinessError &&
+  !(error.code >= 500 && error.code < 600) &&
+  error.code !== 408 &&
+  error.code !== 48201 &&
+  error.code !== 48303;
+const openRefund = () => {
+  if (!canSubmitRefund.value) return;
+  const generation = getAuthSession()?.generation;
+  if (!generation) return;
+  const id = orderId.value;
+  draft.value = {
+    recharge_id: id,
+    reason: reviewRefund.value?.reason ?? '',
+    request_id: reviewRefund.value?.request_id ?? '',
+  };
+  submitError.value = '';
+  if (!draft.value.request_id) {
+    try {
+      const saved = sessionStorage.getItem(requestKey(generation, id));
+      const previous: RefundRechargeInput = saved ? JSON.parse(saved) : null;
+      if (
+        previous?.recharge_id === id &&
+        /^[A-Za-z0-9_-]{16,128}$/.test(previous.request_id) &&
+        previous.reason
+      )
+        draft.value = previous;
+    } catch {
+      submitError.value = t('commerce.shop.sessionStorageError');
+    }
+  }
+  refundOpen.value = true;
+  void nextTick(() => form.value?.clearValidate());
+};
+const submitRefund = async () => {
+  const generation = getAuthSession()?.generation;
+  if (!generation || !canSubmitRefund.value || saving.value || !form.value) return;
+  saving.value = true;
+  submitError.value = '';
+  const isRetryingReview = Boolean(reviewRefund.value?.request_id);
+  const key = requestKey(generation, draft.value.recharge_id);
+  try {
+    if (!(await form.value.validate().catch(() => false)) || !isSessionCurrent(generation)) return;
+    const payload = {
+      ...draft.value,
+      reason: draft.value.reason.trim(),
+      request_id: draft.value.request_id || crypto.randomUUID(),
+    };
+    if (!isRetryingReview) {
+      try {
+        sessionStorage.setItem(key, JSON.stringify(payload));
+        draft.value = payload;
+      } catch {
+        submitError.value = t('commerce.shop.sessionStorageError');
+        return;
+      }
+    }
+    const result = await refundRecharge(payload);
+    if (!isSessionCurrent(generation)) return;
+    try {
+      sessionStorage.removeItem(key);
+    } catch {
+      // 忽略会话存储清理异常。
+    }
+    refundOpen.value = false;
+    if (result.state === 'NEEDS_REVIEW') {
+      ElMessage.warning(t('commerce.recharge.refundNeedsReview'));
+    } else {
+      ElMessage.success(t('commerce.recharge.refundSubmitted'));
+    }
+    await Promise.all([loadOrder(payload.recharge_id), load()]);
+  } catch (cause) {
+    if (isSessionCurrent(generation)) {
+      if (isDeterministicRefundFailure(cause) && !isRetryingReview) {
+        try {
+          sessionStorage.removeItem(key);
+        } catch {
+          // 忽略会话存储清理异常。
+        }
+        draft.value = { ...draft.value, request_id: '' };
+      }
+      submitError.value =
+        cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed');
+    }
+  } finally {
+    saving.value = false;
+  }
+};
+
+watch(loading, value => emit('update:loading', value), { immediate: true });
+defineExpose({ refresh: load, loading });
+onMounted(load);
+</script>
+
+<style scoped>
+.recharge-orders__disabled-action {
+  display: inline-flex;
+}
+</style>

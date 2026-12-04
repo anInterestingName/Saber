@@ -6,16 +6,28 @@
 | --- | --- |
 | 需求名称 | Saber 提示词管理 |
 | 需求编号 | REQ-2026-009 |
-| 文档版本 | 0.5 |
+| 文档版本 | 0.6 |
 | 所属模块 | 资产管理、提示词草稿、预览与版本发布 |
 | 目标版本/迭代 | Saber 5.x / AI 能力第一阶段 |
 | 文档状态 | 开发中 |
 | 产品负责人 | 待指定 |
 | 技术负责人 | 待指定 |
 | 创建日期 | 2026-09-09 |
-| 最后更新日期 | 2026-09-16 |
-| 关联事项 | [需求索引](../requirements-index.md)；[详细设计 0.5](../design/DESIGN-REQ-2026-009-prompt-management.md)；[测试文档 0.5](../test/TEST-REQ-2026-009-prompt-management.md)；数据库设计不涉及 |
-| 后端基线 | SpringBlade REQ-2026-001 0.3、REQ-2026-005 0.5 及当前 blade-ai 实现 |
+| 最后更新日期 | 2026-11-09 |
+| 关联事项 | [需求索引](../requirements-index.md)；[详细设计 0.6](../design/DESIGN-REQ-2026-009-prompt-management.md)；[测试文档 0.6](../test/TEST-REQ-2026-009-prompt-management.md)；[数据库设计0.1](../database/DB-REQ-2026-009-go-blade.md) |
+| 后端基线 | go-blade Batch 4B 当前工作区；提交待创建，目标环境版本待准备 |
+
+## 当前 Go 接入基线（0.6）
+
+本节是当前执行基线；下文 SpringBlade 专属脚本、API Scope 和 Java/Feign 引用保留为历史背景，不作为本次部署步骤。当前权限使用完整 action，经 blade_role_menu 授权，Gateway 和领域服务均执行检查，不使用独立 blade_scope_api。工程检查与正式业务验收分别记录。
+
+工单 26–28。业务由 services/ai/internal 管理；Gateway 经 AI gRPC 访问，AI 经 System GetUser RPC 查询实时身份、权限和 data_scope_types，禁止直接读取系统服务业务表。ALL 可管理本租户全部数据；其余有效范围保守收敛为 OWN。SYSTEM 及保留策略编码还需 ai:prompt:system-manage 与 ALL。
+
+普通模式只保存草稿；自动模式须发布权限及说明，并在单事务保存和发布。draftRevision 从 1 递增，lockVersion 从 0 递增，所有写操作使用锁版本比较，不自动重试。发布生成不可变快照；回滚从同提示词非当前历史版本生成 V(n+1)，保留当前草稿并置 draftDirty，停用时回滚恢复已发布状态。历史快照不被改写，摘要包含类型和内容边界。
+
+回滚确认并列展示当前生效内容和目标内容；冲突时保留说明，可加载最新状态后核对。异步表单校验后再次检查提交锁。变量键和 JSON 类型原样传递，默认值、必填、类型、长度、未声明变量和非递归替换由服务端校验；不调用模型。
+
+数据库与发布步骤见[数据库设计](../database/DB-REQ-2026-009-go-blade.md)。正式业务用例仍全部未执行，使用原用例验证当前 Go 契约；13 项提示词/10 项标签用例数量不变。先准备专用双租户及最小权限角色；完成后核对 Console、Network、浅色/深色和 1440px、1024px、375px 视口。工程证据登记在后端 .scratch/frontend-microservices-integration/batch4b-execution.md。
 
 ## 2. 摘要与目标
 
@@ -324,15 +336,15 @@ stateDiagram-v2
 
 | 页面动作 | Saber 按钮码 | 后端 API Scope | 额外状态条件 |
 | --- | --- | --- | --- |
-| 查看列表、详情、版本 | `prompt_view` | `ai:prompt:view` | 无 |
-| 新增 | `prompt_add` | `ai:prompt:create` | 无 |
-| 编辑 | `prompt_edit` | `ai:prompt:edit` | `actions.editable` |
-| 复制 | `prompt_copy` | `ai:prompt:copy` | 来源详情可加载 |
-| 删除 | `prompt_delete` | `ai:prompt:delete` | `actions.removable` |
-| 预览 | `prompt_preview` | `ai:prompt:preview` | 编辑器数据可用 |
-| 发布/重新发布 | `prompt_publish` | `ai:prompt:publish` | `actions.publishable` |
-| 停用 | `prompt_disable` | `ai:prompt:disable` | `actions.disableable` |
-| 回滚 | `prompt_rollback` | `ai:prompt:rollback` | `actions.rollbackable` 且目标非当前版本 |
+| 查看列表、详情、版本 | `ai:prompt:view` | `ai:prompt:view` | 无 |
+| 新增 | `ai:prompt:create` | `ai:prompt:create` | 无 |
+| 编辑 | `ai:prompt:edit` | `ai:prompt:edit` | `actions.editable` |
+| 复制 | `ai:prompt:copy` | `ai:prompt:copy` | 来源详情可加载 |
+| 删除 | `ai:prompt:delete` | `ai:prompt:delete` | `actions.removable` |
+| 预览 | `ai:prompt:preview` | `ai:prompt:preview` | 编辑器数据可用 |
+| 发布/重新发布 | `ai:prompt:publish` | `ai:prompt:publish` | `actions.publishable` |
+| 停用 | `ai:prompt:disable` | `ai:prompt:disable` | `actions.disableable` |
+| 回滚 | `ai:prompt:rollback` | `ai:prompt:rollback` | `actions.rollbackable` 且目标非当前版本 |
 
 运行时 `ai:prompt:runtime` 只供内部业务服务使用，不生成 Saber 按钮或页面入口。前端按钮显隐不是安全边界，
 角色必须同时获得对应 `blade_menu` 按钮记录和 `blade_scope_api` 记录。
@@ -430,3 +442,5 @@ stateDiagram-v2
 | 2026-09-09 | 0.3 | 文本变量最大长度缺省统一为 255，数字/布尔清除该字段；保存成功后关闭编辑器并刷新列表 | 修复变量重开后变为 1 导致预览失败，以及保存后窗口未关闭的问题 | 提示词变量编辑、保存交互、详细设计和测试用例 | Codex |
 | 2026-09-16 | 0.4 | 对齐 SpringBlade REQ-2026-005，增加提示词类型、发布方式、自动发布保存和版本来源展示 | 后端契约新增类型、MANUAL/AUTO 与 DataScope 行为 | 提示词 API、列表、编辑器、预览、版本抽屉和测试计划 | Codex |
 | 2026-09-16 | 0.5 | 调整列表业务列为共同弹性分配宽度；查看模式回填当前发布版本变更说明并取消只读必填提示 | 用户反馈宽屏列表列宽失衡，且查看模式错误提示填写不可编辑的变更说明 | 提示词列表、查看弹窗、详细设计和测试用例 | Codex |
+
+| 2026-11-09 | 0.6 | 接入 Go Batch 4B，更新完整 action、并发与回滚规则和数据库关联；正式结果保持未执行 | Codex |

@@ -39,46 +39,221 @@
     font-size: 14px;
     background-color: var(--saber-sidebar-tip-bg);
   }
+  .el-menu {
+    --el-menu-item-height: var(--saber-nav-item-height);
+    --el-menu-sub-item-height: var(--saber-nav-sub-item-height);
+    --el-menu-base-level-padding: var(--saber-nav-item-padding-x);
+    --el-menu-level-padding: var(--saber-nav-sub-level-step);
+    --el-menu-hover-bg-color: transparent;
+    --el-menu-text-color: var(--saber-sidebar-text);
+    --el-menu-active-color: var(--saber-sidebar-text-active);
+    position: relative;
+    z-index: 1;
+  }
+
+  .el-menu:not(.el-menu--horizontal) {
+    padding: var(--saber-space-2) 0;
+  }
+
+  .saber-menu-icon {
+    flex: 0 0 auto;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: var(--saber-nav-icon-size);
+    height: var(--saber-nav-icon-size);
+    margin-right: var(--saber-nav-icon-gap);
+    font-size: var(--saber-nav-icon-size);
+    color: var(--saber-sidebar-icon);
+    transition: color var(--saber-motion-fast), transform var(--saber-motion-fast) var(--saber-nav-spring-ease);
+
+    svg {
+      width: 1em;
+      height: 1em;
+    }
+  }
+
   .el-menu-item,
   .el-sub-menu__title {
-    min-height: var(--saber-nav-item-height);
-    margin: var(--saber-space-1) var(--saber-space-2);
+    position: relative;
+    height: var(--saber-nav-item-height);
+    line-height: var(--saber-nav-item-height);
+    margin: var(--saber-nav-item-gap-y) var(--saber-nav-item-gap-x);
+    padding-right: var(--saber-nav-item-padding-x);
     border-radius: var(--saber-radius-surface);
-    transition: color var(--saber-motion-fast), background-color var(--saber-motion-fast);
+    font-size: var(--saber-font-size-base);
+    font-weight: 500;
+    color: var(--saber-sidebar-text);
+    transition:
+      color var(--saber-motion-fast),
+      background-color var(--saber-motion-fast),
+      transform var(--saber-motion-fast) var(--saber-nav-ease);
 
-    i {
-      margin-right: var(--saber-space-2);
+    > span {
+      color: inherit;
     }
-    i,
-    span {
-      color: var(--saber-sidebar-text);
-    }
+
     &:hover {
       background-color: var(--saber-sidebar-hover);
-      i,
-      span {
-        color: var(--saber-sidebar-text-active);
+      color: var(--saber-sidebar-hover-text);
+
+      .saber-menu-icon {
+        color: var(--saber-sidebar-hover-text);
+        transform: scale(1.08);
       }
     }
 
     &:focus-visible {
       box-shadow: 0 0 0 2px var(--saber-sidebar-bg), 0 0 0 4px var(--saber-focus-ring-color);
     }
+  }
 
-    &.is-active {
-      background-color: var(--saber-sidebar-active);
-      font-weight: 500;
+  .el-menu-item:active {
+    transform: scale(0.985);
+  }
 
-      i,
-      span {
-        color: var(--saber-sidebar-text-active);
+  .has-hover-pill {
+    .el-menu-item:hover:not(.is-active),
+    .el-sub-menu__title:hover {
+      background-color: transparent;
+    }
+  }
+
+  .el-sub-menu.is-active > .el-sub-menu__title {
+    color: var(--saber-sidebar-hover-text);
+
+    .saber-menu-icon {
+      color: var(--saber-sidebar-text-active);
+    }
+  }
+
+  .el-menu-item.is-active {
+    background-color: var(--saber-sidebar-active);
+    color: var(--saber-sidebar-text-active);
+    font-weight: 600;
+
+    .saber-menu-icon {
+      color: var(--saber-sidebar-text-active);
+    }
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 7px;
+      bottom: 7px;
+      width: 3px;
+      border-radius: var(--saber-nav-anchor-border-radius);
+      background-color: var(--saber-sidebar-text-active);
+      animation: saber-nav-anchor-y 200ms var(--saber-nav-spring-ease) both;
+    }
+  }
+
+  .el-menu--inline {
+    position: relative;
+    padding: var(--saber-nav-item-gap-y) 0;
+
+    &::before {
+      content: '';
+      position: absolute;
+      left: 27px;
+      top: 4px;
+      bottom: 6px;
+      width: 1px;
+      background-color: var(--saber-sidebar-guide);
+      pointer-events: none;
+    }
+
+    .el-menu-item,
+    .el-sub-menu__title {
+      height: var(--saber-nav-sub-item-height);
+      line-height: var(--saber-nav-sub-item-height);
+      font-size: var(--saber-font-size-sm);
+      font-weight: 400;
+    }
+
+    .saber-menu-icon {
+      width: var(--saber-nav-sub-icon-size);
+      height: var(--saber-nav-sub-icon-size);
+      margin-right: var(--saber-space-2);
+      font-size: var(--saber-nav-sub-icon-size);
+    }
+
+    .el-menu-item.is-active {
+      font-weight: 600;
+
+      &::before {
+        left: 19px;
+        top: 6px;
+        bottom: 6px;
+        width: 2.5px;
+        border-radius: var(--saber-radius-round);
       }
     }
   }
+
   // 展开时文案紧跟容器淡入（曲线起步快，无需等待），不再出现"文字慢半拍"的观感
   .el-menu-item span,
   .el-sub-menu__title span {
     transition: opacity 90ms linear;
+  }
+}
+
+.saber-menu-track {
+  position: relative;
+  min-height: 100%;
+}
+
+.saber-nav-pill {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  border-radius: var(--saber-radius-surface);
+  background-color: var(--saber-sidebar-hover);
+  pointer-events: none;
+  opacity: 0;
+  will-change: transform, width, height, opacity;
+  transition:
+    transform 220ms var(--saber-nav-ease),
+    width 200ms var(--saber-nav-ease),
+    height 180ms var(--saber-nav-ease),
+    opacity 130ms ease;
+
+  &.is-visible {
+    opacity: 1;
+  }
+
+  &.is-instant {
+    transition: opacity 120ms ease;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .saber-nav-pill {
+    transition: opacity 120ms ease;
+  }
+}
+
+@keyframes saber-nav-anchor-y {
+  from {
+    transform: scaleY(0.25);
+    opacity: 0;
+  }
+  to {
+    transform: scaleY(1);
+    opacity: 1;
+  }
+}
+
+@keyframes saber-nav-anchor-x {
+  from {
+    transform: translateX(-50%) scaleX(0.2);
+    opacity: 0;
+  }
+  to {
+    transform: translateX(-50%) scaleX(1);
+    opacity: 1;
   }
 }
 
@@ -135,22 +310,109 @@
   }
 }
 
-// 顶部模式的展开子菜单：面板宽度贴合内容（EP 默认 min-width: 200px 过宽），
-// 文字整体内缩，业务图标隐藏并保留展开箭头
-.el-menu--horizontal {
-  .el-menu--popup {
-    min-width: 160px;
+// 顶部模式下拉菜单与侧栏折叠弹出菜单共用方案 A 浮层规范（保留统一图标并配左侧主色锚条）
+// 清除 EP 外层 .el-popper.is-pure 自带的直角边框/背景，仅由内层 .el-menu--popup 承担圆角卡片
+.el-popper.is-pure.saber-menu-popper,
+.el-popper.is-pure:has(> .el-menu--popup-container) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  border-radius: var(--saber-nav-popup-radius);
+  box-shadow: none;
+}
+
+.el-menu--popup-container {
+  --el-menu-bg-color: transparent;
+  --el-menu-text-color: var(--saber-sidebar-text);
+  --el-menu-hover-text-color: var(--saber-sidebar-hover-text);
+  --el-menu-hover-bg-color: var(--saber-sidebar-hover);
+  --el-menu-active-color: var(--saber-sidebar-text-active);
+  --el-menu-horizontal-sub-item-height: var(--saber-nav-sub-item-height);
+}
+
+.el-menu--popup-container .el-menu--popup,
+.el-menu--popup {
+  min-width: 176px;
+  padding: var(--saber-nav-popup-padding);
+  border-radius: var(--saber-nav-popup-radius);
+  background-color: var(--saber-surface-overlay);
+  border: 1px solid var(--saber-border);
+  box-shadow: var(--saber-shadow-popover);
+
+  .el-menu-item,
+  .el-sub-menu__title {
+    position: relative;
+    height: var(--saber-nav-sub-item-height);
+    line-height: var(--saber-nav-sub-item-height);
+    margin: var(--saber-nav-item-gap-y) 0;
+    padding: 0 var(--saber-nav-item-padding-x);
+    background-color: transparent;
+    border-radius: var(--saber-radius-control);
+    font-size: var(--saber-font-size-sm);
+    color: var(--saber-sidebar-text);
+    transition: color var(--saber-motion-fast), background-color var(--saber-motion-fast);
+
+    .saber-menu-icon {
+      flex: 0 0 auto;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: var(--saber-nav-sub-icon-size);
+      height: var(--saber-nav-sub-icon-size);
+      margin-right: var(--saber-space-2);
+      font-size: var(--saber-nav-sub-icon-size);
+      color: var(--saber-sidebar-icon);
+      transition: color var(--saber-motion-fast);
+
+      svg {
+        width: 1em;
+        height: 1em;
+      }
+    }
   }
 
-  .el-menu {
-    .el-menu-item,
-    .el-sub-menu__title {
-      padding-left: var(--saber-space-5);
+  .el-menu-item:not(.is-disabled):not(.is-active):hover,
+  .el-menu-item:not(.is-disabled):not(.is-active):focus,
+  .el-sub-menu:not(.is-active) > .el-sub-menu__title:hover {
+    background-color: var(--saber-sidebar-hover);
+    color: var(--saber-sidebar-hover-text);
+
+    .saber-menu-icon {
+      color: var(--saber-sidebar-hover-text);
+    }
+  }
+
+  .el-sub-menu.is-active > .el-sub-menu__title,
+  .el-sub-menu.is-active > .el-sub-menu__title:hover {
+    color: var(--saber-sidebar-hover-text);
+    font-weight: 500;
+
+    .saber-menu-icon {
+      color: var(--saber-sidebar-text-active);
+    }
+  }
+
+  .el-menu-item.is-active,
+  .el-menu-item.is-active:hover,
+  .el-menu-item.is-active:focus {
+    background-color: var(--saber-sidebar-active);
+    color: var(--saber-sidebar-text-active);
+    font-weight: 600;
+
+    .saber-menu-icon {
+      color: var(--saber-sidebar-text-active);
     }
 
-    .el-menu-item > i:not(.el-sub-menu__icon-arrow),
-    .el-sub-menu__title > i:not(.el-sub-menu__icon-arrow) {
-      display: none;
+    &::before {
+      content: '';
+      position: absolute;
+      left: 0;
+      top: 6px;
+      bottom: 6px;
+      width: 2.5px;
+      border-radius: var(--saber-nav-anchor-border-radius);
+      background-color: var(--saber-sidebar-text-active);
+      animation: saber-nav-anchor-y 180ms var(--saber-nav-spring-ease) both;
     }
   }
 }
@@ -202,10 +464,14 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 28px;
-    height: 28px;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border: 0;
+    background: transparent;
     color: var(--saber-text-secondary);
-    border-radius: var(--el-border-radius-small);
+    font-size: 16px;
+    border-radius: var(--saber-radius-control);
     cursor: pointer;
     transition: color var(--saber-motion-fast), background-color var(--saber-motion-fast);
 
@@ -226,7 +492,8 @@
     min-width: 0;
     height: 30px;
     gap: var(--saber-space-2);
-    padding: 0;
+    padding: 0 var(--saber-space-1);
+    border-radius: var(--saber-radius-control);
 
     &:hover,
     &:focus-visible {
@@ -274,6 +541,16 @@
   min-width: 48px;
   justify-content: center;
   margin-inline: var(--saber-space-2);
+  padding: 0;
+
+  .el-menu-tooltip__trigger {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .saber-menu-icon {
+    margin-right: 0;
+  }
 }
 
 .saber-sidebar-toggle {

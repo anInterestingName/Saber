@@ -1,8 +1,8 @@
 <template>
   <page-container layout="content">
     <basic-container>
-      <h3>存储</h3>
-      <el-tag class="title">基本读写删(持久化存储) </el-tag>
+      <h3>{{ t('utilPages.store.title') }}</h3>
+      <el-tag class="title">{{ t('utilPages.store.persistentCrud') }}</el-tag>
       <div class="box">
         <el-button type="primary" @click="setItem({ name: 'username', value: 'saber' })"
           >set('username', 'saber')
@@ -16,7 +16,7 @@
           >remove('username')
         </el-button>
       </div>
-      <el-tag class="title">设置session(session存储) </el-tag>
+      <el-tag class="title">{{ t('utilPages.store.sessionSetup') }}</el-tag>
       <div class="box">
         <el-button
           type="primary"
@@ -32,15 +32,19 @@
           >remove('username')
         </el-button>
       </div>
-      <el-tag class="title">获取所有可以获得的数据 </el-tag>
+      <el-tag class="title">{{ t('utilPages.store.getAllTitle') }}</el-tag>
       <div class="box">
-        <el-button type="success" @click="getAll()">getAll(持久化存储) </el-button>
-        <el-button type="success" @click="getAll({ type: 'session' })"
-          >getAll(session存储)
+        <el-button type="success" @click="getAll()">
+          {{ t('utilPages.store.getAllPersistent') }}
         </el-button>
-        <el-button type="danger" @click="clearAll()">delAll(持久化存储) </el-button>
-        <el-button type="danger" @click="clearAll({ type: 'session' })"
-          >delAll(session存储)
+        <el-button type="success" @click="getAll({ type: 'session' })">
+          {{ t('utilPages.store.getAllSession') }}
+        </el-button>
+        <el-button type="danger" @click="clearAll()">
+          {{ t('utilPages.store.delAllPersistent') }}
+        </el-button>
+        <el-button type="danger" @click="clearAll({ type: 'session' })">
+          {{ t('utilPages.store.delAllSession') }}
         </el-button>
       </div>
     </basic-container>
@@ -48,10 +52,13 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
 import { setStore, getStore, removeStore, clearStore, getAllStore } from '@/utils/store';
 import { ElMessage } from 'element-plus';
 
 defineOptions({ name: 'store' });
+
+const { t } = useI18n();
 
 // 存储操作参数
 interface StoreParams {
@@ -68,7 +75,7 @@ const setItem = (params: StoreParams = {}) => {
     content: value,
     type: type,
   });
-  ElMessage(`设置数据 ${name} = ${value}`);
+  ElMessage(t('utilPages.store.setMessage', { name: name ?? '', value: value ?? '' }));
 };
 
 // 读取指定数据
@@ -78,27 +85,27 @@ const getItem = (params: StoreParams = {}) => {
     name: name,
     type: type,
   });
-  ElMessage(`获取数据 ${name} = ${content}`);
+  ElMessage(t('utilPages.store.getMessage', { name: name ?? '', content: String(content) }));
 };
 
 // 删除指定数据
 const delItem = (params: StoreParams = {}) => {
   const { name, type } = params;
   removeStore({ name, type });
-  ElMessage(`删除数据 ${name}`);
+  ElMessage(t('utilPages.store.delMessage', { name: name ?? '' }));
 };
 
 // 获取全部数据并打印到控制台
 const getAll = (params: StoreParams = {}) => {
   const list = getAllStore(params);
   console.log(list);
-  ElMessage(`结果已经打印到控制台`);
+  ElMessage(t('utilPages.store.printedToConsole'));
 };
 
 // 清空全部数据
 const clearAll = (params: StoreParams = {}) => {
   clearStore(params);
-  ElMessage(`清除全部数据完成`);
+  ElMessage(t('utilPages.store.clearedAll'));
 };
 </script>
 

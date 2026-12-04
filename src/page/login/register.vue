@@ -2,31 +2,58 @@
   <el-form
     ref="registerForm"
     class="login-form register-form"
-    status-icon
+    inline-message
+    :disabled="submitting || sending"
     :rules="registerRules"
     :model="registerForm"
-    label-width="0"
+    label-position="top"
     @submit.prevent="handleRegister"
   >
-    <el-form-item prop="tenantId">
-      <el-input v-model="registerForm.tenantId" :placeholder="t('login.tenantIdOptional')" autocomplete="off">
+    <el-form-item v-if="website.tenantMode && website.loginTenantVisible" prop="tenantId">
+      <el-input
+        v-model="registerForm.tenantId"
+        :placeholder="t('login.tenantIdOptional')"
+        autocomplete="off"
+      >
         <template #prefix><i class="icon-quanxian"></i></template>
       </el-input>
-      <div class="register-field-hint">{{ t('login.tenantHint', { tenant: config.defaultTenantId || '000000' }) }}</div>
+      <div class="register-field-hint">
+        {{ t('login.tenantHint', { tenant: config.defaultTenantId || '000000' }) }}
+      </div>
     </el-form-item>
-    <el-form-item prop="account">
-      <el-input v-model="registerForm.account" :placeholder="t('login.registerAccount')" autocomplete="off">
-        <template #prefix><i class="icon-yonghu"></i></template>
-      </el-input>
+    <el-form-item prop="email" :label="t('login.emailAddress')" :error="availabilityError()">
+      <el-input
+        v-model.trim="registerForm.email"
+        id="register-email"
+        name="email"
+        type="email"
+        autocomplete="email"
+        :placeholder="t('login.emailPlaceholder')"
+        @input="identityChanged('email')"
+        @blur="checkField('email')"
+      />
+      <p
+        v-if="availability.fields.email.status === 'checking'"
+        class="register-field-hint"
+        role="status"
+      >
+        {{ t('login.registrationChecking') }}
+      </p>
     </el-form-item>
     <el-form-item prop="name">
-      <el-input v-model="registerForm.name" :placeholder="t('login.nicknameOptional')" autocomplete="off">
+      <el-input
+        v-model="registerForm.name"
+        :placeholder="t('login.nicknameOptional')"
+        autocomplete="off"
+      >
         <template #prefix><i class="icon-yonghu"></i></template>
       </el-input>
     </el-form-item>
-    <el-form-item prop="password">
+    <el-form-item prop="password" :label="t('login.passwordLabel')">
       <el-input
         v-model="registerForm.password"
+        id="register-password"
+        name="new-password"
         type="password"
         show-password
         :placeholder="t('login.registerPassword')"
@@ -35,9 +62,11 @@
         <template #prefix><i class="icon-mima"></i></template>
       </el-input>
     </el-form-item>
-    <el-form-item prop="confirmPassword">
+    <el-form-item prop="confirmPassword" :label="t('login.confirmPassword')">
       <el-input
         v-model="registerForm.confirmPassword"
+        id="register-password-confirm"
+        name="confirm-password"
         type="password"
         show-password
         :placeholder="t('login.confirmPassword')"
@@ -48,21 +77,69 @@
       </el-input>
     </el-form-item>
     <el-form-item prop="captchaCode" class="login-code">
-      <el-input v-model="registerForm.captchaCode" :placeholder="t('login.code')" autocomplete="off">
+      <el-input
+        v-model="registerForm.captchaCode"
+        maxlength="4"
+        inputmode="numeric"
+        :placeholder="t('login.code')"
+        autocomplete="off"
+      >
         <template #prefix><i class="icon-yanzhengma"></i></template>
         <template #append>
-          <div class="login-code-box">
-            <img :src="registerForm.image" class="login-code-img" :alt="t('login.refreshCaptcha')" @click="refreshCode" />
-          </div>
+          <CaptchaImage
+            :src="registerForm.image"
+            :loading="captchaLoading"
+            :disabled="submitting || sending"
+            @refresh="refreshCode"
+          />
         </template>
       </el-input>
     </el-form-item>
+    <el-form-item prop="emailCode" :label="t('login.emailCodePlaceholder')">
+      <el-input
+        v-model="registerForm.emailCode"
+        name="one-time-code"
+        autocomplete="one-time-code"
+        inputmode="numeric"
+        maxlength="6"
+        :placeholder="t('login.emailCodePlaceholder')"
+      >
+        <template #append>
+          <el-button
+            :loading="sending"
+            :disabled="submitting || cooldown > 0 || captchaLoading"
+            @click="sendCode"
+          >
+            {{
+              cooldown > 0
+                ? t('login.registrationResend', { seconds: cooldown })
+                : t('login.registrationSendCode')
+            }}
+          </el-button>
+        </template>
+      </el-input>
+      <p v-if="registerForm.transaction" class="register-field-hint" role="status">
+        {{ t('login.registrationCodeAccepted') }}
+      </p>
+    </el-form-item>
     <el-form-item>
-      <el-button type="primary" :loading="submitting" class="login-submit" @click.prevent="handleRegister">
+      <el-button
+        type="primary"
+        :loading="submitting"
+        :disabled="sending || checking || !registerForm.transaction"
+        class="login-submit"
+        @click.prevent="handleRegister"
+      >
         {{ t('login.registerSubmit') }}
       </el-button>
     </el-form-item>
-    <el-button class="register-back" link type="primary" :disabled="submitting" @click="$emit('back')">
+    <el-button
+      class="register-back"
+      link
+      type="primary"
+      :disabled="submitting || sending"
+      @click="$emit('back')"
+    >
       {{ t('login.backToLogin') }}
     </el-button>
   </el-form>
@@ -72,15 +149,19 @@
 import { ElMessage, type FormInstance } from 'element-plus';
 import { defineComponent, type PropType } from 'vue';
 import { useI18n } from 'vue-i18n';
+import CaptchaImage from '@/components/captcha-image/main.vue';
 import {
   getCaptcha,
   registerUser,
+  sendRegistrationCode,
   type RegisterConfig,
   type RegisterPayload,
+  type RegistrationField,
 } from '@/api/user';
-import { encrypt } from '@/utils/sm2';
+import website from '@/config/website';
+import { useRegistrationAvailability } from '@/composables/useRegistrationAvailability';
+import { BladeBusinessError } from '@/axios';
 
-const EMPTY_IMAGE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
 const DEFAULT_TENANT_ID = '000000';
 type ValidationCallback = (error?: Error) => void;
 
@@ -88,6 +169,7 @@ const normalizeTenantId = (tenantId?: string | null) => String(tenantId || '').t
 
 export default defineComponent({
   name: 'registerForm',
+  components: { CaptchaImage },
   emits: ['back', 'success', 'submitting-change'],
   props: {
     config: {
@@ -97,44 +179,174 @@ export default defineComponent({
   },
   setup() {
     const { t } = useI18n();
-    return { t };
+    return { t, website, availability: useRegistrationAvailability() };
   },
   data() {
     return {
       submitting: false,
+      sending: false,
+      alive: true,
+      identityVersion: 0,
+      now: Date.now(),
+      deadlines: new Map<string, number>(),
+      timer: undefined as ReturnType<typeof setInterval> | undefined,
+      captchaLoading: false,
+      captchaRequest: 0,
       registerForm: {
         tenantId: normalizeTenantId(this.config.defaultTenantId) || DEFAULT_TENANT_ID,
-        account: '',
+        email: '',
+        emailCode: '',
+        transaction: '',
         name: '',
         password: '',
         confirmPassword: '',
         captchaKey: '',
         captchaCode: '',
-        image: EMPTY_IMAGE,
+        image: '',
       },
       registerRules: {
         tenantId: [{ max: 12, message: this.t('login.tenantIdRule'), trigger: 'blur' }],
-        account: [{ required: true, validator: (rule, value, callback) => this.validateAccount(value, callback), trigger: 'blur' }],
-        name: [{ max: 32, message: this.t('login.nicknameRule'), trigger: 'blur' }],
-        password: [{ required: true, validator: (rule, value, callback) => this.validatePassword(value, callback), trigger: 'blur' }],
-        confirmPassword: [{ required: true, validator: (rule, value, callback) => this.validateConfirmPassword(value, callback), trigger: 'blur' }],
-        captchaCode: [{ required: true, message: this.t('login.captchaRule'), trigger: 'blur' }],
+        email: [
+          { required: true, message: this.t('login.emailPlaceholder'), trigger: 'blur' },
+          { type: 'email', max: 254, message: this.t('login.emailInvalid'), trigger: 'blur' },
+        ],
+        emailCode: [
+          {
+            required: true,
+            pattern: /^\d{6}$/,
+            message: this.t('login.emailCodePlaceholder'),
+            trigger: 'blur',
+          },
+        ],
+        name: [{ max: 20, message: this.t('login.nicknameRule'), trigger: 'blur' }],
+        password: [
+          {
+            required: true,
+            validator: (rule, value, callback) => this.validatePassword(value, callback),
+            trigger: 'blur',
+          },
+        ],
+        confirmPassword: [
+          {
+            required: true,
+            validator: (rule, value, callback) => this.validateConfirmPassword(value, callback),
+            trigger: 'blur',
+          },
+        ],
+        captchaCode: [
+          {
+            validator: (_rule, value, callback) => this.validateCaptcha(value, callback),
+            trigger: 'blur',
+          },
+        ],
       },
     };
   },
+  computed: {
+    checking(): boolean {
+      return this.availability.fields.email.status === 'checking';
+    },
+    cooldown(): number {
+      return Math.max(0, Math.ceil(((this.deadlines.get(this.emailKey()) || 0) - this.now) / 1000));
+    },
+  },
+  watch: {
+    'registerForm.tenantId'() {
+      this.identityChanged('email');
+      this.registerForm.password = '';
+      this.registerForm.confirmPassword = '';
+    },
+  },
   created() {
     this.refreshCode();
+    this.timer = setInterval(() => {
+      this.now = Date.now();
+    }, 1000);
+  },
+  beforeUnmount() {
+    this.alive = false;
+    ++this.captchaRequest;
+    ++this.identityVersion;
+    this.availability.invalidate('email');
+    if (this.timer) clearInterval(this.timer);
+    this.clearSensitive();
   },
   methods: {
-    validateAccount(value: string, callback: ValidationCallback) {
-      const account = String(value || '').trim();
-      const min = this.config.accountMinLength || 4;
-      const max = this.config.accountMaxLength || 32;
-      if (account.length < min || account.length > max || !/^[A-Za-z0-9._-]+$/.test(account)) {
-        callback(new Error(this.t('login.accountRule', { min, max })));
+    emailKey(): string {
+      return JSON.stringify([
+        this.registerForm.tenantId,
+        this.registerForm.email.trim().toLowerCase(),
+      ]);
+    },
+    identityChanged(field: RegistrationField) {
+      ++this.identityVersion;
+      this.availability.invalidate(field);
+      this.registerForm.transaction = '';
+      this.registerForm.emailCode = '';
+    },
+    availabilityError(): string {
+      const status = this.availability.fields.email.status;
+      if (status === 'occupied') return this.t('login.registrationEmailTaken');
+      return status === 'failed' ? this.t('login.registrationCheckFailed') : '';
+    },
+    async checkField(field: RegistrationField): Promise<boolean> {
+      const form = this.$refs.registerForm as FormInstance;
+      if (!(await form.validateField(field).catch(() => false))) return false;
+      return await this.availability.check(
+        normalizeTenantId(this.registerForm.tenantId),
+        field,
+        this.registerForm.email
+      );
+    },
+    async sendCode() {
+      if (
+        this.sending ||
+        this.submitting ||
+        this.cooldown > 0 ||
+        this.captchaLoading ||
+        !this.registerForm.captchaKey
+      )
         return;
+      this.sending = true;
+      this.$emit('submitting-change', true);
+      const version = this.identityVersion;
+      const form = this.$refs.registerForm as FormInstance;
+      let requested = false;
+      try {
+        if (!(await form.validateField(['email', 'captchaCode']).catch(() => false)))
+          return;
+        if (!(await this.checkField('email'))) return;
+        if (!this.alive || version !== this.identityVersion) return;
+        requested = true;
+        const response = await sendRegistrationCode({ ...this.registerForm });
+        if (!this.alive || version !== this.identityVersion) return;
+        const result = response.data.data;
+        if (!result?.accepted || result.transaction?.length !== 64)
+          throw new Error(this.t('login.emailOperationFailed'));
+        this.registerForm.transaction = result.transaction;
+        this.registerForm.emailCode = '';
+        this.now = Date.now();
+        this.deadlines.set(
+          this.emailKey(),
+          this.now + Math.max(0, Math.min(60, result.retryAfterSeconds ?? 60)) * 1000
+        );
+      } catch (error) {
+        if (this.alive && version === this.identityVersion)
+          ElMessage.error(
+            error instanceof Error ? error.message : this.t('login.emailOperationFailed')
+          );
+      } finally {
+        if (this.alive) {
+          this.sending = false;
+          this.$emit('submitting-change', false);
+          if (requested) void this.refreshCode();
+        }
       }
-      callback();
+    },
+    validateCaptcha(value: string, callback: ValidationCallback) {
+      if ((!this.registerForm.transaction || this.sending) && !/^\d{4}$/.test(value))
+        callback(new Error(this.t('login.captchaRule')));
+      else callback();
     },
     validatePassword(value: string, callback: ValidationCallback) {
       const password = String(value || '');
@@ -145,7 +357,10 @@ export default defineComponent({
         password.length > max ||
         !/[A-Za-z]/.test(password) ||
         !/\d/.test(password) ||
-        password === String(this.registerForm.account || '').trim()
+        password.toLowerCase() ===
+          String(this.registerForm.email || '')
+            .trim()
+            .toLowerCase()
       ) {
         callback(new Error(this.t('login.passwordRule', { min, max })));
         return;
@@ -159,62 +374,80 @@ export default defineComponent({
       }
       callback();
     },
-    refreshCode() {
-      getCaptcha()
-        .then(response => {
-          const data = response.data.data;
-          this.registerForm.captchaKey = data.key;
-          this.registerForm.image = data.image;
-        })
-        .catch(() => {
-          this.registerForm.captchaKey = '';
-          this.registerForm.image = EMPTY_IMAGE;
-        });
+    async refreshCode() {
+      const request = ++this.captchaRequest;
+      this.captchaLoading = true;
+      this.registerForm.captchaKey = '';
+      this.registerForm.captchaCode = '';
+      this.registerForm.image = '';
+      try {
+        const response = await getCaptcha();
+        if (!this.alive || request !== this.captchaRequest) return;
+        const data = response.data.data;
+        if (!data?.captcha_key || !data.image) return;
+        this.registerForm.captchaKey = data.captcha_key;
+        this.registerForm.image = data.image;
+      } catch {
+        // 请求错误由统一拦截器提示，保留原位刷新入口。
+      } finally {
+        if (request === this.captchaRequest) this.captchaLoading = false;
+      }
     },
     clearSensitive(refresh = false) {
       this.registerForm.password = '';
       this.registerForm.confirmPassword = '';
       this.registerForm.captchaCode = '';
+      this.registerForm.emailCode = '';
+      this.registerForm.transaction = '';
       if (refresh) this.refreshCode();
     },
-    handleRegister() {
-      if (this.submitting) return;
+    async handleRegister() {
+      if (this.submitting || this.sending) return;
+      this.submitting = true;
+      this.$emit('submitting-change', true);
+      const version = this.identityVersion;
       const form = this.$refs.registerForm as FormInstance;
-      form.validate(async valid => {
-        if (!valid) return;
-        this.submitting = true;
-        this.$emit('submitting-change', true);
-        try {
-          const payload: RegisterPayload = {
-            tenantId: normalizeTenantId(this.registerForm.tenantId),
-            account: this.registerForm.account.trim(),
-            name: this.registerForm.name.trim(),
-            password: encrypt(this.registerForm.password),
-            confirmPassword: encrypt(this.registerForm.confirmPassword),
-            captchaKey: this.registerForm.captchaKey,
-            captchaCode: this.registerForm.captchaCode,
-          };
-          const response = await registerUser(payload);
-          const result = response.data;
-          if (!result.success) {
-            ElMessage.error(result.msg || this.t('login.registerFailed'));
-            this.clearSensitive(true);
-            return;
+      try {
+        if (!(await form.validate().catch(() => false))) return;
+        if (!(await this.checkField('email'))) return;
+        if (!this.registerForm.transaction || !this.alive || version !== this.identityVersion)
+          return;
+        const payload: RegisterPayload = {
+          tenantId: normalizeTenantId(this.registerForm.tenantId),
+          name: this.registerForm.name.trim(),
+          password: this.registerForm.password,
+          confirmPassword: this.registerForm.confirmPassword,
+          email: this.registerForm.email.trim().toLowerCase(),
+          emailCode: this.registerForm.emailCode,
+          transaction: this.registerForm.transaction,
+          captchaKey: '',
+          captchaCode: '',
+        };
+        const response = await registerUser(payload);
+        if (!this.alive || version !== this.identityVersion) return;
+        if (!response.data.success)
+          throw new Error(response.data.msg || this.t('login.registerFailed'));
+        this.clearSensitive();
+        ElMessage.success(this.t('login.registerSuccess'));
+        this.$emit('success', response.data.data);
+      } catch (error) {
+        if (this.alive && version === this.identityVersion) {
+          if (error instanceof BladeBusinessError && error.code === 40008) {
+            this.availability.invalidate('email');
+            await this.checkField('email');
           }
-          const data = result.data;
-          this.clearSensitive(false);
-          ElMessage.success(this.t('login.registerSuccess'));
-          this.$emit('success', data);
-        } catch (error) {
-          if (error?.name !== 'BladeBusinessError') {
-            ElMessage.error(error?.message || this.t('login.registerFailed'));
-          }
-          this.clearSensitive(true);
-        } finally {
+          if (!(error instanceof BladeBusinessError))
+            ElMessage.error(
+              error instanceof Error ? error.message : this.t('login.registerFailed')
+            );
+          this.registerForm.emailCode = '';
+        }
+      } finally {
+        if (this.alive) {
           this.submitting = false;
           this.$emit('submitting-change', false);
         }
-      });
+      }
     },
   },
 });

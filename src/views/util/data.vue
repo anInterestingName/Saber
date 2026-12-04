@@ -4,39 +4,41 @@
       <div class="capability-page">
         <header class="capability-page__header">
           <div>
-            <h2>平台能力矩阵</h2>
-            <p>按使用场景查看当前前端能力及适用边界。</p>
+            <h2>{{ t('utilPages.data.title') }}</h2>
+            <p>{{ t('utilPages.data.subtitle') }}</p>
           </div>
           <el-segmented v-model="activeGroup" :options="groupOptions" />
         </header>
 
         <div class="capability-page__content">
-          <section class="capability-page__table" aria-label="能力列表">
-            <el-table :data="visibleItems" row-key="name">
-              <el-table-column prop="name" label="能力名称" min-width="180" />
-              <el-table-column prop="scope" label="适用范围" min-width="260" />
-              <el-table-column label="状态" width="96" align="center">
+          <section class="capability-page__table" :aria-label="t('utilPages.data.tableAriaLabel')">
+            <el-table :data="visibleItems" row-key="id">
+              <el-table-column prop="name" :label="t('utilPages.data.colName')" min-width="180" />
+              <el-table-column prop="scope" :label="t('utilPages.data.colScope')" min-width="260" />
+              <el-table-column :label="t('utilPages.data.colStatus')" min-width="110">
                 <template #default="{ row }">
-                  <el-tag :type="statusType[row.status]" effect="light">
-                    {{ row.status }}
+                  <el-tag :type="statusType[row.status as CapabilityStatus]" effect="light">
+                    {{ t(`utilPages.data.statuses.${row.status}`) }}
                   </el-tag>
                 </template>
               </el-table-column>
             </el-table>
           </section>
 
-          <aside class="capability-page__summary" aria-label="分组摘要">
+          <aside class="capability-page__summary" :aria-label="t('utilPages.data.summaryAriaLabel')">
             <h3>{{ activeSummary.title }}</h3>
             <el-descriptions :column="1" border>
-              <el-descriptions-item label="定位">{{ activeSummary.purpose }}</el-descriptions-item>
-              <el-descriptions-item label="可用能力">
-                {{ statusCount.available }} 项
+              <el-descriptions-item :label="t('utilPages.data.purposeLabel')">
+                {{ activeSummary.purpose }}
               </el-descriptions-item>
-              <el-descriptions-item label="规划能力">
-                {{ statusCount.planned }} 项
+              <el-descriptions-item :label="t('utilPages.data.availableLabel')">
+                {{ t('utilPages.data.itemCount', { count: statusCount.available }) }}
               </el-descriptions-item>
-              <el-descriptions-item label="受限能力">
-                {{ statusCount.restricted }} 项
+              <el-descriptions-item :label="t('utilPages.data.plannedLabel')">
+                {{ t('utilPages.data.itemCount', { count: statusCount.planned }) }}
+              </el-descriptions-item>
+              <el-descriptions-item :label="t('utilPages.data.restrictedLabel')">
+                {{ t('utilPages.data.itemCount', { count: statusCount.restricted }) }}
               </el-descriptions-item>
             </el-descriptions>
             <el-alert
@@ -55,12 +57,14 @@
 
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import type { TagProps } from 'element-plus';
 
-type CapabilityGroup = '基础能力' | '协作能力' | '治理能力';
-type CapabilityStatus = '可用' | '规划' | '受限';
+type CapabilityGroup = 'basic' | 'collaboration' | 'governance';
+type CapabilityStatus = 'available' | 'planned' | 'restricted';
 
 interface CapabilityItem {
+  id: string;
   group: CapabilityGroup;
   name: string;
   scope: string;
@@ -73,95 +77,109 @@ interface CapabilitySummary {
   note: string;
 }
 
-const groupOptions: CapabilityGroup[] = ['基础能力', '协作能力', '治理能力'];
-const activeGroup = ref<CapabilityGroup>('基础能力');
-const items: CapabilityItem[] = [
+const { t } = useI18n();
+const groupOptions = computed(() => [
+  { label: t('utilPages.data.groups.basic'), value: 'basic' as const },
+  { label: t('utilPages.data.groups.collaboration'), value: 'collaboration' as const },
+  { label: t('utilPages.data.groups.governance'), value: 'governance' as const },
+]);
+const activeGroup = ref<CapabilityGroup>('basic');
+const items = computed<CapabilityItem[]>(() => [
   {
-    group: '基础能力',
-    name: '动态菜单与路由',
-    scope: '服务端菜单、站内页面、外链与标签页导航',
-    status: '可用',
+    id: 'dynamicMenu',
+    group: 'basic',
+    name: t('utilPages.data.items.dynamicMenu.name'),
+    scope: t('utilPages.data.items.dynamicMenu.scope'),
+    status: 'available',
   },
   {
-    group: '基础能力',
-    name: '响应式工作区',
-    scope: '桌面、平板和移动端管理页面',
-    status: '可用',
+    id: 'responsiveWorkspace',
+    group: 'basic',
+    name: t('utilPages.data.items.responsiveWorkspace.name'),
+    scope: t('utilPages.data.items.responsiveWorkspace.scope'),
+    status: 'available',
   },
   {
-    group: '基础能力',
-    name: '离线业务缓存',
-    scope: '需要跨会话保存业务数据的页面',
-    status: '受限',
+    id: 'offlineCache',
+    group: 'basic',
+    name: t('utilPages.data.items.offlineCache.name'),
+    scope: t('utilPages.data.items.offlineCache.scope'),
+    status: 'restricted',
   },
   {
-    group: '协作能力',
-    name: '国际化标题',
-    scope: '菜单、标签页和浏览器标题联动',
-    status: '可用',
+    id: 'i18nTitle',
+    group: 'collaboration',
+    name: t('utilPages.data.items.i18nTitle.name'),
+    scope: t('utilPages.data.items.i18nTitle.scope'),
+    status: 'available',
   },
   {
-    group: '协作能力',
-    name: '文件上传与下载',
-    scope: '使用现有认证与资源服务的业务流程',
-    status: '可用',
+    id: 'fileTransfer',
+    group: 'collaboration',
+    name: t('utilPages.data.items.fileTransfer.name'),
+    scope: t('utilPages.data.items.fileTransfer.scope'),
+    status: 'available',
   },
   {
-    group: '协作能力',
-    name: '实时协同编辑',
-    scope: '多人同时编辑同一业务记录',
-    status: '规划',
+    id: 'realtimeCollab',
+    group: 'collaboration',
+    name: t('utilPages.data.items.realtimeCollab.name'),
+    scope: t('utilPages.data.items.realtimeCollab.scope'),
+    status: 'planned',
   },
   {
-    group: '治理能力',
-    name: '按钮权限',
-    scope: '菜单按钮显示与服务端最终授权',
-    status: '可用',
+    id: 'buttonPerm',
+    group: 'governance',
+    name: t('utilPages.data.items.buttonPerm.name'),
+    scope: t('utilPages.data.items.buttonPerm.scope'),
+    status: 'available',
   },
   {
-    group: '治理能力',
-    name: '租户隔离',
-    scope: '由后端租户上下文控制的数据访问',
-    status: '可用',
+    id: 'tenantIsolation',
+    group: 'governance',
+    name: t('utilPages.data.items.tenantIsolation.name'),
+    scope: t('utilPages.data.items.tenantIsolation.scope'),
+    status: 'available',
   },
   {
-    group: '治理能力',
-    name: '客户端安全审计',
-    scope: '浏览器侧完整操作留痕与集中分析',
-    status: '规划',
+    id: 'clientAudit',
+    group: 'governance',
+    name: t('utilPages.data.items.clientAudit.name'),
+    scope: t('utilPages.data.items.clientAudit.scope'),
+    status: 'planned',
   },
-];
+]);
 
-const summaries: Record<CapabilityGroup, CapabilitySummary> = {
-  基础能力: {
-    title: '基础能力',
-    purpose: '支撑菜单导航、页面布局和通用交互。',
-    note: '示例仅展示本地数据，不会发起业务写请求。',
+const summaries = computed<Record<CapabilityGroup, CapabilitySummary>>(() => ({
+  basic: {
+    title: t('utilPages.data.summaries.basic.title'),
+    purpose: t('utilPages.data.summaries.basic.purpose'),
+    note: t('utilPages.data.summaries.basic.note'),
   },
-  协作能力: {
-    title: '协作能力',
-    purpose: '覆盖国际化、资源流转和跨角色协作场景。',
-    note: '文件能力需由现有后端资源服务与账号权限共同提供。',
+  collaboration: {
+    title: t('utilPages.data.summaries.collaboration.title'),
+    purpose: t('utilPages.data.summaries.collaboration.purpose'),
+    note: t('utilPages.data.summaries.collaboration.note'),
   },
-  治理能力: {
-    title: '治理能力',
-    purpose: '呈现权限、租户和安全边界的当前状态。',
-    note: '前端权限只控制交互入口，服务端仍是最终安全边界。',
+  governance: {
+    title: t('utilPages.data.summaries.governance.title'),
+    purpose: t('utilPages.data.summaries.governance.purpose'),
+    note: t('utilPages.data.summaries.governance.note'),
   },
-};
+}));
 
 const statusType: Record<CapabilityStatus, TagProps['type']> = {
-  可用: 'success',
-  规划: 'info',
-  受限: 'warning',
+  available: 'success',
+  planned: 'info',
+  restricted: 'warning',
 };
 
-const visibleItems = computed(() => items.filter(item => item.group === activeGroup.value));
-const activeSummary = computed(() => summaries[activeGroup.value]);
+const visibleItems = computed(() => items.value.filter(item => item.group === activeGroup.value));
+const activeSummary = computed(() => summaries.value[activeGroup.value]);
 const statusCount = computed(() => ({
-  available: visibleItems.value.filter(item => item.status === '可用').length,
-  planned: visibleItems.value.filter(item => item.status === '规划').length,
-  restricted: visibleItems.value.filter(item => item.status === '受限').length,
+  available: visibleItems.value.filter(item => item.status === 'available').length,
+  planned: visibleItems.value.filter(item => item.status === 'planned').length,
+  restricted: visibleItems.value.filter(item => item.status === 'restricted').length,
 }));
 </script>
 

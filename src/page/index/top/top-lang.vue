@@ -8,8 +8,12 @@
     <i v-else class="icon-zhongyingwen"></i>
     <template #dropdown>
       <el-dropdown-menu>
-        <el-dropdown-item :disabled="language === 'zh-cn'" command="zh-cn">中文</el-dropdown-item>
-        <el-dropdown-item :disabled="language === 'en'" command="en">English</el-dropdown-item>
+        <el-dropdown-item :disabled="language === 'zh-cn'" command="zh-cn">{{
+          $t('layout.langZh')
+        }}</el-dropdown-item>
+        <el-dropdown-item :disabled="language === 'en'" command="en">{{
+          $t('layout.langEn')
+        }}</el-dropdown-item>
       </el-dropdown-menu>
     </template>
   </el-dropdown>
@@ -36,7 +40,9 @@ export default {
       tag: store => store.currentTag,
     }),
     languageLabel() {
-      return this.language === 'en' ? 'English' : '简体中文';
+      return this.language === 'en'
+        ? this.$t('layout.langEnLabel')
+        : this.$t('layout.langZhLabel');
     },
   },
   props: {

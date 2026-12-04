@@ -1,5 +1,6 @@
 import type { App } from 'vue';
 import type { Pinia } from 'pinia';
+import { t } from '@/lang';
 import { useLogsStore } from '@/store/logs';
 
 export const createErrorPlugin = (pinia: Pinia) => ({
@@ -14,7 +15,7 @@ export const createErrorPlugin = (pinia: Pinia) => ({
         info,
       });
       if (import.meta.env.DEV) {
-        console.group('>>>>>> 错误信息 >>>>>>');
+        console.group(t('errors.consoleGroup'));
         console.log(info);
         console.log(error);
         console.groupEnd();

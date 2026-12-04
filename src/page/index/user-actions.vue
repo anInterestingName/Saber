@@ -1,58 +1,124 @@
 <template>
   <div class="nav-user-actions" :class="`nav-user-actions--${placement}`">
     <div class="nav-user-actions__tools">
-      <el-tooltip v-if="setting.lock" content="锁屏" :placement="tooltipPlacement">
+      <el-tooltip :content="searchTooltip" :placement="tooltipPlacement">
+        <button
+          type="button"
+          class="nav-user-actions__tool"
+          :aria-label="t('layout.searchTitle')"
+          @click="openSearch"
+        >
+          <el-icon><Search /></el-icon>
+        </button>
+      </el-tooltip>
+      <el-tooltip
+        :content="t(isDark ? 'login.switchToLight' : 'login.switchToDark')"
+        :placement="tooltipPlacement"
+      >
+        <button
+          type="button"
+          class="nav-user-actions__tool"
+          :aria-label="t(isDark ? 'login.switchToLight' : 'login.switchToDark')"
+          @click="toggleTheme"
+        >
+          <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
+        </button>
+      </el-tooltip>
+      <el-tooltip v-if="setting.lock" :content="t('layout.lockTooltip')" :placement="tooltipPlacement">
         <div class="nav-user-actions__tool">
           <top-lock />
         </div>
       </el-tooltip>
-      <el-tooltip content="切换语言" :placement="tooltipPlacement">
+      <el-tooltip :content="t('navbar.language')" :placement="tooltipPlacement">
         <div class="nav-user-actions__tool">
           <top-lang />
         </div>
       </el-tooltip>
-      <el-tooltip v-if="setting.debug" content="错误日志" :placement="tooltipPlacement">
+      <el-tooltip v-if="setting.debug" :content="t('layout.logsTitle')" :placement="tooltipPlacement">
         <div class="nav-user-actions__tool">
           <top-logs />
         </div>
       </el-tooltip>
+      <div class="nav-user-actions__tool">
+        <top-setting trigger-mode="inline" />
+      </div>
     </div>
 
     <div class="nav-user-actions__identity">
-      <el-dropdown :placement="dropdownPlacement" popper-class="nav-user-actions__dropdown">
+      <el-dropdown
+        :placement="dropdownPlacement"
+        popper-class="nav-user-actions__dropdown"
+        @command="handleDropdownCommand"
+      >
         <button type="button" class="nav-user-actions__account">
-          <img class="top-bar__img" :src="avatarUrl" alt="" />
+          <img v-if="avatarUrl" class="top-bar__img" :src="avatarUrl" alt="" />
+          <brand-mark v-else class="top-bar__img top-bar__img--mark" />
           <span class="nav-user-actions__name">{{ displayName }}</span>
           <el-icon class="nav-user-actions__arrow"><ArrowDown /></el-icon>
         </button>
         <template #dropdown>
           <el-dropdown-menu>
-            <el-dropdown-item>
-              <router-link to="/">{{ t('navbar.dashboard') }}</router-link>
+            <li class="nav-user-actions__profile-head" role="presentation">
+              <strong class="nav-user-actions__profile-name">{{ displayName }}</strong>
+              <span v-if="accountSubtitle" class="nav-user-actions__profile-account">
+                {{ accountSubtitle }}
+              </span>
+            </li>
+            <el-dropdown-item command="dashboard">
+              <el-icon class="nav-user-actions__item-icon"><House /></el-icon>
+              <span>{{ t('navbar.dashboard') }}</span>
             </el-dropdown-item>
-            <el-dropdown-item>
-              <router-link to="/info/index">{{ t('navbar.userinfo') }}</router-link>
+            <el-dropdown-item command="profile">
+              <el-icon class="nav-user-actions__item-icon"><User /></el-icon>
+              <span>{{ t('navbar.userinfo') }}</span>
             </el-dropdown-item>
-            <el-dropdown-item divided @click="logout">{{ t('navbar.logOut') }}</el-dropdown-item>
+            <el-dropdown-item
+              divided
+              class="nav-user-actions__item--danger"
+              :disabled="loggingOut"
+              command="logout"
+            >
+              <el-icon class="nav-user-actions__item-icon"><SwitchButton /></el-icon>
+              <span>{{ t('navbar.logOut') }}</span>
+            </el-dropdown-item>
+            <el-dropdown-item
+              v-if="remembered"
+              class="nav-user-actions__item--danger"
+              :disabled="loggingOut"
+              command="logout-forget"
+            >
+              <el-icon class="nav-user-actions__item-icon"><CircleClose /></el-icon>
+              <span>{{ t('login.cancelRememberSession') }}</span>
+            </el-dropdown-item>
           </el-dropdown-menu>
         </template>
       </el-dropdown>
     </div>
-
-    <!-- 界面设置统一使用视口右侧悬浮入口 -->
-    <top-setting trigger-mode="floating" />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { ArrowDown } from '@element-plus/icons-vue';
-import { ElMessageBox } from 'element-plus';
+import {
+  ArrowDown,
+  CircleClose,
+  House,
+  Moon,
+  Search,
+  Sunny,
+  SwitchButton,
+  User,
+} from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import { getAuthSession, StaleSessionError } from '@/utils/session';
+import { clearRememberLoginPreference } from '@/utils/rememberLogin';
+import { applyTheme, resolveThemeMode } from '@/utils/theme';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
+import BrandMark from '@/components/brand-mark/main.vue';
 import topLang from './top/top-lang.vue';
 import topLock from './top/top-lock.vue';
 import topLogs from './top/top-logs.vue';
@@ -71,29 +137,85 @@ const props = withDefaults(
 
 const router = useRouter();
 const { t } = useI18n();
+const commonStore = useCommonStore();
 const userStore = useUserStore();
-const { setting } = storeToRefs(useCommonStore());
+const { setting } = storeToRefs(commonStore);
 const { userInfo } = storeToRefs(userStore);
+const loggingOut = ref(false);
+const remembered = computed(() => Boolean(userStore.token && getAuthSession()?.remembered));
 
 const displayName = computed(() => userInfo.value?.userName || userInfo.value?.account || '-');
-const avatarUrl = computed(() => userInfo.value?.avatar || '/img/logo.png');
+const accountSubtitle = computed(() => {
+  const account = userInfo.value?.account?.trim() || '';
+  return account && account !== displayName.value ? account : '';
+});
+const avatarUrl = computed(() => userInfo.value?.avatar || '');
+const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
+const searchTooltip = computed(() => t('layout.searchShortcutTooltip'));
 const tooltipPlacement = computed(() => (props.placement === 'sidebar' ? 'top' : 'bottom'));
 const dropdownPlacement = computed(() =>
   props.placement === 'sidebar' ? 'top-start' : 'bottom-end'
 );
 
-const logout = async () => {
+const openSearch = () => {
+  commonStore.setSearch(true);
+};
+
+const toggleTheme = () => {
+  commonStore.setSetting({ theme: isDark.value ? 'light' : 'dark' });
+  applyTheme(setting.value);
+};
+
+type UserDropdownCommand = 'dashboard' | 'profile' | 'logout' | 'logout-forget';
+
+const handleDropdownCommand = (command: UserDropdownCommand) => {
+  if (command === 'dashboard') {
+    void router.push('/');
+    return;
+  }
+  if (command === 'profile') {
+    void router.push('/info/index');
+    return;
+  }
+  if (command === 'logout') {
+    void logout(false);
+    return;
+  }
+  if (command === 'logout-forget') {
+    void logout(true);
+  }
+};
+
+const logout = async (cancelRememberLogin = false) => {
+  if (loggingOut.value) return;
+  loggingOut.value = true;
+  const confirmMessage = cancelRememberLogin
+    ? t('login.cancelRememberSessionConfirm')
+    : t('logoutTip');
   try {
-    await ElMessageBox.confirm(t('logoutTip'), t('tip'), {
+    await ElMessageBox.confirm(confirmMessage, t('tip'), {
       confirmButtonText: t('submitText'),
       cancelButtonText: t('cancelText'),
       type: 'warning',
     });
   } catch {
+    loggingOut.value = false;
     return;
   }
 
-  await userStore.LogOut();
-  await router.push('/login');
+  try {
+    if (cancelRememberLogin && userInfo.value?.account) {
+      clearRememberLoginPreference(userStore.tenantId, userInfo.value.account);
+    }
+    await userStore.LogOut();
+  } catch (error) {
+    if (!(error instanceof StaleSessionError) && !getAuthSession()) {
+      ElMessage.warning(t('logoutUnconfirmed'));
+    }
+  } finally {
+    loggingOut.value = false;
+    // 本地会话已清理时仍离开受保护页面；不能把网络失败当作已确认远端吊销。
+    if (!getAuthSession()) await router.replace('/login');
+  }
 };
 </script>

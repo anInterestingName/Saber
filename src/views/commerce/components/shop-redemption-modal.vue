@@ -1,0 +1,1430 @@
+<template>
+  <app-dialog
+    :model-value="modelValue"
+    size="lg"
+    :title="modalTitle"
+    :subtitle="modalSubtitle"
+    :loading="detailLoading"
+    :failed="detailFailed"
+    :submitting="submitting"
+    @update:model-value="val => emit('update:modelValue', val)"
+    @retry="emit('retry')"
+    @close="emit('close')"
+  >
+    <template v-if="detail" #header-status>
+      <el-tag :type="deliveryTypeMeta(detail.product.delivery_type).tagType" size="small" effect="light">
+        {{ deliveryTypeMeta(detail.product.delivery_type).label }}
+      </el-tag>
+      <span v-if="categoryName" class="modal-category-tag">{{ categoryName }}</span>
+      <el-button
+        v-if="!completedOrder"
+        link
+        type="primary"
+        size="small"
+        :icon="Share"
+        @click="handleCopyShareLink"
+      >
+        {{ t('commerce.shop.copyShareLink') }}
+      </el-button>
+    </template>
+
+    <template v-if="detail || completedOrder">
+      <div class="modal-stepper" role="list">
+        <div
+          v-for="item in stepItems"
+          :key="item.step"
+          role="listitem"
+          class="modal-stepper__item"
+          :class="{
+            'modal-stepper__item--active': activeStep === item.step,
+            'modal-stepper__item--done': activeStep > item.step,
+          }"
+        >
+          <span class="modal-stepper__dot saber-mono">
+            <el-icon v-if="activeStep > item.step"><Check /></el-icon>
+            <template v-else>{{ item.step }}</template>
+          </span>
+          <span class="modal-stepper__label">{{ item.label }}</span>
+        </div>
+      </div>
+
+      <template v-if="activeStep === 3 && completedOrder">
+        <section class="post-order-banner">
+          <div class="post-order-banner__main">
+            <div class="post-order-banner__badge">
+              <el-icon><Check /></el-icon>
+            </div>
+            <div class="post-order-banner__body">
+              <div class="post-order-banner__title">{{ t('commerce.shop.postOrderHeadline') }}</div>
+              <div class="post-order-banner__meta saber-mono">
+                {{
+                  t('commerce.shop.postOrderSummary', {
+                    orderNo: completedOrder.order.order_no,
+                    qty: completedOrder.item.quantity,
+                    points: formatPoints(completedOrder.order.total_points),
+                  })
+                }}
+              </div>
+            </div>
+          </div>
+          <div class="post-order-banner__actions">
+            <el-button size="small" plain @click="copyOrderNo">
+              {{ t('common.copy') }}
+            </el-button>
+            <el-button size="small" type="primary" plain @click="emit('view-orders')">
+              {{ t('commerce.shop.viewMyOrders') }}
+            </el-button>
+          </div>
+        </section>
+
+        <card-use-workspace
+          v-if="completedOrder.item.delivery_type === 'CARD'"
+          :order="completedOrder"
+          :can-deliver="canDeliver"
+          auto-reveal
+          @usage-updated="payload => emit('usage-updated', payload)"
+        />
+
+        <div v-else-if="completedOrder.item.delivery_type === 'SERVICE'" class="fulfillment-stage">
+          <div class="fulfillment-card">
+            <div class="fulfillment-card__head">
+              <div>
+                <h4 class="fulfillment-card__title">{{ t('commerce.shop.serviceReadyTitle') }}</h4>
+                <p class="fulfillment-card__desc">{{ t('commerce.shop.serviceReadyDesc') }}</p>
+              </div>
+              <el-tag :type="completedStatusMeta.tagType" effect="light">
+                {{ completedStatusMeta.label }}
+              </el-tag>
+            </div>
+
+            <div v-if="completedSnapshotItems.length" class="snapshot-grid">
+              <div v-for="(row, idx) in completedSnapshotItems" :key="idx" class="snapshot-cell">
+                <span class="snapshot-cell__label">{{ row.label }}</span>
+                <strong class="snapshot-cell__value saber-mono">{{ row.value }}</strong>
+              </div>
+            </div>
+
+            <detail-section
+              v-if="completedOrder.order.reservation || completedOrder.order.renewed_expires_at"
+              :columns="2"
+              variant="plain"
+            >
+              <field-value
+                v-if="completedOrder.order.reservation"
+                :label="t('commerce.renewal.reservationStart')"
+                :value="formatEpoch(completedOrder.order.reservation.starts_at)"
+                mono
+              />
+              <field-value
+                v-if="completedOrder.order.reservation"
+                :label="t('commerce.renewal.reservationEnd')"
+                :value="formatEpoch(completedOrder.order.reservation.expires_at)"
+                mono
+              />
+              <field-value
+                v-else-if="completedOrder.order.renewed_expires_at"
+                :label="t('commerce.renewal.newExpiry')"
+                :value="formatEpoch(completedOrder.order.renewed_expires_at)"
+                mono
+              />
+            </detail-section>
+
+            <div class="fulfillment-card__actions">
+              <el-button
+                v-if="canViewSubscriptions"
+                type="primary"
+                @click="emit('view-subscriptions')"
+              >
+                {{ t('commerce.shop.goToVpnSubscriptions') }}
+              </el-button>
+              <el-button plain @click="emit('view-orders')">
+                {{ t('commerce.shop.viewMyOrders') }}
+              </el-button>
+            </div>
+          </div>
+
+          <div v-if="completedGuideSteps.length" class="guide-box">
+            <div class="guide-box__title">{{ t('commerce.shop.viewServiceGuide') }}</div>
+            <ol class="guide-box__list">
+              <li v-for="(step, idx) in completedGuideSteps" :key="idx">{{ step }}</li>
+            </ol>
+          </div>
+        </div>
+
+        <div v-else class="fulfillment-stage">
+          <div class="fulfillment-card">
+            <div class="fulfillment-card__head">
+              <div>
+                <h4 class="fulfillment-card__title">{{ t('commerce.shop.fileReadyTitle') }}</h4>
+                <p class="fulfillment-card__desc">{{ t('commerce.shop.fileReadyDesc') }}</p>
+              </div>
+              <el-tag type="success" effect="light">
+                {{ completedStatusMeta.label }}
+              </el-tag>
+            </div>
+
+            <div class="file-summary-box">
+              <el-icon :size="20"><Document /></el-icon>
+              <span class="file-summary-box__name saber-mono">
+                {{ completedOrder.item.asset_display_name || completedOrder.item.sku_name }}
+              </span>
+            </div>
+
+            <div class="fulfillment-card__actions">
+              <el-button
+                type="primary"
+                :loading="fileDownloading"
+                :disabled="!canDeliver"
+                @click="handleDownloadCompletedFile"
+              >
+                <el-icon><Download /></el-icon>
+                <span>{{ t('commerce.shop.downloadFileNow') }}</span>
+              </el-button>
+              <el-button plain @click="emit('view-orders')">
+                {{ t('commerce.shop.viewMyOrders') }}
+              </el-button>
+            </div>
+          </div>
+
+          <div v-if="completedGuideSteps.length" class="guide-box">
+            <div class="guide-box__title">{{ t('commerce.shop.viewFileGuide') }}</div>
+            <ol class="guide-box__list">
+              <li v-for="(step, idx) in completedGuideSteps" :key="idx">{{ step }}</li>
+            </ol>
+          </div>
+        </div>
+      </template>
+
+      <div v-else-if="detail" class="modal-two-col">
+        <section class="modal-left-col">
+          <div class="product-banner">
+            <div class="product-banner__icon" :class="`product-banner__icon--${deliveryIconTone}`">
+              <img
+                v-if="safeCoverUrl && !coverLoadFailed"
+                :src="safeCoverUrl"
+                :alt="detail.product.name"
+                class="product-banner__img"
+                @error="coverLoadFailed = true"
+              />
+              <el-icon v-else :size="24">
+                <Ticket v-if="isCard" />
+                <Connection v-else-if="isService" />
+                <Document v-else />
+              </el-icon>
+            </div>
+            <div class="product-banner__body">
+              <h3 class="product-banner__title">{{ displayTitle }}</h3>
+              <p class="product-banner__meta">
+                <span>{{ categoryName || t('commerce.shop.featuredFallback') }}</span>
+                <span>·</span>
+                <span>{{ t('commerce.shop.guaranteeSummary') }}</span>
+              </p>
+            </div>
+          </div>
+
+          <el-tabs v-model="activeTab" class="detail-tabs">
+            <el-tab-pane name="detail" :label="t('commerce.shop.tabProductDetail')">
+              <div class="detail-pane">
+                <div v-if="highlights.length" class="detail-pane__block">
+                  <div class="detail-pane__heading">{{ t('commerce.shop.highlightsTitle') }}</div>
+                  <div class="highlights-pills">
+                    <span v-for="(tag, idx) in highlights" :key="`${tag}-${idx}`" class="highlight-pill">
+                      <el-icon class="highlight-pill__icon"><Check /></el-icon>
+                      <span>{{ tag }}</span>
+                    </span>
+                  </div>
+                </div>
+
+                <div class="detail-pane__block">
+                  <div class="detail-pane__heading">{{ t('commerce.shop.descriptionTitle') }}</div>
+                  <p v-if="detail.product.description" class="detail-pane__desc">
+                    {{ detail.product.description }}
+                  </p>
+                  <p v-else class="detail-pane__empty">{{ t('commerce.shop.noDescription') }}</p>
+                </div>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane
+              v-if="hasUsageTab"
+              name="guide"
+              :label="t('commerce.shop.tabUsageGuide')"
+            >
+              <div class="detail-pane">
+                <ol v-if="usageSteps.length" class="guide-steps-list">
+                  <li v-for="(step, idx) in usageSteps" :key="idx" class="guide-steps-list__item">
+                    <span class="guide-steps-list__num">{{ idx + 1 }}</span>
+                    <span>{{ step }}</span>
+                  </li>
+                </ol>
+
+                <div v-if="directRedeemUrl" class="guide-link-preview">
+                  <span class="guide-link-preview__label">{{ t('commerce.cardUsage.redeemEntryLabel') }}</span>
+                  <div class="guide-link-preview__row">
+                    <span class="guide-link-preview__url saber-mono">{{ directRedeemUrl }}</span>
+                    <el-button
+                      tag="a"
+                      :href="directRedeemUrl"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      link
+                      type="primary"
+                      size="small"
+                    >
+                      {{ t('commerce.cardUsage.openOfficialSite') }}
+                    </el-button>
+                  </div>
+                </div>
+              </div>
+            </el-tab-pane>
+
+            <el-tab-pane name="notice" :label="t('commerce.shop.tabExchangeNotice')">
+              <div class="detail-pane">
+                <ul class="notice-list">
+                  <li v-for="(line, idx) in noticeLines" :key="idx" class="notice-list__item">
+                    {{ line }}
+                  </li>
+                </ul>
+              </div>
+            </el-tab-pane>
+          </el-tabs>
+        </section>
+
+        <section class="modal-right-col">
+          <el-alert
+            v-if="changedQuote"
+            type="warning"
+            :closable="false"
+            show-icon
+            :title="changedQuote"
+          />
+
+          <div class="checkout-panel">
+            <div class="checkout-price-hero">
+              <div class="checkout-price-hero__total saber-mono">
+                <span class="checkout-price-hero__num">{{ formatPoints(quoteTotal) }}</span>
+                <span class="checkout-price-hero__unit">{{ t('commerce.common.pointsUnit') }}</span>
+              </div>
+              <div class="checkout-price-hero__meta">
+                <span class="saber-mono">
+                  {{ t('commerce.shop.unitPriceLabel') }}: {{ formatPoints(activeUnitPrice) }}
+                  {{ t('commerce.common.pointsUnit') }}
+                </span>
+                <el-tag v-if="availabilityTag" :type="availabilityTag.type" size="small" effect="plain">
+                  {{ availabilityTag.label }}
+                </el-tag>
+              </div>
+            </div>
+
+            <div v-if="selected && canRedeem" class="checkout-qty-row">
+              <span class="checkout-qty-row__label">{{ t('commerce.shop.quantityLabel') }}</span>
+              <el-input-number
+                v-if="isCard && maxQuantity > 1"
+                :model-value="quantity"
+                :min="1"
+                :max="maxQuantity"
+                :disabled="Boolean(pending) || submitting || confirming"
+                :precision="0"
+                size="small"
+                @update:model-value="val => emit('update:quantity', Number(val) || 1)"
+              />
+              <span v-else class="checkout-qty-row__fixed">
+                {{ t('commerce.shop.limitOnePerOrder') }}
+              </span>
+            </div>
+
+            <template v-if="isVpnPurchase">
+              <p v-if="vpnQuoteLoading" class="vpn-preview-status" role="status">
+                {{ t('commerce.renewal.previewLoading') }}
+              </p>
+              <el-alert
+                v-else-if="vpnQuoteFailed || vpnQuote?.reason"
+                :title="vpnQuoteFailed ? t('commerce.renewal.previewFailed') : purchaseReasonText(vpnQuote)"
+                type="warning"
+                :closable="false"
+                show-icon
+              >
+                <div
+                  v-if="
+                    vpnQuote?.committed_until &&
+                    ['plan_conflict', 'plan_change_scheduled'].includes(vpnQuote.reason ?? '')
+                  "
+                >
+                  {{ t('commerce.renewal.changeAfter', { date: formatEpoch(vpnQuote.committed_until) }) }}
+                </div>
+                <el-button link type="primary" :disabled="submitting || Boolean(pending)" @click="emit('refresh-vpn')">
+                  {{ t('common.refresh') }}
+                </el-button>
+              </el-alert>
+              <div v-else-if="vpnQuote?.confirmation" class="vpn-preview-box">
+                <div class="vpn-preview-box__row">
+                  <span>{{ t('commerce.renewal.versionAndQuota') }}</span>
+                  <strong class="saber-mono">
+                    {{
+                      t('commerce.renewal.periodQuota', {
+                        days: vpnQuote.duration_days,
+                        quota: formatVpnAllowance(vpnQuote.quota_bytes),
+                      })
+                    }}
+                  </strong>
+                </div>
+                <div v-if="vpnQuote.action === 'renew'" class="vpn-preview-box__row">
+                  <span>{{ t('commerce.renewal.newExpiry') }}</span>
+                  <strong class="saber-mono">
+                    {{ formatEpoch(vpnQuote.renewed_expires_at ?? vpnQuote.expires_at) }}
+                  </strong>
+                </div>
+              </div>
+            </template>
+
+            <div class="ledger-card">
+              <div v-if="canViewBalance" class="ledger-card__row">
+                <span class="ledger-card__label">{{ t('commerce.shop.currentAvailable') }}</span>
+                <span class="ledger-card__balance">
+                  <strong class="saber-mono">
+                    {{
+                      balanceLoading
+                        ? t('commerce.shop.querying')
+                        : balance
+                          ? formatPoints(balance.available)
+                          : t('commerce.shop.balanceUnavailable')
+                    }}
+                  </strong>
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    :disabled="balanceLoading || submitting"
+                    @click="emit('refresh-balance')"
+                  >
+                    {{ t('commerce.shop.refreshPoints') }}
+                  </el-button>
+                </span>
+              </div>
+
+              <div
+                class="ledger-card__row"
+                :class="{ 'ledger-card__row--highlight': confirming }"
+              >
+                <span class="ledger-card__label">{{ t('commerce.shop.estimatedDeductLabel') }}</span>
+                <strong class="ledger-card__deduct saber-mono">
+                  -{{ formatPoints(quoteTotal) }} {{ t('commerce.common.pointsUnit') }}
+                </strong>
+              </div>
+
+              <div
+                v-if="canViewBalance && projectedBalance !== null"
+                class="ledger-card__row ledger-card__row--total"
+              >
+                <span class="ledger-card__label">{{ t('commerce.shop.projectedBalanceLabel') }}</span>
+                <strong
+                  class="saber-mono"
+                  :class="pointsFeedback ? 'ledger-card__short' : 'ledger-card__ok'"
+                >
+                  {{
+                    pointsFeedback
+                      ? t('commerce.shop.shortfallInline', {
+                          shortfall: formatPoints(pointsShortfall(quoteTotal, balance?.available)),
+                        })
+                      : `${formatPoints(projectedBalance)} ${t('commerce.common.pointsUnit')}`
+                  }}
+                </strong>
+              </div>
+            </div>
+
+            <div
+              v-if="needsRecovery || redeemError || pointsFeedback"
+              class="checkout-feedback"
+              :class="{ 'checkout-feedback--error': !needsRecovery }"
+              role="status"
+            >
+              <span>
+                {{
+                  needsRecovery
+                    ? t('commerce.shop.drawerRecoveryPrompt')
+                    : redeemError || pointsFeedback
+                }}
+              </span>
+              <div
+                v-if="!needsRecovery && pointsFeedback && (canRecharge || canViewBalance)"
+                class="checkout-feedback__actions"
+              >
+                <el-button
+                  v-if="canRecharge"
+                  type="primary"
+                  size="small"
+                  :disabled="submitting"
+                  @click="emit('recharge')"
+                >
+                  {{ t('commerce.recharge.rechargeNow') }}
+                </el-button>
+                <el-button
+                  v-if="canViewBalance"
+                  link
+                  type="primary"
+                  size="small"
+                  @click="emit('view-assets')"
+                >
+                  {{ t('commerce.shop.pointsLedgerLink') }}
+                </el-button>
+              </div>
+            </div>
+
+            <div v-if="canRedeem && (selected || needsRecovery)" class="checkout-actions">
+              <el-button
+                v-if="needsRecovery"
+                type="primary"
+                class="checkout-actions__full"
+                :loading="submitting"
+                @click="emit('retry-pending')"
+              >
+                {{ t('commerce.shop.confirmPendingResult') }}
+              </el-button>
+
+              <template v-else-if="!confirming">
+                <el-button
+                  type="primary"
+                  class="checkout-actions__full"
+                  :disabled="!canConfirm"
+                  :loading="submitting"
+                  @click="confirming = true"
+                >
+                  {{ primaryProceedLabel }}
+                </el-button>
+              </template>
+
+              <div v-else class="confirm-split">
+                <p class="confirm-split__hint">{{ t('commerce.shop.confirmStageHint') }}</p>
+                <div class="confirm-split__buttons">
+                  <el-button
+                    class="confirm-split__cancel"
+                    :disabled="submitting"
+                    @click="confirming = false"
+                  >
+                    {{ t('commerce.shop.cancelRedeem') }}
+                  </el-button>
+                  <el-button
+                    type="primary"
+                    class="confirm-split__submit"
+                    :disabled="!canConfirm"
+                    :loading="submitting"
+                    @click="emit('confirm')"
+                  >
+                    {{ t('commerce.shop.confirmDeductBtn', { points: formatPoints(quoteTotal) }) }}
+                  </el-button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </template>
+
+    <template v-if="activeStep === 3" #footer>
+      <el-button plain @click="emit('view-orders')">
+        {{ t('commerce.shop.viewMyOrders') }}
+      </el-button>
+      <el-button type="primary" @click="emit('update:modelValue', false)">
+        {{ t('commerce.cardUsage.continueShopping') }}
+      </el-button>
+    </template>
+  </app-dialog>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ElMessage } from 'element-plus';
+import { Check, Connection, Document, Download, Share, Ticket } from '@element-plus/icons-vue';
+import {
+  getMyDelivery,
+  getMyDownload,
+  type Account,
+  type OrderDetail,
+  type ProductDetail,
+  type Sku,
+  type VpnPurchasePreview,
+} from '@/api/commerce/selfService';
+import AppDialog from '@/components/app-dialog/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import {
+  composeEffectiveNotice,
+  parseNoticeLines,
+  parseUsageSteps,
+  resolveDirectRedeemUrl,
+} from '../cardUsagePresentation';
+import { copyCommerceText } from '../clipboard';
+import { entitlementItems, formatVpnAllowance } from '../entitlementPresentation';
+import {
+  deliveryTypeMeta,
+  formatEpoch,
+  formatPoints,
+  orderFulfillmentMeta,
+  pointsShortfall,
+  purchaseActionText,
+  purchaseReasonText,
+  resolveSafeCoverUrl,
+} from '../selfServicePresentation';
+import CardUseWorkspace from './card-use-workspace.vue';
+
+const props = defineProps<{
+  modelValue: boolean;
+  detail: ProductDetail | null;
+  detailLoading: boolean;
+  detailFailed: boolean;
+  selected: Sku | null;
+  categoryName: string;
+  defaultNotice: string;
+  quantity: number;
+  maxQuantity: number;
+  activeUnitPrice: string;
+  quoteTotal: string;
+  projectedBalance: string | null;
+  balance: Account | null;
+  balanceLoading: boolean;
+  canViewBalance: boolean;
+  canRecharge?: boolean;
+  canRedeem: boolean;
+  canDeliver: boolean;
+  canViewSubscriptions: boolean;
+  isVpnPurchase: boolean;
+  vpnQuote: VpnPurchasePreview | null;
+  vpnQuoteLoading: boolean;
+  vpnQuoteFailed: boolean;
+  pointsFeedback: string;
+  redeemError: string;
+  changedQuote: string;
+  pending: boolean;
+  needsRecovery: boolean;
+  submitting: boolean;
+  canConfirm: boolean;
+  completedOrder: OrderDetail | null;
+}>();
+
+const emit = defineEmits<{
+  'update:modelValue': [visible: boolean];
+  'update:quantity': [qty: number];
+  retry: [];
+  close: [];
+  confirm: [];
+  'retry-pending': [];
+  'refresh-balance': [];
+  'refresh-vpn': [];
+  recharge: [];
+  'view-assets': [];
+  'view-orders': [];
+  'view-subscriptions': [];
+  'usage-updated': [payload: { orderId: string; cardUsedCount: number }];
+}>();
+
+const { t } = useI18n();
+
+const activeTab = ref<'detail' | 'guide' | 'notice'>('detail');
+const confirming = ref(false);
+const coverLoadFailed = ref(false);
+const fileDownloading = ref(false);
+
+const activeStep = computed<1 | 2 | 3>(() => {
+  if (props.completedOrder) return 3;
+  return confirming.value ? 2 : 1;
+});
+
+const stepItems = computed(() => [
+  { step: 1 as const, label: t('commerce.shop.stepDetails') },
+  { step: 2 as const, label: t('commerce.shop.stepConfirm') },
+  { step: 3 as const, label: t('commerce.shop.stepUseNow') },
+]);
+
+const isCard = computed(() => props.detail?.product.delivery_type === 'CARD');
+const isService = computed(() => props.detail?.product.delivery_type === 'SERVICE');
+const deliveryIconTone = computed(() => (isCard.value ? 'card' : isService.value ? 'service' : 'file'));
+
+const displayTitle = computed(() => {
+  if (!props.detail) return '';
+  const skuCount = props.detail.skus?.length ?? 0;
+  if (skuCount > 1 && props.selected?.name) {
+    return `${props.detail.product.name} · ${props.selected.name}`;
+  }
+  return props.detail.product.name;
+});
+
+const modalTitle = computed(() => {
+  if (activeStep.value === 3) return t('commerce.shop.stepUseNow');
+  return displayTitle.value || t('commerce.shop.checkoutTitle');
+});
+
+const modalSubtitle = computed(() => {
+  if (activeStep.value === 3 && props.completedOrder) {
+    return `${props.completedOrder.item.product_name} · ${props.completedOrder.order.order_no}`;
+  }
+  return props.detail ? t('commerce.shop.checkoutSubtitle') : undefined;
+});
+
+const safeCoverUrl = computed(() => resolveSafeCoverUrl(props.detail?.product.cover_url));
+const highlights = computed(() => props.detail?.product.highlights ?? []);
+const usageSteps = computed(() => parseUsageSteps(props.detail?.product.usage_guide));
+const directRedeemUrl = computed(() =>
+  isCard.value ? resolveDirectRedeemUrl(props.detail?.product.redeem_url) : ''
+);
+const hasUsageTab = computed(() => usageSteps.value.length > 0 || Boolean(directRedeemUrl.value));
+
+const effectiveNotice = computed(() => {
+  const product = props.detail?.product;
+  if (!product) return props.defaultNotice || t('commerce.shop.defaultNoticeFallback');
+  if (product.effective_exchange_notice?.trim()) return product.effective_exchange_notice;
+  const fallbackDefault = props.defaultNotice || t('commerce.shop.defaultNoticeFallback');
+  return composeEffectiveNotice(product.notice_mode, product.exchange_notice, fallbackDefault);
+});
+const noticeLines = computed(() => parseNoticeLines(effectiveNotice.value));
+
+const availabilityTag = computed(() => {
+  const sku = props.selected;
+  if (!sku) return null;
+  if (isCard.value) {
+    const stock = Number(sku.available_stock) || 0;
+    if (stock <= 0) return { label: t('commerce.shop.stockZero'), type: 'danger' as const };
+    if (stock <= 5) return { label: t('commerce.shop.stockLow', { count: stock }), type: 'warning' as const };
+    return { label: t('commerce.shop.stockRemaining', { count: stock }), type: 'success' as const };
+  }
+  if (isService.value) {
+    if (!sku.redeemable || props.vpnQuote?.reason) {
+      return { label: t('commerce.shop.unavailable'), type: 'warning' as const };
+    }
+    return { label: purchaseActionText(props.vpnQuote), type: 'primary' as const };
+  }
+  return { label: t('commerce.shop.fileImmediateDownload'), type: 'info' as const };
+});
+
+const primaryProceedLabel = computed(() => {
+  if (props.quoteTotal === '—') return t('commerce.shop.redeemNow');
+  return t('commerce.shop.proceedToConfirm', { points: formatPoints(props.quoteTotal) });
+});
+
+const completedStatusMeta = computed(() =>
+  orderFulfillmentMeta(props.completedOrder?.order, true)
+);
+const completedSnapshotItems = computed(() =>
+  props.completedOrder?.fulfillment
+    ? entitlementItems(props.completedOrder.fulfillment.entitlement_version)
+    : []
+);
+const completedGuideSteps = computed(() =>
+  parseUsageSteps(props.completedOrder?.item.usage_guide)
+);
+
+watch(
+  () => [props.modelValue, props.detail?.product.id, props.selected?.id] as const,
+  ([open]) => {
+    if (!open) {
+      confirming.value = false;
+      activeTab.value = 'detail';
+      coverLoadFailed.value = false;
+      return;
+    }
+    confirming.value = false;
+    activeTab.value = 'detail';
+  }
+);
+
+watch(
+  () => [props.changedQuote, props.redeemError] as const,
+  ([changed, err]) => {
+    if (changed || err) {
+      confirming.value = false;
+    }
+  }
+);
+
+const handleCopyShareLink = async () => {
+  if (!props.detail) return;
+  const url = new URL(window.location.href);
+  url.searchParams.set('product', props.detail.product.id);
+  if ((props.detail.skus?.length ?? 0) > 1 && props.selected?.id) {
+    url.searchParams.set('sku', props.selected.id);
+  } else {
+    url.searchParams.delete('sku');
+  }
+  await copyCommerceText(url.toString(), t('commerce.shop.shareLinkCopied'));
+};
+
+const copyOrderNo = async () => {
+  const orderNo = props.completedOrder?.order.order_no;
+  if (!orderNo) return;
+  await copyCommerceText(orderNo, t('commerce.orders.orderNoCopied'));
+};
+
+const handleDownloadCompletedFile = async () => {
+  const orderId = props.completedOrder?.order.id;
+  if (!orderId || !props.canDeliver || fileDownloading.value) return;
+  fileDownloading.value = true;
+  try {
+    const delivery = await getMyDelivery(orderId);
+    const unit = delivery.records?.find(item => item.entitlement_id);
+    if (!unit?.entitlement_id) {
+      ElMessage.error(t('commerce.orders.deliveryLoadFailed'));
+      return;
+    }
+    const res = await getMyDownload(unit.entitlement_id);
+    const parsed = new URL(res.url, window.location.origin);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      window.open(parsed.href, '_blank', 'noopener,noreferrer');
+    } else {
+      ElMessage.error(t('commerce.orders.invalidDownloadUrl'));
+    }
+  } catch {
+    return;
+  } finally {
+    fileDownloading.value = false;
+  }
+};
+</script>
+
+<style scoped>
+.modal-category-tag {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.modal-stepper {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
+  margin-bottom: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.modal-stepper__item {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
+}
+
+.modal-stepper__item--active {
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.modal-stepper__item--done {
+  color: var(--el-color-success);
+}
+
+.modal-stepper__dot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--saber-space-5);
+  height: var(--saber-space-5);
+  flex-shrink: 0;
+  border-radius: var(--saber-radius-round);
+  border: 1px solid var(--saber-border-strong);
+  background: var(--saber-surface);
+  font-size: var(--saber-font-size-xs);
+}
+
+.modal-stepper__item--active .modal-stepper__dot {
+  border-color: var(--el-color-primary);
+  background: var(--el-color-primary);
+  color: var(--saber-text-on-accent);
+}
+
+.modal-stepper__item--done .modal-stepper__dot {
+  border-color: var(--el-color-success);
+  background: var(--el-color-success);
+  color: var(--saber-text-on-accent);
+}
+
+.modal-two-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--saber-space-5);
+  align-items: start;
+}
+
+.modal-left-col,
+.modal-right-col {
+  display: grid;
+  gap: var(--saber-space-3);
+  min-width: 0;
+}
+
+.product-banner {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.product-banner__icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--saber-space-8);
+  height: var(--saber-space-8);
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+}
+
+.product-banner__icon--card {
+  color: var(--el-color-success);
+  background: var(--el-color-success-light-9);
+}
+
+.product-banner__icon--service {
+  color: var(--el-color-primary);
+  background: var(--el-color-primary-light-9);
+}
+
+.product-banner__icon--file {
+  color: var(--el-color-info);
+  background: var(--el-color-info-light-9);
+}
+
+.product-banner__img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.product-banner__body {
+  display: grid;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.product-banner__title {
+  margin: 0;
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+  overflow-wrap: anywhere;
+}
+
+.product-banner__meta {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-1);
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
+.detail-pane {
+  display: grid;
+  gap: var(--saber-space-4);
+  padding-top: var(--saber-space-2);
+}
+
+.detail-pane__block {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.detail-pane__heading {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-tertiary);
+}
+
+.highlights-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+.highlight-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border: 1px solid var(--el-color-success-light-7);
+  border-radius: var(--saber-radius-control);
+  background: var(--el-color-success-light-9);
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.highlight-pill__icon {
+  color: var(--el-color-success);
+}
+
+.detail-pane__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-relaxed);
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.detail-pane__empty {
+  margin: 0;
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-sm);
+}
+
+.guide-steps-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.guide-steps-list__item {
+  display: grid;
+  grid-template-columns: var(--saber-space-5) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
+}
+
+.guide-steps-list__num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--saber-space-5);
+  height: var(--saber-space-5);
+  border-radius: var(--saber-radius-round);
+  background: var(--el-color-primary-light-9);
+  color: var(--el-color-primary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+}
+
+.guide-link-preview {
+  display: grid;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.guide-link-preview__label {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
+.guide-link-preview__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.guide-link-preview__url {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+  word-break: break-all;
+}
+
+.notice-list {
+  margin: 0;
+  padding-left: var(--saber-space-4);
+  display: grid;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
+}
+
+.checkout-panel {
+  display: grid;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.checkout-price-hero {
+  display: grid;
+  gap: var(--saber-space-1);
+  padding-bottom: var(--saber-space-3);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.checkout-price-hero__total {
+  display: flex;
+  align-items: baseline;
+  gap: var(--saber-space-1);
+}
+
+.checkout-price-hero__num {
+  font-size: var(--saber-font-size-3xl);
+  font-weight: 700;
+  line-height: var(--saber-line-height-tight);
+  color: var(--saber-text-primary);
+}
+
+.checkout-price-hero__unit {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.checkout-price-hero__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.checkout-qty-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.checkout-qty-row__label {
+  font-size: var(--saber-font-size-sm);
+  color: var(--saber-text-secondary);
+}
+
+.checkout-qty-row__fixed {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
+.vpn-preview-status {
+  margin: 0;
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.vpn-preview-box {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+}
+
+.vpn-preview-box__row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.vpn-preview-box__row strong {
+  color: var(--saber-text-primary);
+}
+
+.ledger-card {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+}
+
+.ledger-card__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border-radius: var(--saber-radius-xs);
+  transition: background-color var(--saber-motion-fast) ease;
+}
+
+.ledger-card__row--highlight {
+  background: var(--saber-accent-soft);
+}
+
+.ledger-card__row--total {
+  padding-top: var(--saber-space-2);
+  border-top: 1px solid var(--saber-border);
+}
+
+.ledger-card__label {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.ledger-card__balance {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.ledger-card__deduct {
+  color: var(--saber-text-primary);
+}
+
+.ledger-card__row--highlight .ledger-card__deduct {
+  color: var(--el-color-primary);
+}
+
+.ledger-card__ok {
+  color: var(--el-color-success);
+}
+
+.ledger-card__short {
+  color: var(--el-color-danger);
+}
+
+.checkout-feedback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.checkout-feedback--error {
+  color: var(--el-color-danger);
+}
+
+.checkout-feedback__actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.checkout-feedback__actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.checkout-actions {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.checkout-actions__full {
+  width: 100%;
+}
+
+.confirm-split {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.confirm-split__hint {
+  margin: 0;
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+  text-align: center;
+}
+
+.confirm-split__buttons {
+  display: grid;
+  grid-template-columns: 1fr 2fr;
+  gap: var(--saber-space-2);
+}
+
+.confirm-split__buttons .el-button + .el-button {
+  margin-left: 0;
+}
+
+.post-order-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  margin-bottom: var(--saber-space-4);
+  border: 1px solid var(--el-color-success-light-7);
+  border-radius: var(--saber-radius-control);
+  background: var(--el-color-success-light-9);
+}
+
+.post-order-banner__main {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+  min-width: 0;
+}
+
+.post-order-banner__badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--saber-control-height-small);
+  height: var(--saber-control-height-small);
+  flex-shrink: 0;
+  border-radius: var(--saber-radius-round);
+  background: var(--el-color-success);
+  color: var(--saber-text-on-accent);
+}
+
+.post-order-banner__body {
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.post-order-banner__title {
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.post-order-banner__meta {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.post-order-banner__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+.post-order-banner__actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.fulfillment-stage {
+  display: grid;
+  gap: var(--saber-space-4);
+}
+
+.fulfillment-card {
+  display: grid;
+  gap: var(--saber-space-4);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.fulfillment-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.fulfillment-card__title {
+  margin: 0;
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.fulfillment-card__desc {
+  margin: var(--saber-space-1) 0 0;
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+}
+
+.fulfillment-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+.fulfillment-card__actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.snapshot-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  gap: var(--saber-space-3);
+}
+
+.snapshot-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+}
+
+.snapshot-cell__label {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
+.snapshot-cell__value {
+  font-size: var(--saber-font-size-sm);
+  color: var(--saber-text-primary);
+}
+
+.file-summary-box {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+  color: var(--el-color-primary);
+}
+
+.file-summary-box__name {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 500;
+  word-break: break-all;
+}
+
+.guide-box {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+}
+
+.guide-box__title {
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.guide-box__list {
+  margin: 0;
+  padding-left: var(--saber-space-4);
+  display: grid;
+  gap: var(--saber-space-1);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+@media (max-width: 820px) {
+  .modal-two-col {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 560px) {
+  .modal-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+</style>

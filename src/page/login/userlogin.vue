@@ -1,201 +1,208 @@
 <template>
   <el-form
+    id="password-login-form"
+    ref="formRef"
     class="login-form auth-login-form"
-    status-icon
-    :rules="loginRules"
-    ref="loginForm"
-    :model="loginForm"
-    label-width="0"
+    :rules="rules"
+    :model="form"
+    :disabled="submitting || oidcStarting || active === false"
+    hide-required-asterisk
+    label-position="top"
+    @submit.prevent="handleLogin"
   >
-    <el-form-item v-if="tenantMode" prop="tenantId">
+    <el-form-item prop="username" :label="t('login.emailAddress')">
       <el-input
-        @keyup.enter="handleLogin"
-        v-model="loginForm.tenantId"
-        auto-complete="off"
-        :placeholder="$t('login.tenantId')"
+        id="login-username"
+        name="username"
+        v-model.trim="form.username"
+        @change="bindAccountChoice"
+        autocomplete="username"
+        inputmode="email"
+        autocapitalize="none"
+        maxlength="254"
+        :placeholder="t('login.emailPlaceholder')"
       >
-        <template #prefix>
-          <i class="icon-quanxian"></i>
-        </template>
+        <template #prefix><i class="icon-yonghu"></i></template>
       </el-input>
     </el-form-item>
-    <el-form-item prop="username">
+    <el-form-item prop="password" :label="t('login.passwordLabel')">
       <el-input
-        @keyup.enter="handleLogin"
-        v-model="loginForm.username"
-        auto-complete="off"
-        :placeholder="$t('login.username')"
-      >
-        <template #prefix>
-          <i class="icon-yonghu"></i>
-        </template>
-      </el-input>
-    </el-form-item>
-    <el-form-item prop="password">
-      <el-input
-        @keyup.enter="handleLogin"
+        v-model="form.password"
+        id="login-password"
+        name="password"
         type="password"
         show-password
-        v-model="loginForm.password"
-        auto-complete="off"
-        :placeholder="$t('login.password')"
+        autocomplete="current-password"
+        :placeholder="t('login.password')"
       >
-        <template #prefix>
-          <i class="icon-mima"></i>
-        </template>
+        <template #prefix><i class="icon-mima"></i></template>
       </el-input>
     </el-form-item>
-    <el-form-item prop="code" class="login-code" v-if="captchaMode">
-      <el-input
-        @keyup.enter="handleLogin"
-        v-model="loginForm.code"
-        auto-complete="off"
-        :placeholder="$t('login.code')"
-      >
-        <template #prefix>
-          <i class="icon-yanzhengma"></i>
-        </template>
-        <template #append>
-          <div class="login-code-box">
-            <img :src="loginForm.image" class="login-code-img" @click="refreshCode" />
-          </div>
-        </template>
-      </el-input>
-    </el-form-item>
-
+    <BrowserSessionChoice
+      v-if="!loginChallenge"
+      v-model="rememberLogin"
+      :disabled="submitting || active === false"
+    />
+    <p v-if="loginChallenge" class="auth-field-hint">{{ t('login.passwordManagerHint') }}</p>
     <el-form-item>
-      <el-button type="primary" @click.prevent="handleLogin" class="login-submit">{{
-        $t('login.submit')
-      }}</el-button>
+      <el-button
+        type="primary"
+        native-type="submit"
+        :loading="submitting"
+        :disabled="oidcStarting"
+        class="login-submit"
+      >
+        {{ t('login.submit') }}
+      </el-button>
     </el-form-item>
-    <div v-if="registrationEnabled" class="login-register-entry">
-      <span>{{ $t('login.noAccount') }}</span>
-      <el-button link type="primary" @click="$emit('register')">{{ $t('login.register') }}</el-button>
-    </div>
+    <el-form-item v-if="oidcEnabled && !loginChallenge">
+      <el-button
+        :loading="oidcStarting"
+        :disabled="submitting"
+        class="login-submit"
+        @click="startOidc"
+      >
+        {{ t('login.oidcLogin') }}
+      </el-button>
+    </el-form-item>
   </el-form>
 </template>
 
-<script>
-import { mapActions, mapState } from 'pinia';
+<script setup lang="ts">
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { ElForm, ElMessage, type FormRules } from 'element-plus';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import website from '@/config/website';
-import { getCaptcha } from '@/api/user';
-import { getTopUrl } from 'utils/util';
-import { info } from '@/api/system/tenant';
+import BrowserSessionChoice from '@/components/browser-session-choice/main.vue';
+import { useRememberLoginPreference } from '@/composables/useRememberLoginPreference';
 import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
-export default {
-  name: 'userlogin',
-  emits: ['register'],
-  props: {
-    registrationEnabled: {
-      type: Boolean,
-      default: false,
-    },
-    prefill: {
-      type: Object,
-      default: null,
-    },
-  },
-  data() {
-    return {
-      tenantMode: website.tenantMode,
-      captchaMode: website.captchaMode,
-      loginForm: {
-        //租户ID
-        tenantId: '000000',
-        //用户名
-        username: 'admin',
-        //密码
-        password: 'admin',
-        //账户类型
-        type: 'account',
-        //验证码的值
-        code: '',
-        //验证码的索引
-        key: '',
-        //预加载白色背景
-        image: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7',
-      },
-      loginRules: {
-        tenantId: [{ required: false, message: '请输入租户ID', trigger: 'blur' }],
-        username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-        password: [
-          { required: true, message: '请输入密码', trigger: 'blur' },
-          { min: 5, message: '密码长度最少为5位', trigger: 'blur' },
-        ],
-        code: [
-          { required: true, message: '请输入验证码', trigger: 'blur' },
-          { min: 5, max: 5, message: '验证码长度为5位', trigger: 'blur' },
-        ],
-      },
-    };
-  },
-  created() {
-    this.getTenant();
-    this.refreshCode();
-  },
-  watch: {
-    prefill: {
-      deep: true,
-      handler(value) {
-        if (!value) return;
-        this.loginForm.tenantId = value.tenantId || this.loginForm.tenantId;
-        this.loginForm.username = value.username || '';
-        this.loginForm.password = '';
-        this.loginForm.code = '';
-      },
-    },
-  },
-  mounted() {},
-  computed: {
-    ...mapState(useTagsStore, {
-      tagWel: store => store.homeTag,
-    }),
-  },
-  props: [],
-  methods: {
-    ...mapActions(useUserStore, ['LoginByUsername']),
-    refreshCode() {
-      getCaptcha().then(res => {
-        const data = res.data.data;
-        this.loginForm.key = data.key;
-        this.loginForm.image = data.image;
-      });
-    },
-    handleLogin() {
-      this.$refs.loginForm.validate(valid => {
-        if (valid) {
-          const loading = this.$loading({
-            lock: true,
-            text: '登录中,请稍后',
-            background: 'var(--saber-backdrop)',
-          });
-          this.LoginByUsername(this.loginForm)
-            .then(() => {
-              loading.close();
-              this.$router.push(this.tagWel);
-            })
-            .catch(() => {
-              loading.close();
-              this.refreshCode();
-            });
-        }
-      });
-    },
-    getTenant() {
-      let domain = getTopUrl();
-      // 临时指定域名，方便测试
-      //domain = "https://bladex.cn";
-      info(domain).then(res => {
-        const data = res.data;
-        if (data.success && data.data.tenantId) {
-          this.tenantMode = false;
-          this.loginForm.tenantId = data.data.tenantId;
-        }
-      });
-    },
-  },
-};
-</script>
+import { StaleSessionError } from '@/utils/session';
+import { getRememberedLoginAccount } from '@/utils/rememberLogin';
+import { BladeBusinessError } from '@/axios';
+import { oidcEnabled } from '@/config/oidc';
+import { acceptLoginChallenge } from '@/api/oidc';
+import { beginOidcLogin, followOidcRedirect } from '@/utils/oidc';
 
-<style></style>
+const props = withDefaults(
+  defineProps<{
+    prefill?: { tenantId?: string; account?: string };
+    loginChallenge?: string;
+    active?: boolean;
+  }>(),
+  { active: true }
+);
+const emit = defineEmits<{ 'busy-change': [busy: boolean] }>();
+let alive = true;
+const isActive = () => props.active !== false;
+
+const { t } = useI18n();
+const router = useRouter();
+const userStore = useUserStore();
+const tagsStore = useTagsStore();
+const formRef = ref<InstanceType<typeof ElForm>>();
+const initialTenantId = props.prefill?.tenantId || website.defaultTenantId;
+const form = ref({
+  tenantId: initialTenantId,
+  username:
+    props.prefill?.account ||
+    (props.loginChallenge ? '' : getRememberedLoginAccount(initialTenantId)),
+  password: '',
+});
+const { rememberLogin, bindAccountChoice, linkAccount } = useRememberLoginPreference(
+  () => form.value.tenantId,
+  () => form.value.username,
+  () => isActive() && !props.loginChallenge
+);
+
+// 跨租户或认证挑战时清理密码，修改邮箱时允许保留已输入的密码。
+watch(
+  () => [form.value.tenantId, props.loginChallenge],
+  (next, previous) => {
+    if (next[0] !== previous[0] || next[1] !== previous[1]) form.value.password = '';
+  },
+  { flush: 'sync' }
+);
+
+watch(
+  () => props.prefill,
+  next => {
+    if (!next) return;
+    if (next.tenantId) form.value.tenantId = next.tenantId;
+    if (next.account) form.value.username = next.account;
+  },
+  { deep: true }
+);
+const submitting = ref(false);
+const oidcStarting = ref(false);
+const startOidc = async () => {
+  if (oidcStarting.value || submitting.value) return;
+  oidcStarting.value = true;
+  try {
+    await beginOidcLogin(form.value.tenantId);
+  } catch {
+    ElMessage.error(t('login.oidcStartFailed'));
+  } finally {
+    oidcStarting.value = false;
+  }
+};
+watch(
+  () => submitting.value || oidcStarting.value,
+  value => emit('busy-change', value),
+  { flush: 'sync' }
+);
+watch(() => props.active, () => {
+  form.value.password = '';
+});
+
+const rules = computed<FormRules>(() => ({
+  username: [
+    { required: true, message: t('login.emailPlaceholder'), trigger: 'blur' },
+    { type: 'email', max: 254, message: t('login.emailInvalid'), trigger: 'blur' },
+  ],
+  password: [{ required: true, message: t('login.password'), trigger: 'blur' }],
+}));
+
+const handleLogin = async () => {
+  if (!isActive() || submitting.value || oidcStarting.value) return;
+  submitting.value = true;
+  try {
+    if (!(await formRef.value?.validate().catch(() => false)) || !alive || !isActive()) return;
+    const credentials = { ...form.value, username: form.value.username.toLowerCase() };
+    if (props.loginChallenge) {
+      const response = await acceptLoginChallenge(props.loginChallenge, credentials);
+      form.value.password = '';
+      if (alive && isActive()) followOidcRedirect(response.data.data.redirect_to);
+      return;
+    }
+    bindAccountChoice();
+    const payload = { ...credentials, rememberLogin: rememberLogin.value };
+    await userStore.LoginByUsername(payload);
+    if (
+      alive &&
+      isActive() &&
+      !props.loginChallenge &&
+      form.value.tenantId === payload.tenantId &&
+      form.value.username.toLowerCase() === payload.username
+    ) {
+      linkAccount(userStore.userInfo?.account);
+    }
+    form.value.password = '';
+    if (alive && isActive()) await router.replace(tagsStore.homeTag.path || website.firstPage.path);
+  } catch (error) {
+    if (alive && isActive() && !(error instanceof StaleSessionError)) {
+      if (error instanceof Error && !(error instanceof BladeBusinessError))
+        ElMessage.error(error.message);
+    }
+  } finally {
+    submitting.value = false;
+  }
+};
+
+onBeforeUnmount(() => {
+  alive = false;
+  form.value.password = '';
+  emit('busy-change', false);
+});
+</script>

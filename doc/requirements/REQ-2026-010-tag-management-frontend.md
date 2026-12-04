@@ -6,16 +6,28 @@
 | --- | --- |
 | 需求名称 | Saber 标签分类与标签管理 |
 | 需求编号 | REQ-2026-010 |
-| 文档版本 | 0.5 |
+| 文档版本 | 0.6 |
 | 所属模块 | 系统管理、标签分类、层级标签 |
 | 目标版本/迭代 | Saber 5.x / 标签基础能力前端第一阶段 |
 | 文档状态 | 开发中（前端实现完成，待联调验收） |
 | 产品负责人 | 用户 |
 | 技术负责人 | 待指定 |
 | 创建日期 | 2026-09-10 |
-| 最后更新日期 | 2026-09-10 |
-| 关联事项 | [需求索引](../requirements-index.md)；[详细设计](../design/DESIGN-REQ-2026-010-tag-management-frontend.md)；[测试文档](../test/TEST-REQ-2026-010-tag-management-frontend.md)；数据库设计不涉及 |
-| 后端基线 | SpringBlade `REQ-2026-002` 0.2、`DESIGN-REQ-2026-002` 0.2 及当前 `blade-system` 标签管理实现 |
+| 最后更新日期 | 2026-11-09 |
+| 关联事项 | [需求索引](../requirements-index.md)；[详细设计](../design/DESIGN-REQ-2026-010-tag-management-frontend.md)；[测试文档](../test/TEST-REQ-2026-010-tag-management-frontend.md)；[数据库设计0.1](../database/DB-REQ-2026-010-go-blade.md) |
+| 后端基线 | go-blade Batch 4B 当前工作区；提交待创建，目标环境版本待准备 |
+
+## 当前 Go 接入基线（0.6）
+
+本节是当前执行基线；下文 SpringBlade 专属脚本、API Scope 和 Java/Feign 引用保留为历史背景，不作为本次部署步骤。当前权限使用完整 action，经 blade_role_menu 授权，Gateway 和领域服务均执行检查，不使用独立 blade_scope_api。工程检查与正式业务验收分别记录。
+
+工单 24–25。业务由 services/system/internal 管理，Gateway 复用泛型桥接。分类编码租户内唯一，标签编码同租户同分类唯一；编码规范化为小写并创建后不可修改，逻辑删除后也不可复用。名称最多 100 字，说明最多 500 字，排序非负；单选 maxSelectCount=1，多选 1–100。
+
+树最大深度 8；父节点必须属于当前租户同分类，禁止自指与循环。移动节点在分类聚合锁内同步更新后代路径、深度和 lockVersion。删除非空分类或有子项标签拒绝；停用不改写子项状态，有效选项要求分类、自身和全部祖先均启用。当前未建立标签到外部业务的关联表；不能将此批宣称支持业务引用删除或自动解除引用，后续引入关联时必须同步增加引用约束。
+
+写入须最新 lockVersion，冲突保留表单而不覆盖；详情失败阻断保存。完整树不套默认10条分页；快速切分类丢弃旧响应并关闭旧编辑器，选项或树加载失败阻断结构写入。
+
+数据库与发布步骤见[数据库设计](../database/DB-REQ-2026-010-go-blade.md)。正式业务用例仍全部未执行，使用原用例验证当前 Go 契约；13 项提示词/10 项标签用例数量不变。先准备专用双租户及最小权限角色；完成后核对 Console、Network、浅色/深色和 1440px、1024px、375px 视口。工程证据登记在后端 .scratch/frontend-microservices-integration/batch4b-execution.md。
 
 ## 2. 摘要与目标
 
@@ -238,7 +250,7 @@ flowchart TD
 
 - 关联用户故事：`US-006`
 - 优先级：Must
-- 分类按钮权限使用 `tag_category_view/add/edit/status/delete`；标签按钮权限使用 `tag_view/add/edit/status/delete`。
+- 分类按钮权限使用 `system:tag-category:view/add/edit/status/delete`；标签按钮权限使用 `system:tag:view/add/edit/status/delete`。
 - 后端接口继续使用 `system:tag-category:*` 和 `system:tag:*` API Scope，角色必须同时获得菜单按钮和对应 Scope。
 - 列表、详情、树和父节点选项维护独立 loading、failed 和请求序号；迟到响应不得覆盖当前目标。
 - 写操作发生 `48112` 冲突时不自动重试，保留表单输入或当前树，提示刷新后重新操作。
@@ -314,8 +326,8 @@ flowchart TD
 ### 7.3 权限影响
 
 - 页面菜单：建议使用 `tag_manage`，路径 `/system/tag`。
-- 分类按钮：`tag_category_view`、`tag_category_add`、`tag_category_edit`、`tag_category_status`、`tag_category_delete`。
-- 标签按钮：`tag_view`、`tag_add`、`tag_edit`、`tag_status`、`tag_delete`。
+- 分类按钮：`system:tag-category:view`、`system:tag-category:create`、`system:tag-category:edit`、`system:tag-category:status`、`system:tag-category:delete`。
+- 标签按钮：`system:tag:view`、`system:tag:create`、`system:tag:edit`、`system:tag:status`、`system:tag:delete`。
 - API Scope：沿用 SpringBlade `system:tag-category:*`、`system:tag:*`。
 - 默认角色：沿用后端当前结论，不默认授予普通租户或平台角色；上线前由部署环境确认授权矩阵。
 
@@ -407,3 +419,5 @@ flowchart TD
 | 2026-09-10 | 0.3 | 完成分类列表、分类弹窗、标签树抽屉、标签弹窗、权限控制、请求白名单和三语菜单标题 | 用户要求按最新详细设计开始实现 | 前端页面、API、树算法、工程验证与验收状态 | Codex |
 | 2026-09-10 | 0.4 | 关联 SpringBlade 标签菜单配置脚本，明确默认不授权角色或顶部菜单 | 用户要求编写菜单配置 SQL | 菜单、按钮、Scope 绑定、部署准备与测试前置条件 | Codex |
 | 2026-09-10 | 0.5 | 分类查看态改为非表格详情网格，并明确桌面双列与移动端单列布局 | 用户要求优化分类查看样式且不使用表格 | 分类详情视觉、响应式与主题验收 | Codex |
+
+| 2026-11-09 | 0.6 | 接入 Go Batch 4B，更新完整 action、并发与回滚规则和数据库关联；正式结果保持未执行 | Codex |

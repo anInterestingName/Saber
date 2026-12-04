@@ -1,23 +1,39 @@
-/**
- * 后端菜单项。字段名经 website.menu 的属性映射消费（label→name、icon→source、href→path），
- * 仅声明前端实际读写的字段；component 与 meta 由 formatPath 在路由注册前动态写入。
- */
+import type { RouteMeta } from 'vue-router';
+
+/** Gateway 下发的菜单节点，雪花 ID 始终按字符串处理。 */
+export interface BackendMenuNode {
+  id: string;
+  parent_id: string;
+  code: string;
+  name: string;
+  path: string;
+  component: string;
+  icon: string;
+  sort: number;
+  category: number;
+  action?: string;
+}
+
+export interface BackendMenuRoutes {
+  routes: BackendMenuNode[];
+  buttons: string[];
+}
+
+/** 导航展示模型；component 由后端契约解析，不根据 URL 猜测。 */
 export interface MenuItem {
-  /** 雪花主键，后端可能下发 string，与路由参数比对须保持宽松相等 */
   id?: string | number;
+  parentId?: string;
   name?: string;
   path?: string;
   source?: string;
   code?: string;
   component?: string;
+  sort?: number;
   query?: Record<string, string>;
   meta?: MenuMeta;
   children?: MenuItem[];
 }
 
-/**
- * 菜单 meta：formatPath 重建后随动态路由注册，permission.ts 与标签体系按此约定消费。
- */
 export interface MenuMeta extends RouteMeta {
   keepAlive?: boolean;
   isTab?: boolean;
@@ -27,4 +43,3 @@ export interface MenuMeta extends RouteMeta {
   i18n?: string;
   menu?: boolean;
 }
-import type { RouteMeta } from 'vue-router';

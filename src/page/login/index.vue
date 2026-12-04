@@ -1,162 +1,188 @@
 <template>
   <auth-layout>
+    <el-alert
+      v-if="userStore.sessionNotice"
+      :title="
+        t(
+          userStore.sessionNotice === 'expired'
+            ? 'login.sessionExpired'
+            : 'login.sessionUnavailable'
+        )
+      "
+      type="warning"
+      :closable="false"
+      show-icon
+    />
     <div class="auth-form-header">
-      <h1>{{ activeName === 'register' ? $t('login.registerTitle') : $t('login.welcome') }}</h1>
-      <p>{{ activeName === 'register' ? $t('login.registerHint') : $t('login.welcomeHint') }}</p>
+      <h1>{{ t(copy[mode].title) }}</h1>
+      <p>{{ t(copy[mode].hint) }}</p>
     </div>
-
-    <div
-      class="auth-mode-switch"
-      :class="{ 'is-registration-enabled': registrationEnabled }"
-      role="tablist"
-      :aria-label="$t('login.title')"
-    >
-      <button
-        type="button"
-        role="tab"
-        :disabled="registerSubmitting"
-        :aria-selected="activeName === 'user'"
-        :class="{ 'is-active': activeName === 'user' }"
-        @click="activeName = 'user'"
-      >
-        <el-icon><User /></el-icon>
-        <span>{{ $t('login.userLogin') }}</span>
-      </button>
-      <button
-        type="button"
-        role="tab"
-        :disabled="registerSubmitting"
-        :aria-selected="activeName === 'face'"
-        :class="{ 'is-active': activeName === 'face' }"
-        @click="activeName = 'face'"
-      >
-        <el-icon><View /></el-icon>
-        <span>{{ $t('login.faceLogin') }}</span>
-      </button>
-      <button
-        v-if="registrationEnabled"
-        type="button"
-        role="tab"
-        :disabled="registerSubmitting"
-        :aria-selected="activeName === 'register'"
-        :class="{ 'is-active': activeName === 'register' }"
-        @click="activeName = 'register'"
-      >
-        <el-icon><EditPen /></el-icon>
-        <span>{{ $t('login.register') }}</span>
-      </button>
-    </div>
-
-    <div
-      class="auth-form-stage"
-      :class="{ 'is-face': activeName === 'face', 'is-register': activeName === 'register' }"
-    >
+    <div class="auth-form-stage">
       <user-login
-        v-if="activeName === 'user'"
-        :registration-enabled="registrationEnabled"
+        v-if="mode === 'login'"
         :prefill="loginPrefill"
-        @register="activeName = 'register'"
+        @busy-change="loginBusy = $event"
       />
-      <face-login v-else-if="activeName === 'face'"></face-login>
       <register-form
-        v-else
-        :config="registrationConfig"
-        @back="activeName = 'user'"
+        v-if="mode === 'register' && registerConfig.enabled"
+        :config="registerConfig"
+        @back="mode = 'login'"
         @success="handleRegisterSuccess"
-        @submitting-change="registerSubmitting = $event"
       />
+      <forgot-password
+        v-if="mode === 'forgot'"
+        :tenant-id="loginPrefill?.tenantId || website.defaultTenantId"
+        :initial-email="loginPrefill?.account"
+        @back="mode = 'login'"
+        @success="handleResetSuccess"
+      />
+      <div v-if="mode === 'login'" class="auth-login-links auth-register-entry">
+        <el-button
+          link
+          type="primary"
+          :disabled="loginBusy || emailConfigLoading || !emailEnabled"
+          aria-describedby="password-reset-availability"
+          @click="mode = 'forgot'"
+        >
+          {{ t('login.forgotPassword') }}
+        </el-button>
+        <span class="auth-register-entry__signup">
+          <span>{{ t('login.noAccount') }}</span>
+          <el-button
+            link
+            type="primary"
+            :disabled="loginBusy || registerConfigLoading || !registerConfig.enabled"
+            @click="mode = 'register'"
+          >
+            {{ t('login.register') }}
+          </el-button>
+        </span>
+      </div>
+      <p
+        v-if="mode === 'login' && (emailConfigLoading || !emailEnabled)"
+        id="password-reset-availability"
+        class="auth-field-hint"
+        role="status"
+      >
+        {{ emailConfigLoading ? t('login.forgotConfigLoading') : t('login.forgotUnavailable') }}
+      </p>
+      <p v-if="mode === 'login' && !registerConfig.enabled" class="auth-field-hint" role="status">
+        {{
+          t(
+            registerConfigLoading
+              ? 'login.registerConfigLoading'
+              : registerConfigFailed
+              ? 'login.registerConfigUnavailable'
+              : 'login.registerNotEnabled'
+          )
+        }}
+      </p>
     </div>
-
-    <third-login v-if="activeName !== 'register'"></third-login>
   </auth-layout>
 </template>
 
-<script>
-import { EditPen, User, View } from '@element-plus/icons-vue';
+<script setup lang="ts">
+import { onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import website from '@/config/website';
+import { getRegisterConfig, type RegisterConfig, type RegisterResult } from '@/api/user';
 import AuthLayout from '@/components/auth-layout/main.vue';
-import { getRegisterConfig } from '@/api/user';
-import { validateNull } from '@/utils/validate';
-import faceLogin from './facelogin.vue';
-import registerForm from './register.vue';
-import thirdLogin from './thirdlogin.vue';
-import userLogin from './userlogin.vue';
+import UserLogin from './userlogin.vue';
+import RegisterForm from './register.vue';
+import ForgotPassword from './forgot-password.vue';
+import { useEmailLoginConfig } from '@/composables/useEmailLoginConfig';
+import { useUserStore } from '@/store/user';
 
-const DEFAULT_TENANT_ID = '000000';
-
-export default {
-  name: 'login',
-  components: {
-    AuthLayout,
-    User,
-    View,
-    EditPen,
-    userLogin,
-    registerForm,
-    thirdLogin,
-    faceLogin,
-  },
-  data() {
-    return {
-      activeName: 'user',
-      socialForm: {},
-      registrationEnabled: false,
-      registrationConfig: {
-        enabled: false,
-        defaultTenantId: DEFAULT_TENANT_ID,
-        captchaEnabled: true,
-        accountMinLength: 4,
-        accountMaxLength: 32,
-        passwordMinLength: 8,
-        passwordMaxLength: 64,
-      },
-      loginPrefill: null,
-      registerSubmitting: false,
-    };
-  },
-  created() {
-    this.loadRegistrationConfig();
-  },
-  watch: {
-    $route() {
-      const params = this.$route.query;
-      this.socialForm = params;
-      if (!validateNull(this.socialForm.state)) {
-        const loading = this.$loading({
-          lock: true,
-          text: `${this.socialForm.state === 'WX' ? '微信' : 'QQ'}登录中,请稍后。。。`,
-        });
-        setTimeout(() => {
-          loading.close();
-        }, 2000);
-      }
-    },
-  },
-  methods: {
-    loadRegistrationConfig() {
-      getRegisterConfig()
-        .then(response => {
-          const result = response.data;
-          if (result.success && result.data) {
-            this.registrationConfig = {
-              ...this.registrationConfig,
-              ...result.data,
-              defaultTenantId: String(result.data.defaultTenantId || DEFAULT_TENANT_ID),
-            };
-            this.registrationEnabled = result.data.enabled === true && result.data.captchaEnabled !== false;
-          }
-        })
-        .catch(() => {
-          this.registrationEnabled = false;
-        });
-    },
-    handleRegisterSuccess(data) {
-      this.registerSubmitting = false;
-      this.loginPrefill = {
-        tenantId: String(data.tenantId || DEFAULT_TENANT_ID),
-        username: data.account,
-      };
-      this.activeName = 'user';
-    },
-  },
+const { t } = useI18n();
+const userStore = useUserStore();
+const mode = ref<'login' | 'register' | 'forgot'>('login');
+const copy = {
+  login: { title: 'login.welcome', hint: 'login.welcomeHint' },
+  register: { title: 'login.registerTitle', hint: 'login.registerHint' },
+  forgot: { title: 'login.forgotTitle', hint: 'login.forgotHint' },
 };
+const { enabled: emailEnabled, loading: emailConfigLoading } = useEmailLoginConfig();
+const loginBusy = ref(false);
+const loginPrefill = ref<{ tenantId?: string; account?: string }>();
+const registerConfigLoading = ref(true);
+const registerConfigFailed = ref(false);
+const registerConfig = ref<RegisterConfig>({
+  enabled: false,
+  defaultTenantId: website.defaultTenantId || '000000',
+  captchaEnabled: true,
+  accountMinLength: 4,
+  accountMaxLength: 32,
+  passwordMinLength: 8,
+  passwordMaxLength: 64,
+});
+
+const loadRegisterConfig = async () => {
+  registerConfigLoading.value = true;
+  registerConfigFailed.value = false;
+  try {
+    const response = await getRegisterConfig(website.defaultTenantId);
+    const data = response.data?.data;
+    if (response.data?.success && data && typeof data.enabled === 'boolean') {
+      registerConfig.value = {
+        enabled: data.enabled === true,
+        defaultTenantId: data.defaultTenantId || website.defaultTenantId || '000000',
+        captchaEnabled: data.captchaEnabled !== false,
+        accountMinLength: Number(data.accountMinLength) || 4,
+        accountMaxLength: Number(data.accountMaxLength) || 32,
+        passwordMinLength: Number(data.passwordMinLength) || 8,
+        passwordMaxLength: Number(data.passwordMaxLength) || 64,
+      };
+    } else {
+      registerConfig.value.enabled = false;
+      registerConfigFailed.value = true;
+    }
+  } catch {
+    // 配置查询失败默认关闭注册入口，绝不因异常误开启。
+    registerConfig.value.enabled = false;
+    registerConfigFailed.value = true;
+  } finally {
+    registerConfigLoading.value = false;
+  }
+};
+
+const handleRegisterSuccess = (result?: RegisterResult) => {
+  if (result) {
+    loginPrefill.value = {
+      tenantId: result.tenantId,
+      account: result.account,
+    };
+  }
+  mode.value = 'login';
+};
+
+const handleResetSuccess = (account: string) => {
+  loginPrefill.value = { ...loginPrefill.value, account };
+  mode.value = 'login';
+};
+
+onMounted(() => {
+  void loadRegisterConfig();
+});
 </script>
+
+<style scoped>
+.auth-register-entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  margin-top: var(--saber-space-4);
+  font-size: var(--saber-font-size-xs);
+}
+.auth-register-entry__signup {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+.auth-form-stage > .auth-field-hint {
+  margin: var(--saber-space-2) 0 0;
+  color: var(--auth-muted);
+  font-size: var(--saber-font-size-xs);
+  line-height: 1.5;
+}
+</style>

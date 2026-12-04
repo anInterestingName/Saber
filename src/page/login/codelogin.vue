@@ -56,7 +56,7 @@ export default {
     };
     const validateCode = (rule, value, callback) => {
       if (value.length != 4) {
-        callback(new Error("请输入4位数的验证码"));
+        callback(new Error(this.$t('login.codeFourDigits')));
       } else {
         callback();
       }

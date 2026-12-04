@@ -15,7 +15,7 @@
     :text="!isFloating"
     :circle="!isFloating"
     :icon="Setting"
-    aria-label="打开界面设置"
+    :aria-label="t('layout.settingTriggerAria')"
     @pointerdown="handlePointerDown"
     @pointermove="handlePointerMove"
     @pointerup="handlePointerUp"
@@ -23,10 +23,16 @@
     @click="handleTriggerClick"
   />
 
-  <detail-drawer v-model="show" class="app-setting-drawer" title="界面设置" size="320px">
+  <detail-drawer
+    v-model="show"
+    class="app-setting-drawer"
+    :title="t('layout.settingTitle')"
+    size="320px"
+    padding="none"
+  >
     <div class="app-setting">
       <section class="app-setting__section">
-        <h3 class="app-setting__title">整体风格设置</h3>
+        <h3 class="app-setting__title">{{ t('layout.settingStyleTitle') }}</h3>
         <div class="app-setting__choices app-setting__choices--theme">
           <el-tooltip
             v-for="item in themeOptions"
@@ -57,12 +63,14 @@
           </el-tooltip>
         </div>
 
-        <h3 class="app-setting__title app-setting__title--spaced">主题色</h3>
+        <h3 class="app-setting__title app-setting__title--spaced">
+          {{ t('layout.settingColorTitle') }}
+        </h3>
         <div class="app-setting__swatches">
           <el-tooltip
             v-for="item in primaryColorOptions"
             :key="item.value"
-            :content="item.label"
+            :content="t(item.labelKey)"
             placement="top"
           >
             <button
@@ -70,7 +78,7 @@
               class="app-setting__swatch"
               :class="{ 'is-active': setting.colorPrimary === item.value }"
               :style="{ '--swatch-color': item.value }"
-              :aria-label="item.label"
+              :aria-label="t(item.labelKey)"
               :aria-pressed="setting.colorPrimary === item.value"
               @click="setPrimaryColor(item.value)"
             >
@@ -83,7 +91,7 @@
       <el-divider />
 
       <section class="app-setting__section">
-        <h3 class="app-setting__title">导航模式</h3>
+        <h3 class="app-setting__title">{{ t('layout.settingLayoutTitle') }}</h3>
         <div class="app-setting__choices app-setting__choices--layout">
           <el-tooltip
             v-for="item in layoutOptions"
@@ -118,7 +126,7 @@
       <el-divider />
 
       <section class="app-setting__section">
-        <h3 class="app-setting__title">内容区域宽度</h3>
+        <h3 class="app-setting__title">{{ t('layout.settingWidthTitle') }}</h3>
         <el-segmented
           :model-value="setting.contentWidth"
           :options="contentWidthOptions"
@@ -130,7 +138,7 @@
       <el-divider />
 
       <section class="app-setting__section">
-        <h3 class="app-setting__title">界面显示</h3>
+        <h3 class="app-setting__title">{{ t('layout.settingDisplayTitle') }}</h3>
         <div class="app-setting__switches">
           <div v-for="item in displayOptions" :key="item.key" class="app-setting__switch-row">
             <span>{{ item.label }}</span>
@@ -145,7 +153,7 @@
       <el-divider />
 
       <section class="app-setting__section">
-        <h3 class="app-setting__title">工具栏</h3>
+        <h3 class="app-setting__title">{{ t('layout.settingToolTitle') }}</h3>
         <div class="app-setting__switches">
           <div v-for="item in toolOptions" :key="item.key" class="app-setting__switch-row">
             <span>{{ item.label }}</span>
@@ -157,15 +165,18 @@
         </div>
       </section>
 
-      <div class="app-setting__footer">
-        <el-button :icon="RefreshLeft" @click="resetSetting">恢复默认设置</el-button>
-      </div>
     </div>
+    <template #footer>
+      <el-button class="app-setting__reset-btn" :icon="RefreshLeft" @click="resetSetting">
+        {{ t('layout.settingReset') }}
+      </el-button>
+    </template>
   </detail-drawer>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { Check, RefreshLeft, Setting } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
@@ -190,6 +201,7 @@ const props = withDefaults(
   }
 );
 
+const { t } = useI18n();
 const commonStore = useCommonStore();
 const { setting } = storeToRefs(commonStore);
 const show = ref(false);
@@ -198,32 +210,33 @@ const triggerMode = computed(() => props.triggerMode);
 const isFloating = computed(() => triggerMode.value === 'floating');
 const themeMode = computed<ThemeMode>(() => setting.value.theme);
 
-const themeOptions: Array<{ label: string; value: ThemeMode }> = [
-  { label: '明亮', value: 'light' },
-  { label: '暗黑', value: 'dark' },
-];
+const themeOptions = computed<Array<{ label: string; value: ThemeMode }>>(() => [
+  { label: t('layout.themeLight'), value: 'light' },
+  { label: t('layout.themeDark'), value: 'dark' },
+  { label: t('layout.themeSystem'), value: 'system' },
+]);
 
-const layoutOptions: Array<{ label: string; value: LayoutMode }> = [
-  { label: '侧边', value: 'side' },
-  { label: '顶部', value: 'top' },
-  { label: '混合', value: 'mix' },
-];
+const layoutOptions = computed<Array<{ label: string; value: LayoutMode }>>(() => [
+  { label: t('layout.layoutSide'), value: 'side' },
+  { label: t('layout.layoutTop'), value: 'top' },
+  { label: t('layout.layoutMix'), value: 'mix' },
+]);
 
-const contentWidthOptions: Array<{ label: string; value: ContentWidthMode }> = [
-  { label: '流式', value: 'fluid' },
-  { label: '定宽', value: 'fixed' },
-];
+const contentWidthOptions = computed<Array<{ label: string; value: ContentWidthMode }>>(() => [
+  { label: t('layout.widthFluid'), value: 'fluid' },
+  { label: t('layout.widthFixed'), value: 'fixed' },
+]);
 
-const displayOptions: SettingOption[] = [
-  { label: '导航标签', key: 'tag' },
-  { label: '菜单折叠', key: 'collapse' },
-  { label: '菜单搜索', key: 'search' },
-];
+const displayOptions = computed<SettingOption[]>(() => [
+  { label: t('layout.displayTag'), key: 'tag' },
+  { label: t('layout.displayCollapse'), key: 'collapse' },
+  { label: t('layout.displaySearch'), key: 'search' },
+]);
 
-const toolOptions: SettingOption[] = [
-  { label: '屏幕锁定', key: 'lock' },
-  { label: '日志调试', key: 'debug' },
-];
+const toolOptions = computed<SettingOption[]>(() => [
+  { label: t('layout.toolLock'), key: 'lock' },
+  { label: t('layout.toolDebug'), key: 'debug' },
+]);
 
 const setThemeMode = (mode: ThemeMode) => {
   commonStore.setSetting({ theme: mode });
@@ -251,7 +264,7 @@ const updateSetting = (key: BooleanSettingKey, value: string | number | boolean)
 const resetSetting = () => {
   commonStore.resetSetting();
   applyTheme(setting.value);
-  ElMessage.success('已恢复默认设置');
+  ElMessage.success(t('layout.settingResetSuccess'));
 };
 
 // 悬浮触发器支持拖拽并自动吸附到最近的左右边缘，吸附后保持完整可见、不做隐藏
@@ -413,25 +426,25 @@ onBeforeUnmount(() => {
   }
 
   &--inline {
-    width: 36px;
-    height: 36px;
-    margin-left: var(--saber-space-1);
-    color: var(--saber-text-secondary);
+    width: 100%;
+    height: 100%;
+    margin-left: 0;
+    padding: 0;
+    color: inherit;
+    font-size: 16px;
     background: transparent;
     border: 0;
 
     &:hover,
     &:focus-visible {
       color: var(--el-color-primary);
-      background-color: var(--saber-surface-muted);
+      background-color: transparent;
     }
   }
 }
 
-.app-setting-drawer {
-  .detail-drawer__body {
-    padding: 0;
-  }
+.app-setting__reset-btn {
+  width: 100%;
 }
 
 .app-setting {
@@ -533,6 +546,25 @@ onBeforeUnmount(() => {
 
       .app-setting__theme-content {
         background: #242832;
+      }
+    }
+
+    &--system {
+      background: var(--saber-preview-system-bg);
+
+      .app-setting__theme-sidebar {
+        background: var(--saber-sidebar-bg);
+        border-right: 1px solid var(--saber-border);
+      }
+
+      .app-setting__theme-header {
+        background: var(--saber-header-bg);
+        border-bottom: 1px solid var(--saber-border);
+      }
+
+      .app-setting__theme-content {
+        background: var(--saber-surface);
+        border: 1px solid var(--saber-border);
       }
     }
   }
@@ -693,14 +725,6 @@ onBeforeUnmount(() => {
     justify-content: space-between;
     min-height: 24px;
     font-size: 14px;
-  }
-
-  &__footer {
-    padding-top: var(--saber-space-6);
-
-    .el-button {
-      width: 100%;
-    }
   }
 }
 </style>

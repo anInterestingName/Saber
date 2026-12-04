@@ -4,7 +4,7 @@
       <div class="dashboard-tiles">
         <basic-block
           v-for="(tile, index) in tiles"
-          :key="tile.text"
+          :key="index"
           :width="tile.width ?? defaultWidth"
           :height="defaultHeight"
           :icon="tile.icon"
@@ -20,7 +20,8 @@
 </template>
 
 <script setup lang="ts">
-import type { Component } from 'vue';
+import { computed, type Component } from 'vue';
+import { useI18n } from 'vue-i18n';
 import {
   Bell,
   Collection,
@@ -53,62 +54,66 @@ interface DashboardTile {
   dept?: string;
 }
 
+const { t } = useI18n();
 const defaultWidth = 200;
 const defaultHeight = 120;
-const longDescription = '用于展示可扩展的工作台磁贴内容和响应式布局效果';
-const tiles: DashboardTile[] = [
-  { text: '开始菜单1', icon: Platform, color: '#d56259', background: '/img/bg/bg3.jpg' },
-  { text: '开始菜单2', icon: Monitor, color: '#419ce7', background: '/img/bg/bg2.jpg' },
-  { text: '开始菜单3', icon: Delete, color: '#56b69b' },
-  { text: '开始菜单4', icon: Tools, color: '#d44858' },
-  { text: '开始菜单5', icon: Setting, color: '#3a1f7e' },
-  {
-    text: '开始菜单6',
-    icon: Operation,
-    color: '#422829',
-    width: 410,
-    background: '/img/bg/bg1.jpg',
-    dept: longDescription,
-  },
-  { text: '开始菜单7', icon: User, color: '#613cbd' },
-  { text: '开始菜单8', icon: Bell, color: '#da542e' },
-  { text: '开始菜单9', icon: Collection, color: '#2e8aef' },
-  { text: '开始菜单10', icon: Connection, color: '#3d17b8' },
-  { text: '开始菜单11', icon: Document, color: '#e31462' },
-  { text: '开始菜单12', icon: Files, color: '#d9532d' },
-  {
-    text: '开始菜单13',
-    icon: Grid,
-    color: '#b72147',
-    width: 410,
-    dept: longDescription,
-  },
-  { text: '开始菜单14', icon: Key, color: '#18794e' },
-  { text: '开始菜单15', icon: DataAnalysis, color: '#0c56bf' },
-  { text: '开始菜单16', icon: Menu, color: '#0098a9' },
-  {
-    text: '开始菜单17',
-    icon: Download,
-    color: '#209bdf',
-    background: '/img/bg/bg2.jpg',
-  },
-  { text: '开始菜单18', icon: House, color: '#603bbc', background: '/img/bg/bg3.jpg' },
-  {
-    text: '开始菜单19',
-    icon: Promotion,
-    color: '#009bad',
-    width: 515,
-    dept: longDescription,
-  },
-  {
-    text: '开始菜单20',
-    icon: Lock,
-    color: '#d74e2a',
-    width: 515,
-    background: '/img/bg/bg4.jpg',
-    dept: longDescription,
-  },
-];
+const tiles = computed<DashboardTile[]>(() => {
+  const longDescription = t('wel.dashboard.tileDesc');
+  const title = (num: number) => t('wel.dashboard.startMenu', { num });
+  return [
+    { text: title(1), icon: Platform, color: '#d56259', background: '/img/bg/bg3.jpg' },
+    { text: title(2), icon: Monitor, color: '#419ce7', background: '/img/bg/bg2.jpg' },
+    { text: title(3), icon: Delete, color: '#56b69b' },
+    { text: title(4), icon: Tools, color: '#d44858' },
+    { text: title(5), icon: Setting, color: '#3a1f7e' },
+    {
+      text: title(6),
+      icon: Operation,
+      color: '#422829',
+      width: 410,
+      background: '/img/bg/bg1.jpg',
+      dept: longDescription,
+    },
+    { text: title(7), icon: User, color: '#613cbd' },
+    { text: title(8), icon: Bell, color: '#da542e' },
+    { text: title(9), icon: Collection, color: '#2e8aef' },
+    { text: title(10), icon: Connection, color: '#3d17b8' },
+    { text: title(11), icon: Document, color: '#e31462' },
+    { text: title(12), icon: Files, color: '#d9532d' },
+    {
+      text: title(13),
+      icon: Grid,
+      color: '#b72147',
+      width: 410,
+      dept: longDescription,
+    },
+    { text: title(14), icon: Key, color: '#18794e' },
+    { text: title(15), icon: DataAnalysis, color: '#0c56bf' },
+    { text: title(16), icon: Menu, color: '#0098a9' },
+    {
+      text: title(17),
+      icon: Download,
+      color: '#209bdf',
+      background: '/img/bg/bg2.jpg',
+    },
+    { text: title(18), icon: House, color: '#603bbc', background: '/img/bg/bg3.jpg' },
+    {
+      text: title(19),
+      icon: Promotion,
+      color: '#009bad',
+      width: 515,
+      dept: longDescription,
+    },
+    {
+      text: title(20),
+      icon: Lock,
+      color: '#d74e2a',
+      width: 515,
+      background: '/img/bg/bg4.jpg',
+      dept: longDescription,
+    },
+  ];
+});
 </script>
 
 <style scoped lang="scss">

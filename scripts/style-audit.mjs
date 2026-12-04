@@ -92,7 +92,7 @@ const scanCss = (text, relativePath, blockKind, baseLine, scoped) => {
   const addDeclarationFinding = (rule, match, property, value) => {
     if (
       relativePath === 'src/styles/theme/tokens.scss' &&
-      ['UI001', 'UI002', 'UI003', 'UI004'].includes(rule)
+      ['UI001', 'UI002', 'UI003', 'UI004', 'UI013', 'UI014'].includes(rule)
     ) {
       return;
     }
@@ -133,6 +133,14 @@ const scanCss = (text, relativePath, blockKind, baseLine, scoped) => {
     text,
     /((?:margin|padding)(?:-(?:top|right|bottom|left|inline|block))?|gap|row-gap|column-gap)\s*:\s*([^;{}]*(?:\d+(?:\.\d+)?(?:px|rem|em))[^;{}]*)(?:;|$)/gi,
     match => addDeclarationFinding('UI004', match, match[1], match[2])
+  );
+  scanMatches(text, /font-family\s*:\s*([^;{}]+)(?:;|$)/gi, match => {
+    if (!/^\s*(?:inherit|var\(--saber-font-)\b/i.test(match[1])) {
+      addDeclarationFinding('UI013', match, 'font-family', match[1]);
+    }
+  });
+  scanMatches(text, /(--saber-(?:overlay|drawer)-[\w-]+)\s*:\s*([^;{}]+)(?:;|$)/gi, match =>
+    addDeclarationFinding('UI014', match, match[1], match[2])
   );
   scanMatches(
     text,

@@ -1,0 +1,307 @@
+import request from '@/axios';
+import type { PageResult } from '@/types/list';
+import type { TranslationItem, Translations } from '@/utils/displayLabels';
+import type { EntitlementVersion, FulfillmentStatus } from './fulfillment';
+
+interface Result<T> {
+  data: T;
+}
+
+export type ShopSortOption = 'default' | 'price_asc' | 'price_desc';
+
+export interface Category {
+  id: string;
+  name: string;
+  product_count?: number;
+}
+
+export type NoticeMode = 'default' | 'prepend' | 'override';
+
+export interface ShopPolicy {
+  default_exchange_notice: string;
+  lock_version: string;
+}
+
+export interface Product {
+  id: string;
+  name: string;
+  category_id: string;
+  description: string;
+  delivery_type: string;
+  cover_attach_id?: string;
+  cover_url?: string;
+  highlights?: string[];
+  notice_mode?: NoticeMode;
+  exchange_notice?: string;
+  effective_exchange_notice?: string;
+  usage_button_text?: string;
+  redeem_url?: string;
+  usage_guide?: string;
+  service_skus?: Sku[];
+  skus?: Sku[];
+  sku_count?: number;
+  min_points_price?: string;
+  max_points_price?: string;
+}
+
+export interface Sku {
+  id: string;
+  code: string;
+  name: string;
+  points_price: string;
+  sale_revision: string;
+  available_stock: string;
+  provider_code?: string;
+  vpn_purchase_preview?: boolean;
+  entitlement_version?: EntitlementVersion;
+  redeemable?: boolean;
+}
+
+export interface ProductDetail {
+  product: Product;
+  skus: Sku[];
+}
+
+export interface Account {
+  id: string;
+  available: string;
+  status: number;
+}
+
+export interface Entry {
+  id: string;
+  delta: string;
+  before_value: string;
+  after_value: string;
+  source_type: string;
+  source_id: string;
+  reason: string;
+  create_time: string;
+}
+
+export interface Reservation {
+  starts_at: number;
+  expires_at: number;
+}
+
+export interface VpnPurchasePreview {
+  points_price: string;
+  sale_revision: string;
+  version_id?: string;
+  version_title?: string;
+  action?: 'activate' | 'renew';
+  reason?: string;
+  starts_at?: number;
+  expires_at?: number;
+  previous_expires_at?: number;
+  renewed_expires_at?: number;
+  committed_until?: number;
+  duration_days?: number;
+  quota_bytes?: string;
+  confirmation?: string;
+}
+
+export interface Order {
+  id: string;
+  order_no: string;
+  buyer_id: string;
+  translations?: Translations;
+  total_points: string;
+  completed_time: string;
+  settlement_status?: 'SETTLED' | 'REFUND_PENDING' | 'REFUNDED';
+  fulfillment_status?: FulfillmentStatus;
+  renewal_status?: 'PENDING_CONFIRMATION' | 'PENDING_VERIFICATION' | 'RESERVED' | 'RENEWED';
+  reservation?: Reservation;
+  renewed_expires_at?: number;
+  product_name?: string;
+  sku_name?: string;
+  quantity?: number;
+  delivery_type?: string;
+  buyer_account?: string;
+  buyer_name?: string;
+  failure_code?: string;
+  card_used_count?: number;
+}
+
+export interface OrderDetail {
+  order: Order;
+  item: {
+    product_name: string;
+    sku_name: string;
+    sku_code?: string;
+    quantity: number;
+    points_price: string;
+    delivery_type: string;
+    cover_url?: string;
+    asset_display_name?: string;
+    usage_button_text?: string;
+    redeem_url?: string;
+    usage_guide?: string;
+    exchange_notice?: string;
+  };
+  settlement_id: string;
+  asset_entry_id: string;
+  fulfillment?: {
+    id: string;
+    status: FulfillmentStatus;
+    entitlement_version: EntitlementVersion;
+    failure_code?: string;
+  };
+  account_id?: string;
+}
+
+export interface OrderStatusCounts {
+  all: number;
+  delivered: number;
+  processing: number;
+  dispatch_pending: number;
+  uncertain: number;
+  not_delivered: number;
+}
+
+export interface OrderPageResult extends PageResult<Order> {
+  status_counts?: OrderStatusCounts;
+}
+
+export interface OrderListQuery {
+  order_no: string;
+  from_time: string;
+  to_time: string;
+  fulfillment_status?: string;
+  buyer_id?: string;
+  buyer_keyword?: string;
+}
+
+export interface DeliveryUnit {
+  unit_no: number;
+  delivery_type: string;
+  card_content: string;
+  entitlement_id: string;
+  buyer_used_time?: string;
+}
+
+export interface DeliveryUsageResult {
+  order_id: string;
+  unit_no: number;
+  buyer_used_time?: string;
+  card_used_count: number;
+}
+
+export interface Redemption {
+  sku_id: string;
+  quantity: number;
+  sale_revision: string;
+  settlement_method: 'POINTS';
+  request_id: string;
+  confirmation?: string;
+}
+
+const read = async <T>(path: string, params?: object, silentError = false) => {
+  const response = await request.get<Result<T>>(`/blade-commerce${path}`, {
+    params,
+    meta: { silentError },
+  });
+  return response.data.data;
+};
+
+export const getShopCategories = () => read<{ records: Category[] }>('/shop/categories');
+
+export const getShopProducts = (
+  current: number,
+  size: number,
+  query: {
+    keyword: string;
+    category_id: string;
+    delivery_type?: string;
+    sort_by?: ShopSortOption;
+  }
+) =>
+  read<PageResult<Product>>('/shop/products', {
+    current,
+    size,
+    keyword: query.keyword,
+    category_id: query.category_id,
+    ...(query.delivery_type ? { delivery_type: query.delivery_type } : {}),
+    ...(query.sort_by ? { sort_by: query.sort_by } : {}),
+  });
+
+export const getShopProduct = (id: string) => read<ProductDetail>('/shop/product', { id }, true);
+
+export const getBuyerShopPolicy = () => read<ShopPolicy>('/shop/policy', undefined, true);
+
+export const getVpnPurchasePreview = async (sku_id: string, signal?: AbortSignal) => {
+  const response = await request.get<Result<VpnPurchasePreview>>('/blade-commerce/shop/preview', {
+    params: { sku_id },
+    signal,
+    meta: { silentError: true },
+  });
+  return response.data.data;
+};
+
+export const getMyAsset = (silentError = false) =>
+  read<Account>('/me/assets', undefined, silentError);
+
+export const getMyEntries = (
+  current: number,
+  size: number,
+  query?: { source_type?: string }
+) =>
+  read<PageResult<Entry>>('/me/entries', {
+    current,
+    size,
+    ...(query?.source_type ? { source_type: query.source_type } : {}),
+  });
+
+export const getOrders = (
+  personal: boolean,
+  current: number,
+  size: number,
+  query: OrderListQuery
+) => {
+  const { buyer_id, buyer_keyword, fulfillment_status, ...sharedQuery } = query;
+  return read<OrderPageResult>(personal ? '/me/orders' : '/order/list', {
+    current,
+    size,
+    ...sharedQuery,
+    ...(fulfillment_status ? { fulfillment_status } : {}),
+    ...(personal
+      ? {}
+      : {
+          ...(buyer_id ? { buyer_id } : {}),
+          ...(buyer_keyword ? { buyer_keyword } : {}),
+        }),
+  });
+};
+
+export const getOrder = (personal: boolean, id: string) =>
+  read<OrderDetail>(personal ? '/me/order' : '/order/detail', { id });
+
+export const getOrderBuyerOptions = async (keyword: string) => {
+  const result = await read<{ records: TranslationItem[] }>('/order/buyer-options', { keyword }, true);
+  return result.records;
+};
+
+export const getMyDelivery = (id: string) =>
+  read<{ records: DeliveryUnit[] }>('/me/deliveries', { id });
+
+export const markMyDeliveryUsed = async (order_id: string, unit_no: number, used: boolean) => {
+  const response = await request.post<Result<DeliveryUsageResult>>(
+    '/blade-commerce/me/deliveries/usage',
+    { order_id, unit_no, used }
+  );
+  return response.data.data;
+};
+
+export const getMyDownload = async (id: string) => {
+  const response = await request.post<Result<{ url: string }>>('/blade-commerce/me/downloads', {
+    id,
+  });
+  return response.data.data;
+};
+
+export const redeem = async (payload: Redemption) => {
+  const response = await request.post<Result<OrderDetail>>('/blade-commerce/shop/redeem', payload, {
+    meta: { silentError: true },
+  });
+  return response.data.data;
+};

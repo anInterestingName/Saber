@@ -1,0 +1,1173 @@
+<template>
+  <search-panel
+    v-if="!personal"
+    :model="filters"
+    label-width="auto"
+    :loading="loading"
+    @search="searchOrders"
+    @reset="resetOrders"
+  >
+    <el-col :xs="24" :sm="8">
+      <el-form-item :label="t('commerce.orders.orderNo')">
+        <el-input
+          v-model.trim="filters.order_no"
+          :placeholder="t('commerce.orders.orderNoPlaceholder')"
+          clearable
+        />
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :sm="8">
+      <el-form-item :label="t('commerce.orders.buyer')">
+        <el-select
+          v-model="filters.buyer_id"
+          :placeholder="t('commerce.orders.buyerSearch')"
+          :loading="buyerOptionsLoading"
+          :no-data-text="
+            buyerOptionsFailed ? t('commerce.orders.buyerSearchUnavailable') : undefined
+          "
+          :remote-method="searchBuyers"
+          filterable
+          remote
+          clearable
+          default-first-option
+        >
+          <el-option
+            v-for="item in buyerOptions"
+            :key="item.value"
+            :value="item.value"
+            :label="item.label"
+          />
+        </el-select>
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :sm="8">
+      <el-form-item :label="t('commerce.orders.completedTime')">
+        <el-date-picker
+          v-model="dates"
+          type="datetimerange"
+          :shortcuts="dateShortcuts"
+          :start-placeholder="t('commerce.common.startTime')"
+          :end-placeholder="t('commerce.common.endTime')"
+          class="orders-date-range"
+        />
+      </el-form-item>
+    </el-col>
+  </search-panel>
+
+  <list-panel title="">
+    <div v-if="personal" class="personal-orders-shell">
+      <section class="personal-orders-filters" :aria-label="t('commerce.orders.filterAria')">
+        <div class="time-presets" role="group" :aria-label="t('commerce.orders.timeRangeAria')">
+          <el-button
+            v-for="preset in timePresets"
+            :key="preset.value"
+            size="small"
+            round
+            :type="timePreset === preset.value ? 'primary' : 'default'"
+            :plain="timePreset !== preset.value"
+            :disabled="loading"
+            @click="selectTimePreset(preset.value)"
+          >
+            {{ preset.label }}
+          </el-button>
+          <el-date-picker
+            v-if="timePreset === 'custom'"
+            v-model="dates"
+            type="datetimerange"
+            size="small"
+            :start-placeholder="t('commerce.common.startTime')"
+            :end-placeholder="t('commerce.common.endTime')"
+            @change="searchOrders"
+          />
+        </div>
+        <div class="personal-orders-head__tools">
+          <el-input
+            v-model.trim="filters.order_no"
+            :prefix-icon="Search"
+            :placeholder="t('commerce.orders.orderNoSearchPlaceholder')"
+            clearable
+            class="orders-search-input"
+            @keyup.enter="searchOrders"
+            @clear="searchOrders"
+          />
+          <el-button type="primary" :loading="loading" @click="searchOrders">
+            {{ t('common.query') }}
+          </el-button>
+        </div>
+      </section>
+    </div>
+
+    <div v-if="activeFilterChips.length" class="active-filter-bar">
+      <span class="active-filter-bar__label">{{ t('commerce.orders.activeFiltersLabel') }}</span>
+      <el-tag
+        v-for="chip in activeFilterChips"
+        :key="chip.key"
+        size="small"
+        type="primary"
+        effect="light"
+        closable
+        @close="clearFilterChip(chip.key)"
+      >
+        {{ chip.label }}
+      </el-tag>
+    </div>
+
+    <div class="orders-table-meta">
+      <span class="orders-table-meta__count saber-mono">
+        {{ t('commerce.orders.totalCountSummary', { count: page.total }) }}
+      </span>
+      <span class="orders-table-meta__hint">{{ t('commerce.orders.clickRowHint') }}</span>
+    </div>
+
+    <div class="orders-table-desktop" :class="{ 'orders-table-desktop--personal': personal }">
+      <el-table
+        ref="tableRef"
+        v-loading="loading"
+        :data="data"
+        row-key="id"
+        highlight-current-row
+        :current-row-key="visible ? selectedId : undefined"
+        @row-click="handleRowClick"
+      >
+      <el-table-column :label="t('commerce.orders.orderInfoColumn')" min-width="245">
+        <template #default="{ row }">
+          <div class="order-info-cell">
+            <div class="order-no-cell">
+              <el-button link type="primary" class="saber-mono" @click.stop="open(row.id)">
+                {{ row.order_no }}
+              </el-button>
+              <el-tooltip :content="t('common.copy')" placement="top">
+                <el-button
+                  link
+                  :icon="CopyDocument"
+                  size="small"
+                  :aria-label="t('common.copy')"
+                  @click.stop="copyOrderNo(row.order_no)"
+                />
+              </el-tooltip>
+            </div>
+            <div v-if="row.delivery_type || (!personal && row.failure_code)" class="order-tags-row">
+              <el-tag
+                v-if="row.delivery_type"
+                :type="deliveryTypeMeta(row.delivery_type).tagType"
+                size="small"
+                effect="plain"
+              >
+                {{ deliveryTypeMeta(row.delivery_type).label }}
+              </el-tag>
+              <el-tag
+                v-if="!personal && row.failure_code"
+                type="danger"
+                size="small"
+                effect="light"
+                class="saber-mono"
+              >
+                {{ row.failure_code }}
+              </el-tag>
+            </div>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column
+        :label="t('commerce.orders.productAndSku')"
+        min-width="210"
+        show-overflow-tooltip
+      >
+        <template #default="{ row }">
+          <div v-if="row.product_name" class="order-summary-cell">
+            <span class="order-summary-cell__name">{{ row.product_name }}</span>
+            <span class="order-summary-cell__meta">
+              <span>{{ row.sku_name || t('commerce.orders.defaultSku') }}</span>
+              <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
+            </span>
+          </div>
+          <span v-else>—</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column v-if="!personal" prop="buyer_id" :label="t('commerce.orders.buyer')" min-width="225">
+        <template #default="{ row }">
+          <div class="buyer-cell">
+            <div class="buyer-cell__primary">
+              <display-label :value="row.buyer_id" :items="row.translations?.buyer_id?.items" />
+              <span
+                v-if="row.buyer_account && row.buyer_account !== row.translations?.buyer_id?.items?.[0]?.label"
+                class="buyer-cell__account saber-mono"
+              >
+                {{ row.buyer_account }}
+              </span>
+            </div>
+            <div class="buyer-cell__secondary">
+              <span class="buyer-cell__id saber-mono">{{ row.buyer_id }}</span>
+              <el-tooltip :content="t('common.copy')" placement="top">
+                <el-button
+                  link
+                  :icon="CopyDocument"
+                  size="small"
+                  :aria-label="t('common.copy')"
+                  @click.stop="copyBuyerId(row.buyer_id)"
+                />
+              </el-tooltip>
+              <el-tooltip :content="t('commerce.orders.filterByBuyer')" placement="top">
+                <el-button
+                  link
+                  type="primary"
+                  :icon="Filter"
+                  size="small"
+                  :aria-label="t('commerce.orders.filterByBuyer')"
+                  @click.stop="filterByBuyer(row as Order)"
+                />
+              </el-tooltip>
+            </div>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.orders.paidPoints')" min-width="125">
+        <template #default="{ row }">
+          <span class="points-amount">
+            <span class="points-amount__value saber-mono">{{ formatPoints(row.total_points) }}</span>
+            <span class="points-amount__unit">{{ t('commerce.common.pointsUnit') }}</span>
+          </span>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.orders.fulfillmentStatus')" min-width="140">
+        <template #default="{ row }">
+          <commerce-status-tag
+            :type="orderFulfillmentMeta(row, personal).tagType"
+            :label="orderFulfillmentMeta(row, personal).label"
+          />
+          <div v-if="row.renewal_status === 'RESERVED' && row.reservation" class="saber-mono">
+            {{ formatEpoch(row.reservation.starts_at) }}
+          </div>
+          <div v-else-if="row.renewed_expires_at" class="saber-mono">
+            {{ formatEpoch(row.renewed_expires_at) }}
+          </div>
+          <el-tag
+            v-if="settlementRefundMeta(row.settlement_status)"
+            :type="settlementRefundMeta(row.settlement_status)?.tagType"
+            size="small"
+            effect="light"
+          >
+            {{ settlementRefundMeta(row.settlement_status)?.label }}
+          </el-tag>
+          <el-tag
+            v-if="personal && row.delivery_type === 'CARD' && row.fulfillment_status === 'DELIVERED'"
+            :type="cardUsageProgressMeta(row.quantity, row.card_used_count).tagType"
+            size="small"
+            effect="light"
+          >
+            {{
+              cardUsageProgressMeta(row.quantity, row.card_used_count).allUsed
+                ? t('commerce.orders.cardAllUsed')
+                : t('commerce.orders.cardUsageProgress', {
+                    used: cardUsageProgressMeta(row.quantity, row.card_used_count).used,
+                    total: cardUsageProgressMeta(row.quantity, row.card_used_count).total,
+                  })
+            }}
+          </el-tag>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.orders.completedTime')" min-width="175">
+        <template #default="{ row }">
+          <span class="saber-mono">{{ formatDateTime(row.completed_time) }}</span>
+        </template>
+      </el-table-column>
+
+        <el-table-column
+          :label="t('common.actions')"
+          :width="personal ? 168 : 96"
+          fixed="right"
+          align="center"
+        >
+          <template #default="{ row }">
+            <div class="order-row-actions">
+              <el-button
+                v-if="isPersonalCardDelivered(row)"
+                link
+                type="primary"
+                @click.stop="openCardUse(row.id)"
+              >
+                {{
+                  cardUsageProgressMeta(row.quantity, row.card_used_count).allUsed
+                    ? t('commerce.orders.viewCardAction')
+                    : t('commerce.orders.useCardAction')
+                }}
+              </el-button>
+              <el-button
+                v-else-if="
+                  personal &&
+                  canViewSubscriptions &&
+                  row.delivery_type === 'SERVICE' &&
+                  row.fulfillment_status === 'DELIVERED'
+                "
+                link
+                type="primary"
+                @click.stop="goToSubscriptions"
+              >
+                {{ t('commerce.orders.goToVpnSubscriptionsShort') }}
+              </el-button>
+              <el-button
+                v-else-if="isPersonalFileDelivered(row)"
+                link
+                type="primary"
+                :loading="Boolean(downloadingOrderMap[row.id])"
+                @click.stop="downloadOrderFile(row.id)"
+              >
+                {{ t('commerce.orders.downloadFile') }}
+              </el-button>
+              <el-button link type="primary" @click.stop="open(row.id)">
+                {{ t('commerce.orders.detailAction') }}
+              </el-button>
+            </div>
+          </template>
+        </el-table-column>
+
+        <template #empty>
+          <el-empty
+            :description="
+              hasActiveFilters ? t('commerce.orders.emptyFiltered') : t('commerce.orders.emptyAll')
+            "
+          >
+            <el-button v-if="hasActiveFilters" @click="resetOrders">
+              {{ t('commerce.orders.clearFilters') }}
+            </el-button>
+          </el-empty>
+        </template>
+      </el-table>
+    </div>
+
+    <div v-if="personal" v-loading="loading" class="personal-order-cards">
+      <template v-if="data.length">
+        <article
+          v-for="row in data"
+          :key="`card-${row.id}`"
+          class="personal-order-card"
+          role="button"
+          tabindex="0"
+          @click="open(row.id)"
+          @keydown.enter.space.prevent="open(row.id)"
+        >
+          <div class="personal-order-card__top">
+            <div class="order-no-cell">
+              <span class="personal-order-card__no saber-mono">{{ row.order_no }}</span>
+              <el-button
+                link
+                :icon="CopyDocument"
+                size="small"
+                :aria-label="t('common.copy')"
+                @click.stop="copyOrderNo(row.order_no)"
+              />
+            </div>
+            <commerce-status-tag
+              :type="orderFulfillmentMeta(row, true).tagType"
+              :label="orderFulfillmentMeta(row, true).label"
+            />
+          </div>
+
+          <div class="personal-order-card__body">
+            <strong class="personal-order-card__product">
+              {{ row.product_name || row.order_no }}
+            </strong>
+            <div class="personal-order-card__meta">
+              <el-tag
+                v-if="row.delivery_type"
+                :type="deliveryTypeMeta(row.delivery_type).tagType"
+                size="small"
+                effect="plain"
+              >
+                {{ deliveryTypeMeta(row.delivery_type).label }}
+              </el-tag>
+              <span>{{ row.sku_name || t('commerce.orders.defaultSku') }}</span>
+              <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
+            </div>
+          </div>
+
+          <div class="personal-order-card__footer">
+            <div class="personal-order-card__summary">
+              <span class="points-amount">
+                <span class="points-amount__value saber-mono">{{ formatPoints(row.total_points) }}</span>
+                <span class="points-amount__unit">{{ t('commerce.common.pointsUnit') }}</span>
+              </span>
+              <span class="personal-order-card__time saber-mono">{{
+                formatDateTime(row.completed_time)
+              }}</span>
+            </div>
+            <div class="personal-order-card__actions" @click.stop>
+              <el-button
+                v-if="isPersonalCardDelivered(row)"
+                type="primary"
+                size="small"
+                @click="openCardUse(row.id)"
+              >
+                {{
+                  cardUsageProgressMeta(row.quantity, row.card_used_count).allUsed
+                    ? t('commerce.orders.viewCardAction')
+                    : t('commerce.orders.useCardAction')
+                }}
+              </el-button>
+              <el-button
+                v-else-if="
+                  canViewSubscriptions &&
+                  row.delivery_type === 'SERVICE' &&
+                  row.fulfillment_status === 'DELIVERED'
+                "
+                link
+                type="primary"
+                size="small"
+                @click="goToSubscriptions"
+              >
+                {{ t('commerce.orders.goToVpnSubscriptionsShort') }}
+              </el-button>
+              <el-button
+                v-else-if="isPersonalFileDelivered(row)"
+                type="primary"
+                size="small"
+                :loading="Boolean(downloadingOrderMap[row.id])"
+                @click="downloadOrderFile(row.id)"
+              >
+                {{ t('commerce.orders.downloadFile') }}
+              </el-button>
+              <el-button type="primary" plain size="small" @click="open(row.id)">
+                {{ t('commerce.orders.detailAction') }}
+              </el-button>
+            </div>
+          </div>
+        </article>
+      </template>
+
+      <el-empty
+        v-else-if="!loading"
+        :description="
+          hasActiveFilters ? t('commerce.orders.emptyFiltered') : t('commerce.orders.emptyAll')
+        "
+      >
+        <el-button v-if="hasActiveFilters" @click="resetOrders">
+          {{ t('commerce.orders.clearFilters') }}
+        </el-button>
+      </el-empty>
+    </div>
+
+    <template #footer>
+      <list-pagination
+        :current-page="page.currentPage"
+        :page-size="page.pageSize"
+        :total="page.total"
+        @change="paginate"
+      />
+    </template>
+  </list-panel>
+
+  <order-detail-drawer
+    v-model="visible"
+    :personal="personal"
+    :order-id="selectedId"
+    :can-deliver="canDeliver"
+    :can-view-subscriptions="canViewSubscriptions"
+    :can-reconcile="canReconcile"
+    @refreshed="load"
+    @open-card-use="openCardUseFromDrawer"
+  />
+
+  <card-use-dialog
+    v-if="personal"
+    v-model="cardDialogVisible"
+    mode="order-use"
+    :order-id="cardDialogOrderId"
+    :can-deliver="canDeliver"
+    @usage-updated="handleCardUsageUpdated"
+    @view-detail="open"
+  />
+</template>
+
+<script setup lang="ts">
+import { computed, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
+import { CopyDocument, Filter, Search } from '@element-plus/icons-vue';
+import { ElMessage, type TableInstance } from 'element-plus';
+import {
+  getMyDelivery,
+  getMyDownload,
+  getOrderBuyerOptions,
+  getOrders,
+  type Order,
+  type OrderStatusCounts,
+} from '@/api/commerce/selfService';
+import DisplayLabel from '@/components/display-label/main.vue';
+import ListPanel from '@/components/list-panel/main.vue';
+import ListPagination from '@/components/list-pagination/main.vue';
+import SearchPanel from '@/components/search-panel/main.vue';
+import { usePagedList } from '@/composables/usePagedList';
+import { useRemoteOptions } from '@/composables/useRemoteOptions';
+import { useUserStore } from '@/store/user';
+import type { PaginationChange } from '@/types/list';
+import type { TranslationItem } from '@/utils/displayLabels';
+import { useCommerceAction } from '../adminSupport';
+import { copyCommerceText } from '../clipboard';
+import {
+  deliveryTypeMeta,
+  formatDateTime,
+  formatPoints,
+  orderFulfillmentMeta,
+  formatEpoch,
+  settlementRefundMeta,
+} from '../selfServicePresentation';
+import { cardUsageProgressMeta } from '../cardUsagePresentation';
+import CardUseDialog from './card-use-dialog.vue';
+import CommerceStatusTag from './commerce-status-tag.vue';
+import OrderDetailDrawer from './order-detail-drawer.vue';
+
+const props = withDefaults(
+  defineProps<{
+    personal: boolean;
+    status?: string;
+  }>(),
+  {
+    status: '',
+  }
+);
+
+const emit = defineEmits<{
+  'update:status': [status: string];
+  'update:statusCounts': [counts: OrderStatusCounts | undefined];
+  'update:loading': [loading: boolean];
+}>();
+
+const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
+const user = useUserStore();
+const hasDeliveryAccess = useCommerceAction('me:delivery');
+const canDeliver = computed(() => props.personal && hasDeliveryAccess.value);
+const canReconcile = useCommerceAction('reconcile:view');
+const canViewSubscriptions = computed(() => user.permission?.['vpn:subscription:self'] === true);
+const goToSubscriptions = () => void router.push('/vpn/my-subscriptions');
+
+type TimePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
+const timePresets = computed<Array<{ value: TimePreset; label: string }>>(() => [
+  { value: 'all', label: t('commerce.orders.presetAll') },
+  { value: 'today', label: t('commerce.orders.presetToday') },
+  { value: '7d', label: t('commerce.orders.preset7d') },
+  { value: '30d', label: t('commerce.orders.preset30d') },
+  { value: 'custom', label: t('commerce.orders.presetCustom') },
+]);
+
+const buildShortcutRange = (days: number): [Date, Date] => {
+  const end = new Date();
+  const start = new Date();
+  if (days === 0) {
+    start.setHours(0, 0, 0, 0);
+  } else {
+    start.setTime(end.getTime() - days * 24 * 60 * 60 * 1000);
+  }
+  return [start, end];
+};
+
+const dateShortcuts = computed(() => [
+  { text: t('commerce.orders.presetToday'), value: () => buildShortcutRange(0) },
+  { text: t('commerce.orders.preset7d'), value: () => buildShortcutRange(7) },
+  { text: t('commerce.orders.preset30d'), value: () => buildShortcutRange(30) },
+]);
+
+const newFilters = () => ({
+  order_no: '',
+  buyer_id: '',
+  fulfillment_status: props.status || '',
+});
+const filters = ref(newFilters());
+const buyerSearchText = ref('');
+const pinnedBuyerOption = ref<TranslationItem | null>(null);
+const {
+  options: remoteBuyers,
+  loading: buyerOptionsLoading,
+  failed: buyerOptionsFailed,
+  load: loadBuyerOptions,
+  clear: clearBuyerOptions,
+} = useRemoteOptions(getOrderBuyerOptions);
+
+const buyerOptions = computed(() => {
+  const merged = [...remoteBuyers.value];
+  if (
+    pinnedBuyerOption.value &&
+    !merged.some(item => item.value === pinnedBuyerOption.value?.value)
+  ) {
+    merged.unshift(pinnedBuyerOption.value);
+  }
+  const value = buyerSearchText.value;
+  if (
+    /^[1-9]\d{0,18}$/.test(value) &&
+    (value.length < 19 || value <= '9223372036854775807') &&
+    !merged.some(item => item.value === value)
+  ) {
+    merged.push({ value, label: t('commerce.orders.buyerIdFilterChip', { value }) });
+  }
+  return merged;
+});
+
+const searchBuyers = (keyword: string) => {
+  buyerSearchText.value = keyword.trim();
+  if (buyerSearchText.value) return loadBuyerOptions(buyerSearchText.value);
+  clearBuyerOptions();
+};
+
+const timePreset = ref<TimePreset>('all');
+const dates = ref<[Date, Date] | null>(null);
+const statusCounts = ref<OrderStatusCounts>();
+
+const resolveTimeRange = () => {
+  if (timePreset.value === 'today') {
+    const [start, end] = buildShortcutRange(0);
+    return { from_time: start.toISOString(), to_time: end.toISOString() };
+  }
+  if (timePreset.value === '7d' || timePreset.value === '30d') {
+    const days = timePreset.value === '7d' ? 7 : 30;
+    const [start, end] = buildShortcutRange(days);
+    return { from_time: start.toISOString(), to_time: end.toISOString() };
+  }
+  return {
+    from_time: dates.value?.[0]?.toISOString() ?? '',
+    to_time: dates.value?.[1]?.toISOString() ?? '',
+  };
+};
+
+const hasActiveFilters = computed(
+  () =>
+    filters.value.order_no !== '' ||
+    filters.value.buyer_id !== '' ||
+    filters.value.fulfillment_status !== '' ||
+    timePreset.value !== 'all' ||
+    dates.value !== null
+);
+
+type FilterChipKey = 'order_no' | 'buyer_id' | 'time';
+const activeFilterChips = computed<Array<{ key: FilterChipKey; label: string }>>(() => {
+  const chips: Array<{ key: FilterChipKey; label: string }> = [];
+  if (filters.value.order_no) {
+    chips.push({
+      key: 'order_no',
+      label: t('commerce.orders.orderNoFilterChip', { value: filters.value.order_no }),
+    });
+  }
+  if (!props.personal && filters.value.buyer_id) {
+    const matched = buyerOptions.value.find(item => item.value === filters.value.buyer_id);
+    chips.push({
+      key: 'buyer_id',
+      label: t('commerce.orders.buyerFilterChip', {
+        value: matched?.label || filters.value.buyer_id,
+      }),
+    });
+  }
+  if (timePreset.value !== 'all' || dates.value !== null) {
+    const presetLabel = timePresets.value.find(p => p.value === timePreset.value)?.label;
+    const value =
+      timePreset.value !== 'all' && timePreset.value !== 'custom' && presetLabel
+        ? presetLabel
+        : dates.value
+          ? `${formatDateTime(dates.value[0].toISOString())} ~ ${formatDateTime(dates.value[1].toISOString())}`
+          : '';
+    if (value) {
+      chips.push({
+        key: 'time',
+        label: t('commerce.orders.timeFilterChip', { value }),
+      });
+    }
+  }
+  return chips;
+});
+
+const { data, page, loading, search, load, reset, changePage, changeSize } = usePagedList({
+  createInitialQuery: () => ({
+    order_no: '',
+    buyer_id: '',
+    fulfillment_status: props.status || '',
+    from_time: '',
+    to_time: '',
+  }),
+  fetcher: (current, size, query) => getOrders(props.personal, current, size, query),
+  resolveResponse: result => {
+    statusCounts.value = result.status_counts;
+    return result;
+  },
+});
+
+const searchOrders = () =>
+  search({
+    ...filters.value,
+    ...resolveTimeRange(),
+  });
+
+const selectStatus = (status: string) => {
+  filters.value.fulfillment_status = status;
+  emit('update:status', status);
+  return searchOrders();
+};
+
+const selectTimePreset = (preset: TimePreset) => {
+  timePreset.value = preset;
+  if (preset !== 'custom') {
+    dates.value = null;
+    return searchOrders();
+  }
+  return undefined;
+};
+
+const clearFilterChip = (key: FilterChipKey) => {
+  if (key === 'order_no') {
+    filters.value.order_no = '';
+  } else if (key === 'buyer_id') {
+    filters.value.buyer_id = '';
+    pinnedBuyerOption.value = null;
+  } else if (key === 'time') {
+    timePreset.value = 'all';
+    dates.value = null;
+  }
+  return searchOrders();
+};
+
+const resetOrders = () => {
+  filters.value = { order_no: '', buyer_id: '', fulfillment_status: '' };
+  pinnedBuyerOption.value = null;
+  searchBuyers('');
+  timePreset.value = 'all';
+  dates.value = null;
+  emit('update:status', '');
+  return reset();
+};
+
+const paginate = ({ currentPage, pageSize }: PaginationChange) =>
+  pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
+
+const tableRef = ref<TableInstance>();
+const visible = ref(false);
+const selectedId = ref('');
+const cardDialogVisible = ref(false);
+const cardDialogOrderId = ref('');
+
+const isPersonalCardDelivered = (row: Pick<Order, 'delivery_type' | 'fulfillment_status'>) =>
+  props.personal &&
+  canDeliver.value &&
+  row.delivery_type === 'CARD' &&
+  row.fulfillment_status === 'DELIVERED';
+
+const isPersonalFileDelivered = (row: Pick<Order, 'delivery_type' | 'fulfillment_status'>) =>
+  props.personal &&
+  canDeliver.value &&
+  row.delivery_type === 'FILE' &&
+  row.fulfillment_status === 'DELIVERED';
+
+const downloadingOrderMap = ref<Record<string, boolean>>({});
+const downloadOrderFile = async (orderId: string) => {
+  if (!canDeliver.value || downloadingOrderMap.value[orderId]) return;
+  downloadingOrderMap.value = { ...downloadingOrderMap.value, [orderId]: true };
+  try {
+    const delivery = await getMyDelivery(orderId);
+    const unit = delivery.records?.find(item => item.entitlement_id);
+    if (!unit?.entitlement_id) {
+      ElMessage.error(t('commerce.orders.deliveryLoadFailed'));
+      return;
+    }
+    const res = await getMyDownload(unit.entitlement_id);
+    const parsed = new URL(res.url, window.location.origin);
+    if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
+      window.open(parsed.href, '_blank', 'noopener,noreferrer');
+    } else {
+      ElMessage.error(t('commerce.orders.invalidDownloadUrl'));
+    }
+  } catch {
+    return;
+  } finally {
+    const rest = { ...downloadingOrderMap.value };
+    delete rest[orderId];
+    downloadingOrderMap.value = rest;
+  }
+};
+
+const openCardUse = (id: string) => {
+  cardDialogOrderId.value = id;
+  cardDialogVisible.value = true;
+};
+
+const openCardUseFromDrawer = (id: string) => {
+  visible.value = false;
+  openCardUse(id);
+};
+
+const handleCardUsageUpdated = ({ orderId, cardUsedCount }: { orderId: string; cardUsedCount: number }) => {
+  data.value = data.value.map(item =>
+    item.id === orderId ? { ...item, card_used_count: cardUsedCount } : item
+  );
+};
+
+const clearDrawer = () => {
+  visible.value = false;
+  selectedId.value = '';
+  cardDialogVisible.value = false;
+  cardDialogOrderId.value = '';
+  tableRef.value?.setCurrentRow(undefined);
+};
+
+const open = (id: string) => {
+  selectedId.value = id;
+  visible.value = true;
+  tableRef.value?.setCurrentRow(data.value.find(item => item.id === id));
+};
+
+watch(visible, isOpen => {
+  if (!isOpen) {
+    selectedId.value = '';
+    tableRef.value?.setCurrentRow(undefined);
+  }
+});
+
+const handleRowClick = (row: Order) => {
+  if (row?.id) open(row.id);
+};
+
+const copyOrderNo = async (orderNo: string) => {
+  await copyCommerceText(
+    orderNo,
+    t('commerce.orders.orderNoCopied'),
+    t('commerce.orders.clipboardUnavailable')
+  );
+};
+
+const copyBuyerId = async (buyerId: string) => {
+  await copyCommerceText(
+    buyerId,
+    t('commerce.orders.buyerIdCopied'),
+    t('commerce.orders.clipboardUnavailable')
+  );
+};
+
+const filterByBuyer = (row: Order) => {
+  const displayName = row.translations?.buyer_id?.items?.[0]?.label || row.buyer_name || '';
+  const account = row.buyer_account || '';
+  const label =
+    displayName && account && displayName !== account
+      ? `${displayName} · ${account}`
+      : displayName || account || row.buyer_id;
+  pinnedBuyerOption.value = { value: row.buyer_id, label };
+  filters.value.buyer_id = row.buyer_id;
+  ElMessage.success(t('commerce.orders.filterByBuyerApplied', { buyer: label }));
+  return searchOrders();
+};
+
+watch(
+  () => props.status,
+  nextStatus => {
+    const normalized = nextStatus ?? '';
+    if (normalized !== filters.value.fulfillment_status) {
+      filters.value.fulfillment_status = normalized;
+      void searchOrders();
+    }
+  }
+);
+
+watch(loading, value => emit('update:loading', value), { immediate: true });
+watch(statusCounts, value => emit('update:statusCounts', value), { immediate: true });
+
+watch(
+  () => [user.tenantId, user.userInfo?.userId],
+  () => {
+    clearDrawer();
+    data.value = [];
+    page.value.total = 0;
+    statusCounts.value = undefined;
+    void resetOrders();
+  }
+);
+
+onMounted(() => {
+  void load();
+  const queryOrderId = typeof route.query.orderId === 'string' ? route.query.orderId.trim() : '';
+  if (props.personal && queryOrderId) {
+    open(queryOrderId);
+  }
+});
+onDeactivated(() => {
+  clearDrawer();
+  searchBuyers('');
+});
+onUnmounted(clearDrawer);
+
+defineExpose({
+  refresh: load,
+  selectStatus,
+  statusCounts,
+});
+</script>
+
+<style scoped>
+.orders-date-range {
+  width: 100%;
+}
+
+.personal-orders-shell {
+  display: grid;
+  gap: var(--saber-space-3);
+  margin-bottom: var(--saber-space-4);
+}
+
+.personal-orders-filters {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+}
+
+.time-presets {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.time-presets .el-button + .el-button {
+  margin-left: 0;
+}
+
+.personal-orders-head__tools {
+  display: flex;
+  flex: 0 0 auto;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.personal-orders-head__tools .el-button {
+  flex-shrink: 0;
+}
+
+.personal-orders-head__tools .el-button + .el-button {
+  margin-left: 0;
+}
+
+.orders-search-input {
+  flex: 0 0 220px;
+  width: 220px;
+}
+
+.active-filter-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  margin-bottom: var(--saber-space-3);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.active-filter-bar__label {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.orders-table-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  margin-bottom: var(--saber-space-3);
+}
+
+.orders-table-meta__count {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
+}
+
+.orders-table-meta__hint {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.order-info-cell,
+.buyer-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+}
+
+.order-no-cell,
+.order-tags-row,
+.buyer-cell__primary,
+.buyer-cell__secondary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.buyer-cell__account,
+.buyer-cell__id {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.order-summary-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+}
+
+.order-summary-cell__name {
+  color: var(--saber-text-primary);
+  font-weight: 500;
+}
+
+.order-summary-cell__meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.qty-pill {
+  padding: 0 var(--saber-space-1);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-xs);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-primary);
+}
+
+.points-amount {
+  display: inline-flex;
+  align-items: baseline;
+  gap: var(--saber-space-1);
+}
+
+.points-amount__value {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+}
+
+.points-amount__unit {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.order-row-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--saber-space-2);
+}
+
+.order-row-actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.personal-order-cards {
+  display: none;
+}
+
+.personal-order-card {
+  display: grid;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  cursor: pointer;
+  transition: border-color var(--saber-motion-fast), background-color var(--saber-motion-fast);
+}
+
+.personal-order-card:hover {
+  border-color: var(--el-color-primary-light-5);
+}
+
+.personal-order-card__top,
+.personal-order-card__footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.personal-order-card__no {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.personal-order-card__body {
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.personal-order-card__product {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+}
+
+.personal-order-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.personal-order-card__footer {
+  padding-top: var(--saber-space-2);
+  border-top: 1px solid var(--saber-border);
+}
+
+.personal-order-card__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+}
+
+.personal-order-card__time {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.personal-order-card__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+@media (max-width: 767px) {
+  .orders-table-desktop--personal {
+    display: none;
+  }
+
+  .personal-order-cards {
+    display: grid;
+    gap: var(--saber-space-3);
+  }
+}
+
+@media (max-width: 640px) {
+  .personal-orders-head__tools {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .orders-search-input {
+    flex: 1 1 100%;
+    width: 100%;
+  }
+
+  .orders-table-meta__hint {
+    display: none;
+  }
+}
+</style>

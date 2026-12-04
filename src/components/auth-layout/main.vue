@@ -1,75 +1,141 @@
 <template>
   <div class="auth-shell" :class="{ 'is-dark': isDark }">
-    <section class="auth-visual" aria-label="星图品牌展示">
-      <div class="auth-brand auth-brand--desktop">
-        <img class="auth-brand__mark" src="/img/staratlas-mark.svg" alt="" />
-        <div class="auth-brand__text">
-          <strong>星图</strong>
-          <span>staratlas</span>
-        </div>
-      </div>
-
-      <div class="auth-visual__content">
-        <div class="auth-visual__scene">
-          <img src="/主体背景图.png" alt="" />
-        </div>
-        <div class="auth-copy">
-          <h2>{{ t('login.slogan') }}</h2>
-          <p>{{ t('login.sloganDetail') }}</p>
-        </div>
-      </div>
-
-      <footer class="auth-copyright">© {{ currentYear }} 星图 staratlas</footer>
-    </section>
-
-    <section class="auth-panel">
+    <header class="auth-topbar">
       <div class="auth-toolbar">
         <top-lang show-label />
-        <span class="auth-toolbar__divider"></span>
+        <span class="auth-toolbar__divider" />
+        <el-popover placement="bottom-end" :width="228" trigger="click">
+          <template #reference>
+            <button
+              class="auth-toolbar__button"
+              type="button"
+              :aria-label="t('login.themeColorAria')"
+              :title="t('login.themeColorAria')"
+            >
+              <span
+                class="auth-toolbar__color-dot"
+                :style="{ '--swatch-color': setting.colorPrimary }"
+              />
+            </button>
+          </template>
+          <div class="auth-color-popover">
+            <div class="auth-color-popover__title">{{ t('login.themeColorLabel') }}</div>
+            <div class="auth-color-popover__swatches">
+              <el-tooltip
+                v-for="item in primaryColorOptions"
+                :key="item.value"
+                :content="t(item.labelKey)"
+                placement="top"
+              >
+                <button
+                  type="button"
+                  class="auth-color-popover__swatch"
+                  :class="{ 'is-active': setting.colorPrimary === item.value }"
+                  :style="{ '--swatch-color': item.value }"
+                  :aria-label="t(item.labelKey)"
+                  :aria-pressed="setting.colorPrimary === item.value"
+                  @click="setPrimaryColor(item.value)"
+                >
+                  <el-icon v-if="setting.colorPrimary === item.value"><Check /></el-icon>
+                </button>
+              </el-tooltip>
+            </div>
+          </div>
+        </el-popover>
+        <span class="auth-toolbar__divider" />
         <button
           class="auth-toolbar__button"
           type="button"
-          :aria-label="isDark ? '切换到浅色模式' : '切换到深色模式'"
-          :title="isDark ? '浅色模式' : '深色模式'"
+          :aria-label="t(isDark ? 'login.switchToLight' : 'login.switchToDark')"
+          :title="t(isDark ? 'login.switchToLight' : 'login.switchToDark')"
           @click="toggleTheme"
         >
           <el-icon><Sunny v-if="isDark" /><Moon v-else /></el-icon>
         </button>
       </div>
+    </header>
 
-      <div class="auth-brand auth-brand--mobile">
-        <img class="auth-brand__mark" src="/img/staratlas-mark.svg" alt="" />
-        <div class="auth-brand__text">
-          <strong>星图</strong>
-          <span>staratlas</span>
-        </div>
+    <div class="auth-stage">
+      <div class="auth-float-card">
+        <section class="auth-visual" :aria-label="t('login.brandWorkspace')">
+          <img class="auth-visual__image" :src="gildedDunesUrl" alt="" aria-hidden="true" />
+          <div class="auth-visual__scrim" aria-hidden="true" />
+
+          <div class="auth-visual__header">
+            <div class="auth-brand">
+              <div class="auth-brand__badge">
+                <brand-mark class="auth-brand__mark" />
+              </div>
+              <div class="auth-brand__text">
+                <strong>{{ t('login.brandShortName') }}</strong>
+                <span class="auth-brand__eyebrow">STARATLAS</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="auth-visual__body">
+            <div class="auth-visual__copy">
+              <h2>
+                {{ t('login.brandHeadlineTop') }}<br />{{ t('login.brandHeadlineBottom') }}
+              </h2>
+              <p>{{ t('login.brandDescription') }}</p>
+            </div>
+            <ul class="auth-pills">
+              <li v-for="capability in capabilities" :key="capability">
+                <span class="auth-pills__dot" aria-hidden="true" />
+                <span>{{ t(capability) }}</span>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <main class="auth-panel">
+          <div class="auth-panel__inner">
+            <slot />
+          </div>
+        </main>
       </div>
 
-      <main class="auth-panel__content">
-        <slot></slot>
-      </main>
-    </section>
+      <footer class="auth-footer">
+        <div class="auth-footer__meta">
+          <span class="auth-footer__access">
+            <el-icon><CircleCheck /></el-icon>
+            <span>{{ t('login.workspaceAccess') }}</span>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span>{{ t('login.brandWorkspace') }} © {{ currentYear }}</span>
+        </div>
+      </footer>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue';
-import { Moon, Sunny } from '@element-plus/icons-vue';
+import { Check, CircleCheck, Moon, Sunny } from '@element-plus/icons-vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
+import BrandMark from '@/components/brand-mark/main.vue';
 import topLang from '@/page/index/top/top-lang.vue';
 import { useCommonStore } from '@/store/common';
-import { applyTheme } from '@/utils/theme';
+import { applyTheme, primaryColorOptions, resolveThemeMode } from '@/utils/theme';
 import type { ThemeMode } from '@/types/setting';
 
 const commonStore = useCommonStore();
 const { setting } = storeToRefs(commonStore);
 const { t } = useI18n();
 const currentYear = new Date().getFullYear();
-const isDark = computed(() => setting.value.theme === 'dark');
+const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
+const gildedDunesUrl = `${import.meta.env?.BASE_URL || '/'}img/auth-gilded-dunes.jpg`;
+const capabilities = ['login.brandDesk', 'login.brandSystem', 'login.brandResource'] as const;
 
 const setThemeMode = (theme: ThemeMode) => {
   commonStore.setSetting({ theme });
+  applyTheme(setting.value);
+};
+
+const setPrimaryColor = (colorPrimary: string) => {
+  commonStore.setSetting({ colorPrimary });
   applyTheme(setting.value);
 };
 

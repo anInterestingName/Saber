@@ -1,567 +1,589 @@
 <template>
-  <page-container layout="workspace">
-    <div class="scope-page">
-      <scope-menu-browser
-        title="数据权限菜单"
-        :can-configure="canConfigure"
-        @configure="openDrawer"
-      />
-
-      <detail-drawer
-        v-model="drawerVisible"
-        class="scope-drawer"
-        :title="`[${activeMenu?.name || '菜单'}] 数据权限配置`"
-        size="xl"
-        :submitting="drawerLocked"
-        @close="invalidateDrawerContext"
+  <page-container
+    class="data-scope-page"
+    layout="workspace"
+    :title="t('authority.dataScopePage.title')"
+    :description="t('authority.dataScopePage.description')"
+    :show-breadcrumb="false"
+  >
+    <el-result
+      v-if="!canList"
+      icon="warning"
+      :title="t('authority.dataScopePage.noPermissionTitle')"
+      :sub-title="t('authority.dataScopePage.noPermissionSubTitle')"
+    />
+    <template v-else>
+      <search-panel
+        :model="searchForm"
+        :loading="loading"
+        @search="handleSearch"
+        @reset="handleReset"
       >
-        <div class="scope-drawer__body">
-          <search-panel
-            :model="searchForm"
-            :loading="loading"
-            @search="handleSearch"
-            @reset="handleReset"
+        <el-col :xs="24" :sm="12" :md="8">
+          <el-form-item :label="t('authority.dataScopePage.roleName')">
+            <el-input
+              v-model="searchForm.roleName"
+              clearable
+              :placeholder="t('authority.dataScopePage.roleNamePlaceholder')"
+            />
+          </el-form-item>
+        </el-col>
+        <el-col :xs="24" :sm="12" :md="8">
+          <el-form-item :label="t('authority.dataScopePage.roleAlias')">
+            <el-input
+              v-model="searchForm.roleAlias"
+              clearable
+              :placeholder="t('authority.dataScopePage.roleAliasPlaceholder')"
+            />
+          </el-form-item>
+        </el-col>
+      </search-panel>
+
+      <list-panel :title="t('authority.dataScopePage.listTitle')">
+        <template #tools>
+          <el-tooltip :content="t('common.refresh')" placement="top">
+            <el-button
+              circle
+              :icon="Refresh"
+              :loading="loading"
+              :aria-label="t('common.refresh')"
+              @click="refresh"
+            />
+          </el-tooltip>
+        </template>
+
+        <el-table v-loading="loading" :data="data" row-key="id">
+          <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
+          <el-table-column
+            prop="roleName"
+            :label="t('authority.dataScopePage.roleName')"
+            min-width="180"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            prop="roleAlias"
+            :label="t('authority.dataScopePage.roleAlias')"
+            min-width="160"
+            show-overflow-tooltip
+          />
+          <el-table-column
+            v-if="website.tenantMode"
+            prop="tenantId"
+            :label="t('authority.dataScopePage.tenant')"
+            min-width="140"
+            show-overflow-tooltip
           >
-            <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="权限名称">
-                <el-input v-model="searchForm.scopeName" clearable placeholder="请输入权限名称" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12" :md="8">
-              <el-form-item label="权限编号">
-                <el-input
-                  v-model="searchForm.resourceCode"
-                  clearable
-                  placeholder="请输入权限编号"
-                />
-              </el-form-item>
-            </el-col>
-          </search-panel>
-
-          <list-panel title="数据权限规则" compact>
-            <template #actions>
-              <el-button
-                v-if="canConfigure"
-                type="primary"
-                :icon="Plus"
-                :disabled="loading || deleting"
-                @click="openAdd"
-              >
-                新增
-              </el-button>
-              <el-button
-                v-if="canConfigure"
-                type="danger"
-                plain
-                :icon="Delete"
-                :loading="deleting"
-                :disabled="loading"
-                @click="handleBatchDelete"
-              >
-                删除
-              </el-button>
-            </template>
-            <template #tools>
-              <el-tooltip content="刷新" placement="top">
-                <el-button
-                  circle
-                  :icon="Refresh"
-                  :loading="loading"
-                  :disabled="deleting"
-                  aria-label="刷新"
-                  @click="refreshList"
-                />
-              </el-tooltip>
-            </template>
-
-            <el-table
-              ref="tableRef"
-              v-loading="loading"
-              :data="data"
-              row-key="id"
-              @selection-change="handleSelectionChange"
-            >
-              <el-table-column type="selection" width="48" />
-              <el-table-column type="index" label="#" width="60" align="center" />
-              <el-table-column
-                prop="scopeName"
-                label="权限名称"
-                min-width="180"
-                show-overflow-tooltip
-              />
-              <el-table-column
-                prop="resourceCode"
-                label="权限编号"
-                min-width="150"
-                show-overflow-tooltip
-              />
-              <el-table-column
-                prop="scopeColumn"
-                label="权限字段"
-                min-width="140"
-                show-overflow-tooltip
-              />
-              <el-table-column label="规则类型" width="170" align="center">
-                <template #default="{ row }">
-                  <dict-tag code="data_scope_type" :value="row.scopeType" value-type="number" />
-                </template>
-              </el-table-column>
-              <el-table-column label="操作" fixed="right" width="210" align="center">
-                <template #default="{ row }">
-                  <row-actions
-                    :show-view="canConfigure"
-                    :show-edit="canConfigure"
-                    :show-delete="canConfigure"
-                    :disabled="deleting || loading"
-                    @view="openDetail(row as DataScopeEntity, 'view')"
-                    @edit="openDetail(row as DataScopeEntity, 'edit')"
-                    @delete="handleRowDelete(row as DataScopeEntity)"
-                  />
-                </template>
-              </el-table-column>
-            </el-table>
-
-            <template #footer>
-              <list-pagination
-                :current-page="page.currentPage"
-                :page-size="page.pageSize"
-                :total="page.total"
-                :disabled="loading || deleting"
-                @change="handlePaginationChange"
-              />
-            </template>
-          </list-panel>
-        </div>
-      </detail-drawer>
-
-      <form-dialog
-        v-model="dialogVisible"
-        :mode="mode"
-        entity-name="数据权限"
-        :submitting="submitting"
-        :loading="detailLoading"
-        :confirm-disabled="formUnavailable"
-        size="lg"
-        destroy-on-close
-        @confirm="handleSubmit"
-        @cancel="handleDialogCancel"
-      >
-        <el-alert
-          v-if="detailFailed || dictionaryFailed"
-          class="scope-form__alert"
-          type="error"
-          :closable="false"
-          show-icon
-        >
-          <template #title>
-            {{
-              detailFailed ? '详情加载失败，请关闭后重试' : '规则类型加载失败，请在规则类型字段重试'
-            }}
-          </template>
-        </el-alert>
-        <el-form
-          ref="formRef"
-          :model="form"
-          :rules="formRules"
-          :disabled="mode === 'view' || detailLoading || detailFailed"
-          label-width="88px"
-        >
-          <el-row :gutter="24">
-            <el-col :xs="24" :sm="12">
-              <el-form-item label="权限名称" prop="scopeName">
-                <el-input v-model="form.scopeName" maxlength="255" show-word-limit />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item label="权限编号" prop="resourceCode">
-                <el-input v-model="form.resourceCode" maxlength="255" show-word-limit />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item label="权限字段" prop="scopeColumn">
-                <el-input v-model="form.scopeColumn" maxlength="255" show-word-limit />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item label="规则类型" prop="scopeType">
-                <dict-select
-                  :model-value="form.scopeType"
-                  code="data_scope_type"
+            <template #default="{ row }">{{ (row as RoleEntity).tenantId || '-' }}</template>
+          </el-table-column>
+          <el-table-column :label="t('authority.dataScopePage.currentScope')" min-width="220">
+            <template #default="{ row }">
+              <div class="data-scope-page__scope-cell">
+                <dict-tag
+                  :code="scopeDictionary"
+                  :value="(row as RoleEntity).dataScopeType"
                   value-type="number"
-                  placeholder="请选择规则类型"
-                  @update:model-value="handleScopeTypeChange"
-                  @load-error="dictionaryFailed = true"
-                  @load-success="dictionaryFailed = false"
+                  :type-map="scopeTagTypeMap"
                 />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item label="可见字段" prop="scopeField">
-                <el-input v-model="form.scopeField" maxlength="255" show-word-limit />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item label="权限类名" prop="scopeClass">
-                <el-input v-model="form.scopeClass" maxlength="500" show-word-limit />
-              </el-form-item>
-            </el-col>
-            <el-col v-if="form.scopeType === 5" :span="24">
-              <el-form-item label="规则值" prop="scopeValue">
-                <el-input
-                  v-model="form.scopeValue"
-                  type="textarea"
-                  :rows="5"
-                  maxlength="2000"
-                  show-word-limit
+                <span
+                  v-if="(row as RoleEntity).dataScopeType === 2"
+                  class="data-scope-page__dept-count"
+                >
+                  {{
+                    t('authority.dataScopePage.selectedDeptCount', {
+                      count: splitDeptIds((row as RoleEntity).dataScopeDeptIds).length,
+                    })
+                  }}
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column prop="sort" :label="t('authority.dataScopePage.sort')" min-width="110" />
+          <el-table-column :label="t('common.actions')" fixed="right" width="230" align="center">
+            <template #default="{ row }">
+              <el-button
+                v-if="canConfigureDataScope"
+                type="primary"
+                link
+                :icon="Setting"
+                @click="openScopeDialog(row as RoleEntity, 'edit')"
+              >
+                {{ t('authority.dataScopePage.configureAction') }}
+              </el-button>
+              <el-button
+                type="primary"
+                link
+                :icon="View"
+                @click="openScopeDialog(row as RoleEntity, 'view')"
+              >
+                {{ t('common.view') }}
+              </el-button>
+            </template>
+          </el-table-column>
+        </el-table>
+
+        <template #footer>
+          <list-pagination
+            v-model:current-page="page.currentPage"
+            v-model:page-size="page.pageSize"
+            :total="page.total"
+            :disabled="loading"
+            @change="handlePageChange"
+          />
+        </template>
+      </list-panel>
+
+      <app-dialog
+        v-model="dialogVisible"
+        class="data-scope-dialog"
+        :title="dialogTitle"
+        :subtitle="
+          dialogMode === 'view'
+            ? t('authority.dataScopePage.viewSubtitle')
+            : t('authority.dataScopePage.editSubtitle')
+        "
+        size="md"
+        :loading="dialogLoading"
+        :failed="dialogFailed"
+        :submitting="submitting"
+        destroy-on-close
+        @retry="retryLoadScopeDialog"
+        @cancel="closeScopeDialog"
+      >
+        <div class="data-scope-dialog__body">
+          <el-alert
+            v-if="dialogMode === 'edit' && !canConfigureDataScope"
+            class="data-scope-dialog__alert"
+            type="warning"
+            :closable="false"
+            show-icon
+            :title="t('authority.dataScopePage.readOnlyAlert')"
+          />
+
+          <detail-section :title="t('authority.dataScopePage.roleInfoSection')" :columns="2">
+            <field-value :label="t('authority.dataScopePage.roleName')" :value="activeRole?.roleName" />
+            <field-value
+              :label="t('authority.dataScopePage.roleAlias')"
+              :value="activeRole?.roleAlias"
+            />
+          </detail-section>
+
+          <el-form
+            class="data-scope-dialog__form"
+            label-width="auto"
+            :disabled="dialogMode === 'view' || !canConfigureDataScope || submitting"
+          >
+            <el-form-item :label="t('authority.dataScopePage.scopeTypeLabel')" required>
+              <el-radio-group v-model="scopeType" @change="handleScopeTypeChange">
+                <el-radio
+                  v-for="item in DATA_SCOPE_TYPES"
+                  :key="item.value"
+                  :value="item.value"
+                  border
+                >
+                  <display-label
+                    :value="item.value"
+                    :index="scopeDisplay.index"
+                    show-unknown-value
+                  />
+                </el-radio>
+              </el-radio-group>
+            </el-form-item>
+
+            <el-alert
+              class="data-scope-dialog__alert"
+              type="info"
+              :closable="false"
+              show-icon
+              :title="currentScopeDescription"
+            />
+
+            <el-form-item
+              v-if="scopeType === 2"
+              :label="t('authority.dataScopePage.customDeptLabel')"
+              required
+            >
+              <div class="data-scope-dialog__tree">
+                <tree-check-panel
+                  v-model="deptKeys"
+                  v-model:linked="deptLinked"
+                  :data="deptTree"
+                  :loading="deptTreeLoading"
+                  :disabled="dialogMode === 'view' || !canConfigureDataScope || submitting"
+                  :empty-text="t('authority.dataScopePage.emptyDeptTree')"
                 />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item label="备注" prop="remark">
-                <el-input
-                  v-model="form.remark"
-                  type="textarea"
-                  :rows="3"
-                  maxlength="255"
-                  show-word-limit
-                />
-              </el-form-item>
-            </el-col>
-          </el-row>
-        </el-form>
-      </form-dialog>
-    </div>
+              </div>
+            </el-form-item>
+          </el-form>
+        </div>
+
+        <template #footer="{ cancel }">
+          <el-button :disabled="submitting" @click="cancel">
+            {{ dialogMode === 'view' ? t('common.close') : t('common.cancel') }}
+          </el-button>
+          <el-button
+            v-if="dialogMode === 'view' && canConfigureDataScope"
+            type="primary"
+            :disabled="dialogLoading || dialogFailed"
+            @click="switchToEditMode"
+          >
+            {{ t('authority.dataScopePage.configureAction') }}
+          </el-button>
+          <el-button
+            v-else-if="dialogMode === 'edit' && canConfigureDataScope"
+            type="primary"
+            :loading="submitting"
+            :disabled="confirmDisabled"
+            @click="handleSubmit"
+          >
+            {{ t('common.save') }}
+          </el-button>
+        </template>
+      </app-dialog>
+    </template>
   </page-container>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
-import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { computed, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { Refresh, Setting, View } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
 import { storeToRefs } from 'pinia';
-import ScopeMenuBrowser from '@/views/authority/components/scope-menu-browser.vue';
+import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
-import RowActions from '@/components/row-actions/main.vue';
-import FormDialog from '@/components/form-dialog/main.vue';
-import DetailDrawer from '@/components/detail-drawer/main.vue';
-import { useUserStore } from '@/store/user';
-import DictSelect from '@/components/dict-select/main.vue';
+import AppDialog from '@/components/app-dialog/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
+import DisplayLabel from '@/components/display-label/main.vue';
+import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
+import { useUserStore } from '@/store/user';
+import { useCrudPermission } from '@/composables/useCrudPermission';
 import { usePagedList } from '@/composables/usePagedList';
-import { useRemoteDetail } from '@/composables/useRemoteDetail';
-import { useTableSelection } from '@/composables/useTableSelection';
+import { useDictionary } from '@/composables/useDictionary';
+import { hasActionPermission } from '@/utils/permission';
+import { getDeptTree } from '@/api/system/dept';
 import {
-  addDataScope,
-  getDataScopeDetail,
-  getDataScopeList,
-  removeDataScope,
-  updateDataScope,
-} from '@/api/system/scope';
-import { validData } from '@/utils/util';
-import type { CrudMode } from '@/types/crud';
+  DATA_SCOPE_TYPES,
+  getDataScopeTypeOption,
+  getFreshRole,
+  getList,
+  grantRoleDataScope,
+  splitDeptIds,
+  type RoleQuery,
+  type RoleRecord,
+} from '@/api/system/role';
+import website from '@/config/website';
 import type { PaginationChange } from '@/types/list';
-import type { DictionaryValue } from '@/types/option';
+import type { TreeKey, TreeNode } from '@/types/tree';
 
-interface ScopeMenuEntity {
-  id: string;
-  name?: string;
-  code?: string;
-}
+type RoleEntity = RoleRecord;
+type RoleListResponse = Awaited<ReturnType<typeof getList>>;
+type ScopeDialogMode = 'view' | 'edit';
 
-interface DataScopeEntity {
-  id: string;
-  menuId?: string;
-  resourceCode?: string;
-  scopeName?: string;
-  scopeField?: string;
-  scopeClass?: string;
-  scopeColumn?: string;
-  scopeType?: number;
-  scopeValue?: string;
-  scopeTypeName?: string;
-  remark?: string;
-}
-
-interface ScopeQuery {
-  scopeName?: string;
-  resourceCode?: string;
-}
-
-type DataScopeForm = Partial<DataScopeEntity>;
-type DataScopeListResponse = Awaited<ReturnType<typeof getDataScopeList<DataScopeEntity>>>;
-
-const createInitialQuery = (): ScopeQuery => ({ scopeName: '', resourceCode: '' });
-const typeDefaults: { [key: number]: { label: string; column: string } | undefined } = {
-  1: { label: '全部可见', column: '-' },
-  2: { label: '本人可见', column: 'create_user' },
-  3: { label: '所在机构可见', column: 'create_dept' },
-  4: { label: '所在机构可见及子级可见', column: 'create_dept' },
-  5: { label: '自定义', column: '' },
+const scopeTagTypeMap: {
+  [key: string]: 'primary' | 'success' | 'warning' | 'info' | 'danger';
+} = {
+  '1': 'danger',
+  '2': 'warning',
+  '3': 'primary',
+  '4': 'success',
+  '5': 'info',
 };
 
-const createInitialForm = (menu?: ScopeMenuEntity): DataScopeForm => ({
-  menuId: menu?.id,
-  resourceCode: menu?.code ?? '',
-  scopeName: menu ? `${menu.name || '菜单'} [全部可见]` : '',
-  scopeField: '*',
-  scopeClass: '',
-  scopeColumn: '-',
-  scopeType: 1,
-  scopeValue: '',
-  remark: '',
+const createInitialQuery = (): RoleQuery => ({});
+const searchForm = ref<RoleQuery>(createInitialQuery());
+
+const { t } = useI18n();
+const scopeDictionary = 'data_scope_type';
+const { display: scopeDisplay } = useDictionary(scopeDictionary, 'number');
+const { permission, isAdmin } = storeToRefs(useUserStore());
+const { list: canList } = useCrudPermission('role', {
+  list: 'role:list',
+  view: 'role:list',
+  add: 'role:add',
+  edit: 'role:add',
+  delete: 'role:delete',
 });
+const canGrant = computed(() =>
+  hasActionPermission(permission.value, 'role:grant', isAdmin.value)
+);
+const canConfigureDataScope = computed(() => isAdmin.value && canGrant.value);
 
-const { permission } = storeToRefs(useUserStore());
-const canConfigure = computed(() => validData(permission.value.data_scope_setting, false));
-const activeMenu = ref<ScopeMenuEntity>();
-const drawerVisible = ref(false);
-const searchForm = ref<ScopeQuery>(createInitialQuery());
-const mode = ref<CrudMode>('add');
-const form = ref<DataScopeForm>(createInitialForm());
-const dialogVisible = ref(false);
-const submitting = ref(false);
-const deleting = ref(false);
-const dictionaryFailed = ref(false);
-const formRef = ref<InstanceType<typeof ElForm>>();
-const tableRef = ref<TableInstance>();
-let menuContextVersion = 0;
-
-const formRules: FormRules = {
-  scopeName: [{ required: true, message: '请输入数据权限名称', trigger: 'blur' }],
-  resourceCode: [{ required: true, message: '请输入数据权限编号', trigger: 'blur' }],
-  scopeColumn: [{ required: true, message: '请输入数据权限字段', trigger: 'blur' }],
-  scopeType: [{ required: true, message: '请选择规则类型', trigger: 'change' }],
-  scopeField: [{ required: true, message: '请输入数据权限可见字段', trigger: 'blur' }],
-  scopeClass: [{ required: true, message: '请输入 Mapper 方法完整类名', trigger: 'blur' }],
-};
-
-const listState = usePagedList<DataScopeEntity, ScopeQuery, DataScopeListResponse>({
-  fetcher: async (current, size, query) => {
-    const contextVersion = menuContextVersion;
-    const menuId = activeMenu.value?.id;
-    if (!menuId) throw new Error('数据权限菜单上下文已失效');
-    const response = await getDataScopeList<DataScopeEntity>(current, size, {
-      menuId,
-      scopeName: query.scopeName?.trim() || undefined,
-      resourceCode: query.resourceCode?.trim() || undefined,
-    });
-    if (contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) {
-      throw new Error('数据权限菜单上下文已变更');
-    }
-    return response;
-  },
-  resolveResponse: response => response.data.data,
+const { data, page, loading, load, search, reset, refresh } = usePagedList<
+  RoleEntity,
+  RoleQuery,
+  RoleListResponse
+>({
+  fetcher: (current, size, query) => getList(current, size, query),
+  resolveResponse: response => ({
+    records: response.data.data.records,
+    total: response.data.data.total,
+  }),
   createInitialQuery,
 });
-const { data, query, page, loading, load, search, reset, refresh, changePage, changeSize } =
-  listState;
-const selection = useTableSelection<DataScopeEntity>();
-const { selectedRows, ids, handleSelectionChange, clearSelection } = selection;
-const detail = useRemoteDetail<DataScopeEntity, string>(async id => {
-  const response = await getDataScopeDetail<DataScopeEntity>(id);
-  return response.data.data;
-});
-const { loading: detailLoading, failed: detailFailed } = detail;
-const drawerLocked = computed(() => submitting.value || deleting.value);
-const formUnavailable = computed(
-  () => detailLoading.value || detailFailed.value || dictionaryFailed.value || !activeMenu.value?.id
-);
 
-const clearTableSelection = () => {
-  clearSelection();
-  tableRef.value?.clearSelection();
-};
-watch(data, clearTableSelection, { flush: 'post' });
-
-const resetListState = () => {
-  data.value = [];
-  query.value = createInitialQuery();
-  page.value.currentPage = 1;
-  page.value.total = 0;
-  searchForm.value = createInitialQuery();
-  clearTableSelection();
+const handleSearch = () => {
+  if (!canList.value) return;
+  void search({ ...searchForm.value });
 };
 
-const resetDialogState = () => {
-  detail.clear();
-  dictionaryFailed.value = false;
-  form.value = createInitialForm();
-  formRef.value?.clearValidate();
-};
-
-const invalidateDrawerContext = () => {
-  menuContextVersion += 1;
-  resetDialogState();
-  dialogVisible.value = false;
-  resetListState();
-  activeMenu.value = undefined;
-};
-
-const openDrawer = (menu: ScopeMenuEntity) => {
-  if (!canConfigure.value || drawerLocked.value || !menu.id) return;
-  menuContextVersion += 1;
-  activeMenu.value = { id: menu.id, name: menu.name, code: menu.code };
-  resetDialogState();
-  resetListState();
-  drawerVisible.value = true;
-  void load();
-};
-
-const handleSearch = () => void search({ ...searchForm.value });
 const handleReset = () => {
+  if (!canList.value) return;
   searchForm.value = createInitialQuery();
   void reset();
 };
-const refreshList = () => void refresh();
-const handlePaginationChange = ({ currentPage, pageSize }: PaginationChange) => {
-  if (pageSize !== page.value.pageSize) void changeSize(pageSize);
-  else void changePage(currentPage);
+
+const handlePageChange = (nextPage: PaginationChange) => {
+  if (!canList.value) return;
+  page.value = { ...page.value, ...nextPage };
+  void load();
 };
 
-const openAdd = () => {
-  if (!canConfigure.value || !activeMenu.value || drawerLocked.value) return;
-  resetDialogState();
-  mode.value = 'add';
-  form.value = createInitialForm(activeMenu.value);
+const dialogVisible = ref(false);
+const dialogMode = ref<ScopeDialogMode>('edit');
+const dialogLoading = ref(false);
+const dialogFailed = ref(false);
+const submitting = ref(false);
+const activeRole = ref<RoleRecord>();
+const targetRoleId = ref('');
+const scopeType = ref<number>(1);
+const deptKeys = ref<TreeKey[]>([]);
+const deptLinked = ref(false);
+const deptTree = ref<TreeNode[]>([]);
+const deptTreeLoading = ref(false);
+const deptTreeLoaded = ref(false);
+let dialogRequestVersion = 0;
+
+const dialogTitle = computed(() => {
+  const prefix =
+    dialogMode.value === 'view'
+      ? t('authority.dataScopePage.viewDialogTitle')
+      : t('authority.dataScopePage.editDialogTitle');
+  return activeRole.value?.roleName ? `${prefix} - ${activeRole.value.roleName}` : prefix;
+});
+
+const currentScopeDescription = computed(
+  () => getDataScopeTypeOption(scopeType.value).description
+);
+
+const collectTreeKeySet = (nodes: TreeNode[], target = new Set<string>()) => {
+  nodes.forEach(node => {
+    target.add(String(node.id));
+    if (node.children?.length) collectTreeKeySet(node.children, target);
+  });
+  return target;
+};
+
+const confirmDisabled = computed(
+  () =>
+    submitting.value ||
+    dialogLoading.value ||
+    deptTreeLoading.value ||
+    dialogFailed.value ||
+    !activeRole.value ||
+    (scopeType.value === 2 && !deptTreeLoaded.value)
+);
+
+const resetScopeDialog = () => {
+  dialogRequestVersion += 1;
+  activeRole.value = undefined;
+  targetRoleId.value = '';
+  scopeType.value = 1;
+  deptKeys.value = [];
+  deptLinked.value = false;
+  deptTree.value = [];
+  deptTreeLoading.value = false;
+  deptTreeLoaded.value = false;
+  dialogLoading.value = false;
+  dialogFailed.value = false;
+};
+
+const loadDeptTreeIfNeeded = async (version: number) => {
+  deptTreeLoading.value = true;
+  try {
+    const response = await getDeptTree();
+    if (version !== dialogRequestVersion || !dialogVisible.value) return false;
+    const rows = response.data?.data;
+    if (!Array.isArray(rows)) throw new Error(t('authority.dataScopePage.invalidDeptTree'));
+    deptTree.value = rows;
+    deptTreeLoaded.value = true;
+    return true;
+  } catch {
+    if (version === dialogRequestVersion) {
+      deptTree.value = [];
+      deptTreeLoaded.value = false;
+      dialogFailed.value = true;
+    }
+    return false;
+  } finally {
+    if (version === dialogRequestVersion) {
+      deptTreeLoading.value = false;
+    }
+  }
+};
+
+const loadScopeDialogData = async (roleId: string) => {
+  const version = dialogRequestVersion;
+  dialogLoading.value = true;
+  dialogFailed.value = false;
+  try {
+    const [freshRole] = await Promise.all([
+      getFreshRole(roleId),
+      loadDeptTreeIfNeeded(version),
+    ]);
+    if (version !== dialogRequestVersion || !dialogVisible.value) return;
+    if (!freshRole || dialogFailed.value) {
+      throw new Error(t('authority.dataScopePage.roleOrDeptLoadFailed'));
+    }
+    activeRole.value = freshRole;
+    scopeType.value = freshRole.dataScopeType;
+    deptKeys.value = splitDeptIds(freshRole.dataScopeDeptIds);
+  } catch {
+    if (version === dialogRequestVersion) {
+      activeRole.value = undefined;
+      deptKeys.value = [];
+      dialogFailed.value = true;
+    }
+  } finally {
+    if (version === dialogRequestVersion) {
+      dialogLoading.value = false;
+    }
+  }
+};
+
+const openScopeDialog = (row: RoleEntity, mode: ScopeDialogMode) => {
+  if (mode === 'edit' && !canConfigureDataScope.value) return;
+  resetScopeDialog();
+  dialogMode.value = mode;
+  targetRoleId.value = row.id;
   dialogVisible.value = true;
-  nextTick(() => formRef.value?.clearValidate());
+  void loadScopeDialogData(row.id);
 };
 
-const openDetail = async (row: DataScopeEntity, dialogMode: 'edit' | 'view') => {
-  if (!canConfigure.value || !activeMenu.value || drawerLocked.value) return;
-  resetDialogState();
-  mode.value = dialogMode;
-  dialogVisible.value = true;
-  const contextVersion = menuContextVersion;
-  const menuId = activeMenu.value.id;
-  const entity = await detail.load(row.id);
-  if (!entity || contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) return;
-  if (entity.menuId && String(entity.menuId) !== menuId) {
-    detail.data.value = null;
-    detail.failed.value = true;
-    return;
+const switchToEditMode = () => {
+  if (!canConfigureDataScope.value || !targetRoleId.value) return;
+  dialogMode.value = 'edit';
+  if (!deptTreeLoaded.value) {
+    void loadDeptTreeIfNeeded(dialogRequestVersion);
   }
-  form.value = {
-    ...entity,
-    scopeType: entity.scopeType === undefined ? undefined : Number(entity.scopeType),
-  };
-  await nextTick();
-  formRef.value?.clearValidate();
 };
 
-const handleDialogCancel = () => resetDialogState();
+const handleScopeTypeChange = (value: string | number | boolean | undefined) => {
+  const nextType = Number(value ?? 1);
+  scopeType.value = nextType;
+  if (nextType === 2 && !deptTreeLoaded.value && !deptTreeLoading.value) {
+    void loadDeptTreeIfNeeded(dialogRequestVersion);
+  }
+};
 
-const handleScopeTypeChange = (value: DictionaryValue | DictionaryValue[] | null | undefined) => {
-  if (Array.isArray(value) || value === null || value === undefined || value === '') {
-    form.value.scopeType = undefined;
-    return;
+const retryLoadScopeDialog = () => {
+  if (targetRoleId.value) {
+    void loadScopeDialogData(targetRoleId.value);
   }
-  const scopeType = Number(value);
-  form.value.scopeType = scopeType;
-  dictionaryFailed.value = false;
-  const defaults = typeDefaults[scopeType];
-  if (!defaults || !activeMenu.value) return;
-  form.value.scopeColumn = defaults.column;
-  if (scopeType !== 5) form.value.scopeValue = '';
-  if (mode.value === 'add') {
-    form.value.scopeName = `${activeMenu.value.name || '菜单'} [${defaults.label}]`;
-    form.value.resourceCode = activeMenu.value.code ?? '';
-  }
+};
+
+const closeScopeDialog = () => {
+  if (submitting.value) return;
+  dialogVisible.value = false;
+  resetScopeDialog();
 };
 
 const handleSubmit = async () => {
   if (
-    !formRef.value ||
-    mode.value === 'view' ||
-    submitting.value ||
-    formUnavailable.value ||
-    !canConfigure.value ||
-    !activeMenu.value
+    dialogMode.value !== 'edit' ||
+    !canConfigureDataScope.value ||
+    confirmDisabled.value ||
+    !activeRole.value
   ) {
     return;
   }
-  const valid = await formRef.value.validate().catch(() => false);
-  if (!valid) return;
 
-  const contextVersion = menuContextVersion;
-  const menuId = activeMenu.value.id;
-  const payload: DataScopeForm = {
-    ...form.value,
-    menuId,
-    scopeValue: form.value.scopeType === 5 ? form.value.scopeValue ?? '' : '',
-  };
-  delete payload.scopeTypeName;
+  const validDeptSet = collectTreeKeySet(deptTree.value);
+  const rawDeptIds = scopeType.value === 2 ? splitDeptIds(deptKeys.value) : [];
+  if (scopeType.value === 2) {
+    if (rawDeptIds.length === 0) {
+      ElMessage.warning(t('authority.dataScopePage.customDeptRequired'));
+      return;
+    }
+    const hasOutOfTreeDept = rawDeptIds.some(id => !validDeptSet.has(id));
+    if (hasOutOfTreeDept) {
+      ElMessage.error(t('authority.dataScopePage.outOfTreeDept'));
+      return;
+    }
+  }
 
   submitting.value = true;
   try {
-    const submitScope = mode.value === 'add' ? addDataScope : updateDataScope;
-    await submitScope(payload);
-    if (contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) return;
+    await grantRoleDataScope(activeRole.value.id, scopeType.value, rawDeptIds);
     dialogVisible.value = false;
-    resetDialogState();
-    clearTableSelection();
+    resetScopeDialog();
     await refresh();
-    ElMessage.success('操作成功!');
+    ElMessage.success(t('authority.dataScopePage.saveSuccess'));
   } catch {
-    // Axios 已处理接口错误，保留表单和菜单上下文供重试。
+    // Axios 已处理接口错误，保留当前选择供用户修正重试。
   } finally {
     submitting.value = false;
   }
 };
 
-const confirmDelete = async (deleteIds: string) => {
-  if (!canConfigure.value || !activeMenu.value || deleting.value) return;
-  const contextVersion = menuContextVersion;
-  const menuId = activeMenu.value.id;
-  try {
-    await ElMessageBox.confirm('确定将选择数据删除?', {
-      confirmButtonText: '确定',
-      cancelButtonText: '取消',
-      type: 'warning',
-    });
-    if (
-      !canConfigure.value ||
-      contextVersion !== menuContextVersion ||
-      menuId !== activeMenu.value?.id
-    ) {
-      return;
-    }
-    deleting.value = true;
-    await removeDataScope(deleteIds);
-    if (contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) return;
-    clearTableSelection();
-    await refresh();
-    ElMessage.success('操作成功!');
-  } catch {
-    // 用户取消或接口失败时保留列表、查询和选择状态。
-  } finally {
-    deleting.value = false;
-  }
-};
+onMounted(() => {
+  if (canList.value) void load();
+});
 
-const handleRowDelete = (row: DataScopeEntity) => void confirmDelete(row.id);
-const handleBatchDelete = () => {
-  if (selectedRows.value.length === 0) {
-    ElMessage.warning('请选择至少一条数据');
-    return;
+watch(canList, allowed => {
+  if (allowed) void load();
+  else {
+    resetScopeDialog();
+    dialogVisible.value = false;
+    data.value = [];
   }
-  void confirmDelete(ids.value);
-};
+});
 </script>
 
 <style scoped lang="scss">
-.scope-page,
-.scope-drawer__body {
+.data-scope-page {
   min-width: 0;
 }
 
-.scope-form__alert {
+.data-scope-page__scope-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: var(--saber-space-1);
+}
+
+.data-scope-page__dept-count {
+  color: var(--saber-text-secondary);
+  font-size: 12px;
+}
+
+.data-scope-dialog__body {
+  min-width: 0;
+}
+
+.data-scope-dialog__form {
+  margin-top: var(--saber-space-5);
+}
+
+.data-scope-dialog__alert {
   margin-bottom: var(--saber-space-4);
 }
 
-:deep(.el-select) {
+.data-scope-dialog__tree {
   width: 100%;
+}
+
+:deep(.el-radio-group) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+:deep(.el-radio.is-bordered) {
+  margin-right: 0;
 }
 </style>

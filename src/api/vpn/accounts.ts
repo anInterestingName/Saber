@@ -1,0 +1,100 @@
+import request from '@/axios';
+import type { BladeResponse } from '@/types/option';
+import type { VpnSubscription } from '@/api/vpn/subscriptions';
+
+export interface AccountSnapshot {
+  status: 'active' | 'disabled' | 'limited' | 'expired' | 'on_hold';
+  usedBytes: string;
+  quotaBytes: string | null;
+  expiresAt: number | null;
+}
+
+export interface VpnAccount {
+  id: string;
+  username: string;
+  ownerUserId: string;
+  panelId?: string;
+  panelKey?: string;
+  remoteState: 'available' | 'missing' | 'unavailable';
+  snapshot?: AccountSnapshot;
+  subscription?: VpnSubscription;
+}
+
+export interface AccountTarget {
+  panelId?: string;
+  username: string;
+  tenantId: string;
+  ownerUserId: string;
+}
+
+export interface AccountPreview {
+  snapshot: AccountSnapshot;
+  version: string;
+}
+
+interface AccountPage {
+  records: VpnAccount[];
+  total: number;
+}
+
+interface AccountUsage {
+  usedBytes: string;
+}
+
+const base = '/blade-vpn/accounts';
+const timeout = 22000;
+
+export const listAccounts = (
+  current: number,
+  size: number,
+  signal: AbortSignal,
+  panelId?: string
+) =>
+  request<BladeResponse<AccountPage>>({
+    url: `${base}/list`,
+    params: { current, size, panelId },
+    timeout,
+    signal,
+    meta: { silentError: true },
+  });
+
+export const getAccount = (id: string, signal: AbortSignal) =>
+  request<BladeResponse<VpnAccount>>({
+    url: `${base}/detail`,
+    params: { id },
+    timeout,
+    signal,
+    meta: { silentError: true },
+  });
+
+export const getAccountUsage = (id: string, signal: AbortSignal) =>
+  request<BladeResponse<AccountUsage>>({
+    url: `${base}/usage`,
+    params: { id },
+    timeout,
+    signal,
+    meta: { silentError: true },
+  });
+
+export const previewAccount = (data: AccountTarget, signal: AbortSignal) =>
+  request<BladeResponse<AccountPreview>>({
+    url: `${base}/preview`,
+    method: 'post',
+    data,
+    timeout,
+    signal,
+    meta: { silentError: true },
+  });
+
+export const bindAccount = (
+  data: AccountTarget & { previewVersion: string },
+  signal: AbortSignal
+) =>
+  request<BladeResponse<VpnAccount>>({
+    url: `${base}/bind`,
+    method: 'post',
+    data,
+    timeout,
+    signal,
+    meta: { silentError: true },
+  });

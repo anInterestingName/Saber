@@ -1,0 +1,1474 @@
+<template>
+  <section class="payment-configuration" :aria-label="t('commerce.payment.title')">
+    <!-- 版本冲突 / 加载失败告警 -->
+    <el-alert
+      v-if="reloadRequired || loadError"
+      :title="
+        t(reloadRequired ? 'commerce.payment.versionConflict' : 'commerce.payment.loadFailed')
+      "
+      type="warning"
+      show-icon
+      :closable="false"
+    >
+      <el-button link type="primary" :loading="loading" :disabled="busy" @click="load">
+        {{ t('commerce.payment.reloadNow') }}
+      </el-button>
+    </el-alert>
+
+    <!-- 只读权限提示 -->
+    <el-alert
+      v-if="settings && !canEdit"
+      :title="t('commerce.payment.readOnly')"
+      type="info"
+      :closable="false"
+      show-icon
+    />
+
+    <!-- 初次加载骨架屏 -->
+    <div v-if="!settings && loading" class="payment-configuration__skeleton">
+      <el-skeleton :rows="6" animated />
+    </div>
+
+    <template v-if="settings">
+      <!-- 4 步可交互上线开通向导 -->
+      <section
+        class="launch-wizard"
+        :class="{
+          'launch-wizard--ready': allReady,
+          'launch-wizard--compact': allReady && wizardCollapsed,
+        }"
+        :aria-label="t('commerce.payment.wizard.title')"
+      >
+        <!-- 全部就绪且折叠态：精简绿条 -->
+        <div v-if="allReady && wizardCollapsed" class="launch-wizard__compact-bar">
+          <div class="launch-wizard__compact-info">
+            <span class="launch-wizard__status-badge launch-wizard__status-badge--ok">
+              <el-icon><CircleCheckFilled /></el-icon>
+            </span>
+            <span class="launch-wizard__compact-title">
+              {{ t('commerce.payment.wizard.readyBanner') }}
+            </span>
+            <span class="launch-wizard__compact-desc">
+              {{ t('commerce.payment.wizard.allReadyTitle') }}
+            </span>
+            <span
+              v-if="hideTabs"
+              class="launch-wizard__enc-pill launch-wizard__enc-pill--ok"
+            >
+              <span class="payment-tabs__enc-dot payment-tabs__enc-dot--ok" />
+              <span>{{ t('commerce.payment.webhooks.encryptionReady') }}</span>
+            </span>
+          </div>
+          <el-button link type="primary" size="small" @click="wizardCollapsed = false">
+            {{ t('commerce.payment.wizard.expand') }}
+          </el-button>
+        </div>
+
+        <!-- 展开态：头部进度 + 4 步交互卡片 -->
+        <template v-else>
+          <header class="launch-wizard__header">
+            <div class="launch-wizard__heading">
+              <span
+                class="launch-wizard__status-badge"
+                :class="
+                  allReady
+                    ? 'launch-wizard__status-badge--ok'
+                    : 'launch-wizard__status-badge--warn'
+                "
+              >
+                <el-icon>
+                  <CircleCheckFilled v-if="allReady" />
+                  <WarningFilled v-else />
+                </el-icon>
+              </span>
+              <div class="launch-wizard__titles">
+                <div class="launch-wizard__title-row">
+                  <h2 class="launch-wizard__title">{{ t('commerce.payment.wizard.title') }}</h2>
+                  <el-tag
+                    size="small"
+                    :type="allReady ? 'success' : 'warning'"
+                    effect="light"
+                    class="saber-mono"
+                  >
+                    {{
+                      t('commerce.payment.wizard.progress', {
+                        done: completedWizardCount,
+                        total: wizardSteps.length,
+                      })
+                    }}
+                  </el-tag>
+                  <span
+                    v-if="hideTabs"
+                    class="launch-wizard__enc-pill"
+                    :class="
+                      settings.encryption_ready
+                        ? 'launch-wizard__enc-pill--ok'
+                        : 'launch-wizard__enc-pill--warn'
+                    "
+                  >
+                    <span
+                      class="payment-tabs__enc-dot"
+                      :class="
+                        settings.encryption_ready
+                          ? 'payment-tabs__enc-dot--ok'
+                          : 'payment-tabs__enc-dot--warn'
+                      "
+                    />
+                    <span>
+                      {{
+                        t(
+                          settings.encryption_ready
+                            ? 'commerce.payment.webhooks.encryptionReady'
+                            : 'commerce.payment.webhooks.encryptionMissing'
+                        )
+                      }}
+                    </span>
+                  </span>
+                </div>
+                <p class="launch-wizard__subtitle">
+                  {{
+                    t(allReady ? 'commerce.payment.wizard.allReadyTitle' : 'commerce.payment.readiness')
+                  }}
+                </p>
+              </div>
+            </div>
+
+            <div class="launch-wizard__progress-wrap">
+              <div class="launch-wizard__progress-bar">
+                <el-progress
+                  :percentage="wizardPercentage"
+                  :status="allReady ? 'success' : undefined"
+                  :show-text="false"
+                  :stroke-width="8"
+                />
+              </div>
+              <el-button
+                v-if="allReady"
+                link
+                size="small"
+                @click="wizardCollapsed = true"
+              >
+                {{ t('commerce.payment.wizard.collapse') }}
+              </el-button>
+            </div>
+          </header>
+
+          <div class="launch-wizard__steps">
+            <button
+              v-for="step in wizardSteps"
+              :key="step.id"
+              type="button"
+              class="wizard-step"
+              :class="step.done ? 'wizard-step--done' : 'wizard-step--pending'"
+              @click="handleWizardStepClick(step.id)"
+            >
+              <div class="wizard-step__top">
+                <span class="wizard-step__title">{{ step.title }}</span>
+                <el-tag size="small" :type="step.done ? 'success' : 'warning'" effect="light">
+                  {{
+                    t(
+                      step.done
+                        ? 'commerce.payment.wizard.doneTag'
+                        : 'commerce.payment.wizard.pendingTag'
+                    )
+                  }}
+                </el-tag>
+              </div>
+              <p class="wizard-step__desc">{{ step.desc }}</p>
+              <span class="wizard-step__action">
+                <span>{{ t('commerce.payment.wizard.goConfigure') }}</span>
+                <el-icon><ArrowRight /></el-icon>
+              </span>
+            </button>
+          </div>
+        </template>
+      </section>
+
+      <!-- 四域页签导航栏 -->
+      <div v-if="!hideTabs" class="payment-tabs">
+        <nav class="payment-tabs__nav" role="tablist" :aria-label="t('commerce.payment.title')">
+          <button
+            v-for="item in tabItems"
+            :key="item.key"
+            type="button"
+            role="tab"
+            :aria-selected="currentTab === item.key"
+            class="payment-tabs__tab"
+            :class="{ 'payment-tabs__tab--active': currentTab === item.key }"
+            @click="selectTab(item.key)"
+          >
+            <span class="payment-tabs__label">{{ item.label }}</span>
+            <span
+              class="payment-tabs__badge saber-mono"
+              :class="{
+                'payment-tabs__badge--warn': item.warn,
+                'payment-tabs__badge--active': !item.warn && currentTab === item.key,
+              }"
+            >
+              {{ item.badge }}
+            </span>
+          </button>
+        </nav>
+
+        <div class="payment-tabs__meta">
+          <span
+            class="payment-tabs__enc-dot"
+            :class="
+              settings.encryption_ready
+                ? 'payment-tabs__enc-dot--ok'
+                : 'payment-tabs__enc-dot--warn'
+            "
+          />
+          <span class="payment-tabs__enc-text">
+            {{
+              t(
+                settings.encryption_ready
+                  ? 'commerce.payment.webhooks.encryptionReady'
+                  : 'commerce.payment.webhooks.encryptionMissing'
+              )
+            }}
+          </span>
+        </div>
+      </div>
+
+      <!-- 四域工作区内容 -->
+      <div class="payment-configuration__workspace" role="tabpanel">
+        <payment-provider-hub
+          v-if="currentTab === 'providers'"
+          :settings="settings"
+          :can-edit="canEdit"
+          :busy="busy"
+          :reload-required="reloadRequired"
+          :diagnosing-merchant-id="diagnosingMerchantId"
+          :toggling-merchant-id="togglingMerchantId"
+          @create="openCreateMerchant"
+          @edit="openEditMerchant"
+          @toggle-enabled="handleToggleMerchantEnabled"
+          @diagnose="handleRunDiagnostic"
+          @navigate-webhooks="selectTab('webhooks')"
+        />
+
+        <payment-routing-panel
+          v-else-if="currentTab === 'routing'"
+          :settings="settings"
+          :can-edit="canEdit"
+          :busy="busy"
+          :reload-required="reloadRequired"
+          @saved="handleBindingSaved"
+          @conflict="handleConflict"
+          @navigate-providers="selectTab('providers')"
+        />
+
+        <payment-pricing-panel
+          v-else-if="currentTab === 'pricing'"
+          :settings="settings"
+          :can-edit="canEdit"
+          :busy="busy"
+          :reload-required="reloadRequired"
+          @saved-policy="handlePolicySaved"
+          @saved-package="handlePackageSaved"
+          @conflict="handleConflict"
+        />
+
+        <payment-webhooks-panel
+          v-else
+          :settings="settings"
+          :can-edit="canEdit"
+          :busy="busy"
+          :reload-required="reloadRequired"
+          @saved-addresses="handleAddressesSaved"
+          @conflict="handleConflict"
+        />
+      </div>
+    </template>
+
+    <!-- 侧滑商户参数与凭据轮换抽屉 -->
+    <payment-merchant-drawer
+      v-model="merchantDrawerOpen"
+      :merchant="editingMerchant"
+      :initial-channel="createChannel"
+      :notify-origin="settings?.addresses?.notify_origin ?? ''"
+      :encryption-ready="settings?.encryption_ready === true"
+      :reload-required="reloadRequired"
+      @saved="handleMerchantSaved"
+      @conflict="handleConflict"
+      @reload="handleReloadFromConflict"
+    />
+
+    <!-- 买家收银台实时预览弹窗 -->
+    <app-dialog
+      v-model="previewDialogOpen"
+      size="md"
+      :title="t('commerce.payment.previewBuyerCheckout')"
+      :subtitle="t('commerce.payment.preview.hint')"
+      destroy-on-close
+    >
+      <payment-buyer-preview
+        v-if="settings && previewDialogOpen"
+        :settings="settings"
+        initial-terminal="DESKTOP"
+      />
+    </app-dialog>
+
+    <!-- 服务商只读连通性诊断弹窗 -->
+    <app-dialog
+      v-model="diagnosticDialogOpen"
+      size="sm"
+      :title="t('commerce.payment.diagnostic.title')"
+      :subtitle="t('commerce.payment.diagnostic.subtitle')"
+      :loading="diagnosticLoading"
+      destroy-on-close
+      @close="handleDiagnosticClosed"
+    >
+      <template v-if="diagnosticMerchant" #header-status>
+        <div class="diagnostic-modal__merchant-pill">
+          <payment-brand-icon :channel="diagnosticMerchant.channel" size="sm" />
+          <span>{{ diagnosticMerchant.name }}</span>
+        </div>
+      </template>
+
+      <div class="diagnostic-modal__body">
+        <p v-if="diagnosticLoading && !diagnosticResult && !diagnosticError" class="diagnostic-modal__running">
+          {{ t('commerce.payment.diagnostic.running') }}
+        </p>
+
+        <el-alert
+          v-if="diagnosticError"
+          :title="diagnosticError"
+          type="error"
+          show-icon
+          :closable="false"
+        />
+
+        <template v-if="diagnosticResult">
+          <div
+            class="diagnostic-summary"
+            :class="
+              diagnosticResult.healthy
+                ? 'diagnostic-summary--healthy'
+                : 'diagnostic-summary--unhealthy'
+            "
+          >
+            <div class="diagnostic-summary__main">
+              <el-icon class="diagnostic-summary__icon">
+                <CircleCheckFilled v-if="diagnosticResult.healthy" />
+                <CircleCloseFilled v-else />
+              </el-icon>
+              <span class="diagnostic-summary__title">
+                {{
+                  t(
+                    diagnosticResult.healthy
+                      ? 'commerce.payment.diagnostic.healthyTitle'
+                      : 'commerce.payment.diagnostic.unhealthyTitle'
+                  )
+                }}
+              </span>
+            </div>
+            <el-tag size="small" effect="plain" type="info" class="saber-mono">
+              {{
+                t('commerce.payment.diagnostic.latency', {
+                  ms: diagnosticResult.latency_ms,
+                })
+              }}
+            </el-tag>
+          </div>
+
+          <ul class="diagnostic-checks">
+            <li v-for="check in diagnosticChecks" :key="check.code" class="diagnostic-check">
+              <el-icon
+                class="diagnostic-check__icon"
+                :class="check.ok ? 'diagnostic-check__icon--ok' : 'diagnostic-check__icon--fail'"
+              >
+                <CircleCheckFilled v-if="check.ok" />
+                <CircleCloseFilled v-else />
+              </el-icon>
+              <div class="diagnostic-check__content">
+                <div class="diagnostic-check__header">
+                  <span class="diagnostic-check__name">
+                    {{ t(`commerce.payment.diagnostic.checkName.${check.code}`) }}
+                  </span>
+                  <el-tag size="small" :type="check.ok ? 'success' : 'danger'" effect="light">
+                    {{
+                      t(
+                        check.ok
+                          ? 'commerce.payment.diagnostic.passed'
+                          : 'commerce.payment.diagnostic.failed'
+                      )
+                    }}
+                  </el-tag>
+                </div>
+                <p v-if="check.detail" class="diagnostic-check__detail">{{ check.detail }}</p>
+              </div>
+            </li>
+          </ul>
+        </template>
+      </div>
+
+      <template #footer="{ cancel }">
+        <el-button :disabled="diagnosticLoading" @click="cancel">
+          {{ t('common.close') }}
+        </el-button>
+        <el-button
+          v-if="diagnosticMerchant && canEdit"
+          type="primary"
+          :loading="diagnosticLoading"
+          @click="handleRunDiagnostic(diagnosticMerchant)"
+        >
+          {{ t('commerce.payment.diagnostic.retest') }}
+        </el-button>
+      </template>
+    </app-dialog>
+  </section>
+</template>
+
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { ElMessage, ElMessageBox } from 'element-plus';
+import {
+  ArrowRight,
+  CircleCheckFilled,
+  CircleCloseFilled,
+  WarningFilled,
+} from '@element-plus/icons-vue';
+import { BladeBusinessError } from '@/axios';
+import {
+  getPaymentSettings,
+  savePaymentMerchant,
+  savePaymentSettings,
+  testPaymentMerchant,
+  type CustomRechargePolicy,
+  type DiagnosticCheck,
+  type DiagnosticCheckCode,
+  type PaymentBinding,
+  type PaymentChannel,
+  type PaymentMerchant,
+  type PaymentMerchantDiagnostic,
+  type PaymentSettings,
+  type RechargePackage,
+} from '@/api/commerce/payment';
+import AppDialog from '@/components/app-dialog/main.vue';
+import { useUserStore } from '@/store/user';
+import { getAuthSession, isSessionCurrent } from '@/utils/session';
+import { versionConflict } from '../adminSupport';
+import type { PaymentTabKey } from '../settingsNavigation';
+import PaymentBrandIcon from './payment-brand-icon.vue';
+import PaymentBuyerPreview from './payment-buyer-preview.vue';
+import PaymentMerchantDrawer from './payment-merchant-drawer.vue';
+import PaymentPricingPanel from './payment-pricing-panel.vue';
+import PaymentProviderHub from './payment-provider-hub.vue';
+import PaymentRoutingPanel from './payment-routing-panel.vue';
+import PaymentWebhooksPanel from './payment-webhooks-panel.vue';
+
+export interface PaymentHeaderState {
+  hasSettings: boolean;
+  enabled: boolean;
+  revision: string;
+  canEdit: boolean;
+  loading: boolean;
+  toggling: boolean;
+  busy: boolean;
+  toggleDisabled: boolean;
+  merchantCount?: number;
+  boundMethodCount?: number;
+  totalMethodCount?: number;
+  activePackageCount?: number;
+  customRechargeEnabled?: boolean;
+  wizardDoneCount?: number;
+  wizardTotalCount?: number;
+  webhookReady?: boolean;
+  encryptionReady?: boolean;
+}
+
+type WizardStepId = 'ENCRYPTION' | 'NOTIFY_ORIGIN' | 'PAYMENT_METHOD' | 'RECHARGE_PACKAGE';
+
+interface WizardStepItem {
+  id: WizardStepId;
+  done: boolean;
+  title: string;
+  desc: string;
+}
+
+interface PaymentTabItem {
+  key: PaymentTabKey;
+  label: string;
+  badge: string;
+  warn?: boolean;
+}
+
+const DIAGNOSTIC_ORDER: DiagnosticCheckCode[] = ['CREDENTIAL', 'GATEWAY', 'WEBHOOK', 'PROTOCOL'];
+
+const props = withDefaults(
+  defineProps<{
+    activeTab?: PaymentTabKey;
+    hideTabs?: boolean;
+  }>(),
+  {
+    activeTab: undefined,
+    hideTabs: false,
+  }
+);
+
+const emit = defineEmits<{
+  'update:headerState': [state: PaymentHeaderState];
+  'update:activeTab': [tab: PaymentTabKey];
+}>();
+
+const { t } = useI18n();
+const user = useUserStore();
+const canEdit = computed(() => user.permission['commerce:payment:settings:edit'] === true);
+
+const settings = ref<PaymentSettings>();
+const internalTab = ref<PaymentTabKey>(props.activeTab ?? 'providers');
+const currentTab = computed<PaymentTabKey>(() =>
+  props.activeTab !== undefined ? props.activeTab : internalTab.value
+);
+
+watch(
+  () => props.activeTab,
+  next => {
+    if (next !== undefined) {
+      internalTab.value = next;
+    }
+  }
+);
+
+const selectTab = (nextTab: PaymentTabKey) => {
+  internalTab.value = nextTab;
+  emit('update:activeTab', nextTab);
+};
+
+const loading = ref(false);
+const loadError = ref(false);
+const reloadRequired = ref(false);
+const toggling = ref(false);
+const togglingMerchantId = ref('');
+const wizardCollapsed = ref(false);
+const wizardInitialized = ref(false);
+
+// 商户抽屉状态
+const merchantDrawerOpen = ref(false);
+const editingMerchant = ref<PaymentMerchant | null>(null);
+const createChannel = ref<PaymentChannel>('ALIPAY');
+
+// 买家预览弹窗状态
+const previewDialogOpen = ref(false);
+
+// 连通性诊断弹窗状态（独立按商户锁定，防重复点击）
+const diagnosticDialogOpen = ref(false);
+const diagnosticMerchant = ref<PaymentMerchant | null>(null);
+const diagnosingMerchantId = ref('');
+const diagnosticLoading = computed(() => Boolean(diagnosingMerchantId.value));
+const diagnosticResult = ref<PaymentMerchantDiagnostic | null>(null);
+const diagnosticError = ref('');
+let diagnosticSeq = 0;
+
+const busy = computed(() => toggling.value || Boolean(togglingMerchantId.value));
+const canChange = computed(
+  () =>
+    Boolean(settings.value) &&
+    !busy.value &&
+    !loading.value &&
+    !loadError.value &&
+    !reloadRequired.value
+);
+
+const isMerchantActivatable = (merchant?: PaymentMerchant) =>
+  Boolean(merchant && merchant.enabled && merchant.credential_configured);
+
+const computeReadinessIssues = (current?: PaymentSettings): WizardStepId[] => {
+  if (!current) return [];
+  const issues: WizardStepId[] = [];
+  if (!current.encryption_ready) issues.push('ENCRYPTION');
+  if (!current.addresses?.notify_origin) issues.push('NOTIFY_ORIGIN');
+  if (
+    !current.bindings.some(
+      binding =>
+        binding.enabled &&
+        current.merchants.some(
+          merchant => merchant.id === binding.merchant_id && isMerchantActivatable(merchant)
+        )
+    )
+  ) {
+    issues.push('PAYMENT_METHOD');
+  }
+  const hasPricing =
+    current.packages.some(item => item.enabled) || current.custom_policy?.enabled === true;
+  if (!hasPricing) issues.push('RECHARGE_PACKAGE');
+  return issues;
+};
+
+const readinessIssues = computed<WizardStepId[]>(() => computeReadinessIssues(settings.value));
+const allReady = computed(() => Boolean(settings.value) && readinessIssues.value.length === 0);
+
+const wizardSteps = computed<WizardStepItem[]>(() => {
+  const issues = new Set(readinessIssues.value);
+  return [
+    {
+      id: 'ENCRYPTION',
+      done: !issues.has('ENCRYPTION'),
+      title: t('commerce.payment.wizard.stepEncryptionTitle'),
+      desc: t('commerce.payment.wizard.stepEncryptionDesc'),
+    },
+    {
+      id: 'NOTIFY_ORIGIN',
+      done: !issues.has('NOTIFY_ORIGIN'),
+      title: t('commerce.payment.wizard.stepNotifyOriginTitle'),
+      desc: t('commerce.payment.wizard.stepNotifyOriginDesc'),
+    },
+    {
+      id: 'PAYMENT_METHOD',
+      done: !issues.has('PAYMENT_METHOD'),
+      title: t('commerce.payment.wizard.stepRoutingTitle'),
+      desc: t('commerce.payment.wizard.stepRoutingDesc'),
+    },
+    {
+      id: 'RECHARGE_PACKAGE',
+      done: !issues.has('RECHARGE_PACKAGE'),
+      title: t('commerce.payment.wizard.stepPricingTitle'),
+      desc: t('commerce.payment.wizard.stepPricingDesc'),
+    },
+  ];
+});
+
+const completedWizardCount = computed(() => wizardSteps.value.filter(step => step.done).length);
+const wizardPercentage = computed(() =>
+  Math.round((completedWizardCount.value / wizardSteps.value.length) * 100)
+);
+
+const activeMethodsCount = computed(() => {
+  const current = settings.value;
+  if (!current) return 0;
+  return current.bindings.filter(
+    binding =>
+      binding.enabled &&
+      current.merchants.some(
+        merchant => merchant.id === binding.merchant_id && isMerchantActivatable(merchant)
+      )
+  ).length;
+});
+
+const activePackagesCount = computed(() =>
+  settings.value ? settings.value.packages.filter(pkg => pkg.enabled).length : 0
+);
+
+const customRechargeEnabled = computed(() => settings.value?.custom_policy?.enabled === true);
+
+const webhookReady = computed(() =>
+  Boolean(settings.value?.encryption_ready && settings.value?.addresses?.notify_origin)
+);
+
+const tabItems = computed<PaymentTabItem[]>(() => {
+  const current = settings.value;
+  if (!current) return [];
+
+  return [
+    {
+      key: 'providers',
+      label: t('commerce.payment.tabs.providers'),
+      badge: String(current.merchants.length),
+    },
+    {
+      key: 'routing',
+      label: t('commerce.payment.tabs.routing'),
+      badge: `${activeMethodsCount.value}/2`,
+      warn: activeMethodsCount.value === 0,
+    },
+    {
+      key: 'pricing',
+      label: t('commerce.payment.tabs.pricing'),
+      badge: `${activePackagesCount.value}${customRechargeEnabled.value ? '+' : ''}`,
+      warn: activePackagesCount.value === 0 && !customRechargeEnabled.value,
+    },
+    {
+      key: 'webhooks',
+      label: t('commerce.payment.tabs.webhooks'),
+      badge: t(
+        webhookReady.value ? 'commerce.payment.wizard.doneTag' : 'commerce.payment.wizard.pendingTag'
+      ),
+      warn: !webhookReady.value,
+    },
+  ];
+});
+
+const diagnosticChecks = computed<DiagnosticCheck[]>(() => {
+  const checks = diagnosticResult.value?.checks ?? [];
+  return [...checks].sort(
+    (left, right) => DIAGNOSTIC_ORDER.indexOf(left.code) - DIAGNOSTIC_ORDER.indexOf(right.code)
+  );
+});
+
+const headerState = computed<PaymentHeaderState>(() => ({
+  hasSettings: Boolean(settings.value),
+  enabled: settings.value?.enabled === true,
+  revision: settings.value?.revision ?? '0',
+  canEdit: canEdit.value,
+  loading: loading.value,
+  toggling: toggling.value,
+  busy: busy.value,
+  toggleDisabled:
+    busy.value ||
+    loading.value ||
+    reloadRequired.value ||
+    (!settings.value?.enabled && readinessIssues.value.length > 0),
+  merchantCount: settings.value?.merchants.length ?? 0,
+  boundMethodCount: activeMethodsCount.value,
+  totalMethodCount: 2,
+  activePackageCount: activePackagesCount.value,
+  customRechargeEnabled: customRechargeEnabled.value,
+  wizardDoneCount: settings.value ? completedWizardCount.value : 0,
+  wizardTotalCount: wizardSteps.value.length,
+  webhookReady: webhookReady.value,
+  encryptionReady: settings.value?.encryption_ready === true,
+}));
+
+const updateRow = <T, K extends keyof T>(rows: T[], field: K, value: T) => {
+  const index = rows.findIndex(row => row[field] === value[field]);
+  if (index === -1) rows.push(value);
+  else rows[index] = value;
+};
+
+const isPaymentSettings = (value: object): value is PaymentSettings =>
+  'addresses' in value && 'merchants' in value && 'bindings' in value && 'packages' in value;
+
+const writeError = (error: object) => {
+  if (versionConflict(error) || (error instanceof BladeBusinessError && error.code === 48302)) {
+    reloadRequired.value = true;
+    ElMessage.warning(t('commerce.payment.versionConflict'));
+    return;
+  }
+  ElMessage.error(
+    error instanceof BladeBusinessError ? error.message : t('commerce.payment.saveUnconfirmed')
+  );
+};
+
+const load = async () => {
+  if (loading.value || busy.value) return;
+  const generation = getAuthSession()?.generation;
+  loading.value = true;
+  loadError.value = false;
+  try {
+    const next = await getPaymentSettings();
+    if (generation && !isSessionCurrent(generation)) return;
+    settings.value = next;
+    reloadRequired.value = false;
+    if (!wizardInitialized.value) {
+      wizardCollapsed.value = next.enabled === true && computeReadinessIssues(next).length === 0;
+      wizardInitialized.value = true;
+    }
+  } catch {
+    if (!generation || isSessionCurrent(generation)) loadError.value = true;
+  } finally {
+    loading.value = false;
+  }
+};
+
+const handleWizardStepClick = (stepId: WizardStepId) => {
+  const current = settings.value;
+  if (!current) return;
+  switch (stepId) {
+    case 'ENCRYPTION':
+    case 'NOTIFY_ORIGIN':
+      selectTab('webhooks');
+      return;
+    case 'PAYMENT_METHOD': {
+      const hasReadyMerchant = current.merchants.some(isMerchantActivatable);
+      selectTab(hasReadyMerchant ? 'routing' : 'providers');
+      return;
+    }
+    case 'RECHARGE_PACKAGE':
+      selectTab('pricing');
+  }
+};
+
+const openCreateMerchant = (channel?: PaymentChannel) => {
+  if (!canEdit.value || !canChange.value) return;
+  editingMerchant.value = null;
+  createChannel.value = channel ?? 'ALIPAY';
+  merchantDrawerOpen.value = true;
+};
+
+const openEditMerchant = (merchant: PaymentMerchant) => {
+  if (!canEdit.value || !canChange.value) return;
+  editingMerchant.value = merchant;
+  createChannel.value = merchant.channel;
+  merchantDrawerOpen.value = true;
+};
+
+const handleMerchantSaved = (merchant: PaymentMerchant) => {
+  const current = settings.value;
+  if (!current) {
+    void load();
+    return;
+  }
+  updateRow(current.merchants, 'id', merchant);
+};
+
+const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnabled: boolean) => {
+  const current = settings.value;
+  const generation = getAuthSession()?.generation;
+  if (!canEdit.value || !canChange.value || !current || !generation || togglingMerchantId.value) {
+    return;
+  }
+  togglingMerchantId.value = merchant.id;
+  try {
+    const saved = await savePaymentMerchant({
+      id: merchant.id,
+      channel: merchant.channel,
+      merchant_ref: merchant.merchant_ref,
+      app_ref: merchant.app_ref,
+      gateway_url: merchant.gateway_url,
+      name: merchant.name,
+      enabled: nextEnabled,
+      revision: merchant.revision,
+    });
+    if (!isSessionCurrent(generation)) return;
+    updateRow(current.merchants, 'id', saved);
+    ElMessage.success(t('common.operationSuccess'));
+  } catch (error) {
+    if (isSessionCurrent(generation)) writeError(error as object);
+  } finally {
+    togglingMerchantId.value = '';
+  }
+};
+
+const handleRunDiagnostic = async (merchant: PaymentMerchant) => {
+  const generation = getAuthSession()?.generation;
+  if (!canEdit.value || !generation || diagnosingMerchantId.value) return;
+  const seq = ++diagnosticSeq;
+  diagnosticMerchant.value = merchant;
+  diagnosticResult.value = null;
+  diagnosticError.value = '';
+  diagnosticDialogOpen.value = true;
+  diagnosingMerchantId.value = merchant.id;
+  try {
+    const result = await testPaymentMerchant(merchant.id);
+    if (!isSessionCurrent(generation) || seq !== diagnosticSeq) return;
+    diagnosticResult.value = result;
+  } catch (error) {
+    if (!isSessionCurrent(generation) || seq !== diagnosticSeq) return;
+    diagnosticError.value =
+      error instanceof BladeBusinessError
+        ? error.message
+        : t('commerce.payment.diagnostic.requestFailed');
+  } finally {
+    if (seq === diagnosticSeq) {
+      diagnosingMerchantId.value = '';
+    }
+  }
+};
+
+const handleDiagnosticClosed = () => {
+  diagnosticSeq += 1;
+  diagnosingMerchantId.value = '';
+  diagnosticMerchant.value = null;
+  diagnosticResult.value = null;
+  diagnosticError.value = '';
+};
+
+const handleBindingSaved = (binding?: PaymentBinding) => {
+  const current = settings.value;
+  if (!current || !binding) {
+    void load();
+    return;
+  }
+  updateRow(current.bindings, 'method', binding);
+  current.bindings.sort(
+    (left, right) => left.sort - right.sort || left.method.localeCompare(right.method)
+  );
+};
+
+const handlePolicySaved = (policy?: CustomRechargePolicy) => {
+  const current = settings.value;
+  if (!current || !policy) {
+    void load();
+    return;
+  }
+  current.custom_policy = policy;
+};
+
+const handlePackageSaved = (item?: RechargePackage) => {
+  const current = settings.value;
+  if (!current || !item) {
+    void load();
+    return;
+  }
+  updateRow(current.packages, 'id', item);
+  current.packages.sort(
+    (left, right) =>
+      left.sort - right.sort || left.id.localeCompare(right.id, undefined, { numeric: true })
+  );
+};
+
+const handleAddressesSaved = (next?: PaymentSettings) => {
+  if (next && isPaymentSettings(next)) {
+    settings.value = next;
+    reloadRequired.value = false;
+    return;
+  }
+  void load();
+};
+
+const handleConflict = () => {
+  reloadRequired.value = true;
+};
+
+const handleReloadFromConflict = () => {
+  merchantDrawerOpen.value = false;
+  void load();
+};
+
+const openPreview = () => {
+  if (!settings.value) return;
+  previewDialogOpen.value = true;
+};
+
+const changeCheckoutAvailability = async () => {
+  const current = settings.value;
+  const generation = getAuthSession()?.generation;
+  if (!canEdit.value || !canChange.value || !current || !generation) return;
+  toggling.value = true;
+  const enabled = !current.enabled;
+  if (enabled && readinessIssues.value.length > 0) {
+    toggling.value = false;
+    return;
+  }
+  try {
+    const accepted = await ElMessageBox.confirm(
+      t(enabled ? 'commerce.payment.confirmOpen' : 'commerce.payment.confirmClose'),
+      t('commerce.common.confirmAction'),
+      { type: 'warning' }
+    ).then(
+      () => true,
+      () => false
+    );
+    if (!accepted || !isSessionCurrent(generation)) return;
+    const next = await savePaymentSettings({ enabled, revision: current.revision });
+    if (isSessionCurrent(generation)) {
+      settings.value = next;
+      ElMessage.success(t('common.operationSuccess'));
+    }
+  } catch (error) {
+    if (isSessionCurrent(generation)) writeError(error as object);
+  } finally {
+    toggling.value = false;
+  }
+};
+
+watch(allReady, ready => {
+  if (!ready) wizardCollapsed.value = false;
+});
+watch(headerState, value => emit('update:headerState', value), { immediate: true });
+
+defineExpose({ load, changeCheckoutAvailability, openPreview });
+onMounted(load);
+</script>
+
+<style scoped lang="scss">
+.payment-configuration {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-5);
+  min-width: 0;
+}
+
+.payment-configuration__skeleton {
+  padding: var(--saber-space-5);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+}
+
+.launch-wizard {
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  overflow: hidden;
+}
+
+.launch-wizard--ready {
+  border-color: var(--el-color-success-light-5);
+}
+
+.launch-wizard__compact-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  background: var(--saber-pay-success-soft);
+}
+
+.launch-wizard__compact-info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
+.launch-wizard__compact-title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.launch-wizard__compact-desc {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.launch-wizard__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+  padding: var(--saber-space-4);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.launch-wizard__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--saber-space-3);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.launch-wizard__status-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: var(--saber-radius-control);
+  flex-shrink: 0;
+  font-size: var(--saber-font-size-md);
+}
+
+.launch-wizard__status-badge--ok {
+  background: var(--saber-pay-success-soft);
+  color: var(--el-color-success);
+}
+
+.launch-wizard__status-badge--warn {
+  background: var(--saber-pay-warning-soft);
+  color: var(--el-color-warning);
+}
+
+.launch-wizard__titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.launch-wizard__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.launch-wizard__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.launch-wizard__subtitle {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.launch-wizard__progress-wrap {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+  flex-shrink: 0;
+}
+
+.launch-wizard__progress-bar {
+  width: 140px;
+}
+
+.launch-wizard__steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.wizard-step {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-4);
+  border: 0;
+  border-right: 1px solid var(--saber-border);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--saber-motion-fast);
+
+  &:last-child {
+    border-right: 0;
+  }
+
+  &:hover {
+    background: var(--saber-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--saber-focus-ring);
+  }
+}
+
+.wizard-step__top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.wizard-step__title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.wizard-step__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.wizard-step__action {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  color: var(--el-color-primary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
+}
+
+.wizard-step--done .wizard-step__action {
+  color: var(--saber-text-secondary);
+}
+
+.payment-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+  border-bottom: 1px solid var(--saber-border);
+  min-width: 0;
+}
+
+.payment-tabs__nav {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  overflow-x: auto;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.payment-tabs__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3) var(--saber-space-3);
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition:
+    color var(--saber-motion-fast),
+    border-color var(--saber-motion-fast);
+
+  &:hover {
+    color: var(--saber-text-primary);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--saber-focus-ring);
+    border-radius: var(--saber-radius-xs);
+  }
+}
+
+.payment-tabs__tab--active {
+  border-bottom-color: var(--el-color-primary);
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.payment-tabs__badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--saber-space-2);
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-surface-subtle);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.payment-tabs__badge--active {
+  background: var(--saber-accent-soft);
+  color: var(--el-color-primary);
+}
+
+.payment-tabs__badge--warn {
+  background: var(--saber-pay-warning-soft);
+  color: var(--el-color-warning);
+}
+
+.payment-tabs__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  padding-bottom: var(--saber-space-2);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  flex-shrink: 0;
+}
+
+.payment-tabs__enc-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: var(--saber-radius-round);
+  flex-shrink: 0;
+}
+
+.payment-tabs__enc-dot--ok {
+  background: var(--el-color-success);
+}
+
+.payment-tabs__enc-dot--warn {
+  background: var(--el-color-warning);
+}
+
+.launch-wizard__enc-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  padding: 0 var(--saber-space-2);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+  white-space: nowrap;
+}
+
+.launch-wizard__enc-pill--ok {
+  border-color: var(--saber-settings-success-border);
+  background: var(--saber-settings-success-soft);
+  color: var(--saber-settings-success-text);
+}
+
+.launch-wizard__enc-pill--warn {
+  border-color: var(--saber-settings-unsaved-border);
+  background: var(--saber-settings-unsaved-bg);
+  color: var(--saber-settings-unsaved-text);
+}
+
+.payment-configuration__workspace {
+  min-width: 0;
+}
+
+.diagnostic-modal__merchant-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
+}
+
+.diagnostic-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-4);
+}
+
+.diagnostic-modal__running {
+  margin: 0;
+  padding: var(--saber-space-4) 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+  text-align: center;
+}
+
+.diagnostic-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+}
+
+.diagnostic-summary--healthy {
+  border-color: var(--el-color-success-light-5);
+  background: var(--saber-pay-success-soft);
+}
+
+.diagnostic-summary--unhealthy {
+  border-color: var(--el-color-danger-light-5);
+  background: var(--saber-pay-danger-soft);
+}
+
+.diagnostic-summary__main {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.diagnostic-summary__icon {
+  font-size: var(--saber-font-size-lg);
+  flex-shrink: 0;
+}
+
+.diagnostic-summary--healthy .diagnostic-summary__icon {
+  color: var(--el-color-success);
+}
+
+.diagnostic-summary--unhealthy .diagnostic-summary__icon {
+  color: var(--el-color-danger);
+}
+
+.diagnostic-summary__title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.diagnostic-checks {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.diagnostic-check {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.diagnostic-check__icon {
+  margin-top: var(--saber-space-1);
+  font-size: var(--saber-font-size-md);
+  flex-shrink: 0;
+}
+
+.diagnostic-check__icon--ok {
+  color: var(--el-color-success);
+}
+
+.diagnostic-check__icon--fail {
+  color: var(--el-color-danger);
+}
+
+.diagnostic-check__content {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.diagnostic-check__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.diagnostic-check__name {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.diagnostic-check__detail {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 1120px) {
+  .launch-wizard__steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .wizard-step {
+    border-bottom: 1px solid var(--saber-border);
+
+    &:nth-child(2n) {
+      border-right: 0;
+    }
+
+    &:nth-last-child(-n + 2) {
+      border-bottom: 0;
+    }
+  }
+
+  .payment-tabs__meta {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
+  .launch-wizard__steps {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .wizard-step {
+    border-right: 0;
+    border-bottom: 1px solid var(--saber-border);
+
+    &:last-child {
+      border-bottom: 0;
+    }
+  }
+
+  .launch-wizard__progress-wrap {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .launch-wizard__progress-bar {
+    flex: 1 1 auto;
+    width: auto;
+  }
+}
+</style>

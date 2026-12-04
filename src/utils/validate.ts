@@ -1,3 +1,5 @@
+import { t } from '@/lang';
+
 /**
  * Created by jiachenpan on 16/11/18.
  */
@@ -94,49 +96,21 @@ export function cardId(code) {
     let list = [];
     let result = true;
     let msg = '';
-    const city = {
-        11: "北京",
-        12: "天津",
-        13: "河北",
-        14: "山西",
-        15: "内蒙古",
-        21: "辽宁",
-        22: "吉林",
-        23: "黑龙江 ",
-        31: "上海",
-        32: "江苏",
-        33: "浙江",
-        34: "安徽",
-        35: "福建",
-        36: "江西",
-        37: "山东",
-        41: "河南",
-        42: "湖北 ",
-        43: "湖南",
-        44: "广东",
-        45: "广西",
-        46: "海南",
-        50: "重庆",
-        51: "四川",
-        52: "贵州",
-        53: "云南",
-        54: "西藏 ",
-        61: "陕西",
-        62: "甘肃",
-        63: "青海",
-        64: "宁夏",
-        65: "新疆",
-        71: "台湾",
-        81: "香港",
-        82: "澳门",
-        91: "国外 "
-    };
+    const validCityCodes = new Set([
+        '11', '12', '13', '14', '15',
+        '21', '22', '23',
+        '31', '32', '33', '34', '35', '36', '37',
+        '41', '42', '43', '44', '45', '46',
+        '50', '51', '52', '53', '54',
+        '61', '62', '63', '64', '65',
+        '71', '81', '82', '91',
+    ]);
     if (!validateNull(code)) {
         if (code.length === 18) {
             if (!code || !/(^\d{18}$)|(^\d{17}(\d|X|x)$)/.test(code)) {
-                msg = "证件号码格式错误";
-            } else if (!city[code.substr(0, 2)]) {
-                msg = "地址编码错误";
+                msg = t('errors.validation.idCardFormat');
+            } else if (!validCityCodes.has(code.substr(0, 2))) {
+                msg = t('errors.validation.idCardRegion');
             } else {
                 //18位身份证需要验证最后一位校验位
                 code = code.split('');
@@ -154,18 +128,18 @@ export function cardId(code) {
                 // WHY: parity 数字与字符混排、code[17] 恒为字符，不归一则数字校验位全量误判；
                 // 格式正则同时放行 X 与 x，故两侧统一转大写
                 if (String(parity[sum % 11]).toUpperCase() !== code[17].toUpperCase()) {
-                    msg = "证件号码校验位错误";
+                    msg = t('errors.validation.idCardChecksum');
                 } else {
                     result = false;
                 }
 
             }
         } else {
-            msg = "证件号码长度不为18位";
+            msg = t('errors.validation.idCardLength');
         }
 
     } else {
-        msg = "证件号码不能为空";
+        msg = t('errors.validation.idCardRequired');
     }
     list.push(result);
     list.push(msg);
@@ -182,15 +156,15 @@ export function isValidateMobile(phone) {
     if (!validateNull(phone)) {
         if (phone.length === 11) {
             if (!mobileReg.test(phone)) {
-                msg = '手机号码格式不正确';
+                msg = t('errors.validation.mobileFormat');
             } else {
                 result = false;
             }
         } else {
-            msg = '手机号码长度不为11位';
+            msg = t('errors.validation.mobileLength');
         }
     } else {
-        msg = '手机号码不能为空';
+        msg = t('errors.validation.mobileRequired');
     }
     list.push(result);
     list.push(msg);

@@ -110,8 +110,10 @@ doc/                     # 需求、设计、测试、模板与迁移指南
 
 ### 6.1 页面骨架与复用
 
-- 业务页面外层沿用 `<basic-container>`，使用 Element Plus 组件和现有公共组件组合页面，不新建声明式 CRUD 引擎。
-- 搜索区优先使用 `SearchPanel`，列表区使用 `ListPanel`，分页使用 `ListPagination`，表单弹窗使用 `FormDialog`，详情抽屉使用 `DetailDrawer`，行操作使用 `RowActions`。
+- **页面骨架与目录**：独立路由页（`src/views/{module}/{page}.vue`）外层必须使用 `<page-container layout="workspace | content | immersive" ...>`，并同步登记到 `scripts/style-audit.config.mjs` 的 `pageLayouts`；模块内嵌子组件统一放在 `src/views/{module}/components/`（不与路由页平级混放）。不使用 `<basic-container>` 充当路由页根壳，不在 `PageContainer` 内再套 `<basic-container>` 包裹 `SearchPanel` / `ListPanel`，不在正文重复手写 `<h1>` 页头（状态标签、右上角操作与页签统一走 `PageContainer` 的 `#status` / `#actions` / `#tabs` 插槽）。
+- **弹层与语义尺寸**：弹窗统一使用 `FormDialog`（CRUD）或 `AppDialog`（非 CRUD），抽屉统一使用 `DetailDrawer`，禁止业务页直接使用 `<el-dialog>` 或 `<el-drawer>`。宽度必须使用语义档位（Dialog：`sm | md | lg`；Drawer：`sm | md | lg | xl`，内边距 `padding="default | compact | none"`），禁止传入任意 `px / vw / %` 宽度，禁止在业务样式中覆写 `--saber-overlay-*` 或 `--saber-drawer-*` 变量。抽屉底部操作放入 `#footer` 插槽，顶部提示条 `<el-alert>` 直接放正文顶部由壳层统一控制间距。
+- **详情与表单分组**：抽屉、弹窗、表格展开行中的只读键值详情统一使用 `DetailSection`（`variant="plain"` 或 `variant="bordered"`）+ `FieldValue`，不再新增手写 `<dl>/<dt>/<dd>` 网格或散落的 `<el-descriptions>`；ID、编码、Trace ID、IP、金额、流量、配额、时间等结构化数据使用 `FieldValue` 的 `mono` 属性（或 `.saber-mono`），可复制字段使用 `copyable` 属性；复杂弹窗表单用 `FormSection` 分组。
+- **查询、列表与行操作**：沿用 `SearchPanel` + `ListPanel`（抽屉或子表使用 `compact`）+ `ListPagination`；`SearchPanel` 与 `ListPanel` 默认态保持同宽细边框卡片风格（少条件单行时 `SearchPanel` 按钮自适应紧跟筛选项，多条件时自动靠右；`ListPanel` 内置表格采用无外框/无竖线的简洁横线风格并默认开启极浅斑马纹 `--saber-table-stripe-bg`，`compact` 模式保持无外框）；2 项及以上行操作或含危险操作统一使用 `RowActions`（操作列 `fixed="right"`、`align="center"`）；业务数据列统一使用按比例的 `min-width` 且默认左对齐（含数值、积分、排序、状态与时间列，表格全局已启用 `tabular-nums`），禁止给普通数据列写死 `width` 造成宽屏左空右挤；仅 `selection` / `index` / `expand` / 纯图标列与 `fixed="right" align="center"` 的操作列使用固定 `width`；`ListPanel` 标题避免与 `PageContainer` 页头重复。
 - 分页列表优先复用 `usePagedList`，树列表使用 `useTreeList`，详情和动态选项分别使用 `useRemoteDetail`、`useRemoteOptions`，表格选择使用 `useTableSelection`。
 - 只在职责、交互和数据契约稳定且有多个真实使用方时抽取公共组件或 composable；业务字段、API 参数和模块规则保留在页面或模块内。
 - 页面应保持搜索、工具栏、表格、分页、弹窗的稳定布局。动态内容、loading、空数据和错误提示不得改变固定工具区尺寸或遮挡主要操作。
@@ -156,13 +158,14 @@ doc/                     # 需求、设计、测试、模板与迁移指南
 ## 8. 样式、响应式与可访问性
 
 - 优先使用 Element Plus 和现有公共组件，不重复封装相同能力，不引入第二套 UI 组件库。
-- 全局 SCSS 变量和 mixin 位于 `src/styles/variables.scss`、`mixin.scss`；优先使用现有变量，避免硬编码主题色。
-- 明暗主题与动态主色统一位于 `src/styles/theme/tokens.scss`，调整时必须同时检查浅色、深色和自定义主色。
+- 全局 SCSS 变量和 mixin 位于 `src/styles/variables.scss`、`mixin.scss`；明暗主题、排版、圆角、间距、阴影与控件密度统一位于 `src/styles/theme/tokens.scss`，调整时必须同时检查浅色、深色和自定义主色。
+- 所有颜色、间距（`margin`/`padding`/`gap`）、圆角、阴影、字体族与字号统一引用 `--saber-*` 或 Element Plus 语义变量；全站采用精炼中密度 Token（默认控件 `36px` / small `28px` / large `44px`），不在业务页手写固定控件高度；登录与锁屏页主色通过 `--saber-auth-accent` 跟随 `--el-color-primary`。
+- 禁止在业务样式中硬编码原始色值、带单位间距或圆角、`font-family`、`!important`、覆写 `--saber-overlay-*` / `--saber-drawer-*` 变量，以及针对 `.el-*__*` 的 `:deep()`/`:global()` 补丁；通用视觉问题应在共享组件或主题 Token 层解决。
 - 页面布局保持后台系统的紧凑、可扫描风格；不要引入与现有系统不一致的营销式布局或大面积装饰。
 - Element Plus 图标已全量注册。沿用项目现有图标命名方式，不手写重复 SVG。
 - 表格、工具栏、分页、弹窗和树控件必须定义稳定的响应式约束；至少检查 1440px、1024px 和 375px，移动端允许换行或横向滚动，但主要操作必须可达。
 - 表单弹窗保持 header/footer 可见，正文独立滚动；焦点顺序、键盘关闭/确认、危险操作辨识和 loading 对比度应可用。
-- 不新增 `.ant-*`、`.avue-*` 或针对第三方内部 DOM 的大范围 `:deep()` 补丁；通用视觉问题应在共享组件或主题 Token 层解决。
+- 不新增 `.ant-*`、`.avue-*` 或无根类约束的全局 Element Plus 样式覆盖。
 
 ## 9. 文档契约
 
@@ -231,16 +234,20 @@ doc/                     # 需求、设计、测试、模板与迁移指南
 使用 `pnpm`，不要生成 npm/yarn 锁文件。Node.js 要求 18 或更高版本。
 
 ```bash
-pnpm run dev          # 开发服务器，默认 http://localhost:2888，监听 host
-pnpm run prod         # 以 production 模式启动 Vite 开发服务
-pnpm run type-check   # vue-tsc + Node 侧 tsc；不生成文件
-pnpm run build        # 默认模式构建
-pnpm run build:prod   # production 模式构建到 dist/
-pnpm run serve        # 预览构建产物
+pnpm run dev           # 开发服务器，默认 http://localhost:2888，监听 host
+pnpm run prod          # 以 production 模式启动 Vite 开发服务
+pnpm run type-check    # vue-tsc + Node 侧 tsc；不生成文件
+pnpm run style-audit   # 样式与页面规范静态审计（UI001~UI014）
+pnpm run build         # 默认模式构建
+pnpm run build:prod    # production 模式构建到 dist/
+pnpm run serve         # 预览构建产物
+pnpm run test:session  # 会话与登录能力单元测试
+pnpm run test:oidc     # OIDC PKCE 单元测试
 ```
 
-`pnpm run build` 只由 Vite/esbuild 转译，不包含类型检查。改动 `.ts` 或 `.vue` 后至少运行
-`pnpm run type-check`；修改共享基础能力，或影响构建、依赖、环境变量、Vite 配置时再运行 `pnpm run build:prod`。
+`pnpm run build` 只由 Vite/esbuild 转译，不包含类型检查。改动 `.ts`、`.vue` 或 `.scss` 后**必须**依次运行 `pnpm run type-check` 与 `pnpm run style-audit`（均须退出码 `0`）；修改共享基础能力，或影响构建、依赖、环境变量、Vite 配置、动态路由时再运行 `pnpm run build:prod`；修改登录/会话/OIDC 时运行 `pnpm run test:session` / `pnpm run test:oidc`。
+
+禁止为绕过审计擅自向 `scripts/style-audit.config.mjs` 添加宽泛例外或重写 `scripts/style-audit-baseline.json`（仅第三方适配器、数据分类色、主题缩略图或特殊窄面板可按最小粒度登记并写明原因）。
 
 页面、共享组件或 composable 改动还应执行与范围匹配的检查：
 
@@ -250,7 +257,7 @@ pnpm run serve        # 预览构建产物
 - 只有用户明确要求代理执行浏览器测试时，代理才启动开发服务并操作浏览器；执行方式根据当前环境能力确定，不在本文件中固定端口、浏览器、模型或并发数。
 - 只将实际执行且取得结果的检查写入验证记录；静态扫描、类型检查、构建和业务验收不可相互替代。
 
-当前仓库没有单元测试、端到端测试或 lint 脚本。不要虚构命令；若新增测试基础设施，必须是用户需求的一部分并说明范围。
+当前单元与回归测试脚本位于 `scripts/*.test.mjs`（见 `package.json` 中的 `test:session`、`test:oidc`）；不要虚构未配置的 lint 或端到端测试命令。
 
 开发环境的 `VITE_APP_API=/api`，Vite 将 `/api` 代理到 `VITE_APP_PROXY_TARGET`（默认 `http://localhost`）。端口由 `VITE_APP_PORT` 控制，默认 `2888`。不要提交本机专用后端地址或密钥。
 
@@ -266,7 +273,7 @@ pnpm run serve        # 预览构建产物
 ## 12. 完成标准
 
 交付前确认：实现与相邻模块风格一致；权限、加载、空数据、错误和分页状态完整；API 参数位置和返回结构正确；
-TypeScript 门禁通过；没有无关变更、调试日志、临时地址或敏感信息。需求驱动任务同时按第 9 节完成文档同步。
+TypeScript 门禁（`pnpm run type-check`）与样式审计门禁（`pnpm run style-audit`）均通过；没有无关变更、调试日志、临时地址或敏感信息。需求驱动任务同时按第 9 节完成文档同步。
 
 最终说明改动文件、行为变化、已运行的验证，以及仍需用户在真实后端环境验证的鉴权、多租户、文件或业务流程。
 未执行的验证必须明确说明，不得用类型检查或静态检索替代业务验收。
@@ -279,3 +286,20 @@ TypeScript 门禁通过；没有无关变更、调试日志、临时地址或敏
 - 用户明确要求代理执行测试时，以用户指定的测试文档和当前运行时能力为准，执行计划在任务开始时动态生成；不得在仓库契约中固定模型、并发数、浏览器、端口或插件错误处理。
 - 测试执行与缺陷修复是两个阶段。执行测试时只记录问题；只有用户明确要求修复后，才修改业务代码并重新验证。
 - 最终交付必须区分已执行的工程检查、代理实际执行的测试、用户仍需手工验收的项目和已知环境限制。
+
+---
+
+## Agent skills
+
+### Issue tracker
+
+Issues are tracked as local markdown files under `.scratch/<feature>/`. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Default five canonical triage labels (`needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`). See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context layout (`GLOSSARY.md` at root, ADRs in `docs/adr/`). See `docs/agents/domain.md`.
+

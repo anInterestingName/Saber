@@ -3,7 +3,7 @@
     v-bind="$attrs"
     class="dict-select"
     :model-value="modelValue"
-    :placeholder="placeholder"
+    :placeholder="resolvedPlaceholder"
     :clearable="clearable"
     :disabled="disabled"
     :multiple="multiple"
@@ -13,29 +13,29 @@
   >
     <el-option
       v-for="item in normalizedItems"
-      :key="item.dictKey"
-      :label="item.dictValue"
+      :key="String(item.dictKey)"
+      :label="item.label"
       :value="item.dictKey"
     />
     <template #empty>
       <el-button v-if="failed" type="primary" link :icon="Refresh" @click="load">
-        重新加载
+        {{ t('common.reload') }}
       </el-button>
-      <span v-else>暂无数据</span>
+      <span v-else>{{ t('common.noData') }}</span>
     </template>
   </el-select>
 </template>
 
 <script setup lang="ts">
 import { computed, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Refresh } from '@element-plus/icons-vue';
-import { useDictionary } from '@/composables/useDictionary';
+import { useDictionary, type DictionaryValueType } from '@/composables/useDictionary';
 import type { DictionaryValue } from '@/types/option';
 
 defineOptions({ inheritAttrs: false });
 
 type DictionaryModelValue = DictionaryValue | DictionaryValue[] | null | undefined;
-type DictionaryValueType = 'original' | 'string' | 'number';
 
 interface DictSelectProps {
   modelValue?: DictionaryModelValue;
@@ -50,7 +50,7 @@ interface DictSelectProps {
 
 const props = withDefaults(defineProps<DictSelectProps>(), {
   modelValue: undefined,
-  placeholder: '请选择',
+  placeholder: '',
   clearable: true,
   disabled: false,
   multiple: false,
@@ -64,18 +64,14 @@ const emit = defineEmits<{
   loadSuccess: [code: string];
 }>();
 
-const { items, loading, failed, load } = useDictionary(() => props.code);
-const normalizeValue = (value: DictionaryValue): DictionaryValue => {
-  if (props.valueType === 'string') return String(value);
-  if (props.valueType === 'number') {
-    const numericValue = Number(value);
-    return Number.isNaN(numericValue) ? value : numericValue;
-  }
-  return value;
-};
-const normalizedItems = computed(() =>
-  items.value.map(item => ({ ...item, dictKey: normalizeValue(item.dictKey) }))
+const { t } = useI18n();
+const resolvedPlaceholder = computed(() => props.placeholder || t('common.pleaseSelect'));
+
+const { display, loading, failed, load } = useDictionary(
+  () => props.code,
+  () => props.valueType
 );
+const normalizedItems = computed(() => display.value.options);
 
 const handleChange = (value: DictionaryModelValue) => {
   emit('update:modelValue', value);

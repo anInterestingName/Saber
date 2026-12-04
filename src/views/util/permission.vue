@@ -3,26 +3,31 @@
     <div class="permission-demo">
       <basic-container class="permission-demo__controls">
         <div class="permission-demo__switch-row">
-          <span>显示操作按钮</span>
-          <el-switch v-model="actionsEnabled" aria-label="显示操作按钮" />
+          <span>{{ t('utilPages.permission.showActions') }}</span>
+          <el-switch v-model="actionsEnabled" :aria-label="t('utilPages.permission.showActions')" />
           <el-tag :type="actionsEnabled ? 'success' : 'info'" effect="plain">
-            {{ actionsEnabled ? '已显示' : '已隐藏' }}
+            {{ actionsEnabled ? t('utilPages.permission.shown') : t('utilPages.permission.hidden') }}
           </el-tag>
         </div>
       </basic-container>
 
-      <list-panel title="权限控制示例">
+      <list-panel :title="t('utilPages.permission.title')">
         <template v-if="actionsEnabled" #actions>
-          <el-button type="primary" :icon="Plus" @click="handleAdd">新增</el-button>
+          <el-button type="primary" :icon="Plus" @click="handleAdd">{{ t('common.add') }}</el-button>
         </template>
 
         <el-table :data="rows" row-key="id">
-          <el-table-column prop="name" label="姓名" min-width="180" />
-          <el-table-column prop="age" label="年龄" width="100" align="center" />
-          <el-table-column v-if="actionsEnabled" label="操作" width="120" align="center">
+          <el-table-column prop="name" :label="t('utilPages.permission.name')" min-width="180" />
+          <el-table-column prop="age" :label="t('utilPages.permission.age')" min-width="110" />
+          <el-table-column
+            v-if="actionsEnabled"
+            :label="t('common.actions')"
+            width="120"
+            align="center"
+          >
             <template #default="{ row }">
               <el-button type="danger" link :icon="Delete" @click="handleDelete(row as DemoRow)">
-                删除
+                {{ t('common.delete') }}
               </el-button>
             </template>
           </el-table-column>
@@ -33,7 +38,8 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Delete, Plus } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -44,15 +50,16 @@ interface DemoRow {
   age: number;
 }
 
+const { t } = useI18n();
 const actionsEnabled = ref(true);
-const rows = ref<DemoRow[]>([
-  { id: 1, name: '张三', age: 28 },
-  { id: 2, name: '李四', age: 32 },
+const rows = computed<DemoRow[]>(() => [
+  { id: 1, name: t('utilPages.permission.sampleName1'), age: 28 },
+  { id: 2, name: t('utilPages.permission.sampleName2'), age: 32 },
 ]);
 
-const handleAdd = () => ElMessage.info('本示例不创建业务数据');
+const handleAdd = () => ElMessage.info(t('utilPages.permission.noCreateHint'));
 const handleDelete = (row: DemoRow) =>
-  ElMessage.info(`本示例不会删除“${row.name}”或修改任何业务数据`);
+  ElMessage.info(t('utilPages.permission.noDeleteHint', { name: row.name }));
 </script>
 
 <style scoped lang="scss">

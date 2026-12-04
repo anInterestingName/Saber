@@ -1,4 +1,5 @@
 import request from '@/axios';
+import { t } from '@/lang';
 import type { BladeResponse } from '@/types/option';
 import type { PageResult } from '@/types/list';
 
@@ -7,16 +8,56 @@ export type PromptVariableType = 'TEXT' | 'MULTILINE_TEXT' | 'NUMBER' | 'BOOLEAN
 export type PromptType = 'GENERAL' | 'SYSTEM' | 'TEXT' | 'IMAGE';
 export type PromptPublishMode = 1 | 2;
 
-export const promptTypeOptions: { label: string; value: PromptType }[] = [
-  { label: '通用', value: 'GENERAL' },
-  { label: '系统', value: 'SYSTEM' },
-  { label: '文本', value: 'TEXT' },
-  { label: '图像', value: 'IMAGE' },
+export const promptTypeOptions: { label: string; labelKey: string; value: PromptType }[] = [
+  {
+    get label() {
+      return t('asset.promptType.general');
+    },
+    labelKey: 'asset.promptType.general',
+    value: 'GENERAL',
+  },
+  {
+    get label() {
+      return t('asset.promptType.system');
+    },
+    labelKey: 'asset.promptType.system',
+    value: 'SYSTEM',
+  },
+  {
+    get label() {
+      return t('asset.promptType.text');
+    },
+    labelKey: 'asset.promptType.text',
+    value: 'TEXT',
+  },
+  {
+    get label() {
+      return t('asset.promptType.image');
+    },
+    labelKey: 'asset.promptType.image',
+    value: 'IMAGE',
+  },
 ];
 
-export const promptPublishModeOptions: { label: string; value: PromptPublishMode }[] = [
-  { label: '普通发布', value: 1 },
-  { label: '自动发布', value: 2 },
+export const promptPublishModeOptions: {
+  label: string;
+  labelKey: string;
+  value: PromptPublishMode;
+}[] = [
+  {
+    get label() {
+      return t('asset.publishMode.manual');
+    },
+    labelKey: 'asset.publishMode.manual',
+    value: 1,
+  },
+  {
+    get label() {
+      return t('asset.publishMode.auto');
+    },
+    labelKey: 'asset.publishMode.auto',
+    value: 2,
+  },
 ];
 
 export interface PromptValueMap {

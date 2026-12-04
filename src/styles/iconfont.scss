@@ -5,17 +5,16 @@
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
-.el-menu-item [class^='icon-'] {
-  margin-right: var(--saber-space-1);
-  width: 24px;
-  text-align: center;
-  font-size: 18px;
-  vertical-align: middle;
-}
+.el-menu-item [class^='icon-'],
 .el-sub-menu [class^='icon-'] {
-  vertical-align: middle;
-  margin-right: var(--saber-space-1);
-  width: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--saber-nav-icon-size);
+  height: var(--saber-nav-icon-size);
+  margin-right: var(--saber-nav-icon-gap);
+  font-size: var(--saber-nav-icon-size) !important;
+  line-height: 1;
   text-align: center;
-  font-size: 18px;
+  vertical-align: middle;
 }

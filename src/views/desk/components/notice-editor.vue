@@ -1,16 +1,25 @@
 <template>
   <div class="notice-editor" :style="editorStyle">
+    <el-button
+      v-if="!editorFailed"
+      size="small"
+      :disabled="activeUploadCount > 0"
+      @click="refreshMedia(props.modelValue)"
+      >{{ t('desk.notice.reloadMedia') }}</el-button
+    >
     <div v-if="disabled" class="notice-editor__viewer" v-html="safeViewerHtml"></div>
     <div v-else class="notice-editor__shell">
       <el-skeleton v-if="!editorReady && !editorFailed" class="notice-editor__loading" animated />
       <template v-if="!editorFailed">
         <Toolbar
+          :key="`toolbar-${editorLang}`"
           class="notice-editor__toolbar"
           :editor="editorRef"
           :default-config="toolbarConfig"
           mode="default"
         />
         <Editor
+          :key="`editor-${editorLang}`"
           v-model="editorHtml"
           class="notice-editor__content"
           :default-config="editorConfig"
@@ -25,12 +34,20 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onErrorCaptured, ref, shallowRef, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { Editor, Toolbar } from '@wangeditor/editor-for-vue';
-import type { IDomEditor, IEditorConfig, IToolbarConfig } from '@wangeditor/editor';
+import {
+  i18nChangeLanguage,
+  type IDomEditor,
+  type IEditorConfig,
+  type IToolbarConfig,
+} from '@wangeditor/editor';
 import '@wangeditor/editor/dist/css/style.css';
-import { uploadFile } from '@/api/resource/file';
+import { uploadFile, resolveResourceLink } from '@/api/resource/file';
+import { useCommonStore } from '@/store/common';
 import { sanitizeNoticeHtml } from '@/utils/noticeHtml';
+import { BladeBusinessError } from '@/axios';
 
 interface NoticeEditorProps {
   modelValue: string;
@@ -45,7 +62,7 @@ type InsertVideo = (src: string, poster: string) => void;
 const props = withDefaults(defineProps<NoticeEditorProps>(), {
   disabled: false,
   rows: 3,
-  placeholder: '请输入通知内容',
+  placeholder: undefined,
 });
 
 const emit = defineEmits<{
@@ -55,8 +72,14 @@ const emit = defineEmits<{
   uploading: [value: boolean];
 }>();
 
+const { t } = useI18n();
+const commonStore = useCommonStore();
+const resolveEditorLang = (lang: string) => (lang === 'en' ? 'en' : 'zh-CN');
+const editorLang = ref(resolveEditorLang(commonStore.language));
+i18nChangeLanguage(editorLang.value);
+
 const editorRef = shallowRef<IDomEditor>();
-const editorHtml = ref(sanitizeNoticeHtml(props.modelValue));
+const editorHtml = ref('');
 const editorReady = ref(false);
 const editorFailed = ref(false);
 const settingExternalValue = ref(false);
@@ -66,7 +89,23 @@ let disposed = false;
 
 const editorHeight = computed(() => Math.max(Number(props.rows) * 150, 300));
 const editorStyle = computed(() => ({ '--notice-editor-height': `${editorHeight.value}px` }));
-const safeViewerHtml = computed(() => sanitizeNoticeHtml(props.modelValue));
+const safeViewerHtml = ref('');
+const mediaSources = new Map<string, string>();
+const rememberMedia = (preview: string, stable: string) => {
+  mediaSources.set(preview, stable);
+  mediaSources.set(new URL(preview, window.location.origin).href, stable);
+};
+let mediaVersion = 0;
+const restoreMedia = (html: string) => {
+  const parsed = new DOMParser().parseFromString(html, 'text/html');
+  parsed.body.querySelectorAll('img,video,source').forEach(node => {
+    for (const attr of ['src', 'poster']) {
+      const url = node.getAttribute(attr);
+      if (url && mediaSources.has(url)) node.setAttribute(attr, mediaSources.get(url));
+    }
+  });
+  return parsed.body.innerHTML;
+};
 
 const setUploading = (delta: number) => {
   activeUploadCount.value = Math.max(activeUploadCount.value + delta, 0);
@@ -75,15 +114,18 @@ const setUploading = (delta: number) => {
 
 const uploadImage = async (file: File, insert: InsertImage) => {
   if (!file.type.startsWith('image/')) {
-    ElMessage.warning('请选择图片文件');
+    ElMessage.warning(t('desk.notice.selectImageFile'));
     return;
   }
   setUploading(1);
   try {
     const result = await uploadFile(file);
-    if (!disposed) insert(result.link, result.originalName ?? result.name ?? '', '');
+    if (!disposed) {
+      rememberMedia(result.previewLink, result.link);
+      insert(result.previewLink, result.originalName ?? result.name ?? '', '');
+    }
   } catch (error) {
-    if (error instanceof Error && error.message === '资源服务未返回文件地址') {
+    if (error instanceof Error && !(error instanceof BladeBusinessError)) {
       ElMessage.error(error.message);
     }
   } finally {
@@ -93,15 +135,18 @@ const uploadImage = async (file: File, insert: InsertImage) => {
 
 const uploadVideo = async (file: File, insert: InsertVideo) => {
   if (!file.type.startsWith('video/')) {
-    ElMessage.warning('请选择视频文件');
+    ElMessage.warning(t('desk.notice.selectVideoFile'));
     return;
   }
   setUploading(1);
   try {
     const result = await uploadFile(file);
-    if (!disposed) insert(result.link, '');
+    if (!disposed) {
+      rememberMedia(result.previewLink, result.link);
+      insert(result.previewLink, '');
+    }
   } catch (error) {
-    if (error instanceof Error && error.message === '资源服务未返回文件地址') {
+    if (error instanceof Error && error.message === t('errors.api.resourceUrlMissing')) {
       ElMessage.error(error.message);
     }
   } finally {
@@ -109,8 +154,8 @@ const uploadVideo = async (file: File, insert: InsertVideo) => {
   }
 };
 
-const editorConfig: Partial<IEditorConfig> = {
-  placeholder: props.placeholder,
+const editorConfig = computed<Partial<IEditorConfig>>(() => ({
+  placeholder: props.placeholder || t('desk.notice.contentPlaceholder'),
   autoFocus: false,
   scroll: true,
   customPaste: (editor, event) => {
@@ -130,7 +175,7 @@ const editorConfig: Partial<IEditorConfig> = {
       customUpload: uploadVideo,
     },
   },
-};
+}));
 
 const toolbarConfig: Partial<IToolbarConfig> = {
   toolbarKeys: [
@@ -165,7 +210,7 @@ const handleCreated = (editor: IDomEditor) => {
     return;
   }
   editorRef.value = editor;
-  const externalValue = sanitizeNoticeHtml(props.modelValue);
+  const externalValue = editorHtml.value;
   if (editor.getHtml() !== externalValue) {
     settingExternalValue.value = true;
     editor.setHtml(externalValue);
@@ -180,14 +225,15 @@ const handleCreated = (editor: IDomEditor) => {
 
 const handleChange = (editor: IDomEditor) => {
   if (settingExternalValue.value || disposed) return;
-  const nextValue = sanitizeNoticeHtml(editor.getHtml());
+  const nextValue = sanitizeNoticeHtml(restoreMedia(editor.getHtml()));
   if (nextValue === props.modelValue) return;
   lastEmittedValue.value = nextValue;
   emit('update:modelValue', nextValue);
 };
 
 const reportEditorError = (error: unknown) => {
-  const normalized = error instanceof Error ? error : new Error('富文本编辑器初始化失败');
+  const normalized =
+    error instanceof Error ? error : new Error(t('desk.notice.editorInitFailed'));
   editorReady.value = false;
   editorFailed.value = true;
   editorRef.value?.destroy();
@@ -195,34 +241,76 @@ const reportEditorError = (error: unknown) => {
   emit('error', normalized);
 };
 
+watch(
+  () => commonStore.language,
+  lang => {
+    const nextLang = resolveEditorLang(lang);
+    if (nextLang === editorLang.value) return;
+    editorReady.value = false;
+    editorRef.value?.destroy();
+    editorRef.value = undefined;
+    i18nChangeLanguage(nextLang);
+    editorLang.value = nextLang;
+  }
+);
+
 onErrorCaptured(error => {
   reportEditorError(error);
   return false;
 });
 
+const refreshMedia = async (html: string) => {
+  const version = ++mediaVersion;
+  settingExternalValue.value = true;
+  setUploading(1);
+  try {
+    const parsed = new DOMParser().parseFromString(sanitizeNoticeHtml(html), 'text/html');
+    const tasks: Promise<void>[] = [];
+    parsed.body.querySelectorAll('img,video,source').forEach(node => {
+      for (const attr of ['src', 'poster']) {
+        const stable = node.getAttribute(attr);
+        if (!stable) continue;
+        tasks.push(
+          (async () => {
+            const preview = await resolveResourceLink(stable);
+            if (version !== mediaVersion || disposed) return;
+            rememberMedia(preview, stable);
+            node.setAttribute(attr, preview);
+          })()
+        );
+      }
+    });
+    await Promise.all(tasks);
+    if (version !== mediaVersion || disposed) return;
+    safeViewerHtml.value = sanitizeNoticeHtml(parsed.body.innerHTML);
+    editorHtml.value = safeViewerHtml.value;
+    if (editorRef.value && editorRef.value.getHtml() !== editorHtml.value)
+      editorRef.value.setHtml(editorHtml.value);
+    await nextTick();
+  } catch (error) {
+    if (version === mediaVersion && !disposed) reportEditorError(error);
+  } finally {
+    if (version === mediaVersion) settingExternalValue.value = false;
+    setUploading(-1);
+  }
+};
 watch(
   () => props.modelValue,
   value => {
-    const safeValue = sanitizeNoticeHtml(value);
-    if (safeValue === lastEmittedValue.value) {
+    if (value === lastEmittedValue.value) {
       lastEmittedValue.value = '';
       return;
     }
-    if (editorHtml.value === safeValue && editorRef.value?.getHtml() === safeValue) return;
-    settingExternalValue.value = true;
-    editorHtml.value = safeValue;
-    if (editorRef.value && editorRef.value.getHtml() !== safeValue) {
-      editorRef.value.setHtml(safeValue);
-    }
-    void nextTick(() => {
-      settingExternalValue.value = false;
-    });
-  }
+    void refreshMedia(value);
+  },
+  { immediate: true }
 );
 
 onBeforeUnmount(() => {
   if (activeUploadCount.value > 0) emit('uploading', false);
   disposed = true;
+  mediaVersion++;
+  mediaSources.clear();
   activeUploadCount.value = 0;
   editorRef.value?.destroy();
   editorRef.value = undefined;
@@ -312,5 +400,4 @@ onBeforeUnmount(() => {
   --w-e-textarea-color: var(--saber-text-primary);
   --w-e-textarea-border-color: var(--saber-border);
 }
-
 </style>

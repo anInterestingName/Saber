@@ -1,5 +1,6 @@
 import { readonly, ref } from 'vue';
 import { ElMessageBox } from 'element-plus';
+import { t } from '@/lang';
 
 interface OverlayCloseGuardOptions {
   submitting: () => boolean;
@@ -18,12 +19,12 @@ export const useOverlayCloseGuard = (options: OverlayCloseGuardOptions) => {
     confirming.value = true;
     try {
       await ElMessageBox.confirm(
-        options.message || '当前修改尚未保存，确定放弃吗？',
-        options.title || '放弃未保存修改',
+        options.message || t('common.overlayGuard.message'),
+        options.title || t('common.overlayGuard.title'),
         {
           type: 'warning',
-          confirmButtonText: '放弃修改',
-          cancelButtonText: '继续编辑',
+          confirmButtonText: t('common.overlayGuard.confirm'),
+          cancelButtonText: t('common.overlayGuard.cancel'),
         }
       );
       return true;

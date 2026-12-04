@@ -1,33 +1,50 @@
 <template>
   <app-dialog
     v-model="accountBox"
-    title="账号注册"
+    :title="$t('login.thirdRegisterDialogTitle')"
     size="sm"
     :submitting="loading"
     :close-on-click-modal="false"
     :close-on-press-escape="false"
     :show-close="false"
   >
-    <el-form :model="form" ref="form" label-width="80px">
-      <el-form-item label="租户编号">
-        <el-input v-model="form.tenantId" placeholder="请输入租户编号"></el-input>
+    <el-form :model="form" ref="form" label-width="auto">
+      <el-form-item :label="$t('login.thirdRegisterTenantLabel')">
+        <el-input
+          v-model="form.tenantId"
+          :placeholder="$t('login.thirdRegisterTenantPlaceholder')"
+        ></el-input>
       </el-form-item>
-      <el-form-item label="用户姓名">
-        <el-input v-model="form.name" placeholder="请输入用户姓名"></el-input>
+      <el-form-item :label="$t('login.thirdRegisterNameLabel')">
+        <el-input
+          v-model="form.name"
+          :placeholder="$t('login.thirdRegisterNamePlaceholder')"
+        ></el-input>
       </el-form-item>
-      <el-form-item label="账号名称">
-        <el-input v-model="form.account" placeholder="请输入账号名称"></el-input>
+      <el-form-item :label="$t('login.thirdRegisterAccount')">
+        <el-input
+          v-model="form.account"
+          :placeholder="$t('login.thirdRegisterAccountPlaceholder')"
+        ></el-input>
       </el-form-item>
-      <el-form-item label="账号密码">
-        <el-input v-model="form.password" placeholder="请输入账号密码"></el-input>
+      <el-form-item :label="$t('login.thirdRegisterPassword')">
+        <el-input
+          v-model="form.password"
+          :placeholder="$t('login.thirdRegisterPasswordPlaceholder')"
+        ></el-input>
       </el-form-item>
-      <el-form-item label="确认密码">
-        <el-input v-model="form.password2" placeholder="请输入确认密码"></el-input>
+      <el-form-item :label="$t('login.thirdRegisterPasswordConfirm')">
+        <el-input
+          v-model="form.password2"
+          :placeholder="$t('login.thirdRegisterPasswordConfirmPlaceholder')"
+        ></el-input>
       </el-form-item>
     </el-form>
     <template #footer>
       <span class="dialog-footer">
-        <el-button type="primary" :loading="loading" @click="handleRegister">确 定</el-button>
+        <el-button type="primary" :loading="loading" @click="handleRegister">
+          {{ $t('login.thirdRegisterConfirmSubmit') }}
+        </el-button>
       </span>
     </template>
   </app-dialog>
@@ -74,19 +91,19 @@ export default {
     ...mapActions(useUserStore, ['LogOut']),
     handleRegister() {
       if (this.form.tenantId === '') {
-        this.$message.warning('请先输入租户编号');
+        this.$message.warning(this.$t('login.thirdRegisterTenantRequired'));
         return;
       }
       if (this.form.account === '') {
-        this.$message.warning('请先输入账号名称');
+        this.$message.warning(this.$t('login.thirdRegisterAccountRequired'));
         return;
       }
       if (this.form.password === '' || this.form.password2 === '') {
-        this.$message.warning('请先输入密码');
+        this.$message.warning(this.$t('login.thirdRegisterPasswordRequired'));
         return;
       }
       if (this.form.password !== this.form.password2) {
-        this.$message.warning('两次密码输入不一致');
+        this.$message.warning(this.$t('login.thirdRegisterMismatch'));
         return;
       }
       this.loading = true;
@@ -96,13 +113,16 @@ export default {
           const data = res.data;
           if (data.success) {
             this.accountBox = false;
-            this.$alert('注册申请已提交,请耐心等待管理员通过!', '注册提示').then(() => {
+            this.$alert(
+              this.$t('login.thirdRegisterSubmittedMsg'),
+              this.$t('login.thirdRegisterSubmittedTitle')
+            ).then(() => {
               this.LogOut().then(() => {
                 this.$router.push({ path: '/login' });
               });
             });
           } else {
-            this.$message.error(data.msg || '提交失败');
+            this.$message.error(data.msg || this.$t('login.thirdRegisterSubmitFailed'));
           }
         },
         error => {

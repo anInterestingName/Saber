@@ -34,12 +34,24 @@ withDefaults(defineProps<ListPanelProps>(), {
 <style scoped lang="scss">
 .list-panel {
   min-width: 0;
-  padding: var(--saber-space-5) var(--saber-space-6) var(--saber-space-4);
+  padding: var(--saber-space-5) var(--saber-space-6);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface, var(--el-border-radius-base));
   background: var(--saber-surface);
 }
 
+.list-panel + .list-panel {
+  margin-top: var(--saber-space-4);
+}
+
 .list-panel--compact {
-  padding: var(--saber-space-4);
+  --saber-table-cell-padding-y: var(--saber-table-cell-padding-y-compact);
+  --saber-table-header-padding-y: var(--saber-space-2);
+  --saber-list-table-bg: var(--saber-compact-table-bg, var(--saber-surface));
+  padding: var(--saber-space-3) 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
 }
 
 .list-panel__header {
@@ -56,7 +68,7 @@ withDefaults(defineProps<ListPanelProps>(), {
   flex: 0 0 auto;
   margin: 0;
   color: var(--saber-text-primary);
-  font-size: 18px;
+  font-size: var(--saber-font-size-lg);
   font-weight: 600;
   line-height: var(--saber-control-height);
   letter-spacing: 0;
@@ -86,10 +98,11 @@ withDefaults(defineProps<ListPanelProps>(), {
 
   :deep(.el-table) {
     min-width: 100%;
+    --el-table-bg-color: var(--saber-list-table-bg, var(--saber-surface));
     --el-table-border-color: var(--saber-border);
     --el-table-header-bg-color: var(--saber-surface-muted);
     --el-table-row-hover-bg-color: var(--saber-surface-muted);
-    --el-table-tr-bg-color: var(--saber-surface);
+    --el-table-tr-bg-color: var(--saber-list-table-bg, var(--saber-surface));
     color: var(--saber-text-secondary);
   }
 
@@ -108,18 +121,38 @@ withDefaults(defineProps<ListPanelProps>(), {
     padding: var(--saber-table-cell-padding-y, var(--saber-space-2)) 0;
   }
 
-  :deep(.el-table-fixed-column--left),
-  :deep(.el-table-fixed-column--right) {
-    background: var(--saber-surface);
+  :deep(td.el-table-fixed-column--left),
+  :deep(td.el-table-fixed-column--right) {
+    background: var(--saber-list-table-bg, var(--saber-surface));
   }
 
-  :deep(.el-table__body tr:hover > .el-table-fixed-column--left),
-  :deep(.el-table__body tr:hover > .el-table-fixed-column--right) {
+  :deep(.el-table__body tr.el-table__row:nth-child(even) > td.el-table__cell:not(.el-table__expanded-cell)),
+  :deep(.el-table__body tr.el-table__row:nth-child(even) > td.el-table-fixed-column--left),
+  :deep(.el-table__body tr.el-table__row:nth-child(even) > td.el-table-fixed-column--right) {
+    background: var(--saber-table-stripe-bg);
+  }
+
+  :deep(.el-table__body tr:hover > td.el-table__cell:not(.el-table__expanded-cell)),
+  :deep(.el-table__body tr.hover-row > td.el-table__cell:not(.el-table__expanded-cell)),
+  :deep(.el-table__body tr:hover > td.el-table-fixed-column--left),
+  :deep(.el-table__body tr:hover > td.el-table-fixed-column--right),
+  :deep(.el-table__body tr.hover-row > td.el-table-fixed-column--left),
+  :deep(.el-table__body tr.hover-row > td.el-table-fixed-column--right) {
     background: var(--saber-surface-muted);
   }
 
   :deep(.el-table__empty-block) {
     min-height: 160px;
+  }
+
+  :deep(.el-table th.is-right + th:not(.is-right) .cell),
+  :deep(.el-table td.is-right + td:not(.is-right) .cell) {
+    padding-left: var(--saber-space-5);
+  }
+
+  > :deep(.list-pagination),
+  :deep(.el-tab-pane > .list-pagination) {
+    margin-top: var(--saber-space-4);
   }
 }
 
@@ -131,6 +164,10 @@ withDefaults(defineProps<ListPanelProps>(), {
 @media (max-width: 767px) {
   .list-panel {
     padding: var(--saber-space-4);
+  }
+
+  .list-panel--compact {
+    padding: var(--saber-space-3) 0;
   }
 
   .list-panel__header {

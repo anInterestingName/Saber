@@ -1,4 +1,5 @@
 import type { AxiosResponse } from 'axios';
+import { t } from '@/lang';
 
 const decodeFileName = (value: string) => {
   try {
@@ -22,9 +23,9 @@ export const downloadBlob = async (response: AxiosResponse<Blob>, fallbackName: 
     const text = await response.data.text();
     try {
       const payload = JSON.parse(text) as { msg?: string };
-      throw new Error(payload.msg || '下载失败');
+      throw new Error(payload.msg || t('errors.http.downloadFailed'));
     } catch (error) {
-      if (error instanceof SyntaxError) throw new Error('下载失败');
+      if (error instanceof SyntaxError) throw new Error(t('errors.http.downloadFailed'));
       throw error;
     }
   }

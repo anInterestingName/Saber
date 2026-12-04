@@ -2,7 +2,6 @@ import type { Pinia } from 'pinia';
 import { createRouter, createWebHistory } from 'vue-router';
 import type { AppI18n } from '@/lang';
 import { useTagsStore } from '@/store/tags';
-import { useUserStore } from '@/store/user';
 import { installDynamicRouter } from './dynamic-router';
 import PageRouter from './page/';
 import ViewsRouter from './views/';
@@ -17,6 +16,6 @@ export const createAppRouter = (pinia: Pinia, i18n: AppI18n) => {
     tagsStore: useTagsStore(pinia),
     i18n,
   });
-  router.$dynamicRouter.formatRoutes(useUserStore(pinia).menuAll, true);
+  // 持久化菜单不作为授权事实，守卫在当前身份与菜单回读成功后再注册路由。
   return router;
 };

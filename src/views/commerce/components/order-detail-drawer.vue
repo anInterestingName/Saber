@@ -1,0 +1,958 @@
+<template>
+  <detail-drawer
+    v-model="visible"
+    size="md"
+    :title="t('commerce.orders.detailDrawerTitle')"
+    :subtitle="detail ? t('commerce.orders.orderNoSubtitle', { orderNo: detail.order.order_no }) : undefined"
+    :loading="detailLoading"
+    :failed="detailFailed"
+    @retry="refreshFulfillment(false)"
+    @close="clearAll"
+  >
+    <template v-if="detail" #status>
+      <commerce-status-tag :type="statusMeta.tagType" :label="statusMeta.label" />
+    </template>
+
+    <template v-if="detail">
+      <section class="order-status-banner" :class="`order-status-banner--${statusMeta.tagType}`">
+        <div class="order-status-banner__main">
+          <div class="order-status-banner__badges">
+            <commerce-status-tag :type="statusMeta.tagType" :label="statusMeta.label" />
+            <span class="order-status-banner__settled">{{ settlementLabel }}</span>
+          </div>
+          <p class="order-status-banner__hint">{{ refundMeta?.hint ?? statusMeta.hint }}</p>
+          <div
+            v-if="!personal && detail.fulfillment?.failure_code"
+            class="order-status-banner__failure"
+          >
+            <span class="failure-label">{{ t('commerce.orders.failureCodeLabel') }}</span>
+            <button
+              type="button"
+              class="failure-code-chip"
+              @click="copyValue(detail.fulfillment.failure_code, 'commerce.orders.failureCodeCopied')"
+            >
+              <span>{{ detail.fulfillment.failure_code }}</span>
+              <el-icon><CopyDocument /></el-icon>
+            </button>
+          </div>
+        </div>
+        <el-button
+          v-if="detail.fulfillment"
+          size="small"
+          :loading="detailLoading"
+          @click="refreshFulfillment(true)"
+        >
+          {{ t('commerce.orders.refreshStatusShort') }}
+        </el-button>
+      </section>
+
+      <detail-section v-if="detail.order.reservation" :columns="2">
+        <field-value
+          :label="t('commerce.renewal.reservationStart')"
+          :value="formatEpoch(detail.order.reservation.starts_at)"
+          mono
+        />
+        <field-value
+          :label="t('commerce.renewal.reservationEnd')"
+          :value="formatEpoch(detail.order.reservation.expires_at)"
+          mono
+        />
+      </detail-section>
+      <detail-section v-else-if="detail.order.renewed_expires_at" :columns="2">
+        <field-value
+          :label="t('commerce.renewal.newExpiry')"
+          :value="formatEpoch(detail.order.renewed_expires_at)"
+          mono
+        />
+      </detail-section>
+
+      <section class="order-summary-card">
+        <div class="order-summary-card__left">
+          <div class="order-summary-card__title-row">
+            <h3 class="order-summary-card__title">{{ detail.item.product_name }}</h3>
+            <el-tag :type="deliveryMeta.tagType" size="small" effect="plain">
+              {{ deliveryMeta.label }}
+            </el-tag>
+          </div>
+          <div class="order-summary-card__meta">
+            <span>{{ detail.item.sku_name }}</span>
+            <span>·</span>
+            <span class="saber-mono">
+              {{
+                t('commerce.orders.summaryCardPointsFormula', {
+                  price: formatPoints(detail.item.points_price),
+                  qty: detail.item.quantity,
+                })
+              }}
+            </span>
+            <code v-if="detail.item.sku_code" class="sku-code-chip saber-mono">{{ detail.item.sku_code }}</code>
+          </div>
+        </div>
+        <div class="order-summary-card__right">
+          <div class="order-summary-card__total saber-mono">
+            <span class="order-summary-card__points">{{ formatPoints(detail.order.total_points) }}</span>
+            <span class="order-summary-card__unit">{{ t('commerce.common.pointsUnit') }}</span>
+          </div>
+          <div class="order-summary-card__settled" :class="{ 'is-pending': refundMeta?.tagType === 'warning' }">
+            <el-icon v-if="refundMeta?.tagType !== 'warning'"><CircleCheck /></el-icon>
+            <span>{{ settlementLabel }}</span>
+          </div>
+        </div>
+      </section>
+
+      <section v-if="detail.fulfillment" class="delivery-section">
+        <div class="delivery-section__header">
+          <h3 class="delivery-section__title">{{ t('commerce.orders.serviceSnapshotTitle') }}</h3>
+          <el-button
+            v-if="personal && canViewSubscriptions"
+            link
+            type="primary"
+            @click="goTo('/vpn/my-subscriptions')"
+          >
+            {{ t('commerce.orders.goToVpnSubscriptions') }}
+          </el-button>
+          <el-tag v-else size="small" type="info" effect="plain">
+            {{ t('commerce.orders.snapshotImmutableTag') }}
+          </el-tag>
+        </div>
+
+        <div class="snapshot-card">
+          <div class="snapshot-card__title">{{ detail.fulfillment.entitlement_version.title }}</div>
+          <div v-if="snapshotItems.length" class="snapshot-kpi-grid">
+            <div v-for="(item, index) in snapshotItems" :key="index" class="snapshot-kpi-cell">
+              <div class="snapshot-kpi-cell__label">{{ item.label }}</div>
+              <div class="snapshot-kpi-cell__value mono-num">{{ item.value }}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section v-else-if="detail.item.delivery_type === 'CARD'" class="delivery-section">
+        <div class="delivery-section__header">
+          <h3 class="delivery-section__title">{{ t('commerce.orders.deliveryContentTitle') }}</h3>
+          <el-tag
+            v-if="personal && detail.order.fulfillment_status === 'DELIVERED'"
+            :type="cardDrawerProgress.tagType"
+            size="small"
+            effect="light"
+          >
+            {{
+              cardDrawerProgress.allUsed
+                ? t('commerce.orders.cardAllUsed')
+                : t('commerce.orders.cardUsageProgress', {
+                    used: cardDrawerProgress.used,
+                    total: cardDrawerProgress.total,
+                  })
+            }}
+          </el-tag>
+        </div>
+
+        <div v-if="!personal" class="security-notice-card">
+          <el-icon class="security-notice-card__icon"><Lock /></el-icon>
+          <span>{{ t('commerce.orders.adminCardMaskedHint') }}</span>
+        </div>
+
+        <div
+          v-else-if="canDeliver && detail.order.fulfillment_status === 'DELIVERED'"
+          class="delivery-prompt-card delivery-prompt-card--action"
+        >
+          <span>{{ t('commerce.orders.cardDeliveryMovedHint') }}</span>
+          <el-button type="primary" size="small" @click="emit('open-card-use', orderId)">
+            {{ t('commerce.orders.openCardUseDialog') }}
+          </el-button>
+        </div>
+      </section>
+
+      <section v-else-if="detail.item.delivery_type === 'FILE'" class="delivery-section">
+        <div class="delivery-section__header">
+          <h3 class="delivery-section__title">{{ t('commerce.orders.deliveryContentTitle') }}</h3>
+          <template v-if="canDeliver">
+            <el-button
+              v-if="!delivery"
+              type="primary"
+              plain
+              size="small"
+              :loading="deliveryLoading"
+              @click="loadDelivery(orderId)"
+            >
+              {{ t('commerce.orders.viewMyDelivery') }}
+            </el-button>
+            <el-button v-else size="small" @click="clearDelivery">
+              {{ t('commerce.orders.hideDelivery') }}
+            </el-button>
+          </template>
+        </div>
+
+        <div class="file-delivery-card">
+          <div class="file-delivery-card__info">
+            <el-icon class="file-delivery-card__icon"><Document /></el-icon>
+            <span class="file-delivery-card__name saber-mono">
+              {{ detail.item.asset_display_name || detail.item.sku_name }}
+            </span>
+          </div>
+          <span v-if="!personal" class="file-delivery-card__admin-hint">
+            {{ t('commerce.orders.adminFileBoundHint') }}
+          </span>
+          <div v-else-if="canDeliver && delivery" class="file-delivery-card__actions">
+            <template v-for="unit in delivery.records" :key="unit.unit_no">
+              <el-button
+                v-if="unit.entitlement_id"
+                type="primary"
+                plain
+                size="small"
+                :loading="downloading"
+                @click="download(unit.entitlement_id)"
+              >
+                {{ t('commerce.orders.downloadFile') }}
+              </el-button>
+            </template>
+          </div>
+        </div>
+
+        <el-alert
+          v-if="canDeliver && deliveryFailed"
+          :title="t('commerce.orders.deliveryLoadFailed')"
+          type="error"
+          :closable="false"
+        />
+      </section>
+
+      <section
+        v-if="snapshotUsageSteps.length > 0 || snapshotDirectRedeemUrl"
+        class="delivery-section"
+      >
+        <div class="delivery-section__header">
+          <h3 class="delivery-section__title">{{ t('commerce.orders.usageGuideSnapshotTitle') }}</h3>
+          <el-button
+            v-if="snapshotDirectRedeemUrl"
+            tag="a"
+            :href="snapshotDirectRedeemUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+            link
+            type="primary"
+            size="small"
+          >
+            {{ t('commerce.orders.openRedeemSite') }} ↗
+          </el-button>
+        </div>
+        <div class="snapshot-text-card">
+          <ol v-if="snapshotUsageSteps.length" class="snapshot-steps-list">
+            <li v-for="(step, idx) in snapshotUsageSteps" :key="idx">{{ step }}</li>
+          </ol>
+          <div v-if="snapshotDirectRedeemUrl" class="snapshot-url-line saber-mono">
+            {{ snapshotDirectRedeemUrl }}
+          </div>
+        </div>
+      </section>
+
+      <section v-if="snapshotNoticeLines.length > 0" class="delivery-section">
+        <div class="delivery-section__header">
+          <h3 class="delivery-section__title">{{ t('commerce.orders.exchangeNoticeSnapshotTitle') }}</h3>
+        </div>
+        <div class="snapshot-text-card">
+          <ul class="snapshot-notice-list">
+            <li v-for="(line, idx) in snapshotNoticeLines" :key="idx">{{ line }}</li>
+          </ul>
+        </div>
+      </section>
+
+      <detail-section
+        :title="t('commerce.orders.traceSectionTitle')"
+        variant="plain"
+        :columns="2"
+        :divided="true"
+      >
+        <field-value
+          :label="t('commerce.orders.completedTime')"
+          :value="formatDateTime(detail.order.completed_time)"
+          mono
+        />
+        <field-value
+          v-if="!personal"
+          :label="t('commerce.orders.buyer')"
+          :value="detail.order.buyer_id"
+          copyable
+        >
+          <div class="drawer-buyer-value">
+            <div class="drawer-buyer-value__primary">
+              <display-label
+                :value="detail.order.buyer_id"
+                :items="detail.order.translations?.buyer_id?.items"
+              />
+              <span v-if="detail.order.buyer_account" class="drawer-buyer-value__account saber-mono">
+                {{ detail.order.buyer_account }}
+              </span>
+            </div>
+            <div class="drawer-buyer-value__id saber-mono">{{ detail.order.buyer_id }}</div>
+          </div>
+        </field-value>
+        <field-value
+          v-if="detail.fulfillment"
+          :label="t('commerce.orders.fulfillmentId')"
+          :value="detail.fulfillment.id"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="!personal"
+          :label="t('commerce.orders.settlementId')"
+          :value="detail.settlement_id"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="!personal"
+          :label="t('commerce.orders.entryId')"
+          :value="detail.asset_entry_id"
+          mono
+          copyable
+        />
+      </detail-section>
+    </template>
+
+    <template v-if="detail" #footer="{ close }">
+      <div class="drawer-footer-bar">
+        <div class="drawer-footer-bar__left">
+          <template v-if="!personal">
+            <el-button :icon="CopyDocument" @click="copyTroubleshoot">
+              {{ t('commerce.orders.copyTroubleshoot') }}
+            </el-button>
+            <el-button
+              v-if="showReconcileAction"
+              type="warning"
+              plain
+              @click="goToReconciliation"
+            >
+              {{ t('commerce.orders.goToReconciliation') }}
+            </el-button>
+          </template>
+        </div>
+        <div class="drawer-footer-bar__right">
+          <el-button
+            v-if="detail.fulfillment"
+            :loading="detailLoading"
+            @click="refreshFulfillment(true)"
+          >
+            {{ t('commerce.orders.refreshFulfillment') }}
+          </el-button>
+          <el-button type="primary" @click="close">
+            {{ t('commerce.orders.close') }}
+          </el-button>
+        </div>
+      </div>
+    </template>
+  </detail-drawer>
+</template>
+
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import { CircleCheck, CopyDocument, Document, Lock } from '@element-plus/icons-vue';
+import { ElMessage } from 'element-plus';
+import { getMyDelivery, getMyDownload, getOrder } from '@/api/commerce/selfService';
+import DetailDrawer from '@/components/detail-drawer/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import DisplayLabel from '@/components/display-label/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import { useRemoteDetail } from '@/composables/useRemoteDetail';
+import { useUserStore } from '@/store/user';
+import { entitlementItems } from '../entitlementPresentation';
+import {
+  copyText,
+  deliveryTypeMeta,
+  formatDateTime,
+  formatPoints,
+  formatTroubleshootSummary,
+  formatEpoch,
+  orderFulfillmentMeta,
+  settlementRefundMeta,
+} from '../selfServicePresentation';
+import {
+  cardUsageProgressMeta,
+  parseNoticeLines,
+  parseUsageSteps,
+  resolveDirectRedeemUrl,
+} from '../cardUsagePresentation';
+import CommerceStatusTag from './commerce-status-tag.vue';
+
+interface OrderDetailDrawerProps {
+  modelValue: boolean;
+  personal: boolean;
+  orderId: string;
+  canDeliver: boolean;
+  canViewSubscriptions: boolean;
+  canReconcile: boolean;
+}
+
+const props = defineProps<OrderDetailDrawerProps>();
+
+const emit = defineEmits<{
+  'update:modelValue': [visible: boolean];
+  refreshed: [];
+  'open-card-use': [orderId: string];
+}>();
+
+const { t } = useI18n();
+const router = useRouter();
+const user = useUserStore();
+const downloading = ref(false);
+
+const visible = computed({
+  get: () => props.modelValue,
+  set: value => emit('update:modelValue', value),
+});
+
+const {
+  data: detail,
+  loading: detailLoading,
+  failed: detailFailed,
+  load: loadDetail,
+  clear: clearDetail,
+} = useRemoteDetail((id: string) => getOrder(props.personal, id));
+
+const {
+  data: delivery,
+  loading: deliveryLoading,
+  failed: deliveryFailed,
+  load: loadDelivery,
+  clear: clearDelivery,
+} = useRemoteDetail(getMyDelivery);
+
+const statusMeta = computed(() =>
+  orderFulfillmentMeta(detail.value?.order, props.personal)
+);
+const refundMeta = computed(() => settlementRefundMeta(detail.value?.order.settlement_status));
+const settlementLabel = computed(() => refundMeta.value?.label ?? t('commerce.orders.pointsSettled'));
+const deliveryMeta = computed(() => deliveryTypeMeta(detail.value?.item.delivery_type));
+const cardDrawerProgress = computed(() =>
+  cardUsageProgressMeta(detail.value?.item.quantity ?? 0, detail.value?.order.card_used_count ?? 0)
+);
+const snapshotItems = computed(() =>
+  detail.value?.fulfillment
+    ? entitlementItems(detail.value.fulfillment.entitlement_version)
+    : []
+);
+const snapshotUsageSteps = computed(() => parseUsageSteps(detail.value?.item.usage_guide));
+const snapshotDirectRedeemUrl = computed(() =>
+  detail.value?.item.delivery_type === 'CARD'
+    ? resolveDirectRedeemUrl(detail.value?.item.redeem_url)
+    : ''
+);
+const snapshotNoticeLines = computed(() => parseNoticeLines(detail.value?.item.exchange_notice));
+const showReconcileAction = computed(() => {
+  if (props.personal || !props.canReconcile || !detail.value?.account_id) return false;
+  const status = detail.value.order.fulfillment_status;
+  return status === 'NOT_DELIVERED' || status === 'UNCERTAIN';
+});
+
+const clearAll = () => {
+  clearDetail();
+  clearDelivery();
+};
+
+const refreshFulfillment = async (notify: boolean) => {
+  if (!props.orderId) return;
+  await loadDetail(props.orderId);
+  if (!detailFailed.value && detail.value && notify) {
+    ElMessage.success(t('commerce.orders.refreshedStatusToast'));
+    emit('refreshed');
+  }
+};
+
+const copyValue = async (value: string | undefined, successKey: string) => {
+  if (!value) return;
+  if (await copyText(value)) {
+    ElMessage.success(t(successKey));
+  } else {
+    ElMessage.error(t('commerce.orders.clipboardUnavailable'));
+  }
+};
+
+const copyTroubleshoot = async () => {
+  if (!detail.value || props.personal) return;
+  const text = formatTroubleshootSummary(detail.value, statusMeta.value.label);
+  await copyValue(text, 'commerce.orders.troubleshootCopied');
+};
+
+const download = async (id: string) => {
+  if (!props.canDeliver || downloading.value) return;
+  const currentOrderId = props.orderId;
+  downloading.value = true;
+  try {
+    const result = await getMyDownload(id);
+    if (!visible.value || props.orderId !== currentOrderId || !delivery.value || !props.canDeliver)
+      return;
+    const url = new URL(result.url, window.location.origin);
+    if (url.protocol === 'https:' || url.protocol === 'http:') {
+      window.open(url.href, '_blank', 'noopener,noreferrer');
+    } else {
+      ElMessage.error(t('commerce.orders.invalidDownloadUrl'));
+    }
+  } catch {
+    return;
+  } finally {
+    downloading.value = false;
+  }
+};
+
+const goTo = (path: string) => void router.push(path);
+
+const goToReconciliation = () => {
+  if (!detail.value?.account_id) return;
+  void router.push({
+    path: '/commerce/reconciliation',
+    query: { account_id: detail.value.account_id },
+  });
+};
+
+watch(
+  () => [props.modelValue, props.orderId] as const,
+  ([open, orderId]) => {
+    if (!open || !orderId) {
+      clearAll();
+      return;
+    }
+    clearAll();
+    void loadDetail(orderId);
+  },
+  { immediate: true }
+);
+
+watch(
+  () => props.canDeliver,
+  allowed => {
+    if (!allowed) clearDelivery();
+  }
+);
+
+watch(
+  () => [user.tenantId, user.userInfo?.userId],
+  () => {
+    clearAll();
+  }
+);
+</script>
+
+<style scoped>
+.order-status-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  margin-bottom: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-left-width: var(--saber-space-1);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-subtle);
+}
+
+.order-status-banner--success {
+  background: var(--el-color-success-light-9);
+  border-color: var(--el-color-success-light-7);
+  border-left-color: var(--el-color-success);
+}
+
+.order-status-banner--primary {
+  background: var(--el-color-primary-light-9);
+  border-color: var(--el-color-primary-light-7);
+  border-left-color: var(--el-color-primary);
+}
+
+.order-status-banner--warning {
+  background: var(--el-color-warning-light-9);
+  border-color: var(--el-color-warning-light-7);
+  border-left-color: var(--el-color-warning);
+}
+
+.order-status-banner--danger {
+  background: var(--el-color-danger-light-9);
+  border-color: var(--el-color-danger-light-7);
+  border-left-color: var(--el-color-danger);
+}
+
+.order-status-banner--info {
+  background: var(--el-color-info-light-9);
+  border-color: var(--el-color-info-light-7);
+  border-left-color: var(--el-color-info);
+}
+
+.order-status-banner__main {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.order-status-banner__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.order-status-banner__settled {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.order-status-banner__hint {
+  margin: var(--saber-space-2) 0 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
+}
+
+.order-status-banner__failure {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  margin-top: var(--saber-space-3);
+}
+
+.failure-label {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.failure-code-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border: 1px solid var(--el-color-danger-light-7);
+  border-radius: var(--saber-radius-xs);
+  background: var(--saber-surface);
+  color: var(--el-color-danger);
+  font-family: var(--saber-font-mono);
+  font-size: var(--saber-font-size-xs);
+  cursor: pointer;
+}
+
+.order-summary-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.order-summary-card__left {
+  min-width: 0;
+  flex: 1 1 auto;
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.order-summary-card__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.order-summary-card__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+}
+
+.order-summary-card__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.sku-code-chip {
+  padding: 0 var(--saber-space-1);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-xs);
+  background: var(--saber-surface);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.order-summary-card__right {
+  flex: 0 0 auto;
+  text-align: right;
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.order-summary-card__total {
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  gap: var(--saber-space-1);
+}
+
+.order-summary-card__points {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xl);
+  font-weight: 600;
+}
+
+.order-summary-card__unit {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.order-summary-card__settled {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--saber-space-1);
+  color: var(--el-color-success);
+  font-size: var(--saber-font-size-xs);
+}
+
+.order-summary-card__settled.is-pending {
+  color: var(--saber-text-secondary);
+}
+
+.delivery-section {
+  margin-top: var(--saber-space-5);
+  display: grid;
+  gap: var(--saber-space-3);
+}
+
+.delivery-section__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.delivery-section__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+}
+
+.snapshot-card {
+  display: grid;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+}
+
+.snapshot-card__title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+}
+
+.snapshot-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--saber-space-3);
+}
+
+.snapshot-kpi-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.snapshot-kpi-cell__label {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.snapshot-kpi-cell__value {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+}
+
+.security-notice-card,
+.delivery-prompt-card,
+.file-delivery-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.security-notice-card {
+  justify-content: flex-start;
+}
+
+.security-notice-card__icon {
+  color: var(--el-color-success);
+  flex-shrink: 0;
+}
+
+.delivery-prompt-card {
+  border-style: dashed;
+  background: var(--saber-surface);
+}
+
+.file-delivery-card__info {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.file-delivery-card__icon {
+  color: var(--el-color-primary);
+  flex-shrink: 0;
+}
+
+.file-delivery-card__name {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 500;
+}
+
+.file-delivery-card__admin-hint {
+  color: var(--saber-text-secondary);
+}
+
+.delivery-units {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.delivery-unit-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-subtle);
+}
+
+.delivery-unit-card__index {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.card-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--saber-text-primary);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.drawer-buyer-value {
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.drawer-buyer-value__primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.drawer-buyer-value__account,
+.drawer-buyer-value__id {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.drawer-footer-bar {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.drawer-footer-bar__left,
+.drawer-footer-bar__right {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.drawer-footer-bar__left .el-button + .el-button,
+.drawer-footer-bar__right .el-button + .el-button {
+  margin-left: 0;
+}
+
+@media (max-width: 520px) {
+  .snapshot-kpi-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .order-summary-card__right {
+    text-align: left;
+  }
+
+  .order-summary-card__total,
+  .order-summary-card__settled {
+    justify-content: flex-start;
+  }
+}
+
+.delivery-prompt-card--action {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+}
+
+.snapshot-text-card {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.snapshot-steps-list,
+.snapshot-notice-list {
+  margin: 0;
+  padding-left: var(--saber-space-4);
+  display: grid;
+  gap: var(--saber-space-1);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.snapshot-url-line {
+  padding-top: var(--saber-space-2);
+  border-top: 1px solid var(--saber-border);
+  color: var(--el-color-primary);
+  font-size: var(--saber-font-size-xs);
+  word-break: break-all;
+}
+</style>

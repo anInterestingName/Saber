@@ -3,7 +3,11 @@
     class="field-value"
     :class="[
       `field-value--span-${span}`,
-      { 'field-value--multiline': multiline, 'field-value--masked': masked },
+      {
+        'field-value--multiline': multiline,
+        'field-value--masked': masked,
+        'field-value--mono': mono,
+      },
     ]"
   >
     <dt class="field-value__label">{{ label }}</dt>
@@ -19,13 +23,13 @@
       <div v-else class="field-value__slot">
         <slot :value="value" :display-value="displayValue" />
       </div>
-      <el-tooltip v-if="copyable && hasValue" content="复制" placement="top">
+      <el-tooltip v-if="copyable && hasValue" :content="t('common.fieldValue.copy')" placement="top">
         <el-button
           class="field-value__copy"
           type="primary"
           link
           :icon="CopyDocument"
-          :aria-label="`复制${label}`"
+          :aria-label="t('common.fieldValue.copyAria', { label })"
           @click="copyValue"
         />
       </el-tooltip>
@@ -35,6 +39,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { CopyDocument } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 
@@ -46,6 +51,7 @@ interface FieldValueProps {
   emptyText?: string;
   copyable?: boolean;
   masked?: boolean;
+  mono?: boolean;
   multiline?: boolean;
   truncate?: boolean;
   span?: 1 | 2 | 3 | 'full';
@@ -56,11 +62,13 @@ const props = withDefaults(defineProps<FieldValueProps>(), {
   emptyText: '-',
   copyable: false,
   masked: false,
+  mono: false,
   multiline: false,
   truncate: false,
   span: 1,
 });
 
+const { t } = useI18n();
 const hasValue = computed(
   () => props.value !== undefined && props.value !== null && props.value !== ''
 );
@@ -87,9 +95,9 @@ const copyValue = async () => {
   if (!hasValue.value) return;
   try {
     await writeClipboard(String(props.value));
-    ElMessage.success('已复制');
+    ElMessage.success(t('common.fieldValue.copied'));
   } catch {
-    ElMessage.error('复制失败，请手动复制');
+    ElMessage.error(t('common.fieldValue.copyFailed'));
   }
 };
 </script>
@@ -98,7 +106,7 @@ const copyValue = async () => {
 .field-value {
   display: grid;
   min-width: 0;
-  padding: var(--saber-space-3) 0;
+  padding: var(--saber-space-2) 0;
   border-bottom: 1px solid var(--saber-border);
   gap: var(--saber-space-2);
   grid-template-columns: minmax(96px, 32%) minmax(0, 1fr);
@@ -117,11 +125,12 @@ const copyValue = async () => {
 .field-value__content {
   min-width: 0;
   margin: 0;
-  line-height: 1.6;
+  line-height: var(--saber-line-height-normal);
 }
 
 .field-value__label {
   color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
   font-weight: 500;
 }
 
@@ -129,12 +138,15 @@ const copyValue = async () => {
   display: flex;
   align-items: flex-start;
   color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
   gap: var(--saber-space-1);
 }
 
 .field-value__text,
 .field-value__slot {
   min-width: 0;
+  flex: 1 1 auto;
+  font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
 }
 
@@ -150,16 +162,22 @@ const copyValue = async () => {
   white-space: pre-wrap;
 }
 
+.field-value--mono .field-value__text,
+.field-value--mono .field-value__slot,
 .field-value--masked .field-value__text {
-  font-family: monospace;
+  font-family: var(--saber-font-mono);
+  font-feature-settings: normal;
+  font-variant-numeric: tabular-nums;
   letter-spacing: 0;
 }
 
 .field-value__copy {
   flex: 0 0 auto;
-  width: var(--saber-control-height);
-  height: var(--saber-control-height);
+  width: 24px;
+  height: 24px;
+  min-height: 24px;
   padding: 0;
+  border-radius: var(--saber-radius-xs);
 }
 
 @container (max-width: 520px) {

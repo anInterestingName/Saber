@@ -4,31 +4,42 @@
       <search-panel
         :model="searchForm"
         :loading="loading"
-        label-width="64px"
         @search="handleSearch"
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="名称">
-            <el-input v-model="searchForm.name" clearable placeholder="请输入分类名称" />
+          <el-form-item :label="t('system.tag.filterName')">
+            <el-input
+              v-model="searchForm.name"
+              clearable
+              :placeholder="t('system.tag.filterNamePlaceholder')"
+            />
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="编码">
-            <el-input v-model="searchForm.code" clearable placeholder="请输入分类编码" />
+          <el-form-item :label="t('system.tag.filterCode')">
+            <el-input
+              v-model="searchForm.code"
+              clearable
+              :placeholder="t('system.tag.filterCodePlaceholder')"
+            />
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item label="状态">
-            <el-select v-model="searchForm.status" clearable placeholder="全部状态">
-              <el-option label="启用" :value="1" />
-              <el-option label="停用" :value="0" />
+          <el-form-item :label="t('system.tag.filterStatus')">
+            <el-select
+              v-model="searchForm.status"
+              clearable
+              :placeholder="t('system.tag.allStatus')"
+            >
+              <el-option :label="t('common.enabled')" :value="1" />
+              <el-option :label="t('common.disabled')" :value="0" />
             </el-select>
           </el-form-item>
         </el-col>
       </search-panel>
 
-      <list-panel title="标签分类列表">
+      <list-panel :title="t('system.tag.listTitle')">
         <template #actions>
           <el-button
             v-if="canCategoryAdd"
@@ -37,17 +48,17 @@
             :disabled="Boolean(categoryActionId)"
             @click="openCategoryDialog('add')"
           >
-            新增分类
+            {{ t('system.tag.addCategory') }}
           </el-button>
         </template>
         <template #tools>
-          <el-tooltip content="刷新" placement="top">
+          <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
               :icon="Refresh"
               :loading="loading"
               :disabled="Boolean(categoryActionId)"
-              aria-label="刷新分类列表"
+              :aria-label="t('system.tag.refreshListAria')"
               @click="refreshCategories"
             />
           </el-tooltip>
@@ -56,13 +67,13 @@
         <el-table v-loading="loading" :data="data" row-key="id">
           <el-table-column
             prop="categoryName"
-            label="分类名称"
+            :label="t('system.tag.categoryName')"
             min-width="180"
             show-overflow-tooltip
           />
           <el-table-column
             prop="categoryCode"
-            label="分类编码"
+            :label="t('system.tag.categoryCode')"
             min-width="170"
             show-overflow-tooltip
           >
@@ -70,12 +81,12 @@
               <code>{{ row.categoryCode }}</code>
             </template>
           </el-table-column>
-          <el-table-column label="选择规则" min-width="150">
+          <el-table-column :label="t('system.tag.selectionRule')" min-width="150">
             <template #default="{ row }">{{
               getSelectionRule(row as TagCategoryListItem)
             }}</template>
           </el-table-column>
-          <el-table-column label="标签数量" width="100" align="center">
+          <el-table-column :label="t('system.tag.tagCount')" min-width="110">
             <template #default="{ row }">
               <el-button
                 v-if="canTagView"
@@ -89,8 +100,8 @@
               <span v-else>{{ row.tagCount }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="sort" label="排序" width="80" align="center" />
-          <el-table-column label="状态" width="110" align="center">
+          <el-table-column prop="sort" :label="t('system.tag.sort')" min-width="90" />
+          <el-table-column :label="t('common.status')" min-width="110">
             <template #default="{ row }">
               <el-switch
                 v-if="canCategoryStatus"
@@ -98,23 +109,23 @@
                 :loading="categoryActionId === row.id"
                 :disabled="Boolean(categoryActionId) && categoryActionId !== row.id"
                 inline-prompt
-                active-text="启"
-                inactive-text="停"
+                :active-text="t('system.tag.switchOn')"
+                :inactive-text="t('system.tag.switchOff')"
                 @change="value => handleStatusChange(row as TagCategoryListItem, Boolean(value))"
               />
               <el-tag v-else :type="row.status === 1 ? 'success' : 'info'">
-                {{ row.statusName || (row.status === 1 ? '启用' : '停用') }}
+                {{ row.statusName || (row.status === 1 ? t('common.enabled') : t('common.disabled')) }}
               </el-tag>
             </template>
           </el-table-column>
-          <el-table-column prop="updateTime" label="更新时间" min-width="170">
+          <el-table-column prop="updateTime" :label="t('system.tag.updateTime')" min-width="170">
             <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
           </el-table-column>
           <el-table-column
             v-if="hasAnyCategoryRowAction"
-            label="操作"
+            :label="t('common.actions')"
             fixed="right"
-            width="330"
+            width="195"
             align="center"
           >
             <template #default="{ row }">
@@ -123,7 +134,9 @@
                 :show-edit="canCategoryEdit"
                 :show-delete="canCategoryDelete"
                 :actions="
-                  canTagView ? [{ key: 'manage-tags', label: '管理标签', icon: CollectionTag }] : []
+                  canTagView
+                    ? [{ key: 'manage-tags', label: t('system.tag.manageTags'), icon: CollectionTag }]
+                    : []
                 "
                 :disabled="Boolean(categoryActionId)"
                 @view="openCategoryDialog('view', row as TagCategoryListItem)"
@@ -136,14 +149,14 @@
 
           <template #empty>
             <div class="tag-category-empty">
-              <el-empty description="暂无标签分类" :image-size="88" />
+              <el-empty :description="t('system.tag.emptyCategories')" :image-size="88" />
               <el-button
                 v-if="canCategoryAdd"
                 type="primary"
                 :icon="Plus"
                 @click="openCategoryDialog('add')"
               >
-                新增分类
+                {{ t('system.tag.addCategory') }}
               </el-button>
             </div>
           </template>
@@ -185,6 +198,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { CollectionTag, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
@@ -199,7 +213,7 @@ import { BladeBusinessError } from '@/axios';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
-import { validData } from '@/utils/util';
+import { hasActionPermission } from '@/utils/permission';
 import {
   changeTagCategoryStatus,
   getTagCategoryList,
@@ -212,6 +226,7 @@ import type { PaginationChange } from '@/types/list';
 
 type TagCategoryListResponse = Awaited<ReturnType<typeof getTagCategoryList>>;
 
+const { t } = useI18n();
 const createInitialQuery = (): TagCategoryQuery => ({});
 const searchForm = ref<TagCategoryQuery>(createInitialQuery());
 const categoryDialogVisible = ref(false);
@@ -221,21 +236,35 @@ const tagDrawerVisible = ref(false);
 const selectedCategory = ref<TagCategoryListItem | null>(null);
 const categoryActionId = ref('');
 
-const { permission } = storeToRefs(useUserStore());
+const { permission, isAdmin } = storeToRefs(useUserStore());
 const {
   add: canCategoryAdd,
   view: canCategoryView,
   edit: canCategoryEdit,
   delete: canCategoryDelete,
-} = useCrudPermission('tag_category');
+} = useCrudPermission('tag_category', {
+  add: 'system:tag-category:create',
+  view: 'system:tag-category:view',
+  edit: 'system:tag-category:edit',
+  delete: 'system:tag-category:delete',
+});
 const {
   add: canTagAdd,
   view: canTagView,
   edit: canTagEdit,
   delete: canTagDelete,
-} = useCrudPermission('tag');
-const canCategoryStatus = computed(() => validData(permission.value.tag_category_status, false));
-const canTagStatus = computed(() => validData(permission.value.tag_status, false));
+} = useCrudPermission('tag', {
+  add: 'system:tag:create',
+  view: 'system:tag:view',
+  edit: 'system:tag:edit',
+  delete: 'system:tag:delete',
+});
+const canCategoryStatus = computed(() =>
+  hasActionPermission(permission.value, 'system:tag-category:status', isAdmin.value)
+);
+const canTagStatus = computed(() =>
+  hasActionPermission(permission.value, 'system:tag:status', isAdmin.value)
+);
 const hasAnyCategoryRowAction = computed(
   () =>
     canCategoryView.value || canCategoryEdit.value || canCategoryDelete.value || canTagView.value
@@ -256,7 +285,9 @@ const { data, page, loading, load, search, reset, refresh } = usePagedList<
 
 const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-');
 const getSelectionRule = (row: TagCategoryListItem) =>
-  row.selectionMode === 1 ? '单选' : `多选，最多 ${row.maxSelectCount} 项`;
+  row.selectionMode === 1
+    ? t('system.tag.singleSelect')
+    : t('system.tag.multiSelectLimit', { count: row.maxSelectCount });
 
 const handleSearch = () => {
   void search({
@@ -308,7 +339,7 @@ const openTagDrawer = (row: TagCategoryListItem) => {
 const recoverCategoryError = async (error: object) => {
   if (!(error instanceof BladeBusinessError)) return;
   if (error.code === 48101 || error.code === 48112) {
-    if (error.code === 48112) ElMessage.warning('数据已变化，已重新加载最新分类列表');
+    if (error.code === 48112) ElMessage.warning(t('system.tag.categoryRefreshedNotice'));
     await refreshCategories();
   }
 };
@@ -320,11 +351,13 @@ const handleStatusChange = async (row: TagCategoryListItem, enabled: boolean) =>
 
   try {
     await ElMessageBox.confirm(
-      enabled
-        ? '启用分类后，其标签将按自身和祖先状态重新参与有效选项计算。确定继续吗？'
-        : '停用分类后，分类内全部标签暂不作为有效选项，标签自身状态不会改变。确定继续吗？',
-      `${enabled ? '启用' : '停用'}标签分类`,
-      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
+      enabled ? t('system.tag.enableCategoryConfirm') : t('system.tag.disableCategoryConfirm'),
+      enabled ? t('system.tag.enableCategoryTitle') : t('system.tag.disableCategoryTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+      }
     );
   } catch {
     return;
@@ -338,9 +371,11 @@ const handleStatusChange = async (row: TagCategoryListItem, enabled: boolean) =>
       lockVersion: row.lockVersion,
     });
     await refreshCategories();
-    ElMessage.success('状态更新成功');
+    ElMessage.success(t('system.tag.statusUpdateSuccess'));
   } catch (error) {
-    await recoverCategoryError(error instanceof Error ? error : new Error('状态更新失败'));
+    await recoverCategoryError(
+      error instanceof Error ? error : new Error(t('system.tag.statusUpdateFailed'))
+    );
   } finally {
     categoryActionId.value = '';
   }
@@ -349,15 +384,19 @@ const handleStatusChange = async (row: TagCategoryListItem, enabled: boolean) =>
 const handleDelete = async (row: TagCategoryListItem) => {
   if (!canCategoryDelete.value || categoryActionId.value) return;
   if (row.tagCount > 0) {
-    ElMessage.warning('请先删除分类下的全部标签');
+    ElMessage.warning(t('system.tag.deleteTagsFirst'));
     return;
   }
 
   try {
     await ElMessageBox.confirm(
-      `确定删除分类“${row.categoryName}”吗？删除后该租户内编码不可复用。`,
-      '删除标签分类',
-      { type: 'warning', confirmButtonText: '确定', cancelButtonText: '取消' }
+      t('system.tag.deleteCategoryConfirm', { name: row.categoryName }),
+      t('system.tag.deleteCategoryTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+      }
     );
   } catch {
     return;
@@ -367,9 +406,11 @@ const handleDelete = async (row: TagCategoryListItem) => {
   try {
     await removeTagCategory({ id: row.id, lockVersion: row.lockVersion });
     await refreshCategories();
-    ElMessage.success('删除成功');
+    ElMessage.success(t('common.deleteSuccess'));
   } catch (error) {
-    await recoverCategoryError(error instanceof Error ? error : new Error('删除失败'));
+    await recoverCategoryError(
+      error instanceof Error ? error : new Error(t('system.tag.deleteFailed'))
+    );
   } finally {
     categoryActionId.value = '';
   }

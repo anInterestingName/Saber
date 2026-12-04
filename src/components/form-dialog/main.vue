@@ -28,7 +28,7 @@
 
     <template #footer="{ cancel }">
       <el-button :disabled="submitting" @click="cancel">
-        {{ mode === 'view' ? '关闭' : '取消' }}
+        {{ mode === 'view' ? t('common.close') : t('common.cancel') }}
       </el-button>
       <el-button
         v-if="mode === 'view' && canEdit"
@@ -36,7 +36,7 @@
         :disabled="loading || failed || submitting"
         @click="emit('edit')"
       >
-        编辑
+        {{ t('common.edit') }}
       </el-button>
       <el-button
         v-else-if="mode !== 'view'"
@@ -45,7 +45,7 @@
         :disabled="loading || failed || submitting || confirmDisabled"
         @click="emit('confirm')"
       >
-        {{ mode === 'add' ? '创建' : '保存' }}
+        {{ confirmText ?? (mode === 'add' ? t('common.create') : t('common.save')) }}
       </el-button>
     </template>
   </app-dialog>
@@ -53,6 +53,7 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import AppDialog from '@/components/app-dialog/main.vue';
 import type { CrudMode } from '@/types/crud';
 
@@ -62,6 +63,8 @@ interface FormDialogProps {
   modelValue: boolean;
   mode: CrudMode;
   entityName: string;
+  title?: string;
+  confirmText?: string;
   size?: DialogSize;
   subtitle?: string;
   submitting?: boolean;
@@ -95,12 +98,15 @@ const emit = defineEmits<{
   cancel: [];
 }>();
 
-const modeTitle: { [key in CrudMode]: string } = {
-  add: '新增',
-  edit: '编辑',
-  view: '查看',
+const { t } = useI18n();
+const modeKeyMap: { [key in CrudMode]: string } = {
+  add: 'common.dialog.createEntity',
+  edit: 'common.dialog.editEntity',
+  view: 'common.dialog.viewEntity',
 };
-const title = computed(() => `${modeTitle[props.mode]}${props.entityName}`);
+const title = computed(
+  () => props.title ?? t(modeKeyMap[props.mode], { entity: props.entityName })
+);
 const visible = computed({
   get: () => props.modelValue,
   set: value => emit('update:modelValue', value),
