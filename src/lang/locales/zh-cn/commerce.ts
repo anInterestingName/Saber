@@ -1994,6 +1994,10 @@ export default {
         tierBonusStackedNote: '已叠加自定义满额阶梯加赠 +{points} 积分',
         tierBonusNotStackedNote: '本优惠码不叠加自定义满额阶梯加赠',
         pointsBreakdownWithPromo: '基础 {base} + 阶梯 {tier} + 优惠加赠 {promo} = 共到账 {total} 积分',
+        pointsBreakdownSimple: '基础 {base} + 优惠加赠 {promo} = 共到账 {total} 积分',
+        enterCodeRequired: '请输入优惠码',
+        selectOfferFirst: '请先选择有效的充值档位或输入合法金额',
+        previewFailed: '优惠码试算失败，请稍后重试。',
         quoteChangedPromo: '优惠活动规则、实付金额或名额已变化，已为您刷新最新试算，请确认后再支付。',
         activeReserveConflict:
           '您已有一笔待支付的优惠码充值订单，请先前往「充值记录」完成支付或取消原单后再试。',
@@ -2004,8 +2008,11 @@ export default {
         confirmCancelOrder: '确认取消当前未支付订单？取消后将关闭本次付款。',
         confirmCancelOrderWithPromo:
           '确认取消当前未支付订单？取消后将关闭本次付款并立即释放已占用的优惠码。',
+        orderCancelledPlainSuccess: '订单已取消',
         orderCancelledSuccess: '订单已取消，占用的优惠码已释放',
+        cancelOrderFailed: '取消订单失败，请刷新订单状态后重试。',
         orderAlreadyPaidNotice: '渠道确认该笔订单已完成支付，正在为您同步到账状态。',
+        promoSnapshotSection: '优惠码快照',
         promoCodeSnapshotLabel: '使用优惠码',
         promoOriginalPriceLabel: '原价 {amount}',
         promoDiscountBadge: '优惠码减 {amount}',

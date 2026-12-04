@@ -2115,6 +2115,10 @@ export default {
         tierBonusNotStackedNote: 'Custom tier bonus does not stack with this promo code',
         pointsBreakdownWithPromo:
           'Base {base} + Tier {tier} + Promo {promo} = {total} pts total',
+        pointsBreakdownSimple: 'Base {base} + Promo {promo} = {total} pts total',
+        enterCodeRequired: 'Please enter a promo code',
+        selectOfferFirst: 'Please choose a valid recharge package or amount first',
+        previewFailed: 'Failed to calculate promo discount. Please try again.',
         quoteChangedPromo:
           'Promo rules, payable amount, or quota changed. Latest calculation has been loaded—please confirm before paying.',
         activeReserveConflict:
@@ -2127,9 +2131,12 @@ export default {
         confirmCancelOrder: 'Cancel this unpaid recharge order and close the payment session?',
         confirmCancelOrderWithPromo:
           'Cancel this unpaid recharge order? The payment session will close and the reserved promo code will be released immediately.',
+        orderCancelledPlainSuccess: 'Order cancelled',
         orderCancelledSuccess: 'Order cancelled and reserved promo code released',
+        cancelOrderFailed: 'Failed to cancel the order. Please refresh status and try again.',
         orderAlreadyPaidNotice:
           'The payment channel confirmed this order is already paid. Syncing credit status…',
+        promoSnapshotSection: 'Promo Snapshot',
         promoCodeSnapshotLabel: 'Promo Code',
         promoOriginalPriceLabel: 'Orig {amount}',
         promoDiscountBadge: 'Promo -{amount}',

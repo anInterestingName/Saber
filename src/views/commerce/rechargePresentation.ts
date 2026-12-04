@@ -416,10 +416,10 @@ export const buildMerchantNotifyUrl = (
 export const rechargeStatus = (order: RechargeOrder) => {
   if (order.refund_state && order.refund_state !== 'FAILED') return `refund-${order.refund_state}`;
   if (order.credit_state === 'REFUND_HELD') return 'refund-PENDING';
+  if (order.payment_state === 'CLOSED') return 'closed';
   if (order.credit_state === 'CANCELLED') return 'refund-SUCCEEDED';
   if (order.credit_state === 'CREDITED') return 'credited';
   if (order.payment_state === 'PAID') return 'creditPending';
-  if (order.payment_state === 'CLOSED') return 'closed';
   if (order.payment_state === 'PENDING') return 'paymentPending';
   return 'checking';
 };

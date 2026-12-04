@@ -38,19 +38,56 @@
           <span class="saber-mono">{{ row.buyer_id }}</span>
         </template>
       </el-table-column>
-      <el-table-column
-        prop="order.package_name"
-        :label="t('commerce.payment.name')"
-        min-width="140"
-      />
-      <el-table-column :label="t('commerce.payment.price')" min-width="100">
+      <el-table-column :label="t('commerce.payment.name')" min-width="160">
         <template #default="{ row }">
-          <span class="saber-mono">{{ formatRechargeMoney(row.order.amount_fen) }}</span>
+          <div class="recharge-orders__cell">
+            <span>{{ row.order.package_name || t('commerce.recharge.customOrderLabel') }}</span>
+            <el-tag
+              v-if="row.order.promo_code"
+              size="small"
+              type="primary"
+              effect="plain"
+              class="recharge-orders__promo-tag saber-mono"
+            >
+              {{ row.order.promo_code }}
+            </el-tag>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.payment.points')" min-width="110">
+      <el-table-column :label="t('commerce.payment.price')" min-width="140">
         <template #default="{ row }">
-          <span class="saber-mono">{{ formatPoints(row.order.points) }}</span>
+          <div class="recharge-orders__cell">
+            <span class="saber-mono">{{ formatRechargeMoney(row.order.amount_fen) }}</span>
+            <span v-if="hasPromoDiscount(row.order)" class="recharge-orders__sub saber-mono">
+              <span class="recharge-orders__strike">
+                {{ formatRechargeMoney(row.order.original_amount_fen) }}
+              </span>
+              <span class="recharge-orders__promo-delta">
+                {{
+                  t('commerce.promo.checkout.promoDiscountBadge', {
+                    amount: formatRechargeMoney(row.order.discount_amount_fen),
+                  })
+                }}
+              </span>
+            </span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('commerce.payment.points')" min-width="140">
+        <template #default="{ row }">
+          <div class="recharge-orders__cell">
+            <span class="saber-mono">{{ formatPoints(row.order.points) }}</span>
+            <span
+              v-if="hasPromoBonusPoints(row.order)"
+              class="recharge-orders__promo-delta saber-mono"
+            >
+              {{
+                t('commerce.promo.checkout.promoBonusBadge', {
+                  points: formatPoints(row.order.promo_bonus_points),
+                })
+              }}
+            </span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column :label="t('common.status')" min-width="150">
@@ -125,6 +162,42 @@
           v-if="order.credit_failure_code"
           :label="t('commerce.recharge.failure')"
           :value="failure(order.credit_failure_code)"
+        />
+      </detail-section>
+      <detail-section
+        v-if="hasPromoApplied(order.order)"
+        :title="t('commerce.promo.checkout.promoSnapshotSection')"
+        :columns="2"
+      >
+        <field-value
+          v-if="order.order.promo_code"
+          :label="t('commerce.promo.checkout.promoCodeSnapshotLabel')"
+          :value="order.order.promo_code"
+          mono
+          copyable
+        />
+        <field-value
+          :label="t('commerce.promo.checkout.originalAmountLabel')"
+          :value="formatRechargeMoney(order.order.original_amount_fen)"
+          mono
+        />
+        <field-value
+          :label="t('commerce.promo.checkout.discountAmountLabel')"
+          :value="
+            hasPromoDiscount(order.order)
+              ? `-${formatRechargeMoney(order.order.discount_amount_fen)}`
+              : formatRechargeMoney('0')
+          "
+          mono
+        />
+        <field-value
+          :label="t('commerce.promo.checkout.promoBonusLabel')"
+          :value="
+            hasPromoBonusPoints(order.order)
+              ? `+${formatPoints(order.order.promo_bonus_points)} ${t('commerce.common.pointsUnit')}`
+              : '0'
+          "
+          mono
         />
       </detail-section>
       <detail-section
@@ -254,6 +327,7 @@ import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
+import { hasPromoApplied, hasPromoBonusPoints, hasPromoDiscount } from '../promoPresentation';
 import { formatRechargeMoney, rechargeStatus } from '../rechargePresentation';
 import { formatDateTime, formatPoints } from '../selfServicePresentation';
 
@@ -419,5 +493,33 @@ onMounted(load);
 <style scoped>
 .recharge-orders__disabled-action {
   display: inline-flex;
+}
+
+.recharge-orders__cell {
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.recharge-orders__promo-tag {
+  width: fit-content;
+}
+
+.recharge-orders__sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+}
+
+.recharge-orders__strike {
+  color: var(--saber-text-tertiary);
+  text-decoration: line-through;
+}
+
+.recharge-orders__promo-delta {
+  color: var(--el-color-success);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
 }
 </style>

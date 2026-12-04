@@ -76,6 +76,8 @@ const evaluate = (source, modules = {}, globals = {}) => {
     URL,
     URLSearchParams,
     AbortController,
+    setTimeout,
+    clearTimeout,
     crypto: webcrypto,
     ...globals,
   });
@@ -84,6 +86,9 @@ const evaluate = (source, modules = {}, globals = {}) => {
 
 const qrCode = evaluate(read('src/utils/qrCode.ts'));
 const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+  './rechargePresentation': rechargePresentation,
+});
 const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePresentation.ts'), {
   dayjs: () => ({ isValid: () => true, format: () => '2026-12-02 10:00:00' }),
 });
@@ -536,6 +541,10 @@ test('rechargeStatus 与 formatRechargeMoney 完整覆盖所有状态及大数�
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'UNKNOWN' })), 'checking');
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PENDING' })), 'paymentPending');
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'CLOSED' })), 'closed');
+  assert.equal(
+    rechargePresentation.rechargeStatus(order({ payment_state: 'CLOSED', credit_state: 'CANCELLED' })),
+    'closed'
+  );
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'PENDING' })), 'creditPending');
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'CREDITED' })), 'credited');
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'REFUND_HELD' })), 'refund-PENDING');
@@ -949,8 +958,10 @@ const createMemoryStorage = initial => {
 const createFakeTimers = () => {
   let nextId = 1;
   const intervals = new Map();
+  const timeouts = new Map();
   return {
     intervals,
+    timeouts,
     setInterval(fn, ms) {
       const id = nextId++;
       intervals.set(id, { fn, ms });
@@ -959,8 +970,22 @@ const createFakeTimers = () => {
     clearInterval(id) {
       intervals.delete(id);
     },
+    setTimeout(fn, ms) {
+      const id = nextId++;
+      timeouts.set(id, { fn, ms });
+      return id;
+    },
+    clearTimeout(id) {
+      timeouts.delete(id);
+    },
     tickAll() {
       for (const item of [...intervals.values()]) item.fn();
+    },
+    runTimeouts() {
+      for (const [id, item] of [...timeouts.entries()]) {
+        timeouts.delete(id);
+        item.fn();
+      }
     },
   };
 };
@@ -994,9 +1019,17 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
       useRouter: () => ({ push() {}, replace() {} }),
       useRoute: () => ({ query: {} }),
     },
-    '@element-plus/icons-vue': { Refresh: {}, Search: {}, Check: {}, Share: {}, Ticket: {}, Connection: {}, Document: {}, Download: {} },
-    'element-plus': { ElMessage: { warning() {}, success() {}, error() {} } },
+    '@element-plus/icons-vue': new Proxy({}, { get: () => ({}) }),
+    'element-plus': {
+      ElMessage: { warning() {}, success() {}, error() {}, info() {} },
+      ElMessageBox: { confirm: async () => 'confirm' },
+    },
     '@/axios': { BladeBusinessError },
+    '@/api/commerce/promo': {
+      previewRechargePromo: async () => {
+        throw new Error('unexpected previewRechargePromo call');
+      },
+    },
     '@/composables/usePagedList': pagedList,
     '@/composables/useRemoteDetail': remoteDetail,
     '@/utils/qrCode': qrCode,
@@ -1006,6 +1039,8 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
     },
     '@/store/user': { useUserStore: () => ({ permission: {} }) },
     './adminSupport': { useCommerceAction: () => vue.ref(true) },
+    '../promoPresentation': promoPresentation,
+    './promoPresentation': promoPresentation,
     '../rechargePresentation': rechargePresentation,
     './rechargePresentation': rechargePresentation,
     '../selfServicePresentation': selfServicePresentation,
@@ -1560,6 +1595,630 @@ test('recharge-dialog 支持自定义金额无缝计价、48206 报价刷新重�
   assert.equal(state.pending.value.pricing_mode, 'CUSTOM');
   assert.equal(state.pending.value.amount_fen, '20000');
   assert.equal(state.pendingDisplay.value.points, '24000');
+
+  props.modelValue = false;
+  await vue.nextTick();
+  unmount();
+});
+
+// ---------- 7. FE-04 买家优惠码试算防漂移、主动取消释放与订单快照测试 ----------
+
+test('recharge-dialog 优惠码实时试算、最低实付托底、切换防过期提交与不适配自动清除', async () => {
+  const storage = createMemoryStorage();
+  const timers = createFakeTimers();
+  const previewCalls = [];
+  let previewImpl = async payload => ({
+    display_code: 'VIP2026',
+    campaign_name: '周年立减',
+    benefit_type: 'CASH_OFF',
+    original_amount_fen: payload.pricing_mode === 'PACKAGE' ? '10000' : payload.amount_fen,
+    discount_amount_fen: '2000',
+    payable_amount_fen: '8000',
+    min_payable_fen: '100',
+    capped_by_min_payable: false,
+    base_points: '12000',
+    tier_bonus_points: '0',
+    promo_bonus_points: '0',
+    final_points: '12000',
+    tier_bonus_stacked: false,
+    allow_epay: true,
+  });
+
+  const props = vue.reactive({
+    modelValue: false,
+    initialId: undefined,
+    frozen: false,
+    availablePoints: '500',
+  });
+
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => ({
+          enabled: true,
+          promo_enabled: true,
+          methods: ['WECHAT', 'ALIPAY'],
+          packages: [
+            {
+              id: '601',
+              name: '100元档',
+              amount_fen: '10000',
+              points: '12000',
+              sort: 1,
+              enabled: true,
+              revision: '1',
+              badge: '',
+            },
+            {
+              id: '602',
+              name: '10元档',
+              amount_fen: '1000',
+              points: '1000',
+              sort: 2,
+              enabled: true,
+              revision: '1',
+              badge: '',
+            },
+          ],
+          custom_policy: {
+            enabled: true,
+            points_per_yuan: '100',
+            min_amount_fen: '100',
+            max_amount_fen: '500000',
+            integer_yuan_only: true,
+            apply_tier_bonus: true,
+            quick_amounts_fen: ['2000', '10000'],
+            revision: '3',
+          },
+        }),
+        checkoutRecharge: async () => ({}),
+        cancelMyRecharge: async () => ({}),
+        getMyRecharge: async () => ({}),
+        getMyRecharges: async () => ({ records: [], total: '0' }),
+      },
+      '@/api/commerce/promo': {
+        previewRechargePromo: async payload => {
+          previewCalls.push(payload);
+          return previewImpl(payload);
+        },
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: {
+        setInterval: timers.setInterval,
+        clearInterval: timers.clearInterval,
+        setTimeout: timers.setTimeout,
+        clearTimeout: timers.clearTimeout,
+        location: { assign() {} },
+      },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+    },
+    props,
+    (event, val) => {
+      if (event === 'update:modelValue') props.modelValue = val;
+    }
+  );
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  props.modelValue = true;
+  await vue.nextTick();
+  await flushMicrotasks();
+
+  assert.equal(state.promoEnabled.value, true);
+  assert.equal(state.selectedKey.value, '601');
+
+  // 1. 粘贴含空白与横杠的小写优惠码 -> 自动规范化发起 PACKAGE 试算（含最低实付封底场景）
+  previewImpl = async payload => ({
+    display_code: 'VIP2026',
+    campaign_name: '周年立减',
+    benefit_type: 'CASH_OFF',
+    original_amount_fen: payload.pricing_mode === 'PACKAGE' ? '10000' : payload.amount_fen,
+    discount_amount_fen: '9900',
+    payable_amount_fen: '100',
+    min_payable_fen: '100',
+    capped_by_min_payable: true,
+    base_points: '12000',
+    tier_bonus_points: '0',
+    promo_bonus_points: '0',
+    final_points: '12000',
+    tier_bonus_stacked: false,
+    allow_epay: true,
+  });
+  state.promoInput.value = '  vip-2026  ';
+  state.applyPromoCode();
+  assert.equal(state.promoLoading.value, true);
+  assert.equal(state.canSubmit.value, false);
+  await flushMicrotasks();
+
+  assert.equal(previewCalls.length, 1);
+  assert.equal(previewCalls[0].pricing_mode, 'PACKAGE');
+  assert.equal(previewCalls[0].package_id, '601');
+  assert.equal(previewCalls[0].promo_code, 'VIP2026');
+  assert.equal(previewCalls[0].method, 'WECHAT');
+  assert.equal(state.activePromoPreview.value.payable_amount_fen, '100');
+  assert.equal(state.activePromoPreview.value.capped_by_min_payable, true);
+  assert.match(
+    promoPresentation.formatCappedMinPayableHint(state.activePromoPreview.value.min_payable_fen),
+    /最低实付.*¥1\.00/
+  );
+  assert.match(state.submitButtonLabel.value, /¥1\.00/);
+  assert.equal(state.projectedAfterPoints.value, '12500');
+  assert.equal(state.canSubmit.value, true);
+
+  // 2. 切换至自定义金额并输入 150 元 -> 防抖完成前同步锁死 canSubmit，触发防抖后重算（不叠加阶梯加赠 + 比例加赠）
+  previewImpl = async payload => ({
+    display_code: 'VIP2026',
+    campaign_name: '加赠活动',
+    benefit_type: 'BONUS_POINTS_PCT',
+    original_amount_fen: payload.amount_fen,
+    discount_amount_fen: '0',
+    payable_amount_fen: payload.amount_fen,
+    min_payable_fen: '100',
+    capped_by_min_payable: false,
+    base_points: '15000',
+    tier_bonus_points: '0',
+    promo_bonus_points: '3000',
+    final_points: '18000',
+    tier_bonus_stacked: false,
+    allow_epay: true,
+  });
+
+  state.selectOffer('CUSTOM');
+  state.customYuanInput.value = '150';
+  // 同步断言：未等待 watch 或防抖前，旧试算已立即失活，canSubmit 必须为 false
+  assert.equal(state.isPromoOutOfSync.value, true);
+  assert.equal(state.canSubmit.value, false);
+  await vue.nextTick();
+  assert.equal(timers.timeouts.size, 1);
+  assert.equal(state.canSubmit.value, false);
+
+  timers.runTimeouts();
+  await flushMicrotasks();
+  assert.equal(previewCalls.length, 2);
+  assert.equal(previewCalls[1].pricing_mode, 'CUSTOM');
+  assert.equal(previewCalls[1].amount_fen, '15000');
+  assert.equal(state.activePromoPreview.value.final_points, '18000');
+  assert.equal(state.projectedAfterPoints.value, '18500');
+  assert.match(state.promoTierStackNotice.value, /不叠加/);
+  assert.match(state.promoPointsBreakdownText.value, /15,000.*3,000.*18,000/);
+  assert.equal(state.canSubmit.value, true);
+
+  // 切换至叠加阶梯加赠模式 -> 展示叠加提示与三段积分明细
+  previewImpl = async payload => ({
+    display_code: 'VIP2026',
+    campaign_name: '加赠叠加活动',
+    benefit_type: 'BONUS_POINTS_FIXED',
+    original_amount_fen: payload.amount_fen,
+    discount_amount_fen: '0',
+    payable_amount_fen: payload.amount_fen,
+    min_payable_fen: '100',
+    capped_by_min_payable: false,
+    base_points: '15000',
+    tier_bonus_points: '3000',
+    promo_bonus_points: '500',
+    final_points: '18500',
+    tier_bonus_stacked: true,
+    allow_epay: true,
+  });
+  state.method.value = 'ALIPAY';
+  assert.equal(state.isPromoOutOfSync.value, true);
+  assert.equal(state.canSubmit.value, false);
+  await vue.nextTick();
+  timers.runTimeouts();
+  await flushMicrotasks();
+  assert.match(state.promoTierStackNotice.value, /已叠加.*3,000/);
+  assert.match(state.promoPointsBreakdownText.value, /15,000.*3,000.*500.*18,500/);
+  assert.equal(state.canSubmit.value, true);
+
+  // 3. 切回小额档位触发 48224（不满足门槛/零优惠）-> 自动清除已用码并高亮原因提示
+  previewImpl = async () => {
+    throw new BladeBusinessError(48224, '当前充值金额或方式不满足该优惠码条件');
+  };
+  state.selectOffer('602');
+  await vue.nextTick();
+  await flushMicrotasks();
+  assert.equal(state.appliedPromoCode.value, '');
+  assert.equal(state.activePromoPreview.value, undefined);
+  assert.match(state.promoError.value, /不再适用|已自动清除/);
+  // 清除后买家可继续按原价下单
+  assert.equal(state.canSubmit.value, true);
+  assert.match(state.submitButtonLabel.value, /¥10\.00/);
+
+  props.modelValue = false;
+  await vue.nextTick();
+  unmount();
+});
+
+test('recharge-dialog 带优惠码下单防漂移（48206 刷新重算）、48226 挂起引导与 promo pending 恢复清理', async () => {
+  const storage = createMemoryStorage();
+  const timers = createFakeTimers();
+  const checkoutPayloads = [];
+  let historyLoads = 0;
+  let pkgRevision = '1';
+  let previewDiscount = '2000';
+  let previewPayable = '8000';
+  let nextCheckoutError = null;
+
+  const props = vue.reactive({
+    modelValue: false,
+    initialId: undefined,
+    frozen: false,
+    availablePoints: '100',
+  });
+
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => ({
+          enabled: true,
+          promo_enabled: true,
+          methods: ['ALIPAY'],
+          packages: [
+            {
+              id: '701',
+              name: '100元档',
+              amount_fen: '10000',
+              points: '10000',
+              sort: 1,
+              enabled: true,
+              revision: pkgRevision,
+              badge: '',
+            },
+          ],
+          custom_policy: {
+            enabled: false,
+            points_per_yuan: '100',
+            min_amount_fen: '100',
+            max_amount_fen: '500000',
+            integer_yuan_only: true,
+            apply_tier_bonus: false,
+            quick_amounts_fen: [],
+            revision: '1',
+          },
+        }),
+        checkoutRecharge: async payload => {
+          checkoutPayloads.push(payload);
+          if (nextCheckoutError) throw nextCheckoutError;
+          return {
+            order: {
+              id: '99101',
+              package_name: '100元档',
+              amount_fen: payload.expected_amount_fen,
+              original_amount_fen: '10000',
+              discount_amount_fen: previewDiscount,
+              promo_bonus_points: '500',
+              promo_code: payload.promo_code,
+              currency: 'CNY',
+              points: payload.expected_points,
+              bonus_points: '0',
+              method: payload.method,
+              pricing_mode: 'PACKAGE',
+              payment_state: 'PENDING',
+              credit_state: 'UNPAID',
+              created_at: new Date().toISOString(),
+              expires_at: new Date(Date.now() + 600_000).toISOString(),
+            },
+            instruction: { kind: 'QR', value: 'weixin://wxpay/bizpayurl?pr=promo01' },
+          };
+        },
+        cancelMyRecharge: async () => ({}),
+        getMyRecharge: async () => ({}),
+        getMyRecharges: async () => {
+          historyLoads += 1;
+          return { records: [], total: '0' };
+        },
+      },
+      '@/api/commerce/promo': {
+        previewRechargePromo: async () => ({
+          display_code: 'SAVE20',
+          campaign_name: '立减活动',
+          benefit_type: 'CASH_OFF',
+          original_amount_fen: '10000',
+          discount_amount_fen: previewDiscount,
+          payable_amount_fen: previewPayable,
+          min_payable_fen: '100',
+          capped_by_min_payable: false,
+          base_points: '10000',
+          tier_bonus_points: '0',
+          promo_bonus_points: '500',
+          final_points: '10500',
+          tier_bonus_stacked: false,
+          allow_epay: true,
+        }),
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: {
+        setInterval: timers.setInterval,
+        clearInterval: timers.clearInterval,
+        setTimeout: timers.setTimeout,
+        clearTimeout: timers.clearTimeout,
+        location: { assign() {} },
+      },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+      crypto: { randomUUID: () => 'promo-checkout-req-0001' },
+    },
+    props,
+    (event, val) => {
+      if (event === 'update:modelValue') props.modelValue = val;
+    }
+  );
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  };
+
+  props.modelValue = true;
+  await vue.nextTick();
+  await flushMicrotasks();
+
+  // 应用优惠码并提交：首次遇 48206 漂移 -> 自动刷新选项 + 重新试算并要求买家重确认
+  state.promoInput.value = 'SAVE20';
+  state.applyPromoCode();
+  await flushMicrotasks();
+
+  pkgRevision = '2';
+  previewDiscount = '1500';
+  previewPayable = '8500';
+  nextCheckoutError = new BladeBusinessError(48206, '成交条件已变化');
+  state.confirm();
+  await flushMicrotasks();
+
+  assert.equal(checkoutPayloads.length, 1);
+  assert.equal(checkoutPayloads[0].promo_code, 'SAVE20');
+  assert.equal(checkoutPayloads[0].expected_amount_fen, '8000');
+  assert.equal(checkoutPayloads[0].expected_points, '10500');
+  assert.equal(state.pending.value, undefined);
+  assert.equal(storage.store.size, 0);
+  assert.equal(state.activePromoPreview.value.payable_amount_fen, '8500');
+  assert.match(state.error.value, /刷新最新试算|确认后再支付/);
+
+  // 48226 活跃预占冲突 -> 设置引导态并支持快捷跳转充值记录
+  nextCheckoutError = new BladeBusinessError(48226, '您有一笔待支付的优惠订单');
+  state.confirm();
+  await flushMicrotasks();
+  assert.equal(state.activeReserveConflict.value, true);
+  assert.equal(state.pending.value, undefined);
+  state.goToHistory();
+  await vue.nextTick();
+  await flushMicrotasks();
+  assert.equal(state.tab.value, 'history');
+  assert.equal(historyLoads, 1);
+
+  // 回到 checkout，带优惠码提交成功
+  state.switchTab('checkout');
+  await vue.nextTick();
+  state.promoInput.value = 'SAVE20';
+  state.applyPromoCode();
+  await flushMicrotasks();
+  nextCheckoutError = null;
+  state.confirm();
+  await flushMicrotasks();
+  assert.equal(state.started.value.order.id, '99101');
+  assert.equal(state.started.value.order.promo_code, 'SAVE20');
+  assert.equal(state.appliedPromoCode.value, '');
+
+  // 验证 sessionStorage 恢复带优惠码的 PACKAGE pending，且 48222-48227 确定性错误全部自动清理
+  const promoPending = {
+    pricing_mode: 'PACKAGE',
+    package_id: '701',
+    package_revision: '2',
+    promo_code: 'SAVE20',
+    expected_amount_fen: '8500',
+    expected_points: '10500',
+    method: 'ALIPAY',
+    terminal: 'DESKTOP',
+    request_id: 'promo-pending-req-0001',
+    meta: {
+      pricing_mode: 'PACKAGE',
+      package_name: '100元档',
+      amount_fen: '8500',
+      original_amount_fen: '10000',
+      discount_amount_fen: '1500',
+      points: '10500',
+      promo_bonus_points: '500',
+      promo_code: 'SAVE20',
+    },
+  };
+  for (const code of [48222, 48223, 48224, 48225, 48226, 48227]) {
+    storage.api.setItem('commerce:recharge:gen-1', JSON.stringify(promoPending));
+    state.readPending();
+    assert.equal(state.pending.value.promo_code, 'SAVE20');
+    assert.equal(state.pending.value.expected_amount_fen, '8500');
+    assert.equal(state.pendingDisplay.value.promoCode, 'SAVE20');
+    assert.equal(state.pendingDisplay.value.amountFen, '8500');
+    nextCheckoutError = new BladeBusinessError(code, `promo-err-${code}`);
+    await state.submit(state.pending.value);
+    assert.equal(state.pending.value, undefined, `优惠错误码 ${code} 后应清理 pending`);
+    assert.equal(storage.store.size, 0, `优惠错误码 ${code} 后应清理 sessionStorage`);
+  }
+
+  // 缺失 expected_amount_fen 的残缺 promo pending 必须被 readPending 拒绝
+  storage.api.setItem(
+    'commerce:recharge:gen-1',
+    JSON.stringify({ ...promoPending, expected_amount_fen: '' })
+  );
+  state.readPending();
+  assert.equal(state.pending.value, undefined);
+
+  props.modelValue = false;
+  await vue.nextTick();
+  unmount();
+});
+
+test('recharge-dialog 支持主动取消未支付订单释放优惠码，及渠道已支付 48205 切回同步到账', async () => {
+  const storage = createMemoryStorage();
+  const timers = createFakeTimers();
+  const confirmCalls = [];
+  const cancelCalls = [];
+  const messages = { success: [], info: [] };
+  let confirmShouldReject = false;
+  let cancelImpl = async id => ({
+    id,
+    package_name: '100元档',
+    amount_fen: '8000',
+    original_amount_fen: '10000',
+    discount_amount_fen: '2000',
+    promo_bonus_points: '0',
+    promo_code: 'VIP2026',
+    currency: 'CNY',
+    points: '10000',
+    bonus_points: '0',
+    method: 'WECHAT',
+    pricing_mode: 'PACKAGE',
+    payment_state: 'CLOSED',
+    credit_state: 'CANCELLED',
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
+  });
+
+  const unpaidOrder = {
+    id: '95001',
+    package_name: '100元档',
+    amount_fen: '8000',
+    original_amount_fen: '10000',
+    discount_amount_fen: '2000',
+    promo_bonus_points: '0',
+    promo_code: 'VIP2026',
+    currency: 'CNY',
+    points: '10000',
+    bonus_points: '0',
+    method: 'WECHAT',
+    pricing_mode: 'PACKAGE',
+    payment_state: 'PENDING',
+    credit_state: 'UNPAID',
+    created_at: new Date().toISOString(),
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
+  };
+
+  let detailResponse = {
+    order: unpaidOrder,
+    instruction: { kind: 'QR', value: 'weixin://wxpay/bizpayurl?pr=cancel01' },
+  };
+  let detailCalls = 0;
+
+  const props = vue.reactive({
+    modelValue: false,
+    initialId: '95001',
+    frozen: false,
+  });
+
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      'element-plus': {
+        ElMessage: {
+          warning() {},
+          error() {},
+          success: msg => messages.success.push(msg),
+          info: msg => messages.info.push(msg),
+        },
+        ElMessageBox: {
+          confirm: async msg => {
+            confirmCalls.push(msg);
+            if (confirmShouldReject) throw new Error('cancel');
+            return 'confirm';
+          },
+        },
+      },
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => ({ enabled: true, promo_enabled: true, methods: ['WECHAT'], packages: [] }),
+        checkoutRecharge: async () => ({}),
+        cancelMyRecharge: async id => {
+          cancelCalls.push(id);
+          return cancelImpl(id);
+        },
+        getMyRecharge: async () => {
+          detailCalls += 1;
+          return detailResponse;
+        },
+        getMyRecharges: async () => ({ records: [], total: '0' }),
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: {
+        setInterval: timers.setInterval,
+        clearInterval: timers.clearInterval,
+        setTimeout: timers.setTimeout,
+        clearTimeout: timers.clearTimeout,
+        location: { assign() {} },
+      },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+    },
+    props,
+    (event, val) => {
+      if (event === 'update:modelValue') props.modelValue = val;
+    }
+  );
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  props.modelValue = true;
+  await vue.nextTick();
+  await flushMicrotasks();
+
+  assert.equal(state.canCancelOrder(state.started.value.order), true);
+
+  // 1. 买家点取消确认框 -> 不调用接口
+  confirmShouldReject = true;
+  await state.cancelOrder(state.started.value.order);
+  assert.equal(cancelCalls.length, 0);
+  assert.match(confirmCalls[0], /释放已占用的优惠码/);
+
+  // 2. 确认取消 -> 关单并更新为 CLOSED/CANCELLED（展示为已关闭而非已退款）
+  confirmShouldReject = false;
+  await state.cancelOrder(state.started.value.order);
+  assert.deepEqual(cancelCalls, ['95001']);
+  assert.equal(state.started.value.order.payment_state, 'CLOSED');
+  assert.equal(state.started.value.order.credit_state, 'CANCELLED');
+  assert.equal(state.started.value.instruction, undefined);
+  assert.equal(state.statusLabel(state.started.value.order), '已关闭');
+  assert.equal(state.canCancelOrder(state.started.value.order), false);
+  assert.match(messages.success[0], /优惠码已释放/);
+
+  // 3. 渠道确认已付款返回 48205 -> 提示并自动刷新订单进入已到账同步
+  state.started.value = { order: unpaidOrder };
+  const callsBefore48205 = detailCalls;
+  detailResponse = {
+    order: { ...unpaidOrder, payment_state: 'PAID', credit_state: 'CREDITED' },
+  };
+  cancelImpl = async () => {
+    throw new BladeBusinessError(48205, '订单状态冲突');
+  };
+  await state.cancelOrder(unpaidOrder);
+  await flushMicrotasks();
+  assert.equal(detailCalls, callsBefore48205 + 1);
+  assert.equal(state.started.value.order.credit_state, 'CREDITED');
+  assert.match(messages.info[0], /已完成支付|同步到账/);
+
+  // 4. 模板关键契约核对（买家收银台 & 运营充值订单页）
+  const dialogTpl = read('src/views/commerce/components/recharge-dialog.vue');
+  for (const key of [
+    'commerce.promo.checkout.toggleAdd',
+    'commerce.promo.checkout.recalculating',
+    'commerce.promo.checkout.goToHistoryAction',
+    'commerce.promo.checkout.cancelOrderWithPromoAction',
+    'commerce.promo.checkout.promoCodeSnapshotLabel',
+  ]) {
+    assert.ok(dialogTpl.includes(key), `recharge-dialog 模板应引用 ${key}`);
+  }
+  const adminOrdersTpl = read('src/views/commerce/components/recharge-orders.vue');
+  for (const field of ['promo_code', 'original_amount_fen', 'discount_amount_fen', 'promo_bonus_points']) {
+    assert.ok(adminOrdersTpl.includes(field), `recharge-orders 模板应展示 ${field}`);
+  }
 
   props.modelValue = false;
   await vue.nextTick();
