@@ -246,6 +246,8 @@
       @saved="handleCampaignSaved"
       @conflict="refreshCampaigns"
     />
+
+    <promo-campaign-drawer ref="campaignDrawerRef" @updated="refreshCampaigns" />
   </page-container>
 </template>
 
@@ -278,6 +280,7 @@ import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction, versionConflict } from './adminSupport';
 import CommerceStatusTag from './components/commerce-status-tag.vue';
 import PromoCampaignDialog from './components/promo-campaign-dialog.vue';
+import PromoCampaignDrawer from './components/promo-campaign-drawer.vue';
 import {
   formatMinOrderThreshold,
   formatMinPayableSummary,
@@ -308,6 +311,7 @@ const canView = useCommerceAction('promo:view');
 const canEdit = useCommerceAction('promo:edit');
 
 const campaignDialogRef = ref<InstanceType<typeof PromoCampaignDialog>>();
+const campaignDrawerRef = ref<InstanceType<typeof PromoCampaignDrawer>>();
 const switchSetting = ref<RuntimeSetting | null>(null);
 const switchLoading = ref(false);
 const switchSubmitting = ref(false);
@@ -527,7 +531,12 @@ const handleCampaignSaved = () => {
 };
 
 const buildRowActions = (row: PromoCampaign): ActionDescriptor[] => {
-  const actions: ActionDescriptor[] = [];
+  const actions: ActionDescriptor[] = [
+    {
+      key: 'manage',
+      label: t('commerce.promo.campaign.manageCodesAction'),
+    },
+  ];
   if (canEdit.value && row.campaign_state !== 'ENDED') {
     actions.push({
       key: 'edit',
@@ -615,6 +624,10 @@ const transitionCampaignState = async (
 };
 
 const handleRowAction = (row: PromoCampaign, key: string) => {
+  if (key === 'manage') {
+    campaignDrawerRef.value?.open(row);
+    return;
+  }
   if (key === 'edit') {
     campaignDialogRef.value?.openEdit(row);
     return;
