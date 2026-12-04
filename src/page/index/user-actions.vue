@@ -29,6 +29,11 @@
           <top-lock />
         </div>
       </el-tooltip>
+      <el-tooltip :content="t('desk.inbox.bellTooltip')" :placement="tooltipPlacement">
+        <div class="nav-user-actions__tool">
+          <top-inbox :primary="isPrimaryInboxHost" />
+        </div>
+      </el-tooltip>
       <el-tooltip :content="t('navbar.language')" :placement="tooltipPlacement">
         <div class="nav-user-actions__tool">
           <top-lang />
@@ -119,6 +124,7 @@ import { applyTheme, resolveThemeMode } from '@/utils/theme';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
 import BrandMark from '@/components/brand-mark/main.vue';
+import topInbox from './top/top-inbox.vue';
 import topLang from './top/top-lang.vue';
 import topLock from './top/top-lock.vue';
 import topLogs from './top/top-logs.vue';
@@ -156,6 +162,11 @@ const tooltipPlacement = computed(() => (props.placement === 'sidebar' ? 'top' :
 const dropdownPlacement = computed(() =>
   props.placement === 'sidebar' ? 'top-start' : 'bottom-end'
 );
+const isPrimaryInboxHost = computed(() => {
+  const expectedPlacement: UserActionsPlacement =
+    commonStore.layoutMode === 'side' && !commonStore.isMobile ? 'sidebar' : 'header';
+  return props.placement === expectedPlacement;
+});
 
 const openSearch = () => {
   commonStore.setSearch(true);
