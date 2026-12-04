@@ -15,6 +15,16 @@
       <el-tag :type="deliveryTypeMeta(detail.product.delivery_type).tagType" size="small" effect="light">
         {{ deliveryTypeMeta(detail.product.delivery_type).label }}
       </el-tag>
+      <commerce-status-tag
+        :type="detail.product.refundable ? 'success' : 'warning'"
+        :label="
+          t(
+            detail.product.refundable
+              ? 'commerce.shop.refundableTag'
+              : 'commerce.shop.nonRefundableTag'
+          )
+        "
+      />
       <span v-if="categoryName" class="modal-category-tag">{{ categoryName }}</span>
       <el-button
         v-if="!completedOrder"
@@ -280,6 +290,34 @@
 
             <el-tab-pane name="notice" :label="t('commerce.shop.tabExchangeNotice')">
               <div class="detail-pane">
+                <div
+                  class="notice-refund-banner"
+                  :class="
+                    detail.product.refundable
+                      ? 'notice-refund-banner--ok'
+                      : 'notice-refund-banner--warn'
+                  "
+                >
+                  <commerce-status-tag
+                    :type="detail.product.refundable ? 'success' : 'warning'"
+                    :label="
+                      t(
+                        detail.product.refundable
+                          ? 'commerce.shop.refundableTag'
+                          : 'commerce.shop.nonRefundableTag'
+                      )
+                    "
+                  />
+                  <span class="notice-refund-banner__text">
+                    {{
+                      t(
+                        detail.product.refundable
+                          ? 'commerce.shop.refundableNoticeLine'
+                          : 'commerce.shop.nonRefundableNoticeLine'
+                      )
+                    }}
+                  </span>
+                </div>
                 <ul class="notice-list">
                   <li v-for="(line, idx) in noticeLines" :key="idx" class="notice-list__item">
                     {{ line }}
@@ -470,6 +508,35 @@
               </div>
             </div>
 
+            <div
+              class="checkout-refund-notice"
+              :class="
+                detail.product.refundable
+                  ? 'checkout-refund-notice--ok'
+                  : 'checkout-refund-notice--warn'
+              "
+            >
+              <commerce-status-tag
+                :type="detail.product.refundable ? 'success' : 'warning'"
+                :label="
+                  t(
+                    detail.product.refundable
+                      ? 'commerce.shop.refundableTag'
+                      : 'commerce.shop.nonRefundableTag'
+                  )
+                "
+              />
+              <span class="checkout-refund-notice__text">
+                {{
+                  t(
+                    detail.product.refundable
+                      ? 'commerce.shop.refundableNoticeLine'
+                      : 'commerce.shop.nonRefundableNoticeLine'
+                  )
+                }}
+              </span>
+            </div>
+
             <div v-if="canRedeem && (selected || needsRecovery)" class="checkout-actions">
               <el-button
                 v-if="needsRecovery"
@@ -567,6 +634,7 @@ import {
   resolveSafeCoverUrl,
 } from '../selfServicePresentation';
 import CardUseWorkspace from './card-use-workspace.vue';
+import CommerceStatusTag from './commerce-status-tag.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -1042,6 +1110,38 @@ const handleDownloadCompletedFile = async () => {
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-sm);
   line-height: var(--saber-line-height-normal);
+}
+
+.notice-refund-banner,
+.checkout-refund-notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.notice-refund-banner--warn,
+.checkout-refund-notice--warn {
+  border-color: var(--el-color-warning-light-7);
+  background: var(--el-color-warning-light-9);
+}
+
+.notice-refund-banner--ok,
+.checkout-refund-notice--ok {
+  border-color: var(--el-color-success-light-7);
+  background: var(--el-color-success-light-9);
+}
+
+.notice-refund-banner__text,
+.checkout-refund-notice__text {
+  color: var(--saber-text-primary);
+  flex: 1 1 180px;
 }
 
 .checkout-panel {
