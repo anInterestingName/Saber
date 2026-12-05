@@ -146,7 +146,7 @@
                 />
               </el-tooltip>
             </div>
-            <div v-if="row.delivery_type || (!personal && row.failure_code)" class="order-tags-row">
+            <div class="order-tags-row">
               <el-tag
                 v-if="row.delivery_type"
                 :type="deliveryTypeMeta(row.delivery_type).tagType"
@@ -155,6 +155,16 @@
               >
                 {{ deliveryTypeMeta(row.delivery_type).label }}
               </el-tag>
+              <commerce-status-tag
+                :type="row.refundable ? 'success' : 'warning'"
+                :label="
+                  t(
+                    row.refundable
+                      ? 'commerce.orders.refundableTag'
+                      : 'commerce.orders.nonRefundableTag'
+                  )
+                "
+              />
               <el-tag
                 v-if="!personal && row.failure_code"
                 type="danger"
@@ -381,6 +391,16 @@
               >
                 {{ deliveryTypeMeta(row.delivery_type).label }}
               </el-tag>
+              <commerce-status-tag
+                :type="row.refundable ? 'success' : 'warning'"
+                :label="
+                  t(
+                    row.refundable
+                      ? 'commerce.orders.refundableTag'
+                      : 'commerce.orders.nonRefundableTag'
+                  )
+                "
+              />
               <span>{{ row.sku_name || t('commerce.orders.defaultSku') }}</span>
               <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
             </div>

@@ -56,6 +56,15 @@
       <p v-if="product.description" class="shop-card__desc">{{ product.description }}</p>
     </header>
 
+    <div class="shop-card__policy">
+      <commerce-status-tag
+        :type="product.refundable ? 'success' : 'warning'"
+        :label="
+          t(product.refundable ? 'commerce.shop.refundableTag' : 'commerce.shop.nonRefundableTag')
+        "
+      />
+    </div>
+
     <div v-if="visibleHighlights.length" class="shop-card__highlights">
       <span
         v-for="(tag, idx) in visibleHighlights"
@@ -121,6 +130,7 @@ import {
   remainingPoints,
   resolveSafeCoverUrl,
 } from '../selfServicePresentation';
+import CommerceStatusTag from './commerce-status-tag.vue';
 
 interface SpecRow {
   label: string;
@@ -426,6 +436,13 @@ const handlePrimaryAction = () => {
 .shop-card__highlights {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--saber-space-1);
+}
+
+.shop-card__policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--saber-space-1);
 }
 

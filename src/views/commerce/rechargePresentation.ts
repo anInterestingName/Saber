@@ -6,7 +6,9 @@ import type {
   RechargeCheckout,
   RechargeOrder,
   RechargePackage,
+  RechargeRefundState,
   RechargeTerminal,
+  UserRefundTicket,
 } from '@/api/commerce/payment';
 
 /** 与后端 BE-03 保持一致的单笔充值积分上限（10_000_000_000_000_000）。 */
@@ -457,3 +459,225 @@ export const rechargeRedirect = (checkout?: RechargeCheckout) => {
   }
   return '';
 };
+
+const KNOWN_USER_REFUND_DISABLED_REASONS = new Set([
+  'NOT_PAID',
+  'MERCHANT_REFUND_DISABLED',
+  'USER_REFUND_DISABLED',
+  'WINDOW_EXPIRED',
+  'ACTIVE_REFUND_EXISTS',
+  'REJECTED_LIMIT_REACHED',
+  'CANCEL_LIMIT_REACHED',
+  'ACCOUNT_FROZEN',
+  'CREDIT_PENDING_GRACE',
+]);
+
+/**
+ * 将服务端返回的不可自助退款原因码映射为脱敏后的多语言文案键。
+ */
+export const getUserRefundDisabledReasonKey = (reason?: string | null): string => {
+  const code = (reason ?? '').trim();
+  if (!code) return '';
+  if (KNOWN_USER_REFUND_DISABLED_REASONS.has(code)) {
+    return `commerce.recharge.userDisabledReason.${code}`;
+  }
+  return 'commerce.recharge.userDisabledReason.USER_REFUND_DISABLED';
+};
+
+export type RefundProgressStepStatus = 'finish' | 'process' | 'wait' | 'error';
+
+export interface RefundProgressStep {
+  key: string;
+  labelKey: string;
+  status: RefundProgressStepStatus;
+  timestamp?: string;
+}
+
+const resolveBuyerRefundProgressState = (
+  order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
+): RechargeRefundState | undefined => {
+  if (!order) return undefined;
+  if (order.user_refund_ticket?.state) return order.user_refund_ticket.state;
+  if (order.refund_state && order.refund_state !== 'FAILED') return order.refund_state;
+  if (order.credit_state === 'REFUND_HELD') return 'PENDING';
+  if (order.credit_state === 'CANCELLED') return 'SUCCEEDED';
+  if (order.refund_state === 'FAILED') return 'FAILED';
+  return undefined;
+};
+
+/**
+ * 为买家端构建脱敏的通用退款工单进度轴（绝不暴露内部异常或积分缺口细节）。
+ */
+export const buildUserRefundProgress = (
+  order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
+): RefundProgressStep[] | null => {
+  const state = resolveBuyerRefundProgressState(order);
+  if (!state) return null;
+  const ticket: Partial<UserRefundTicket> | undefined = order?.user_refund_ticket;
+
+  if (state === 'CANCELLED') {
+    return [
+      {
+        key: 'submitted',
+        labelKey: 'commerce.recharge.userRefund.stepSubmitted',
+        status: 'finish',
+        timestamp: ticket?.created_at,
+      },
+      {
+        key: 'cancelled',
+        labelKey: 'commerce.recharge.userRefund.stepCancelled',
+        status: 'finish',
+        timestamp: ticket?.cancelled_at,
+      },
+    ];
+  }
+
+  if (state === 'REJECTED') {
+    return [
+      {
+        key: 'submitted',
+        labelKey: 'commerce.recharge.userRefund.stepSubmitted',
+        status: 'finish',
+        timestamp: ticket?.created_at,
+      },
+      {
+        key: 'reviewing',
+        labelKey: 'commerce.recharge.userRefund.stepReviewing',
+        status: 'finish',
+        timestamp: ticket?.reviewed_at,
+      },
+      {
+        key: 'rejected',
+        labelKey: 'commerce.recharge.userRefund.stepRejected',
+        status: 'error',
+        timestamp: ticket?.reviewed_at,
+      },
+    ];
+  }
+
+  if (state === 'PENDING_REVIEW') {
+    return [
+      {
+        key: 'submitted',
+        labelKey: 'commerce.recharge.userRefund.stepSubmitted',
+        status: 'finish',
+        timestamp: ticket?.created_at,
+      },
+      {
+        key: 'reviewing',
+        labelKey: 'commerce.recharge.userRefund.stepReviewing',
+        status: 'process',
+      },
+      {
+        key: 'processing',
+        labelKey: 'commerce.recharge.userRefund.stepApprovedProcessing',
+        status: 'wait',
+      },
+      {
+        key: 'succeeded',
+        labelKey: 'commerce.recharge.userRefund.stepSucceeded',
+        status: 'wait',
+      },
+    ];
+  }
+
+  if (state === 'SUCCEEDED') {
+    return [
+      {
+        key: 'submitted',
+        labelKey: 'commerce.recharge.userRefund.stepSubmitted',
+        status: 'finish',
+        timestamp: ticket?.created_at,
+      },
+      {
+        key: 'reviewing',
+        labelKey: 'commerce.recharge.userRefund.stepReviewing',
+        status: 'finish',
+        timestamp: ticket?.reviewed_at,
+      },
+      {
+        key: 'processing',
+        labelKey: 'commerce.recharge.userRefund.stepApprovedProcessing',
+        status: 'finish',
+      },
+      {
+        key: 'succeeded',
+        labelKey: 'commerce.recharge.userRefund.stepSucceeded',
+        status: 'finish',
+        timestamp: ticket?.refunded_at,
+      },
+    ];
+  }
+
+  if (state === 'FAILED') {
+    return [
+      {
+        key: 'submitted',
+        labelKey: 'commerce.recharge.userRefund.stepSubmitted',
+        status: 'finish',
+        timestamp: ticket?.created_at,
+      },
+      {
+        key: 'reviewing',
+        labelKey: 'commerce.recharge.userRefund.stepReviewing',
+        status: 'finish',
+        timestamp: ticket?.reviewed_at,
+      },
+      {
+        key: 'processing',
+        labelKey: 'commerce.recharge.userRefund.stepApprovedProcessing',
+        status: 'finish',
+      },
+      {
+        key: 'failed',
+        labelKey: 'commerce.recharge.status.refund-FAILED',
+        status: 'error',
+      },
+    ];
+  }
+
+  return [
+    {
+      key: 'submitted',
+      labelKey: 'commerce.recharge.userRefund.stepSubmitted',
+      status: 'finish',
+      timestamp: ticket?.created_at,
+    },
+    {
+      key: 'reviewing',
+      labelKey: 'commerce.recharge.userRefund.stepReviewing',
+      status: 'finish',
+      timestamp: ticket?.reviewed_at,
+    },
+    {
+      key: 'processing',
+      labelKey: 'commerce.recharge.userRefund.stepApprovedProcessing',
+      status: 'process',
+    },
+    {
+      key: 'succeeded',
+      labelKey: 'commerce.recharge.userRefund.stepSucceeded',
+      status: 'wait',
+    },
+  ];
+};
+
+/**
+ * 仅当存在处于 PENDING_REVIEW 的有效工单时允许买家撤销。
+ */
+export const canCancelUserRefundTicket = (
+  order?: Pick<RechargeOrder, 'user_refund_ticket'> | null
+): boolean =>
+  Boolean(
+    order?.user_refund_ticket &&
+      order.user_refund_ticket.state === 'PENDING_REVIEW' &&
+      order.user_refund_ticket.id &&
+      order.user_refund_ticket.revision
+  );
+
+/**
+ * 仅在已到账且未进入任何退款工单流程时展示常规到账成功横幅。
+ */
+export const isUserRechargeCreditedView = (
+  order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
+): boolean => Boolean(order && order.credit_state === 'CREDITED' && !buildUserRefundProgress(order));

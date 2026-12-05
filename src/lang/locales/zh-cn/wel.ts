@@ -71,6 +71,15 @@ export default {
       noRecentOrders: '暂无兑换订单',
       noticesTitle: '最新公告',
       noticeTag: '公告',
+      inbox: {
+        title: '我的待办与消息',
+        pendingBadge: '{count} 项待处理',
+        unreadBadge: '{count} 未读',
+        empty: '暂无待办或个人消息',
+        openCenter: '打开消息中心',
+        goToHandle: '立即处理',
+        viewResult: '查看详情',
+      },
     },
   },
 };

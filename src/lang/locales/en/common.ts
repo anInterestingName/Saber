@@ -181,6 +181,8 @@ export default {
     },
     noticeRealtime: {
       updatedTitle: 'Notice Updated',
+      inboxMessageTitle: 'New Inbox Message',
+      inboxClickHint: 'Click to open',
       off: 'Live notifications are off; you can refresh the notice list.',
       connecting: 'Connecting to live notifications',
       online: 'Live notifications connected',

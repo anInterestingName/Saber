@@ -1,0 +1,329 @@
+<template>
+  <search-panel
+    :model="filters"
+    label-width="auto"
+    :loading="loading"
+    @search="searchReviews"
+    @reset="resetSearch"
+  >
+    <el-col :xs="24" :sm="12" :md="6">
+      <el-form-item :label="t('commerce.recharge.review.stateFilter')">
+        <el-select v-model="filters.state">
+          <el-option value="" :label="t('commerce.recharge.review.allStates')" />
+          <el-option
+            v-for="item in refundStates"
+            :key="item"
+            :value="item"
+            :label="t(`commerce.recharge.status.refund-${item}`)"
+          />
+        </el-select>
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :sm="12" :md="6">
+      <el-form-item :label="t('commerce.recharge.review.initiatorFilter')">
+        <el-select v-model="filters.initiator_type" clearable :value-on-clear="''">
+          <el-option value="" :label="t('commerce.recharge.review.allInitiators')" />
+          <el-option value="USER" :label="t('commerce.recharge.review.initiatorUser')" />
+          <el-option value="ADMIN" :label="t('commerce.recharge.review.initiatorAdmin')" />
+        </el-select>
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :sm="12" :md="6">
+      <el-form-item :label="t('commerce.recharge.buyerId')">
+        <el-input v-model.trim="filters.buyer_id" maxlength="19" clearable />
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :sm="12" :md="6">
+      <el-form-item :label="t('commerce.recharge.merchantOrderNo')">
+        <el-input v-model.trim="filters.merchant_order_no" maxlength="32" clearable />
+      </el-form-item>
+    </el-col>
+  </search-panel>
+
+  <list-panel :title="t('commerce.recharge.review.listTitle')">
+    <el-table
+      v-loading="loading"
+      :data="data"
+      :row-key="(row: RefundReviewRecord) => row.refund.id"
+    >
+      <el-table-column :label="t('commerce.recharge.refundNo')" min-width="185">
+        <template #default="{ row }">
+          <div class="refund-review-cell">
+            <el-button
+              type="primary"
+              link
+              class="saber-mono"
+              @click="openReview(row.refund.id)"
+            >
+              {{ row.refund.merchant_refund_no }}
+            </el-button>
+            <span class="refund-review-cell__sub saber-mono">{{ row.refund.id }}</span>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.recharge.buyerId')" min-width="145">
+        <template #default="{ row }">
+          <span class="saber-mono">{{ row.recharge.buyer_id }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.recharge.merchantOrderNo')" min-width="185">
+        <template #default="{ row }">
+          <div class="refund-review-cell">
+            <span class="saber-mono">{{ row.recharge.merchant_order_no }}</span>
+            <span class="refund-review-cell__sub">{{ row.recharge.order.package_name }}</span>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.payment.price')" min-width="140">
+        <template #default="{ row }">
+          <div class="refund-review-cell">
+            <span class="saber-mono">{{ formatRechargeMoney(row.refund.amount_fen) }}</span>
+            <span class="refund-review-cell__sub saber-mono">
+              {{ formatPoints(row.recharge.order.points) }} {{ t('commerce.common.pointsUnit') }}
+            </span>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.recharge.review.initiatorFilter')" min-width="175">
+        <template #default="{ row }">
+          <div class="refund-review-tags">
+            <el-tag
+              size="small"
+              :type="row.refund.initiator_type === 'USER' ? 'primary' : 'info'"
+              effect="light"
+            >
+              {{
+                t(
+                  row.refund.initiator_type === 'USER'
+                    ? 'commerce.recharge.review.initiatorUser'
+                    : 'commerce.recharge.review.initiatorAdmin'
+                )
+              }}
+            </el-tag>
+            <el-tag size="small" :type="holdModeTagType(row.refund.hold_mode)" effect="plain">
+              {{ holdModeLabel(row.refund.hold_mode) }}
+            </el-tag>
+          </div>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('common.status')" min-width="135">
+        <template #default="{ row }">
+          <commerce-status-tag
+            :type="refundStateTagType(row.refund.state)"
+            :label="t(`commerce.recharge.status.refund-${row.refund.state}`)"
+          />
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('commerce.recharge.review.createdAtLabel')" min-width="175">
+        <template #default="{ row }">
+          <span class="saber-mono">{{ formatDateTime(row.refund.created_at) }}</span>
+        </template>
+      </el-table-column>
+
+      <el-table-column :label="t('common.actions')" width="110" fixed="right" align="center">
+        <template #default="{ row }">
+          <row-actions
+            :actions="getRowActions(row as RefundReviewRecord)"
+            :max-inline="1"
+            @action="() => openReview(row.refund.id)"
+          />
+        </template>
+      </el-table-column>
+    </el-table>
+
+    <template v-if="page.total > page.pageSize || page.currentPage > 1" #footer>
+      <list-pagination
+        :current-page="page.currentPage"
+        :page-size="page.pageSize"
+        :total="page.total"
+        @change="paginate"
+      />
+    </template>
+  </list-panel>
+
+  <refund-review-drawer
+    v-model="drawerVisible"
+    :refund-id="activeRefundId"
+    :can-decide="canDecide"
+    @updated="handleUpdated"
+    @close="handleDrawerClose"
+  />
+</template>
+
+<script setup lang="ts">
+import { onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import type { TagProps } from 'element-plus';
+import {
+  listRefundReviews,
+  type RechargeRefundState,
+  type RefundHoldMode,
+  type RefundReviewQuery,
+  type RefundReviewRecord,
+} from '@/api/commerce/payment';
+import ListPagination from '@/components/list-pagination/main.vue';
+import ListPanel from '@/components/list-panel/main.vue';
+import RowActions from '@/components/row-actions/main.vue';
+import SearchPanel from '@/components/search-panel/main.vue';
+import { usePagedList } from '@/composables/usePagedList';
+import type { PaginationChange } from '@/types/list';
+import { formatRechargeMoney } from '../rechargePresentation';
+import { formatDateTime, formatPoints } from '../selfServicePresentation';
+import CommerceStatusTag from './commerce-status-tag.vue';
+import RefundReviewDrawer from './refund-review-drawer.vue';
+
+const props = withDefaults(
+  defineProps<{
+    canDecide?: boolean;
+  }>(),
+  {
+    canDecide: false,
+  }
+);
+
+const emit = defineEmits<{
+  'update:loading': [loading: boolean];
+  'update:pending-count': [count: number];
+  'drawer-close': [];
+}>();
+
+const { t } = useI18n();
+
+const refundStates: RechargeRefundState[] = [
+  'PENDING_REVIEW',
+  'PENDING',
+  'SUCCEEDED',
+  'REJECTED',
+  'CANCELLED',
+  'NEEDS_REVIEW',
+  'UNKNOWN',
+  'RESTORE_PENDING',
+  'FAILED',
+];
+
+const emptyFilters = (): RefundReviewQuery => ({
+  state: 'PENDING_REVIEW',
+  initiator_type: '',
+  buyer_id: '',
+  merchant_order_no: '',
+});
+
+const filters = ref<RefundReviewQuery>(emptyFilters());
+
+const sanitizeQuery = (input: RefundReviewQuery): RefundReviewQuery => ({
+  state: input.state || '',
+  initiator_type: input.initiator_type || '',
+  buyer_id: (input.buyer_id || '').trim(),
+  merchant_order_no: (input.merchant_order_no || '').trim(),
+});
+
+const { data, page, loading, load, search, reset, changePage, changeSize } = usePagedList({
+  fetcher: (current, size, query) => listRefundReviews(current, size, sanitizeQuery(query)),
+  createInitialQuery: emptyFilters,
+  resolveResponse: response => {
+    emit('update:pending-count', Number(response.pending_count ?? 0));
+    return {
+      records: response.records ?? [],
+      total: Number(response.total ?? 0),
+    };
+  },
+});
+
+const searchReviews = () => search(sanitizeQuery(filters.value));
+const resetSearch = () => {
+  filters.value = emptyFilters();
+  return reset();
+};
+const paginate = ({ currentPage, pageSize }: PaginationChange) =>
+  pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
+
+const holdModeLabel = (mode: RefundHoldMode) => {
+  if (mode === 'POINTS') return t('commerce.recharge.review.holdModePoints');
+  if (mode === 'CREDIT_PAUSE') return t('commerce.recharge.review.holdModeCreditPause');
+  return t('commerce.recharge.review.holdModeNone');
+};
+
+const holdModeTagType = (mode: RefundHoldMode): TagProps['type'] => {
+  if (mode === 'POINTS') return 'success';
+  if (mode === 'CREDIT_PAUSE') return 'primary';
+  return 'warning';
+};
+
+const refundStateTagType = (state: RechargeRefundState): TagProps['type'] => {
+  if (state === 'SUCCEEDED') return 'success';
+  if (state === 'PENDING_REVIEW' || state === 'NEEDS_REVIEW') return 'warning';
+  if (state === 'PENDING' || state === 'UNKNOWN' || state === 'RESTORE_PENDING') return 'primary';
+  if (state === 'CANCELLED') return 'info';
+  return 'danger';
+};
+
+const getRowActions = (row: RefundReviewRecord) => [
+  {
+    key: 'review',
+    label:
+      row.refund.state === 'PENDING_REVIEW' && props.canDecide
+        ? t('commerce.recharge.review.reviewAction')
+        : t('commerce.orders.viewDetails'),
+  },
+];
+
+const drawerVisible = ref(false);
+const activeRefundId = ref('');
+
+const openReview = (id: string) => {
+  const normalized = id.trim();
+  if (!normalized) return;
+  activeRefundId.value = normalized;
+  drawerVisible.value = true;
+};
+
+const handleUpdated = () => {
+  void load();
+};
+
+const handleDrawerClose = () => {
+  emit('drawer-close');
+};
+
+watch(loading, value => emit('update:loading', value), { immediate: true });
+
+onMounted(() => {
+  void load();
+});
+
+defineExpose({
+  refresh: load,
+  openReview,
+  loading,
+});
+</script>
+
+<style scoped lang="scss">
+.refund-review-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.refund-review-cell__sub {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.refund-review-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+</style>

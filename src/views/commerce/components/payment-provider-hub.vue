@@ -460,17 +460,38 @@ const merchantCapabilityItems = (merchant: PaymentMerchant): CapabilityPill[] =>
       ? t(cap.mobile ? 'commerce.payment.capability.h5' : 'commerce.payment.delivery.mobileDisabled')
       : t('commerce.payment.capability.h5');
 
+  const refundCapability = (() => {
+    if (!cap.refund) {
+      return {
+        label: t('commerce.payment.capability.refundUnsupported'),
+        active: false,
+      };
+    }
+    if (!merchant.allow_refund) {
+      return {
+        label: t('commerce.payment.capability.refundDisabled'),
+        active: false,
+      };
+    }
+    if (merchant.allow_user_refund) {
+      return {
+        label: t('commerce.payment.capability.refundAdminAndUser'),
+        active: true,
+      };
+    }
+    return {
+      label: t('commerce.payment.capability.refundAdminOnly'),
+      active: true,
+    };
+  })();
+
   return [
     { key: 'pc', label: t('commerce.payment.capability.pc'), active: cap.desktop },
     { key: 'h5', label: mobileLabel, active: cap.mobile },
     {
       key: 'refund',
-      label: t(
-        cap.refund
-          ? 'commerce.payment.capability.refund'
-          : 'commerce.payment.capability.refundUnsupported'
-      ),
-      active: cap.refund,
+      label: refundCapability.label,
+      active: refundCapability.active,
     },
     {
       key: 'reconcile',

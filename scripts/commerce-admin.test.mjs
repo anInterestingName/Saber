@@ -5318,3 +5318,386 @@ test('商品卡片售罄与不可兑态渲染中性提示而不误显积分充�
   assert.equal(availableCard.state.projected.value, '430');
   assert.equal(availableCard.state.ctaMeta.value.disabled, false);
 });
+
+test('orders.vue 第三页签退款审核权限、pending_count 角标与 ?tab=refund-review&refund_id 深链联动', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  const route = vue.reactive({ query: { tab: 'refund-review', refund_id: '9001' } });
+  const replaced = [];
+  const opened = [];
+  const listCalls = [];
+  const { state } = mountSfc(
+    'src/views/commerce/orders.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      'vue-router': {
+        useRoute: () => route,
+        useRouter: () => ({
+          push() {},
+          replace: arg => {
+            replaced.push(arg);
+            route.query = { ...arg.query };
+          },
+        }),
+      },
+      '@/store/user': {
+        useUserStore: () => ({
+          permission: { 'commerce:payment:recharge:view': true, 'commerce:payment:refund': true },
+          isAdmin: false,
+        }),
+      },
+      '@/api/commerce/payment': {
+        listRefundReviews: async (...args) => {
+          listCalls.push(args);
+          return { records: [], total: '0', pending_count: 3 };
+        },
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      './rechargePresentation': rechargePresentation,
+    },
+    { runMounted: true }
+  );
+
+  assert.equal(state.canViewRefundReview.value, true);
+  assert.equal(state.orderKind.value, 'refund-review');
+  assert.equal(state.pendingOpenRefundId.value, '9001');
+  assert.equal(listCalls.length, 0);
+
+  state.refundReviewListRef.value = {
+    openReview: id => opened.push(id),
+    refresh: async () => {},
+  };
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(opened, ['9001']);
+
+  // 同页面再次点击另一条通知，query.refund_id 变化自动触发打开
+  route.query = { tab: 'refund-review', refund_id: '9002' };
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(opened, ['9001', '9002']);
+
+  // 关闭抽屉清理 refund_id，保留 tab
+  state.handleReviewDrawerClose();
+  assert.equal(replaced.length, 1);
+  assert.equal(route.query.refund_id, undefined);
+  assert.equal(route.query.tab, 'refund-review');
+});
+
+test('refund-review-list.vue 默认 PENDING_REVIEW 筛选、重置与 pending_count 更新', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  const calls = [];
+  const { state, emitted, exposed } = mountSfc(
+    'src/views/commerce/components/refund-review-list.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      '@/api/commerce/payment': {
+        listRefundReviews: async (current, size, query) => {
+          calls.push({ current, size, ...query });
+          return { records: [], total: '0', current, size, pending_count: 4 };
+        },
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      '../selfServicePresentation': {
+        ...selfServicePresentation,
+        formatDateTime: value => (value ? String(value) : '—'),
+      },
+    },
+    { runMounted: true }
+  );
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].state, 'PENDING_REVIEW');
+  assert.deepEqual(
+    emitted.filter(item => item.event === 'update:pending-count').map(item => item.args[0]),
+    [4]
+  );
+
+  state.filters.value.state = '';
+  state.filters.value.initiator_type = 'USER';
+  state.filters.value.buyer_id = ' 1001 ';
+  await state.searchReviews();
+  assert.equal(calls[1].state, '');
+  assert.equal(calls[1].initiator_type, 'USER');
+  assert.equal(calls[1].buyer_id, '1001');
+
+  await state.resetSearch();
+  assert.equal(calls[2].state, 'PENDING_REVIEW');
+  assert.equal(calls[2].buyer_id, '');
+
+  exposed.openReview('777');
+  assert.equal(state.drawerVisible.value, true);
+  assert.equal(state.activeRefundId.value, '777');
+});
+
+test('refund-review-drawer.vue 一屏抽屉：余额不足/冻结硬禁用通过、消费留痕与 48232 并发刷新', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  const warnings = [];
+  const successes = [];
+  let ctxResponse = {
+    refund: {
+      id: '5001',
+      recharge_id: '3001',
+      state: 'PENDING_REVIEW',
+      amount_fen: '1000',
+      held_points: '0',
+      merchant_refund_no: 'R5001',
+      initiator_type: 'USER',
+      hold_mode: 'NONE',
+      revision: '1',
+      reason: '买错了',
+      created_at: '2026-12-05T00:00:00Z',
+    },
+    recharge: {
+      order: {
+        id: '3001',
+        package_name: '1000积分',
+        amount_fen: '1000',
+        currency: 'CNY',
+        points: '1000',
+        method: 'WECHAT',
+        payment_state: 'PAID',
+        credit_state: 'CREDITED',
+        created_at: '2026-12-05T00:00:00Z',
+        expires_at: '2026-12-05T00:30:00Z',
+        paid_at: '2026-12-05T00:01:00Z',
+        pricing_mode: 'PACKAGE',
+        bonus_points: '0',
+        user_refundable: false,
+      },
+      buyer_id: '2001',
+      merchant_id: '1001',
+      channel: 'WECHAT',
+      merchant_order_no: 'M3001',
+      refunds: [],
+      merchant_allow_refund: true,
+      merchant_allow_user_refund: true,
+    },
+    account: {
+      account_status: 1,
+      available_points: '300',
+      required_points: '1000',
+      held_points: '0',
+      shortfall_points: '700',
+    },
+    post_paid_orders: [
+      {
+        order_id: '4001',
+        order_no: 'ORD-4001',
+        product_name: '卡密商品',
+        sku_name: '默认',
+        delivery_type: 'CARD',
+        quantity: 1,
+        total_points: '700',
+        completed_time: '2026-12-05T00:02:00Z',
+        settlement_status: 'SETTLED',
+        fulfillment_status: 'DELIVERED',
+        refundable: false,
+        first_viewed_at: '2026-12-05T00:03:00Z',
+        viewed_card_count: 1,
+        download_count: 0,
+        entitlement_status: 0,
+      },
+    ],
+  };
+
+  let approveCalls = 0;
+  let rejectCalls = 0;
+  let throwConflictOnApprove = false;
+
+  const { state, exposed, emitted } = mountSfc(
+    'src/views/commerce/components/refund-review-drawer.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      'element-plus': {
+        ElMessage: {
+          warning: msg => warnings.push(msg),
+          success: msg => successes.push(msg),
+          error() {},
+        },
+        ElMessageBox: { confirm: async () => 'confirm' },
+      },
+      '@/api/commerce/payment': {
+        getRefundReviewContext: async () => JSON.parse(JSON.stringify(ctxResponse)),
+        approveRefundReview: async () => {
+          approveCalls += 1;
+          if (throwConflictOnApprove) {
+            throw new BladeBusinessError(48232, '该退款申请已被处理');
+          }
+          return { ...ctxResponse.refund, state: 'PENDING', revision: '2' };
+        },
+        rejectRefundReview: async payload => {
+          rejectCalls += 1;
+          return { ...ctxResponse.refund, state: 'REJECTED', revision: '2', review_note: payload.reason };
+        },
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      '../selfServicePresentation': {
+        ...selfServicePresentation,
+        formatDateTime: value => (value ? String(value) : '—'),
+      },
+    },
+    {
+      props: {
+        modelValue: true,
+        refundId: '5001',
+        canDecide: true,
+      },
+    }
+  );
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  // 1. hold_mode=NONE 且余额不足 -> 硬禁用通过并提示 700 缺口
+  assert.match(exposed.approveBlockedReason.value, /700/);
+  await exposed.handleApprove();
+  assert.equal(approveCalls, 0);
+
+  // 消费留痕标注
+  const cardTrace = state.consumptionTraceMeta(ctxResponse.post_paid_orders[0]);
+  assert.equal(cardTrace.tagType, 'danger');
+  assert.match(cardTrace.label, /已查看卡密/);
+
+  // 2. hold_mode=NONE 且账户冻结 -> 硬禁用通过
+  ctxResponse.account = {
+    account_status: 2,
+    available_points: '1000',
+    required_points: '1000',
+    held_points: '0',
+    shortfall_points: '0',
+  };
+  await exposed.reloadContext();
+  assert.equal(exposed.approveBlockedReason.value, t('commerce.recharge.review.accountFrozenAlert'));
+
+  // 3. hold_mode=POINTS 已占分 -> 不再因 available_points < required_points 阻塞，且支持审批与 48232 并发刷新
+  ctxResponse.refund.hold_mode = 'POINTS';
+  ctxResponse.account = {
+    account_status: 1,
+    available_points: '0',
+    required_points: '1000',
+    held_points: '1000',
+    shortfall_points: '0',
+  };
+  await exposed.reloadContext();
+  assert.equal(exposed.approveBlockedReason.value, '');
+
+  throwConflictOnApprove = true;
+  ctxResponse.refund.state = 'REJECTED';
+  ctxResponse.refund.revision = '2';
+  await exposed.handleApprove();
+  assert.equal(approveCalls, 1);
+  assert.equal(warnings[0], t('commerce.recharge.review.conflictRefreshed'));
+  assert.equal(exposed.context.value.refund.state, 'REJECTED');
+  assert.ok(emitted.some(item => item.event === 'updated'));
+
+  // 4. 驳回必填校验与提交
+  ctxResponse.refund.state = 'PENDING_REVIEW';
+  ctxResponse.refund.revision = '1';
+  await exposed.reloadContext();
+  exposed.openRejectDialog();
+  exposed.rejectFormRef.value = { validate: async () => true, clearValidate() {} };
+  exposed.rejectDraft.value.reason = '卡密已查看，拒绝退款';
+  await exposed.submitReject();
+  assert.equal(rejectCalls, 1);
+  assert.equal(exposed.rejectDialogOpen.value, false);
+  assert.equal(successes.at(-1), t('commerce.recharge.review.rejectSuccess'));
+});
+
+test('recharge-orders.vue 按服务端 refund_block_reason 区分 EPAY_UNSUPPORTED 与 MERCHANT_DISABLED', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  let detailResponse = {
+    order: {
+      id: '301',
+      package_name: '100积分',
+      amount_fen: '100',
+      currency: 'CNY',
+      points: '100',
+      method: 'ALIPAY',
+      payment_state: 'PAID',
+      credit_state: 'CREDITED',
+      created_at: '2026-12-05T00:00:00Z',
+      expires_at: '2026-12-05T00:30:00Z',
+      pricing_mode: 'PACKAGE',
+      bonus_points: '0',
+      user_refundable: false,
+    },
+    buyer_id: '101',
+    merchant_id: '201',
+    channel: 'EPAY',
+    merchant_order_no: 'MEPAY1',
+    refunds: [],
+    merchant_allow_refund: false,
+    merchant_allow_user_refund: false,
+    refund_block_reason: 'EPAY_UNSUPPORTED',
+  };
+
+  const { state } = mountSfc(
+    'src/views/commerce/components/recharge-orders.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      '@/store/user': {
+        useUserStore: () => ({
+          permission: { 'commerce:payment:refund': true },
+          isAdmin: false,
+        }),
+      },
+      '@/api/commerce/payment': {
+        getAdminRecharges: emptyPage,
+        getAdminRecharge: async () => detailResponse,
+        refundRecharge: async () => ({}),
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      '../selfServicePresentation': {
+        ...selfServicePresentation,
+        formatDateTime: value => (value ? String(value) : '—'),
+      },
+    },
+    { runMounted: false }
+  );
+
+  await state.loadOrder('301');
+  assert.equal(state.isRefundBlocked.value, true);
+  assert.equal(state.canSubmitRefund.value, false);
+  assert.equal(state.refundBlockMessage.value, t('commerce.recharge.blockReason.EPAY_UNSUPPORTED'));
+
+  detailResponse = {
+    ...detailResponse,
+    channel: 'WECHAT',
+    merchant_allow_refund: false,
+    refund_block_reason: 'MERCHANT_DISABLED',
+  };
+  await state.loadOrder('302');
+  assert.equal(state.isRefundBlocked.value, true);
+  assert.equal(state.canSubmitRefund.value, false);
+  assert.equal(
+    state.refundBlockMessage.value,
+    t('commerce.recharge.blockReason.MERCHANT_DISABLED')
+  );
+
+  detailResponse = {
+    ...detailResponse,
+    channel: 'WECHAT',
+    merchant_allow_refund: true,
+    refund_block_reason: '',
+  };
+  await state.loadOrder('303');
+  assert.equal(state.isRefundBlocked.value, false);
+  assert.equal(state.canSubmitRefund.value, true);
+});

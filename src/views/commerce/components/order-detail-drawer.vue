@@ -11,6 +11,10 @@
   >
     <template v-if="detail" #status>
       <commerce-status-tag :type="statusMeta.tagType" :label="statusMeta.label" />
+      <commerce-status-tag
+        :type="isRefundable ? 'success' : 'warning'"
+        :label="t(isRefundable ? 'commerce.orders.refundableTag' : 'commerce.orders.nonRefundableTag')"
+      />
     </template>
 
     <template v-if="detail">
@@ -73,6 +77,12 @@
             <el-tag :type="deliveryMeta.tagType" size="small" effect="plain">
               {{ deliveryMeta.label }}
             </el-tag>
+            <commerce-status-tag
+              :type="isRefundable ? 'success' : 'warning'"
+              :label="
+                t(isRefundable ? 'commerce.orders.refundableTag' : 'commerce.orders.nonRefundableTag')
+              "
+            />
           </div>
           <div class="order-summary-card__meta">
             <span>{{ detail.item.sku_name }}</span>
@@ -268,6 +278,40 @@
           :value="formatDateTime(detail.order.completed_time)"
           mono
         />
+        <field-value :label="t('commerce.orders.refundableLabel')">
+          <commerce-status-tag
+            :type="isRefundable ? 'success' : 'warning'"
+            :label="
+              t(isRefundable ? 'commerce.orders.refundableTag' : 'commerce.orders.nonRefundableTag')
+            "
+          />
+        </field-value>
+        <field-value
+          v-if="detail.item.delivery_type === 'CARD'"
+          :label="t('commerce.orders.firstViewedAt')"
+          :value="
+            detail.first_viewed_at
+              ? formatDateTime(detail.first_viewed_at)
+              : t('commerce.orders.unviewedYet')
+          "
+          :mono="Boolean(detail.first_viewed_at)"
+        />
+        <field-value
+          v-if="detail.item.delivery_type === 'FILE'"
+          :label="t('commerce.orders.firstDownloadedAt')"
+          :value="
+            detail.first_downloaded_at
+              ? formatDateTime(detail.first_downloaded_at)
+              : t('commerce.orders.undownloadedYet')
+          "
+          :mono="Boolean(detail.first_downloaded_at)"
+        />
+        <field-value
+          v-if="detail.item.delivery_type === 'FILE'"
+          :label="t('commerce.orders.downloadCount')"
+          :value="t('commerce.orders.downloadCountValue', { count: detail.download_count ?? 0 })"
+          mono
+        />
         <field-value
           v-if="!personal"
           :label="t('commerce.orders.buyer')"
@@ -424,6 +468,9 @@ const statusMeta = computed(() =>
   orderFulfillmentMeta(detail.value?.order, props.personal)
 );
 const refundMeta = computed(() => settlementRefundMeta(detail.value?.order.settlement_status));
+const isRefundable = computed(() =>
+  Boolean(detail.value?.item.refundable ?? detail.value?.order.refundable)
+);
 const settlementLabel = computed(() => refundMeta.value?.label ?? t('commerce.orders.pointsSettled'));
 const deliveryMeta = computed(() => deliveryTypeMeta(detail.value?.item.delivery_type));
 const cardDrawerProgress = computed(() =>

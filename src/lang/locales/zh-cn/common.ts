@@ -179,6 +179,8 @@ export default {
     },
     noticeRealtime: {
       updatedTitle: '公告已更新',
+      inboxMessageTitle: '收到新消息',
+      inboxClickHint: '点击查看详情',
       off: '实时通知已关闭，可查询公告列表',
       connecting: '正在连接实时通知',
       online: '实时通知已连接',

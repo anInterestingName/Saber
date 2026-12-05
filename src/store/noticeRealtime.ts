@@ -3,6 +3,11 @@ import { defineStore } from 'pinia';
 import { BladeBusinessError } from '@/axios';
 import { openNoticeStream } from '@/api/desk/noticeStream';
 import { t } from '@/lang';
+import {
+  useInboxStore,
+  type InboxRealtimeMessage,
+  type InboxRealtimeResolved,
+} from '@/store/inbox';
 import { consumeNoticeFrames, noticeRetryDelay } from '@/utils/noticeStream';
 import { getAuthSession, subscribeAuthSession } from '@/utils/session';
 
@@ -82,9 +87,58 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
           }
           if (frame.event === 'resync') {
             ++revision.value;
+            void useInboxStore().fetchSummary(true);
             return;
           }
-          if (frame.event !== 'notice.published' || (frame.id && seen.has(frame.id))) return;
+          if (frame.id && seen.has(frame.id)) return;
+          const recordFrameId = () => {
+            if (!frame.id) return;
+            seen.add(frame.id);
+            if (seen.size > 256) seen.delete(seen.values().next().value);
+          };
+          if (frame.event === 'inbox.message') {
+            try {
+              const item: InboxRealtimeMessage = JSON.parse(frame.data);
+              if (
+                !item ||
+                typeof item !== 'object' ||
+                item.tenant_id !== session.tenantId ||
+                typeof item.title !== 'string' ||
+                typeof item.event_type !== 'string' ||
+                typeof item.biz_type !== 'string' ||
+                typeof item.biz_id !== 'string'
+              ) {
+                return;
+              }
+              recordFrameId();
+              useInboxStore().handleRealtimeMessage(item);
+              ++revision.value;
+            } catch {
+              /* 无效帧丢弃，不渲染原始内容 */
+            }
+            return;
+          }
+          if (frame.event === 'inbox.resolved') {
+            try {
+              const item: InboxRealtimeResolved = JSON.parse(frame.data);
+              if (
+                !item ||
+                typeof item !== 'object' ||
+                item.tenant_id !== session.tenantId ||
+                typeof item.biz_type !== 'string' ||
+                typeof item.biz_id !== 'string'
+              ) {
+                return;
+              }
+              recordFrameId();
+              useInboxStore().handleRealtimeResolved(item);
+              ++revision.value;
+            } catch {
+              /* 无效帧丢弃，不渲染原始内容 */
+            }
+            return;
+          }
+          if (frame.event !== 'notice.published') return;
           try {
             const item: PublishedNotice = JSON.parse(frame.data);
             if (
@@ -93,10 +147,7 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
               item.tenant_id !== session.tenantId
             )
               return;
-            if (frame.id) {
-              seen.add(frame.id);
-              if (seen.size > 256) seen.delete(seen.values().next().value);
-            }
+            recordFrameId();
             latest.value = item;
             ++revision.value;
           } catch {
@@ -132,6 +183,7 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
   };
   const setEnabled = (value: boolean) => {
     enabled.value = value;
+    useInboxStore().start();
     retry();
   };
   const start = () => {
@@ -152,6 +204,7 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
       }
       retry();
     });
+    useInboxStore().start();
     retry();
   };
   const stop = () => {

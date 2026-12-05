@@ -219,6 +219,23 @@
               <div class="field-hint">{{ t('commerce.product.directRedeemUrlHint') }}</div>
             </el-form-item>
 
+            <el-form-item :label="t('commerce.product.refundableLabel')" class="form-field--full">
+              <div class="refundable-switch-row">
+                <el-switch v-model="draft.refundable" />
+                <commerce-status-tag
+                  :type="draft.refundable ? 'success' : 'warning'"
+                  :label="
+                    t(
+                      draft.refundable
+                        ? 'commerce.product.refundableTag'
+                        : 'commerce.product.nonRefundableTag'
+                    )
+                  "
+                />
+                <span class="field-hint">{{ t('commerce.product.refundableHint') }}</span>
+              </div>
+            </el-form-item>
+
             <div class="form-field--full advanced-box">
               <el-collapse v-model="advancedOpen">
                 <el-collapse-item
@@ -542,6 +559,7 @@ interface OneStopDraft {
   exchange_notice: string;
   redeem_url: string;
   usage_guide: string;
+  refundable: boolean;
   skus: SkuEditorDraft[];
 }
 
@@ -620,6 +638,7 @@ const blankDraft = (): OneStopDraft => ({
   exchange_notice: '',
   redeem_url: '',
   usage_guide: '',
+  refundable: false,
   skus: [blankSkuDraft()],
 });
 
@@ -1191,6 +1210,7 @@ const loadEditorData = async () => {
       exchange_notice: product.exchange_notice ?? '',
       redeem_url: product.redeem_url ?? '',
       usage_guide: product.usage_guide ?? '',
+      refundable: Boolean(product.refundable),
       skus: mappedSkus,
     };
     coverPreviewUrl.value = product.cover_url ?? '';
@@ -1396,6 +1416,7 @@ const submitOneStop = async (publish: boolean) => {
       usage_button_text: '',
       redeem_url: isCard ? draft.value.redeem_url.trim() : '',
       usage_guide: draft.value.usage_guide.trim(),
+      refundable: Boolean(draft.value.refundable),
       skus: skusPayload,
       ...(draft.value.id && removedSkus.value.length > 0
         ? {
@@ -1540,6 +1561,13 @@ defineExpose({
 
 .form-field--full {
   grid-column: 1 / -1;
+}
+
+.refundable-switch-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .delivery-picker {

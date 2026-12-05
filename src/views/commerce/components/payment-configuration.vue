@@ -861,6 +861,8 @@ const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnable
   }
   togglingMerchantId.value = merchant.id;
   try {
+    const allowRefund = merchant.channel !== 'EPAY' && Boolean(merchant.allow_refund);
+    const allowUserRefund = allowRefund && Boolean(merchant.allow_user_refund);
     const saved = await savePaymentMerchant({
       id: merchant.id,
       channel: merchant.channel,
@@ -870,6 +872,8 @@ const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnable
       notify_url: merchant.notify_url ?? '',
       name: merchant.name,
       enabled: nextEnabled,
+      allow_refund: allowRefund,
+      allow_user_refund: allowUserRefund,
       revision: merchant.revision,
     });
     if (!isSessionCurrent(generation)) return;

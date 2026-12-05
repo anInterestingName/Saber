@@ -71,6 +71,15 @@ export default {
       noRecentOrders: 'No recent orders yet',
       noticesTitle: 'Announcements',
       noticeTag: 'Notice',
+      inbox: {
+        title: 'My Tasks & Messages',
+        pendingBadge: '{count} pending',
+        unreadBadge: '{count} unread',
+        empty: 'No pending tasks or messages',
+        openCenter: 'Open Inbox',
+        goToHandle: 'Handle Now',
+        viewResult: 'View Details',
+      },
     },
   },
 };

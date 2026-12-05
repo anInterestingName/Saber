@@ -42,6 +42,7 @@ export interface Product {
   sku_count?: number;
   min_points_price?: string;
   max_points_price?: string;
+  refundable?: boolean;
 }
 
 export interface Sku {
@@ -121,6 +122,7 @@ export interface Order {
   buyer_name?: string;
   failure_code?: string;
   card_used_count?: number;
+  refundable?: boolean;
 }
 
 export interface OrderDetail {
@@ -138,6 +140,7 @@ export interface OrderDetail {
     redeem_url?: string;
     usage_guide?: string;
     exchange_notice?: string;
+    refundable?: boolean;
   };
   settlement_id: string;
   asset_entry_id: string;
@@ -148,6 +151,9 @@ export interface OrderDetail {
     failure_code?: string;
   };
   account_id?: string;
+  first_viewed_at?: string;
+  first_downloaded_at?: string;
+  download_count?: number;
 }
 
 export interface OrderStatusCounts {
@@ -178,6 +184,7 @@ export interface DeliveryUnit {
   card_content: string;
   entitlement_id: string;
   buyer_used_time?: string;
+  first_viewed_at?: string;
 }
 
 export interface DeliveryUsageResult {
