@@ -6,10 +6,12 @@
 | --- | --- |
 | 模块/实体 | Commerce 充值优惠码（活动、批次、码实例、使用记录与充值订单扩展） |
 | 设计编号 | DB-REQ-2026-041 |
+| 文档版本 | 0.2 |
 | 关联需求 | [REQ-2026-041](../requirements/REQ-2026-041-commerce-recharge-promo.md) |
 | 关联详细设计 | [DESIGN-REQ-2026-041](../design/DESIGN-REQ-2026-041-commerce-recharge-promo.md) |
+| 关联测试 | [TEST-REQ-2026-041](../test/TEST-REQ-2026-041-commerce-recharge-promo.md) |
 | 目标版本/迭代 | go-blade PostgreSQL `000019_commerce_recharge_promo` |
-| 文档状态 | 待评审 |
+| 文档状态 | 开发中 |
 | 设计负责人 | Antigravity |
 | 评审人 | 后端 / 数据库 / 测试（待指定） |
 | 最后更新日期 | 2026-12-05 |
@@ -257,7 +259,16 @@ erDiagram
 ## 7. 敏感字段与验证清单
 
 - `display_code` 仅在授权运营接口和导出流返回，不写入网关审计请求/响应体或结构化日志。
-- 验证项（归属 `BE-01`）：
-  - [ ] 真实 PostgreSQL 空库执行 `000001`–`000019` 与存量 `000018 -> 000019` 升级后，`postgres_manifest.json` 校验摘要完全一致。
-  - [ ] 同买家并发双活跃预占被部分唯一索引拒绝；`original_amount_fen != amount_fen + discount_amount_fen` 或 `min_payable_fen = 0` 被 CHECK 拒绝。
-  - [ ] 菜单 `1123598815738681420`–`1424` 可在角色授权树正常勾选生效。
+- 验证项（归属 `BE-01` 与 `TEST-REQ-2026-041`）：
+  - [x] 真实 PostgreSQL 18.7 空库执行 `000001`–`000019` 与存量 `000018 -> 000019` 升级后，`postgres_manifest.json` 校验摘要完全一致（已在 `go-blade` `BE-01` 集成测试通过）。
+  - [x] 同买家并发双活跃预占被部分唯一索引拒绝；`original_amount_fen != amount_fen + discount_amount_fen` 或 `min_payable_fen = 0` 被 CHECK 拒绝（已在 `go-blade` `BE-01`/`BE-04` PostgreSQL 集成测试通过）。
+  - [ ] 菜单 `1123598815738681420`–`1424` 在目标环境角色授权树勾选与页面权限端到端生效（待执行 [TEST-REQ-2026-041](../test/TEST-REQ-2026-041-commerce-recharge-promo.md) `TC-010` 人工验收）。
+
+---
+
+## 8. 变更记录
+
+| 日期 | 版本 | 变更内容 | 原因 | 影响 | 修改人 |
+| --- | --- | --- | --- | --- | --- |
+| 2026-12-05 | 0.1 | 初稿 | 定义 `000019_commerce_recharge_promo` 数据库表结构与约束 | Commerce、System | Antigravity |
+| 2026-12-05 | 0.2 | 状态更新为「开发中」，关联 `TEST-REQ-2026-041` 并同步 PostgreSQL 18.7 自动化验证结果 | `000019` 迁移与集成测试落地完成，待目标环境人工验收菜单授权 | Commerce、System、Saber | Antigravity |

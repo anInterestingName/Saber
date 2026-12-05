@@ -110,6 +110,7 @@ export interface RechargeOptions {
   packages: RechargePackage[];
   methods: PaymentMethod[];
   custom_policy: CustomRechargePolicy;
+  promo_enabled: boolean;
 }
 
 export interface CheckoutRechargeInput {
@@ -119,6 +120,8 @@ export interface CheckoutRechargeInput {
   amount_fen?: string;
   policy_revision?: string;
   expected_points?: string;
+  promo_code?: string;
+  expected_amount_fen?: string;
   method: PaymentMethod;
   terminal: RechargeTerminal;
   request_id: string;
@@ -140,6 +143,10 @@ export interface RechargeOrder {
   paid_at?: string;
   pricing_mode: PaymentPricingMode;
   bonus_points: string;
+  original_amount_fen: string;
+  discount_amount_fen: string;
+  promo_bonus_points: string;
+  promo_code: string;
 }
 
 export interface RechargeCheckout {
@@ -306,6 +313,15 @@ export const getMyRecharges = async (current: number, size: number) =>
       ...quiet,
       params: { current, size },
     })
+  ).data.data;
+
+export const cancelMyRecharge = async (rechargeId: string) =>
+  (
+    await request.post<{ data: RechargeOrder }>(
+      `${buyer}/cancel`,
+      { recharge_id: rechargeId },
+      quiet
+    )
   ).data.data;
 
 export const getAdminRecharges = async (current: number, size: number, query: AdminRechargeQuery) =>

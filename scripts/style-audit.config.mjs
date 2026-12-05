@@ -59,6 +59,7 @@ export const pageLayouts = {
   'src/views/commerce/my-orders.vue': 'content',
   'src/views/commerce/orders.vue': 'workspace',
   'src/views/commerce/points.vue': 'workspace',
+  'src/views/commerce/promo-codes.vue': 'workspace',
   'src/views/commerce/reconciliation.vue': 'workspace',
   'src/views/commerce/settings.vue': 'content',
   'src/views/commerce/shop.vue': 'content',

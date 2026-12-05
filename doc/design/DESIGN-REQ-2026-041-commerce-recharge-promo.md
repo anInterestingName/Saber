@@ -6,10 +6,12 @@
 | --- | --- |
 | 功能/模块 | Commerce 充值优惠码与营销活动 |
 | 设计编号 | DESIGN-REQ-2026-041 |
+| 文档版本 | 0.2 |
 | 关联需求 | [REQ-2026-041](../requirements/REQ-2026-041-commerce-recharge-promo.md) |
 | 关联数据库 | [DB-REQ-2026-041](../database/DB-REQ-2026-041-commerce-recharge-promo.md) |
+| 关联测试 | [TEST-REQ-2026-041](../test/TEST-REQ-2026-041-commerce-recharge-promo.md) |
 | 目标版本/迭代 | go-blade `000019` + Saber 管理/买家双端 |
-| 文档状态 | 待评审 |
+| 文档状态 | 开发中 |
 | 设计负责人 | Antigravity |
 | 评审人 | 后端 / 前端 / 数据库 / 测试（待指定） |
 | 最后更新日期 | 2026-12-05 |
@@ -156,12 +158,16 @@ sequenceDiagram
 | `ListPromoUsages` | `GET /blade-commerce/promo/usage/list` | 查询核销/预占流水 | `commerce:promo:view` | QUERY |
 | `PreviewRechargePromo` | `POST /blade-commerce/promo/preview` | 买家充值优惠试算 | `commerce:me:recharge` | `JSON_STRICT` + `rate_limit_group: "promo-preview"` |
 
-### 6.2 扩展 `CommercePaymentService`（`api/proto/commerce/v1/payment.proto`）
+### 6.2 扩展 `CommercePaymentService` 与受管总开关路由
 
-- `RechargeOptions`：新增 `bool promo_enabled = 5`
-- `CheckoutRechargeRequest`：新增 `string promo_code = 11`、`string expected_amount_fen = 12`
-- `RechargeOrder`：新增 `string original_amount_fen = 16`、`string discount_amount_fen = 17`、`string promo_bonus_points = 18`、`string promo_code = 19`
-- 新增 `CancelMyRecharge`：`POST /blade-commerce/me/recharge/cancel`（`commerce:me:recharge`，`JSON_STRICT`，按本人与租户隔离取消未支付充值单）
+- **`CommercePaymentService`（`api/proto/commerce/v1/payment.proto`）**：
+  - `RechargeOptions`：新增 `bool promo_enabled = 5`
+  - `CheckoutRechargeRequest`：新增 `string promo_code = 11`、`string expected_amount_fen = 12`（带码下单时无论 `PACKAGE` 或 `CUSTOM` 均强制校验正整数 `expected_amount_fen` 与 `expected_points`）
+  - `RechargeOrder`：新增 `string original_amount_fen = 16`、`string discount_amount_fen = 17`、`string promo_bonus_points = 18`、`string promo_code = 19`
+  - 新增 `CancelMyRecharge`：`POST /blade-commerce/me/recharge/cancel`（`commerce:me:recharge`，`JSON_STRICT`，按本人与租户隔离取消未支付充值单并释放优惠码）
+- **充值优惠码受管总开关专属路由（`services/gateway` + `services/system`）**：
+  - `GET /blade-commerce/promo/settings/list`（`commerce:promo:view`）：仅返回 `commerce.promo.recharge_enabled`，响应头带 `Cache-Control: no-store`。
+  - `POST /blade-commerce/promo/settings/item`（`commerce:promo:edit`）：仅允许更新 `commerce.promo.recharge_enabled`，携带 `expectedVersion` 乐观锁（冲突透传 `48302`），与 `commerce:settings:*` 通用商城设置严格隔离。
 
 ---
 
@@ -171,23 +177,28 @@ sequenceDiagram
 
 | 组件/文件 | 壳层/规范 | 职责 |
 | --- | --- | --- |
-| `src/views/commerce/promo-codes.vue` | `<page-container layout="workspace">`（登记 `style-audit.config.mjs`） | 总开关（`48302` 权威恢复）、活动搜索与列表（`SearchPanel` + `ListPanel` + `ListPagination` + `RowActions`） |
-| `components/promo-campaign-dialog.vue` | `<form-dialog size="md">` + `<form-section>` | 4 玩法动态表单、元分 `BigInt` 转换、最低实付默认 ¥1.00 可配至 ¥0.01、乐观锁提交 |
-| `components/promo-campaign-drawer.vue` | `<detail-drawer size="xl" padding="compact">` | 顶部 `DetailSection` 摘要 + 3 页签（优惠码明细、批次管理、使用记录），各自独立状态与作废/CSV Blob 导出 |
-| `components/promo-code-create-dialog.vue` | `<form-dialog size="md">` + `<form-section>` | 「自定义指定 / 批量随机生成」统一属性发码弹窗 + 幂等 `request_id` |
+| `src/api/commerce/promo.ts` | Axios 强类型契约 | 12 个优惠码 `snake_case` 接口、Blob CSV 安全导出与 `promoSettings = runtimeSettingsAPI('/blade-commerce/promo/settings')` 专属总开关客户端 |
+| `src/views/commerce/promo-codes.vue` | `<page-container layout="workspace">`（已登记 `style-audit.config.mjs`） | 总开关（走 `/blade-commerce/promo/settings/{list,item}`，`48302` 权威恢复）、活动搜索与列表（`SearchPanel` + `ListPanel` + `ListPagination` + `RowActions`） |
+| `components/promo-campaign-dialog.vue` | `<form-dialog size="md">` + `<form-section>` | 4 玩法动态表单、元分 `BigInt` 转换、最低实付默认 ¥1.00 可配至 ¥0.01、乐观锁提交与小屏控件换行约束 |
+| `components/promo-campaign-drawer.vue` | `<detail-drawer size="xl" padding="compact">` | 顶部 `DetailSection` 摘要 + 3 页签（优惠码明细、批次管理、使用记录），各自独立状态/取消控制与作废/CSV Blob 导出 |
+| `components/promo-code-create-dialog.vue` | `<form-dialog size="md">` + `<form-section>` | 「自定义指定 / 批量随机生成」统一属性发码弹窗 + 幂等 `request_id`，`isCustomPromoDisplayCodeValid` 严格对齐后端 `promocode.NormalizeCustomDisplay` |
 
 ### 7.2 买家端与订单展示升级
 
-- **`recharge-dialog.vue`**：根据 `options.promoEnabled` 条件渲染优惠码输入条；展示原价划线、现金立减、托底提示、额外积分明细与最终实付；切换档位/金额自动重算且试算中锁定下单；携带 `expectedAmountFen`/`expectedPoints` 与 `promoCode` 下单；接入 `48206` 刷新重确认、`48226` 挂起冲突引导及待支付态「取消订单并释放优惠码」。
-- **`recharge-orders.vue` & `orders.vue`**：在订单卡片及后台详情区补充原价、立减金额、优惠码加赠积分及使用码快照显示。
+- **`recharge-dialog.vue`**：根据 `options.promo_enabled` 条件渲染优惠码输入条；展示原价划线、现金立减、托底提示、额外积分明细与最终实付；通过 `promoSelectionKey` + `isPromoOutOfSync` 在切换档位/金额/支付方式/页签瞬间同步锁死提交并防抖重算；携带 `expected_amount_fen`/`expected_points` 与 `promo_code` 下单并扩展 `sessionStorage` 挂起结构与 `48222`–`48227` 终态清理；接入 `48206` 刷新重算重确认、`48226` 挂起冲突快捷跳历史及待支付/历史态「取消订单并释放优惠码」（`48205` 切至同步到账）。
+- **`rechargePresentation.ts`**：调整 `rechargeStatus` 优先判断 `payment_state === 'CLOSED'` 再判断 `credit_state === 'CANCELLED'`，避免买家取消/关单返回的 `CLOSED/CANCELLED` 误显为「已退款」。
+- **`recharge-orders.vue`（挂载于 `orders.vue`）**：在管理端充值订单列表与详情抽屉按 `hasPromoApplied` 条件展示 `promo_code`、`original_amount_fen`、`discount_amount_fen` 与 `promo_bonus_points`（无优惠订单不增加视觉噪杂）。
 
 ---
 
 ## 8. 规范、安全与可观测性
 
-- **样式与国际化**：Saber 严格使用 `--saber-*` / `--saber-pay-*` 语义 Token，零 `any`、零直接 `<el-dialog>`/`<el-drawer>`、零固定普通列宽；所有新增文案对称维护 `zh-cn` 与 `en` 词条。
-- **审计与脱敏**：批量创建码请求与 CSV 导出响应不进入 `blade_log_api` 明文载荷；买家预览限流错误返回稳定提示。
-- **测试矩阵**：覆盖 `BE-01`（PostgreSQL 升级与约束）→ `BE-02/03`（`math/big.Int` 边界、模糊错误、导出公式转义）→ `BE-04`（并发抢名额、取消释放、易支付超时、迟到实收 `LATE_COMMITTED`、整笔退款）→ `BE-05`（跨网关鉴权与 OpenAPI 覆盖）→ `FE-01`–`FE-05`（单测、门禁与三视口浅深主题核查）。
+- **样式与国际化**：Saber 严格使用 `--saber-*` / `--saber-pay-*` 语义 Token，零 `any`、零裸 `Record<string, unknown>`、零直接 `<el-dialog>`/`<el-drawer>`、零固定普通列宽；`zh-cn` 与 `en` 词条完全对称，支持浅色/深色/自定义主色与 `1440px`/`1024px`/`375px` 响应式约束。
+- **审计与脱敏**：批量创建码请求与 CSV 导出响应不进入 `blade_log_api` 明文载荷；CSV 下载通过 Axios 标准鉴权头请求 Blob 不向 URL 拼 Token；买家预览限流错误返回稳定提示。
+- **自动化验证结果与待验收边界**：
+  - `go-blade`（`BE-01`–`BE-05`）：`check-proto.ps1`、`check.ps1`（全部 10 模块 + 3 项契约门禁）与本地 PostgreSQL 18.7 14 项 `TestPostgreSQL*` 集成测试全部通过。
+  - `Saber`（`FE-01`–`FE-05`）：`pnpm run type-check`、`pnpm run style-audit`、`pnpm run i18n-audit`、`pnpm run test:i18n`、`node --test scripts/commerce-promo.test.mjs scripts/commerce-recharge.test.mjs`（23/23）、`pnpm run build` 及 Avue 零活动引用扫描全部通过。
+  - 真实联调环境手工验收用例（`TC-001`–`TC-011`）已归档至 [TEST-REQ-2026-041](../test/TEST-REQ-2026-041-commerce-recharge-promo.md)，状态为「待执行」。
 
 ---
 
@@ -205,3 +216,4 @@ sequenceDiagram
 | 日期 | 版本 | 变更内容 | 原因 | 影响 | 修改人 |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-05 | 0.1 | 初稿 | 完成技术架构、接口与交互详细设计 | Commerce、System、Gateway、Saber | Antigravity |
+| 2026-12-05 | 0.2 | 状态更新为「开发中」，关联 `TEST-REQ-2026-041`，补齐 `/blade-commerce/promo/settings/{list,item}` 专属开关路由、`isCustomPromoDisplayCodeValid`、`CLOSED/CANCELLED` 展示修正与自动化验证结果 | 同步双仓实际实现与 FE-05 文档收口 | Commerce、System、Gateway、Saber | Antigravity |
