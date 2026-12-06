@@ -93,6 +93,24 @@ export default {
       copyAria: 'Copy {label}',
       copied: 'Copied',
       copyFailed: 'Copy failed, please copy manually',
+      reveal: 'Reveal value',
+      hide: 'Hide value',
+      revealAria: 'Reveal {label}',
+      hideAria: 'Hide {label}',
+    },
+    listPanel: {
+      selectedCount: '{count} selected',
+      clearSelection: 'Clear selection',
+    },
+    searchPanel: {
+      hiddenActiveBadge: '{count} collapsed filter(s) active',
+    },
+    qrCode: {
+      ariaLabel: 'QR Code',
+    },
+    settingsRail: {
+      ariaLabel: 'Settings navigation',
+      unsaved: 'Unsaved',
     },
     iconSelect: {
       placeholder: 'Select an icon',
@@ -107,6 +125,10 @@ export default {
       strictly: 'Link nodes',
       strictlyTooltip: 'When enabled, checking a parent node toggles child nodes',
       empty: 'No selectable data',
+      filterPlaceholder: 'Filter by keyword',
+      expandAll: 'Expand all',
+      collapseAll: 'Collapse all',
+      selectedCount: '{count} selected',
     },
     errorPage: {
       forbiddenTitle: 'Access Denied',
@@ -181,6 +203,8 @@ export default {
     },
     noticeRealtime: {
       updatedTitle: 'Notice Updated',
+      inboxMessageTitle: 'New Inbox Message',
+      inboxClickHint: 'Click to open',
       off: 'Live notifications are off; you can refresh the notice list.',
       connecting: 'Connecting to live notifications',
       online: 'Live notifications connected',

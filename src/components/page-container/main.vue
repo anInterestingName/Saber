@@ -4,7 +4,7 @@
       <div v-if="showBreadcrumb && hasBreadcrumb" class="page-container__breadcrumb">
         <slot name="breadcrumb">
           <el-breadcrumb separator="/">
-            <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.key">
+            <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.key" :to="item.to">
               {{ item.label }}
             </el-breadcrumb-item>
           </el-breadcrumb>
@@ -63,6 +63,7 @@ interface PageContainerProps {
 interface BreadcrumbItem {
   key: string;
   label: string;
+  to?: string;
 }
 
 const props = withDefaults(defineProps<PageContainerProps>(), {
@@ -98,10 +99,20 @@ const breadcrumbs = computed<BreadcrumbItem[]>(() => {
     .map((record, index) => ({
       key: `${record.path}-${index}`,
       label: resolveRouteLabel(record.name, getI18nKey(record.meta)),
+      to:
+        record.path &&
+        !record.path.includes(':') &&
+        (Boolean(record.redirect) || record.children.length > 0)
+          ? record.path
+          : undefined,
     }))
     .filter(item => item.label);
 
-  return items.filter((item, index) => item.label !== items[index - 1]?.label);
+  const deduped = items.filter((item, index) => item.label !== items[index - 1]?.label);
+  return deduped.map((item, index) => ({
+    ...item,
+    to: index < deduped.length - 1 && item.to !== route.path ? item.to : undefined,
+  }));
 });
 
 const hasBreadcrumb = computed(() => Boolean(slots.breadcrumb) || breadcrumbs.value.length > 1);

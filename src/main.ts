@@ -19,8 +19,6 @@ import { setupPermissionGuards } from './permission';
 import { createErrorPlugin } from './error';
 import { getScreen } from './utils/util';
 import { applyTheme, watchSystemTheme } from './utils/theme';
-import basicBlock from 'components/basic-block/main.vue';
-import basicContainer from 'components/basic-container/main.vue';
 import pageContainer from 'components/page-container/main.vue';
 import App from './App.vue';
 import 'styles/common.scss';
@@ -47,8 +45,6 @@ const app = createApp(App);
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, component);
 }
-app.component('basicContainer', basicContainer);
-app.component('basicBlock', basicBlock);
 app.component('pageContainer', pageContainer);
 app.config.globalProperties.$dayjs = dayjs;
 app.config.globalProperties.website = website;

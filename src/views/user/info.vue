@@ -110,11 +110,33 @@
         <el-alert
           v-if="avatarDirty"
           class="user-card__alert"
-          :title="t('userProfile.avatarUnsavedHint')"
           type="warning"
           :closable="false"
           show-icon
-        />
+        >
+          <div class="user-card__alert-body">
+            <span>{{ t('userProfile.avatarUnsavedHint') }}</span>
+            <div class="user-card__alert-actions">
+              <el-button
+                type="warning"
+                size="small"
+                :loading="saving"
+                :disabled="uploading || loading"
+                @click="saveAvatarOnly"
+              >
+                {{ t('userProfile.saveAvatarNow') }}
+              </el-button>
+              <el-button
+                size="small"
+                plain
+                :disabled="saving || uploading"
+                @click="revertAvatar"
+              >
+                {{ t('userProfile.revertAvatar') }}
+              </el-button>
+            </div>
+          </div>
+        </el-alert>
       </section>
 
       <!-- 主体双栏：左侧 3 组用户导航 + 右侧卡片栈 -->
@@ -127,7 +149,7 @@
             class="user-nav__item"
             :class="{ 'is-active': activeSection === item.key }"
             :aria-current="activeSection === item.key ? 'page' : undefined"
-            @click="activeSection = item.key"
+            @click="selectSection(item.key)"
           >
             <el-icon class="user-nav__icon"><component :is="item.icon" /></el-icon>
             <span class="user-nav__text">
@@ -405,6 +427,7 @@
                     <span>{{
                       t('userProfile.sessionTenantHint', { tenant: profileForm.tenantId || '-' })
                     }}</span>
+                    <span class="saber-mono">{{ sessionExpiresText }}</span>
                   </div>
                 </div>
                 <el-button type="danger" plain :loading="signingOut" @click="handleSignOut">
@@ -546,14 +569,17 @@
       :subtitle="t('userProfile.emailDialogSubtitle')"
       :submitting="emailBusy"
       destroy-on-close
-      @closed="handleEmailDialogClosed"
+      @close="handleEmailDialogClosed"
     >
       <email-code-form
         v-if="emailEnabled"
+        ref="emailFormRef"
         purpose="bind"
         strict
+        hide-footer-actions
         :active="emailDialogVisible"
         @busy-change="emailBusy = $event"
+        @bound="handleEmailBound"
       />
       <div v-else class="email-dialog-fallback">
         <p>{{ emailConfigFailed ? t('login.emailConfigFailed') : t('login.emailDisabled') }}</p>
@@ -561,14 +587,26 @@
           {{ t('login.emailRetry') }}
         </el-button>
       </div>
+      <template v-if="emailEnabled" #footer="{ close }">
+        <el-button :disabled="emailBusy" @click="close()">{{ t('common.cancel') }}</el-button>
+        <el-button
+          type="primary"
+          :loading="emailFormRef?.operation === 'verify'"
+          :disabled="!emailFormRef?.canSubmit"
+          @click="emailFormRef?.verify()"
+        >
+          {{ emailFormRef?.submitLabel || t('login.emailBind') }}
+        </el-button>
+      </template>
     </app-dialog>
   </page-container>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import dayjs from 'dayjs';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import {
   Camera,
@@ -601,7 +639,12 @@ import type { AppLanguage } from '@/lang/locale';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
 import type { ThemeMode } from '@/types/setting';
-import { getAuthSession } from '@/utils/session';
+import {
+  getAuthSession,
+  subscribeAuthSession,
+  type AuthSession,
+} from '@/utils/session';
+import { copyWithToast } from '@/utils/clipboard';
 import { applyTheme, primaryColorOptions } from '@/utils/theme';
 
 type UserSectionKey = 'profile' | 'security' | 'appearance';
@@ -657,6 +700,7 @@ const {
 
 const profileRef = ref<InstanceType<typeof ElForm>>();
 const passwordRef = ref<InstanceType<typeof ElForm>>();
+const emailFormRef = ref<InstanceType<typeof EmailCodeForm>>();
 
 const profileId = ref('');
 const profileStatus = ref(1);
@@ -688,7 +732,19 @@ const avatarDirty = computed(
     profileForm.value.avatar !== (savedRecord.value?.avatar || '')
 );
 
-const authSession = computed(() => getAuthSession());
+const fieldsDirty = computed(() => {
+  if (!savedRecord.value) return false;
+  return (
+    profileForm.value.name.trim() !== (savedRecord.value.name || '').trim() ||
+    profileForm.value.realName.trim() !== (savedRecord.value.realName || '').trim() ||
+    profileForm.value.phone.trim() !== (savedRecord.value.phone || '').trim()
+  );
+});
+const profileDirty = computed(() => fieldsDirty.value || avatarDirty.value);
+
+const authSession = ref<AuthSession | null>(getAuthSession());
+let unsubscribeAuthSession: (() => void) | undefined;
+let bypassLeaveGuard = false;
 const sessionBadgeText = computed(() => {
   if (authSession.value?.authMethod === 'oidc') return t('userProfile.secSessionOidc');
   if (authSession.value?.remembered) return t('userProfile.secSessionRemembered');
@@ -698,6 +754,13 @@ const sessionMethodTitle = computed(() => {
   if (authSession.value?.authMethod === 'oidc') return t('userProfile.sessionMethodOidc');
   if (authSession.value?.authMethod === 'browser') return t('userProfile.sessionMethodBrowser');
   return t('userProfile.sessionMethodStandard');
+});
+const sessionExpiresText = computed(() => {
+  const expiresAt = authSession.value?.absoluteExpiresAt;
+  if (!expiresAt) return t('userProfile.sessionNoExpiry');
+  return t('userProfile.sessionExpiresAt', {
+    time: dayjs(expiresAt).format('YYYY-MM-DD HH:mm:ss'),
+  });
 });
 
 const passwordEvaluation = computed(() => {
@@ -717,7 +780,19 @@ const passwordEvaluation = computed(() => {
 });
 
 const profileRules = computed<FormRules>(() => ({
-  name: [{ required: true, message: t('userProfile.nicknameRequired'), trigger: 'blur' }],
+  name: [
+    {
+      required: true,
+      validator: (_rule, value: string, callback) => {
+        if (!String(value || '').trim()) {
+          callback(new Error(t('userProfile.nicknameRequired')));
+          return;
+        }
+        callback();
+      },
+      trigger: 'blur',
+    },
+  ],
   phone: [
     {
       pattern: /^$|^1[3-9]\d{9}$/,
@@ -729,11 +804,58 @@ const profileRules = computed<FormRules>(() => ({
 
 const passwordRules = computed<FormRules>(() => ({
   oldPassword: [{ required: true, message: t('userProfile.oldPasswordRequired'), trigger: 'blur' }],
-  newPassword: [{ required: true, message: t('userProfile.newPasswordRequired'), trigger: 'blur' }],
+  newPassword: [
+    {
+      required: true,
+      validator: (_rule, value: string, callback) => {
+        if (!value) {
+          callback(new Error(t('userProfile.newPasswordRequired')));
+          return;
+        }
+        if (!passwordEvaluation.value.lengthOk) {
+          callback(new Error(t('userProfile.passwordRuleLength')));
+          return;
+        }
+        if (!passwordEvaluation.value.mixOk) {
+          callback(new Error(t('userProfile.passwordRuleMix')));
+          return;
+        }
+        if (!passwordEvaluation.value.distinctOk) {
+          callback(new Error(t('userProfile.passwordRuleDistinct')));
+          return;
+        }
+        callback();
+      },
+      trigger: ['blur', 'change'],
+    },
+  ],
   confirmation: [
-    { required: true, message: t('userProfile.confirmPasswordRequired'), trigger: 'blur' },
+    {
+      required: true,
+      validator: (_rule, value: string, callback) => {
+        if (!value) {
+          callback(new Error(t('userProfile.confirmPasswordRequired')));
+          return;
+        }
+        if (value !== password.value.newPassword) {
+          callback(new Error(t('userProfile.passwordMismatch')));
+          return;
+        }
+        callback();
+      },
+      trigger: ['blur', 'change'],
+    },
   ],
 }));
+
+watch(
+  () => password.value.newPassword,
+  () => {
+    if (password.value.confirmation) {
+      void passwordRef.value?.validateField('confirmation').catch(() => {});
+    }
+  }
+);
 
 const applyProfile = async (record: UserRecord) => {
   savedRecord.value = record;
@@ -847,10 +969,10 @@ const saveProfile = async () => {
   saving.value = true;
   try {
     await updateUserInfo({
-      name: profileForm.value.name,
-      realName: profileForm.value.realName,
+      name: profileForm.value.name.trim(),
+      realName: profileForm.value.realName.trim(),
       avatar: profileForm.value.avatar,
-      phone: profileForm.value.phone,
+      phone: profileForm.value.phone.trim(),
     });
     const refreshed = (await getUserInfo()).data.data;
     await applyProfile(refreshed);
@@ -863,12 +985,79 @@ const saveProfile = async () => {
   }
 };
 
-const savePassword = async () => {
-  if (savingPassword.value || !(await passwordRef.value?.validate().catch(() => false))) return;
-  if (password.value.newPassword !== password.value.confirmation) {
-    ElMessage.warning(t('errors.api.passwordMismatch'));
+const revertAvatar = () => {
+  if (!savedRecord.value || saving.value || uploading.value) return;
+  profileForm.value.avatar = savedRecord.value.avatar || '';
+  avatarPreview.value = savedAvatarPreview.value;
+  ElMessage.info(t('userProfile.avatarReverted'));
+};
+
+const saveAvatarOnly = async () => {
+  if (saving.value || uploading.value || loading.value || !savedRecord.value || !avatarDirty.value) {
     return;
   }
+  const draftName = profileForm.value.name;
+  const draftRealName = profileForm.value.realName;
+  const draftPhone = profileForm.value.phone;
+  const keepFieldDrafts = fieldsDirty.value;
+  saving.value = true;
+  try {
+    await updateUserInfo({
+      name: savedRecord.value.name,
+      realName: savedRecord.value.realName,
+      avatar: profileForm.value.avatar,
+      phone: savedRecord.value.phone,
+    });
+    const refreshed = (await getUserInfo()).data.data;
+    await applyProfile(refreshed);
+    if (keepFieldDrafts) {
+      profileForm.value.name = draftName;
+      profileForm.value.realName = draftRealName;
+      profileForm.value.phone = draftPhone;
+    }
+    await userStore.GetUserInfo();
+    ElMessage.success(t('userProfile.avatarSaved'));
+  } catch {
+    /* 保存失败保留已上传头像引用供用户重试。 */
+  } finally {
+    saving.value = false;
+  }
+};
+
+const confirmDiscardUnsaved = async () => {
+  try {
+    await ElMessageBox.confirm(
+      t('userProfile.unsavedProfileConfirm'),
+      t('userProfile.unsavedProfileTitle'),
+      {
+        confirmButtonText: t('userProfile.unsavedProfileDiscard'),
+        cancelButtonText: t('userProfile.unsavedProfileStay'),
+        type: 'warning',
+      }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+const selectSection = async (key: UserSectionKey) => {
+  if (key === activeSection.value) return;
+  if (activeSection.value === 'profile' && fieldsDirty.value) {
+    const confirmed = await confirmDiscardUnsaved();
+    if (!confirmed) return;
+    if (savedRecord.value) {
+      profileForm.value.name = savedRecord.value.name;
+      profileForm.value.realName = savedRecord.value.realName;
+      profileForm.value.phone = savedRecord.value.phone;
+      profileRef.value?.clearValidate();
+    }
+  }
+  activeSection.value = key;
+};
+
+const savePassword = async () => {
+  if (savingPassword.value || !(await passwordRef.value?.validate().catch(() => false))) return;
   savingPassword.value = true;
   try {
     await updatePassword(
@@ -895,27 +1084,16 @@ const handleEmailDialogClosed = () => {
   void loadEmailBinding();
 };
 
-const copyValue = async (value: string) => {
-  if (!value) return;
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(value);
-    } else {
-      const textarea = document.createElement('textarea');
-      textarea.value = value;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const copied = document.execCommand('copy');
-      textarea.remove();
-      if (!copied) throw new Error('copy failed');
-    }
-    ElMessage.success(t('userProfile.copySuccess'));
-  } catch {
-    ElMessage.error(t('userProfile.copyFailed'));
-  }
+const handleEmailBound = () => {
+  emailDialogVisible.value = false;
+  void loadEmailBinding();
 };
+
+const copyValue = (value: string) =>
+  copyWithToast(value, {
+    successMessage: t('userProfile.copySuccess'),
+    errorMessage: t('userProfile.copyFailed'),
+  });
 
 const setThemeMode = (theme: ThemeMode) => {
   commonStore.setSetting({ theme });
@@ -949,14 +1127,27 @@ const handleSignOut = async () => {
   signingOut.value = true;
   try {
     await userStore.LogOut();
+    bypassLeaveGuard = true;
     await router.replace('/login');
   } finally {
     signingOut.value = false;
   }
 };
 
+onBeforeRouteLeave(async () => {
+  if (bypassLeaveGuard || !profileDirty.value) return true;
+  return await confirmDiscardUnsaved();
+});
+
 onMounted(() => {
+  unsubscribeAuthSession = subscribeAuthSession(session => {
+    authSession.value = session;
+  });
   void loadAll();
+});
+
+onBeforeUnmount(() => {
+  unsubscribeAuthSession?.();
 });
 </script>
 
@@ -1221,31 +1412,18 @@ onMounted(() => {
   margin-top: var(--saber-space-4);
 }
 
-.avatar-uploader-row {
+.user-card__alert-body {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: var(--saber-space-4);
+  justify-content: space-between;
+  gap: var(--saber-space-3);
 }
 
-.avatar-preview {
-  width: 64px;
-  height: 64px;
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-round);
-  object-fit: cover;
-  background: var(--saber-surface-muted);
-
-  &--mark {
-    padding: var(--saber-space-2);
-    box-sizing: border-box;
-    color: var(--el-color-primary);
-  }
-}
-
-.avatar-actions {
-  display: flex;
-  flex-direction: column;
+.user-card__alert-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--saber-space-2);
 }
 

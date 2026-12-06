@@ -21,6 +21,7 @@
   --saber-line-height-normal: 1.55;
   --saber-line-height-relaxed: 1.7;
   --el-color-primary: #1677ff;
+  --el-color-primary-rgb: 22, 119, 255;
   --el-color-primary-light-3: #5a9cff;
   --el-color-primary-light-5: #8bbbff;
   --el-color-primary-light-7: #bad7ff;
@@ -60,7 +61,6 @@
   --saber-nav-top-item-gap: 4px;
   --saber-nav-popup-padding: 6px;
   --saber-nav-popup-radius: 10px;
-  --saber-nav-anchor-radius: 3px;
   --saber-nav-anchor-border-radius: 0 3px 3px 0;
   --saber-nav-spring-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
   --saber-tags-height: 46px;
@@ -83,7 +83,11 @@
   --saber-chrome-bg: #f7f8fa;
   --saber-page-bg: var(--saber-canvas);
   --saber-surface: #ffffff;
-  --saber-surface-hero: linear-gradient(135deg, #ffffff 0%, #f5f9ff 100%);
+  --saber-surface-hero: linear-gradient(
+    135deg,
+    var(--saber-surface) 0%,
+    color-mix(in srgb, var(--el-color-primary) 4%, var(--saber-surface)) 100%
+  );
   --saber-surface-elevated: var(--saber-surface);
   --saber-surface-muted: #f6f8fa;
   --saber-surface-overlay: #ffffff;
@@ -91,6 +95,7 @@
   --saber-surface-subtle: #f1f4f7;
   --saber-input-bg: #ffffff;
   --saber-compact-table-bg: #ffffff;
+  --saber-list-table-bg: var(--saber-surface);
   --saber-border: #e7ebf0;
   --saber-border-strong: #d6dce4;
   --saber-overlay-border: var(--saber-border);
@@ -99,14 +104,30 @@
   --saber-text-tertiary: #858e9b;
   --saber-text-disabled: #b4bbc5;
   --saber-text-on-accent: #ffffff;
+  --saber-ink-on-bright: #1f2329;
+  --saber-text-on-primary: var(--saber-text-on-accent);
   --saber-backdrop: rgba(0, 0, 0, 0.7);
   --saber-mobile-backdrop: rgba(15, 23, 42, 0.48);
-  --saber-media-scrim: linear-gradient(180deg, rgba(0, 0, 0, 0.3) 0%, rgba(0, 0, 0, 0.6) 100%);
-  --saber-media-action-bg: rgba(255, 255, 255, 0.2);
-  --saber-media-action-bg-hover: rgba(255, 255, 255, 0.3);
+  --saber-status-success-soft: rgba(16, 185, 129, 0.12);
+  --saber-status-success-border: rgba(16, 185, 129, 0.3);
+  --saber-status-success-text: #047857;
+  --saber-status-success-dot: #10b981;
+  --saber-status-warning-soft: rgba(245, 158, 11, 0.12);
+  --saber-status-warning-border: rgba(245, 158, 11, 0.34);
+  --saber-status-warning-text: #b45309;
+  --saber-status-warning-dot: #f59e0b;
+  --saber-status-danger-soft: rgba(239, 68, 68, 0.12);
+  --saber-status-danger-border: rgba(239, 68, 68, 0.32);
+  --saber-status-danger-text: #b91c1c;
+  --saber-status-danger-dot: #ef4444;
+  --saber-status-info-soft: rgba(14, 165, 233, 0.12);
+  --saber-status-info-border: rgba(14, 165, 233, 0.3);
+  --saber-status-info-text: #0369a1;
+  --saber-status-info-dot: #0ea5e9;
   --saber-dialog-size-sm: 600px;
   --saber-dialog-size-md: 760px;
   --saber-dialog-size-lg: 920px;
+  --saber-drawer-size-xs: 320px;
   --saber-drawer-size-sm: 480px;
   --saber-drawer-size-md: 640px;
   --saber-drawer-size-lg: 840px;
@@ -114,6 +135,8 @@
   --saber-overlay-header-height: 56px;
   --saber-overlay-body-padding: 24px;
   --saber-overlay-footer-height: 60px;
+  --saber-drawer-bar-padding-y: var(--saber-space-3);
+  --saber-search-column-width: clamp(224px, 25%, 368px);
   --saber-header-bg: var(--saber-chrome-bg);
   --saber-sidebar-bg: var(--saber-chrome-bg);
   --saber-sidebar-hover: rgba(31, 35, 41, 0.055);
@@ -127,10 +150,7 @@
   --saber-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
   --saber-shadow-card-hover:
     0 10px 26px -12px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05);
-  --saber-shadow-media: 0 2px 8px rgba(0, 0, 0, 0.1);
-  --saber-shadow-media-hover: 0 4px 12px rgba(0, 0, 0, 0.15);
-  --saber-shadow-media-action: 0 2px 8px rgba(0, 0, 0, 0.2);
-  --saber-shadow-auth-action: 0 8px 20px rgba(var(--el-color-primary-rgb, 22, 119, 255), 0.18);
+  --saber-shadow-auth-action: 0 8px 20px rgba(var(--el-color-primary-rgb), 0.18);
   --saber-auth-accent: var(--el-color-primary);
   --saber-auth-accent-hover: var(--saber-accent-hover-strong, var(--el-color-primary-dark-2));
   --saber-auth-canvas-bg: #eef2f7;
@@ -160,42 +180,27 @@
   --saber-preview-dark-header: #1d2028;
   --saber-preview-dark-card: #242832;
   --saber-preview-system-bg: linear-gradient(135deg, #f5f5f5 0 50%, #0f1115 50% 100%);
-  --saber-auth-panel-gutter: clamp(var(--saber-space-7), 4.5vw, 72px);
-  --saber-dialog-size-auth: 420px;
   --saber-shadow-popover: 0 8px 24px rgba(31, 35, 41, 0.1);
   --saber-shadow-overlay: 0 18px 48px rgba(31, 35, 41, 0.16);
   --saber-shadow-drawer: -12px 0 36px rgba(31, 35, 41, 0.12);
   --saber-accent-soft: var(--el-color-primary-light-9);
   --saber-accent-hover: var(--el-color-primary-light-9);
+  --saber-accent-hover-strong: var(--el-color-primary-dark-2);
   --saber-focus-ring-color: var(--el-color-primary-light-5);
   --saber-focus-ring: 0 0 0 2px var(--saber-surface), 0 0 0 4px var(--saber-focus-ring-color);
-  --saber-pay-alipay: #1677ff;
-  --saber-pay-alipay-soft: rgba(22, 119, 255, 0.12);
-  --saber-pay-wechat: #07c160;
-  --saber-pay-wechat-soft: rgba(7, 193, 96, 0.12);
-  --saber-pay-epay: #6366f1;
-  --saber-pay-epay-soft: rgba(99, 102, 241, 0.12);
-  --saber-pay-allinpay: #e1251b;
-  --saber-pay-allinpay-soft: rgba(225, 37, 27, 0.12);
-  --saber-pay-success-soft: rgba(16, 185, 129, 0.12);
-  --saber-pay-warning-soft: rgba(245, 158, 11, 0.12);
-  --saber-pay-danger-soft: rgba(239, 68, 68, 0.12);
-  --saber-pay-selected-bg: linear-gradient(160deg, var(--el-color-primary-light-9) 0%, var(--saber-surface) 100%);
-  --saber-pay-selected-shadow: 0 0 0 1px var(--el-color-primary), 0 8px 20px -10px rgba(22, 119, 255, 0.28);
-  --saber-pay-hero-bg: linear-gradient(135deg, var(--el-color-primary-light-9) 0%, var(--saber-surface) 70%);
-  --saber-pay-qr-bg: #ffffff;
-  --saber-pay-qr-fg: #111827;
+  --saber-qr-bg: #ffffff;
+  --saber-qr-fg: #111827;
   --saber-settings-rail-surface: var(--saber-surface);
   --saber-settings-rail-hover-bg: rgba(31, 35, 41, 0.045);
-  --saber-settings-rail-active-bg: rgba(var(--el-color-primary-rgb, 22, 119, 255), 0.11);
-  --saber-settings-rail-active-border: rgba(var(--el-color-primary-rgb, 22, 119, 255), 0.28);
+  --saber-settings-rail-active-bg: rgba(var(--el-color-primary-rgb), 0.11);
+  --saber-settings-rail-active-border: rgba(var(--el-color-primary-rgb), 0.28);
   --saber-settings-rail-active-text: var(--el-color-primary);
   --saber-settings-sensitive-bg: var(--saber-surface-subtle);
   --saber-settings-sensitive-border: var(--saber-border-strong);
   --saber-settings-sensitive-text: var(--saber-text-secondary);
-  --saber-settings-unsaved-bg: rgba(245, 158, 11, 0.12);
-  --saber-settings-unsaved-border: rgba(245, 158, 11, 0.34);
-  --saber-settings-unsaved-text: #b45309;
+  --saber-settings-unsaved-bg: var(--saber-status-warning-soft);
+  --saber-settings-unsaved-border: var(--saber-status-warning-border);
+  --saber-settings-unsaved-text: var(--saber-status-warning-text);
   --saber-settings-dirty-border: rgba(245, 158, 11, 0.56);
   --saber-settings-dirty-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22);
   --saber-settings-snapshot-surface: linear-gradient(
@@ -204,19 +209,18 @@
     var(--saber-surface-muted) 100%
   );
   --saber-settings-snapshot-border: var(--saber-border);
-  --saber-settings-dot-success: #10b981;
-  --saber-settings-dot-warning: #f59e0b;
-  --saber-settings-dot-danger: #ef4444;
+  --saber-settings-dot-success: var(--saber-status-success-dot);
+  --saber-settings-dot-warning: var(--saber-status-warning-dot);
+  --saber-settings-dot-danger: var(--saber-status-danger-dot);
   --saber-settings-dot-muted: var(--saber-text-tertiary);
-  --saber-settings-accent-soft: rgba(var(--el-color-primary-rgb, 22, 119, 255), 0.11);
-  --saber-settings-accent-border: rgba(var(--el-color-primary-rgb, 22, 119, 255), 0.28);
+  --saber-settings-accent-soft: rgba(var(--el-color-primary-rgb), 0.11);
+  --saber-settings-accent-border: rgba(var(--el-color-primary-rgb), 0.28);
   --saber-settings-accent-text: var(--el-color-primary);
-  --saber-settings-success-soft: var(--saber-pay-success-soft);
-  --saber-settings-success-border: rgba(16, 185, 129, 0.3);
-  --saber-settings-success-text: #047857;
-  --saber-settings-danger-soft: var(--saber-pay-danger-soft);
-  --saber-settings-danger-border: rgba(239, 68, 68, 0.32);
-  --saber-settings-danger-text: #b91c1c;
+  --saber-settings-success-soft: var(--saber-status-success-soft);
+  --saber-settings-success-border: var(--saber-status-success-border);
+  --saber-settings-success-text: var(--saber-status-success-text);
+  --saber-settings-danger-border: var(--saber-status-danger-border);
+  --saber-settings-danger-text: var(--saber-status-danger-text);
   --saber-settings-matrix-surface: var(--saber-surface-muted);
   --saber-settings-matrix-cell-surface: var(--saber-surface);
   --saber-settings-matrix-positive-bg: var(--saber-settings-success-soft);
@@ -260,21 +264,27 @@ html.dark {
   color-scheme: dark;
   --saber-auth-accent: var(--el-color-primary);
   --saber-auth-accent-hover: var(--saber-accent-hover-strong, var(--el-color-primary-light-3));
+  --saber-accent-hover-strong: var(--el-color-primary-light-3);
   --saber-auth-canvas-bg: #090c12;
   --saber-auth-card-shadow:
     0 32px 80px -20px rgba(0, 0, 0, 0.72), 0 1px 2px rgba(0, 0, 0, 0.45);
   --saber-auth-preview-bar: rgba(255, 255, 255, 0.14);
   --saber-canvas: #0d1014;
   --saber-chrome-bg: #12151a;
-  --saber-surface-drawer: #13171d;
   --saber-surface: #161b22;
-  --saber-surface-hero: linear-gradient(135deg, #161b22 0%, #192231 100%);
+  --saber-surface-hero: linear-gradient(
+    135deg,
+    var(--saber-surface) 0%,
+    color-mix(in srgb, var(--el-color-primary) 9%, var(--saber-surface)) 100%
+  );
   --saber-surface-overlay: #1a2028;
+  --saber-surface-drawer: var(--saber-surface-overlay);
   --saber-surface-elevated: var(--saber-surface-overlay);
-  --saber-surface-muted: #1e242e;
-  --saber-surface-subtle: #252c38;
+  --saber-surface-muted: #202733;
+  --saber-surface-subtle: #27303e;
   --saber-input-bg: #11151b;
   --saber-compact-table-bg: var(--saber-surface);
+  --saber-list-table-bg: var(--saber-surface);
   --saber-table-stripe-bg: #191f27;
   --saber-border: #262e3a;
   --saber-border-strong: #374151;
@@ -284,8 +294,25 @@ html.dark {
   --saber-text-tertiary: rgba(255, 255, 255, 0.52);
   --saber-text-disabled: rgba(255, 255, 255, 0.32);
   --saber-text-on-accent: #ffffff;
-  --saber-backdrop: rgba(0, 0, 0, 0.68);
+  --saber-text-on-primary: var(--saber-text-on-accent);
+  --saber-backdrop: rgba(0, 0, 0, 0.78);
   --saber-mobile-backdrop: rgba(0, 0, 0, 0.65);
+  --saber-status-success-soft: rgba(52, 211, 153, 0.15);
+  --saber-status-success-border: rgba(52, 211, 153, 0.34);
+  --saber-status-success-text: #34d399;
+  --saber-status-success-dot: #34d399;
+  --saber-status-warning-soft: rgba(251, 191, 36, 0.15);
+  --saber-status-warning-border: rgba(251, 191, 36, 0.36);
+  --saber-status-warning-text: #fbbf24;
+  --saber-status-warning-dot: #fbbf24;
+  --saber-status-danger-soft: rgba(248, 113, 113, 0.15);
+  --saber-status-danger-border: rgba(248, 113, 113, 0.34);
+  --saber-status-danger-text: #f87171;
+  --saber-status-danger-dot: #f87171;
+  --saber-status-info-soft: rgba(56, 189, 248, 0.15);
+  --saber-status-info-border: rgba(56, 189, 248, 0.34);
+  --saber-status-info-text: #38bdf8;
+  --saber-status-info-dot: #38bdf8;
   --saber-header-bg: var(--saber-chrome-bg);
   --saber-sidebar-bg: var(--saber-chrome-bg);
   --saber-sidebar-hover: rgba(255, 255, 255, 0.065);
@@ -301,33 +328,17 @@ html.dark {
   --saber-shadow-popover: 0 10px 28px rgba(0, 0, 0, 0.44);
   --saber-shadow-overlay: 0 24px 56px rgba(0, 0, 0, 0.56);
   --saber-shadow-drawer: -12px 0 40px rgba(0, 0, 0, 0.46);
-  --saber-pay-alipay: #4096ff;
-  --saber-pay-alipay-soft: rgba(64, 150, 255, 0.16);
-  --saber-pay-wechat: #2bd47d;
-  --saber-pay-wechat-soft: rgba(43, 212, 125, 0.16);
-  --saber-pay-epay: #818cf8;
-  --saber-pay-epay-soft: rgba(129, 140, 248, 0.16);
-  --saber-pay-allinpay: #f87171;
-  --saber-pay-allinpay-soft: rgba(248, 113, 113, 0.16);
-  --saber-pay-success-soft: rgba(52, 211, 153, 0.15);
-  --saber-pay-warning-soft: rgba(251, 191, 36, 0.15);
-  --saber-pay-danger-soft: rgba(248, 113, 113, 0.15);
-  --saber-pay-selected-bg: linear-gradient(160deg, rgba(64, 150, 255, 0.16) 0%, var(--saber-surface) 100%);
-  --saber-pay-selected-shadow: 0 0 0 1px var(--el-color-primary), 0 10px 24px -12px rgba(0, 0, 0, 0.65);
-  --saber-pay-hero-bg: linear-gradient(135deg, rgba(64, 150, 255, 0.14) 0%, var(--saber-surface) 75%);
-  --saber-pay-qr-bg: #ffffff;
-  --saber-pay-qr-fg: #111827;
   --saber-settings-rail-surface: var(--saber-surface);
   --saber-settings-rail-hover-bg: rgba(255, 255, 255, 0.06);
-  --saber-settings-rail-active-bg: rgba(var(--el-color-primary-rgb, 64, 150, 255), 0.16);
-  --saber-settings-rail-active-border: rgba(var(--el-color-primary-rgb, 64, 150, 255), 0.38);
+  --saber-settings-rail-active-bg: rgba(var(--el-color-primary-rgb), 0.16);
+  --saber-settings-rail-active-border: rgba(var(--el-color-primary-rgb), 0.38);
   --saber-settings-rail-active-text: var(--el-color-primary);
   --saber-settings-sensitive-bg: var(--saber-surface-subtle);
   --saber-settings-sensitive-border: var(--saber-border-strong);
   --saber-settings-sensitive-text: var(--saber-text-secondary);
-  --saber-settings-unsaved-bg: rgba(251, 191, 36, 0.15);
-  --saber-settings-unsaved-border: rgba(251, 191, 36, 0.36);
-  --saber-settings-unsaved-text: #fbbf24;
+  --saber-settings-unsaved-bg: var(--saber-status-warning-soft);
+  --saber-settings-unsaved-border: var(--saber-status-warning-border);
+  --saber-settings-unsaved-text: var(--saber-status-warning-text);
   --saber-settings-dirty-border: rgba(251, 191, 36, 0.56);
   --saber-settings-dirty-shadow: 0 0 0 1px rgba(251, 191, 36, 0.24);
   --saber-settings-snapshot-surface: linear-gradient(
@@ -336,19 +347,18 @@ html.dark {
     var(--saber-surface-muted) 100%
   );
   --saber-settings-snapshot-border: var(--saber-border);
-  --saber-settings-dot-success: #34d399;
-  --saber-settings-dot-warning: #fbbf24;
-  --saber-settings-dot-danger: #f87171;
+  --saber-settings-dot-success: var(--saber-status-success-dot);
+  --saber-settings-dot-warning: var(--saber-status-warning-dot);
+  --saber-settings-dot-danger: var(--saber-status-danger-dot);
   --saber-settings-dot-muted: var(--saber-text-tertiary);
-  --saber-settings-accent-soft: rgba(var(--el-color-primary-rgb, 64, 150, 255), 0.16);
-  --saber-settings-accent-border: rgba(var(--el-color-primary-rgb, 64, 150, 255), 0.38);
+  --saber-settings-accent-soft: rgba(var(--el-color-primary-rgb), 0.16);
+  --saber-settings-accent-border: rgba(var(--el-color-primary-rgb), 0.38);
   --saber-settings-accent-text: var(--el-color-primary);
-  --saber-settings-success-soft: var(--saber-pay-success-soft);
-  --saber-settings-success-border: rgba(52, 211, 153, 0.34);
-  --saber-settings-success-text: #34d399;
-  --saber-settings-danger-soft: var(--saber-pay-danger-soft);
-  --saber-settings-danger-border: rgba(248, 113, 113, 0.34);
-  --saber-settings-danger-text: #f87171;
+  --saber-settings-success-soft: var(--saber-status-success-soft);
+  --saber-settings-success-border: var(--saber-status-success-border);
+  --saber-settings-success-text: var(--saber-status-success-text);
+  --saber-settings-danger-border: var(--saber-status-danger-border);
+  --saber-settings-danger-text: var(--saber-status-danger-text);
   --saber-settings-matrix-surface: var(--saber-surface-muted);
   --saber-settings-matrix-cell-surface: var(--saber-surface-overlay);
   --saber-settings-matrix-positive-bg: var(--saber-settings-success-soft);
@@ -417,18 +427,10 @@ samp {
   font-feature-settings: normal;
 }
 
-.theme-dark {
-  .saber-top,
-  .saber-tags,
-  .saber-main,
-  .saber-shell {
-    color: var(--saber-text-primary);
-  }
-
-  .saber-top i,
-  .saber-top span {
-    color: inherit;
-  }
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link) {
+  --el-button-text-color: var(--saber-text-on-primary);
+  --el-button-hover-text-color: var(--saber-text-on-primary);
+  --el-button-disabled-text-color: var(--saber-text-on-primary);
 }
 
 html.dark
@@ -445,32 +447,4 @@ html.dark
   --el-button-active-border-color: var(--el-border-color-dark);
   --el-button-disabled-bg-color: var(--saber-surface);
   --el-button-disabled-border-color: var(--saber-border);
-}
-
-html.dark .detail-drawer.el-drawer {
-  --saber-surface: #191f28;
-  --saber-surface-muted: #202733;
-  --saber-surface-subtle: #27303e;
-  --saber-table-stripe-bg: #171d25;
-  --saber-compact-table-bg: var(--saber-surface-drawer);
-  --saber-input-bg: #10141a;
-  --el-bg-color: var(--saber-surface);
-  --el-fill-color: var(--saber-surface-muted);
-  --el-fill-color-light: var(--saber-surface-muted);
-  --el-fill-color-lighter: var(--saber-surface-subtle);
-  --el-fill-color-blank: var(--saber-input-bg);
-}
-
-html.dark .app-dialog {
-  --saber-surface: #151a22;
-  --saber-surface-muted: #212834;
-  --saber-surface-subtle: #283140;
-  --saber-table-stripe-bg: #181e27;
-  --saber-compact-table-bg: var(--saber-surface-overlay);
-  --saber-input-bg: #141920;
-  --el-bg-color: var(--saber-surface);
-  --el-fill-color: var(--saber-surface-muted);
-  --el-fill-color-light: var(--saber-surface-muted);
-  --el-fill-color-lighter: var(--saber-surface-subtle);
-  --el-fill-color-blank: var(--saber-input-bg);
 }

@@ -3,9 +3,16 @@
     v-model="visible"
     :title="t('commerce.recharge.title')"
     size="md"
-    :submitting="submitting"
+    :submitting="submitting || cancellingRefund"
+    :dirty="dialogDirty"
   >
-    <el-alert v-if="error" :title="error" type="warning" show-icon :closable="false" />
+    <el-alert v-if="error" :title="error" type="warning" show-icon :closable="false">
+      <template v-if="activeReserveConflict && tab !== 'history'" #default>
+        <el-button link type="primary" size="small" @click="goToHistory">
+          {{ t('commerce.promo.checkout.goToHistoryAction') }}
+        </el-button>
+      </template>
+    </el-alert>
 
     <div class="recharge-dialog">
       <div
@@ -51,246 +58,31 @@
         class="recharge-dialog__content"
         role="tabpanel"
       >
-        <template v-if="started">
-          <section v-if="isCredited" class="receipt-success">
-            <div class="receipt-success__header">
-              <span class="receipt-success__icon-wrap" aria-hidden="true">
-                <el-icon class="receipt-success__icon"><CircleCheckFilled /></el-icon>
-              </span>
-              <div class="receipt-success__copy">
-                <h3 class="receipt-success__title">{{ t('commerce.recharge.creditedTitle') }}</h3>
-                <p class="receipt-success__subtitle">
-                  {{
-                    t('commerce.recharge.creditedSubtitle', {
-                      amount: formatRechargeMoney(started.order.amount_fen),
-                      points: formatPoints(started.order.points),
-                    })
-                  }}
-                </p>
-              </div>
-            </div>
-            <div v-if="hasBonusPoints(started.order)" class="receipt-success__bonus">
-              <el-icon><Present /></el-icon>
-              <span>
-                {{
-                  t('commerce.recharge.bonusIncludedNote', {
-                    bonus: formatPoints(started.order.bonus_points),
-                  })
-                }}
-              </span>
-            </div>
-            <div class="receipt-success__actions">
-              <el-button size="small" :icon="CopyDocument" @click="copyOrderId(started.order.id)">
-                {{ t('commerce.recharge.copyOrderId') }}
-              </el-button>
-              <el-button type="primary" size="small" :disabled="submitting" @click="reset">
-                {{ t('commerce.recharge.rechargeAgain') }}
-              </el-button>
-            </div>
-          </section>
-
-          <section v-else-if="qr" class="cashier-card">
-            <div class="cashier-card__head">
-              <div class="cashier-card__brand">
-                <payment-brand-icon :channel="started.order.method" size="md" />
-                <div class="cashier-card__brand-copy">
-                  <strong class="cashier-card__method">
-                    {{ methodLabel(started.order.method) }}
-                  </strong>
-                  <span class="cashier-card__plan">
-                    {{ started.order.package_name || t('commerce.recharge.customOrderLabel') }}
-                  </span>
-                </div>
-              </div>
-              <div class="cashier-card__amount-box">
-                <strong class="cashier-card__price saber-mono">
-                  {{ formatRechargeMoney(started.order.amount_fen) }}
-                </strong>
-                <span class="cashier-card__points saber-mono">
-                  +{{ formatPoints(started.order.points) }} {{ t('commerce.common.pointsUnit') }}
-                </span>
-              </div>
-            </div>
-
-            <div class="recharge-qr__frame">
-              <svg
-                class="recharge-qr__svg"
-                :viewBox="`0 0 ${qr.size} ${qr.size}`"
-                width="216"
-                height="216"
-                role="img"
-                :aria-label="t('commerce.recharge.scan')"
-              >
-                <rect class="recharge-qr__bg" width="100%" height="100%" />
-                <path class="recharge-qr__fg" :d="qr.path" />
-              </svg>
-            </div>
-
-            <p class="cashier-card__prompt">{{ t('commerce.recharge.scan') }}</p>
-
-            <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
-              <el-icon><Clock /></el-icon>
-              <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
-            </div>
-
-            <div v-if="shouldAutoPoll(started) && !pollPaused" class="cashier-card__polling">
-              <span class="polling-dot" aria-hidden="true" />
-              <span>{{ t('commerce.recharge.pollingActive') }}</span>
-            </div>
-          </section>
-
-          <section v-else-if="redirect" class="cashier-card">
-            <payment-brand-icon :channel="started.order.method" size="lg" />
-            <h3 class="cashier-card__title">{{ t('commerce.recharge.redirectCardTitle') }}</h3>
-            <p class="cashier-card__desc">
-              {{
-                t('commerce.recharge.redirectCardDesc', {
-                  method: methodLabel(started.order.method),
-                })
-              }}
-            </p>
-            <div class="cashier-card__summary">
-              <strong class="cashier-card__price saber-mono">
-                {{ formatRechargeMoney(started.order.amount_fen) }}
-              </strong>
-              <span class="cashier-card__sep" aria-hidden="true">·</span>
-              <span class="cashier-card__points saber-mono">
-                +{{ formatPoints(started.order.points) }} {{ t('commerce.common.pointsUnit') }}
-              </span>
-            </div>
-            <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
-              <el-icon><Clock /></el-icon>
-              <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
-            </div>
-            <el-button type="primary" size="large" @click="goToPayment">
-              {{ t('commerce.recharge.openCashier') }}
-            </el-button>
-            <div v-if="shouldAutoPoll(started) && !pollPaused" class="cashier-card__polling">
-              <span class="polling-dot" aria-hidden="true" />
-              <span>{{ t('commerce.recharge.pollingActive') }}</span>
-            </div>
-          </section>
-
-          <el-alert
-            v-else-if="qrUnavailable"
-            :title="t('commerce.recharge.qrUnavailable')"
-            type="warning"
-            show-icon
-            :closable="false"
-          />
-          <el-alert
-            v-else-if="isExpired"
-            :title="t('commerce.recharge.expired')"
-            type="warning"
-            show-icon
-            :closable="false"
-          >
-            <template #default>
-              <el-button link type="primary" :disabled="submitting" @click="reset">
-                {{ t('commerce.recharge.newOrder') }}
-              </el-button>
-            </template>
-          </el-alert>
-          <el-alert
-            v-else-if="started.order.payment_state === 'PENDING' && !redirect"
-            :title="t('commerce.recharge.noInstruction')"
-            type="info"
-            show-icon
-            :closable="false"
-          />
-
-          <el-alert
-            v-if="pollFailed"
-            :title="t('commerce.recharge.pollFailed')"
-            type="warning"
-            show-icon
-            :closable="false"
-          />
-          <el-alert
-            v-if="pollPaused && shouldAutoPoll(started)"
-            :title="t('commerce.recharge.pollPaused')"
-            type="info"
-            show-icon
-            :closable="false"
-          />
-
-          <detail-section
-            :title="t('commerce.recharge.receipt')"
-            variant="plain"
-            :divided="false"
-          >
-            <field-value
-              :label="t('commerce.recharge.orderId')"
-              :value="started.order.id"
-              mono
-              copyable
-            />
-            <field-value :label="t('commerce.payment.name')">
-              <span class="field-inline">
-                <span>
-                  {{ started.order.package_name || t('commerce.recharge.customOrderLabel') }}
-                </span>
-                <el-tag
-                  v-if="started.order.pricing_mode === 'CUSTOM'"
-                  size="small"
-                  type="primary"
-                  effect="plain"
-                >
-                  {{ t('commerce.recharge.customBadge') }}
-                </el-tag>
-              </span>
-            </field-value>
-            <field-value :label="t('commerce.payment.method')">
-              <span class="field-inline">
-                <payment-brand-icon :channel="started.order.method" size="sm" />
-                <span>{{ methodLabel(started.order.method) }}</span>
-              </span>
-            </field-value>
-            <field-value
-              :label="t('commerce.payment.price')"
-              :value="formatRechargeMoney(started.order.amount_fen)"
-              mono
-            />
-            <field-value :label="t('commerce.payment.points')" mono>
-              <span class="field-inline">
-                <span class="saber-mono">
-                  {{ formatPoints(started.order.points) }} {{ t('commerce.common.pointsUnit') }}
-                </span>
-                <el-tag
-                  v-if="hasBonusPoints(started.order)"
-                  size="small"
-                  type="success"
-                  effect="light"
-                >
-                  {{
-                    t('commerce.recharge.bonusIncludedNote', {
-                      bonus: formatPoints(started.order.bonus_points),
-                    })
-                  }}
-                </el-tag>
-              </span>
-            </field-value>
-            <field-value :label="t('common.status')">
-              <commerce-status-tag
-                :type="statusTagType(started.order)"
-                :label="statusLabel(started.order)"
-              />
-            </field-value>
-            <field-value
-              v-if="started.order.credit_entry_id"
-              :label="t('commerce.recharge.creditEntry')"
-              :value="started.order.credit_entry_id"
-              mono
-              copyable
-            />
-            <field-value
-              v-if="started.order.created_at"
-              :label="t('commerce.myAssets.createdAt')"
-              :value="formatDateTime(started.order.created_at)"
-              mono
-            />
-          </detail-section>
-        </template>
+        <recharge-cashier-panel
+          v-if="started"
+          :started="started"
+          :is-credited="isCredited"
+          :has-qr="Boolean(qr)"
+          :qr-value="usableInstruction?.kind === 'QR' ? usableInstruction.value : ''"
+          :redirect-url="redirect"
+          :qr-unavailable="qrUnavailable"
+          :is-expired="isExpired"
+          :poll-failed="pollFailed"
+          :poll-paused="pollPaused"
+          :auto-polling="shouldAutoPoll(started)"
+          :formatted-countdown="formattedCountdown"
+          :refund-progress="refundProgress"
+          :detail-disabled-reason-key="detailDisabledReasonKey"
+          :can-cancel-refund="canCancelRefund"
+          :cancelling-refund="cancellingRefund"
+          :submitting="submitting"
+          :status-type="statusTagType(started.order)"
+          :status-label="statusLabel(started.order)"
+          @copy-order-id="copyOrderId"
+          @reset="reset"
+          @open-cashier="goToPayment"
+          @cancel-refund="cancelRefund"
+        />
 
         <template v-else-if="pending && !detailId">
           <el-alert
@@ -323,12 +115,36 @@
               :value="pending.package_id"
               mono
             />
-            <field-value
-              v-if="pendingDisplay.amountFen"
-              :label="t('commerce.payment.price')"
-              :value="formatRechargeMoney(pendingDisplay.amountFen)"
-              mono
-            />
+            <field-value v-if="pendingDisplay.amountFen" :label="t('commerce.payment.price')" mono>
+              <span class="field-inline">
+                <span class="saber-mono">{{ formatRechargeMoney(pendingDisplay.amountFen) }}</span>
+                <span
+                  v-if="
+                    hasBonusText(pendingDisplay.discountAmountFen) &&
+                    pendingDisplay.originalAmountFen
+                  "
+                  class="promo-strike saber-mono"
+                >
+                  {{
+                    t('commerce.promo.checkout.promoOriginalPriceLabel', {
+                      amount: formatRechargeMoney(pendingDisplay.originalAmountFen),
+                    })
+                  }}
+                </span>
+                <el-tag
+                  v-if="hasBonusText(pendingDisplay.discountAmountFen)"
+                  size="small"
+                  type="success"
+                  effect="light"
+                >
+                  {{
+                    t('commerce.promo.checkout.promoDiscountBadge', {
+                      amount: formatRechargeMoney(pendingDisplay.discountAmountFen),
+                    })
+                  }}
+                </el-tag>
+              </span>
+            </field-value>
             <field-value v-if="pendingDisplay.points" :label="t('commerce.payment.points')" mono>
               <span class="field-inline">
                 <span class="saber-mono">
@@ -346,8 +162,27 @@
                     })
                   }}
                 </el-tag>
+                <el-tag
+                  v-if="hasBonusText(pendingDisplay.promoBonusPoints)"
+                  size="small"
+                  type="success"
+                  effect="light"
+                >
+                  {{
+                    t('commerce.promo.checkout.promoBonusBadge', {
+                      points: formatPoints(pendingDisplay.promoBonusPoints),
+                    })
+                  }}
+                </el-tag>
               </span>
             </field-value>
+            <field-value
+              v-if="pendingDisplay.promoCode"
+              :label="t('commerce.promo.checkout.promoCodeSnapshotLabel')"
+              :value="pendingDisplay.promoCode"
+              mono
+              copyable
+            />
             <field-value :label="t('commerce.payment.method')">
               <span class="field-inline">
                 <payment-brand-icon :channel="pending.method" size="sm" />
@@ -407,370 +242,187 @@
           />
 
           <template v-if="hasOffers && options">
-            <section class="checkout-section">
-              <h4 class="checkout-section__title">
-                {{ t('commerce.recharge.selectAmountTitle') }}
-              </h4>
+            <recharge-offer-picker
+              :packages="options.packages"
+              :package-bonuses="packageBonuses"
+              :custom-policy="options.custom_policy"
+              :selected-key="selectedKey"
+              :custom-selection-key="CUSTOM_SELECTION_ID"
+              :custom-yuan="customYuanInput"
+              :custom-quote="customQuote"
+              :custom-range-label="customRangeLabel"
+              :custom-input-placeholder="customInputPlaceholder"
+              :custom-bonus-headline="customBonusHeadline"
+              :quick-amounts="quickAmounts"
+              @select-offer="selectOffer"
+              @update:custom-yuan="value => (customYuanInput = value)"
+              @apply-quick-amount="applyQuickAmount"
+            />
 
-              <div class="offer-grid">
-                <button
-                  v-for="item in options.packages"
-                  :key="item.id"
-                  type="button"
-                  class="offer-card"
-                  :class="{ 'offer-card--selected': selectedKey === item.id }"
-                  :aria-pressed="selectedKey === item.id"
-                  @click="selectOffer(item.id)"
-                >
-                  <div class="offer-card__head">
-                    <span class="offer-card__name">{{ item.name }}</span>
-                    <span v-if="item.badge" class="offer-card__badge">{{ item.badge }}</span>
-                  </div>
-                  <div class="offer-card__points">
-                    <strong class="offer-card__points-num saber-mono">
-                      {{ formatPoints(item.points) }}
-                    </strong>
-                    <span class="offer-card__points-unit">
-                      {{ t('commerce.common.pointsUnit') }}
-                    </span>
-                  </div>
-                  <span v-if="packageBonuses[item.id]" class="offer-card__bonus saber-mono">
-                    {{
-                      t('commerce.recharge.packageBonusTag', {
-                        points: formatPoints(packageBonuses[item.id]?.bonusPoints),
-                      })
-                    }}
-                    <template v-if="(packageBonuses[item.id]?.bonusPercent ?? 0) > 0">
-                      (+{{ packageBonuses[item.id]?.bonusPercent }}%)
-                    </template>
-                  </span>
-                  <div class="offer-card__footer">
-                    <span class="offer-card__price saber-mono">
-                      {{ formatRechargeMoney(item.amount_fen) }}
-                    </span>
-                    <span
-                      class="offer-card__check"
-                      :class="{ 'offer-card__check--active': selectedKey === item.id }"
-                      aria-hidden="true"
-                    >
-                      <el-icon v-if="selectedKey === item.id"><Check /></el-icon>
-                    </span>
-                  </div>
-                </button>
+            <recharge-method-picker
+              v-model="method"
+              :methods="methodPickerOptions"
+            />
 
-                <button
-                  v-if="customEnabled"
-                  type="button"
-                  class="offer-card offer-card--custom"
-                  :class="{ 'offer-card--selected': isCustomMode }"
-                  :aria-pressed="isCustomMode"
-                  @click="selectOffer(CUSTOM_SELECTION_ID)"
-                >
-                  <div class="offer-card__head">
-                    <span class="offer-card__custom-title">
-                      <el-icon><EditPen /></el-icon>
-                      <span>{{ t('commerce.recharge.customCardTitle') }}</span>
-                    </span>
-                  </div>
-                  <p class="offer-card__custom-desc">
-                    {{ t('commerce.recharge.customCardDesc') }}
-                  </p>
-                  <div class="offer-card__footer">
-                    <span class="offer-card__limit saber-mono">{{ customRangeLabel }}</span>
-                    <span
-                      class="offer-card__check"
-                      :class="{ 'offer-card__check--active': isCustomMode }"
-                      aria-hidden="true"
-                    >
-                      <el-icon v-if="isCustomMode"><Check /></el-icon>
-                    </span>
-                  </div>
-                </button>
-              </div>
-
-              <transition name="custom-panel-reveal">
-                <div v-if="isCustomMode && options.custom_policy" class="custom-panel">
-                  <div class="custom-panel__header">
-                    <label class="custom-panel__label" :for="customInputId">
-                      {{ t('commerce.recharge.customInputLabel') }}
-                    </label>
-                    <div class="custom-panel__rules">
-                      <span class="custom-panel__rule saber-mono">{{ customRangeLabel }}</span>
-                      <el-tag
-                        v-if="options.custom_policy.integer_yuan_only"
-                        size="small"
-                        type="info"
-                        effect="plain"
-                      >
-                        {{ t('commerce.recharge.customIntegerHint') }}
-                      </el-tag>
-                    </div>
-                  </div>
-
-                  <el-input
-                    :id="customInputId"
-                    v-model="customYuanInput"
-                    size="large"
-                    clearable
-                    :inputmode="options.custom_policy.integer_yuan_only ? 'numeric' : 'decimal'"
-                    :placeholder="customInputPlaceholder"
-                    class="custom-panel__input saber-mono"
-                  >
-                    <template #prefix>
-                      <span class="custom-panel__currency saber-mono">¥</span>
-                    </template>
-                  </el-input>
-
-                  <div v-if="quickAmounts.length" class="custom-panel__quick">
-                    <span class="custom-panel__quick-label">
-                      {{ t('commerce.recharge.customQuickLabel') }}
-                    </span>
-                    <div class="custom-panel__quick-list">
-                      <button
-                        v-for="fen in quickAmounts"
-                        :key="fen"
-                        type="button"
-                        class="quick-pill saber-mono"
-                        :class="{
-                          'quick-pill--active': customQuote.valid && customQuote.amountFen === fen,
-                        }"
-                        @click="applyQuickAmount(fen)"
-                      >
-                        ¥{{ fenToYuanInput(fen) }}
-                      </button>
-                    </div>
-                  </div>
-
-                  <div v-if="customQuote.valid" class="custom-quote">
-                    <div class="custom-quote__summary">
-                      <span class="custom-quote__label">
-                        {{ t('commerce.recharge.quoteTotalLabel') }}
-                      </span>
-                      <strong class="custom-quote__total saber-mono">
-                        +{{ formatPoints(customQuote.totalPoints) }}
-                        {{ t('commerce.common.pointsUnit') }}
-                      </strong>
-                    </div>
-                    <div v-if="hasBonusText(customQuote.bonusPoints)" class="custom-quote__bonus">
-                      <el-icon><Present /></el-icon>
-                      <span>{{ customBonusHeadline }}</span>
-                    </div>
-                    <div
-                      v-if="hasBonusText(customQuote.bonusPoints)"
-                      class="custom-quote__breakdown saber-mono"
-                    >
-                      {{
-                        t('commerce.recharge.quoteBreakdown', {
-                          base: formatPoints(customQuote.basePoints),
-                          bonus: formatPoints(customQuote.bonusPoints),
-                          total: formatPoints(customQuote.totalPoints),
-                        })
-                      }}
-                    </div>
-                  </div>
-
-                  <div
-                    v-else-if="customQuote.errorKey"
-                    class="custom-hint"
-                    :class="{
-                      'custom-hint--warning':
-                        customQuote.errorKey !== 'commerce.recharge.customAmountRequired',
-                    }"
-                  >
-                    <el-icon><InfoFilled /></el-icon>
-                    <span>{{ t(customQuote.errorKey) }}</span>
-                  </div>
-                </div>
-              </transition>
-            </section>
-
-            <section class="checkout-section">
-              <h4 class="checkout-section__title">
-                {{ t('commerce.recharge.selectMethodTitle') }}
-              </h4>
-              <div class="method-grid">
-                <button
-                  v-for="item in options.methods"
-                  :key="item"
-                  type="button"
-                  class="method-card"
-                  :class="{ 'method-card--selected': method === item }"
-                  :aria-pressed="method === item"
-                  @click="method = item"
-                >
-                  <payment-brand-icon :channel="item" size="md" />
-                  <div class="method-card__body">
-                    <strong class="method-card__name">{{ methodLabel(item) }}</strong>
-                    <span class="method-card__delivery">
-                      {{ t(getBuyerMethodDeliveryKey(item, optionsTerminal)) }}
-                    </span>
-                  </div>
-                  <span
-                    class="method-card__radio"
-                    :class="{ 'method-card__radio--active': method === item }"
-                    aria-hidden="true"
-                  >
-                    <el-icon v-if="method === item"><Check /></el-icon>
-                  </span>
-                </button>
-              </div>
-            </section>
+            <recharge-promo-panel
+              v-if="promoEnabled"
+              v-model:expanded="promoExpanded"
+              v-model:promo-input="promoInput"
+              :applied-promo-code="appliedPromoCode"
+              :loading="promoLoading"
+              :out-of-sync="isPromoOutOfSync"
+              :preview="activePromoPreview"
+              :tier-stack-notice="promoTierStackNotice"
+              :points-breakdown-text="promoPointsBreakdownText"
+              :error="promoError"
+              :reserve-conflict="promoReserveConflict"
+              :can-apply="Boolean(baseSelection)"
+              :disabled="submitting"
+              @apply="applyPromoCode"
+              @clear="clearPromo()"
+              @go-to-history="goToHistory"
+            />
           </template>
         </template>
       </div>
 
-      <div v-else v-loading="historyLoading" class="history-panel" role="tabpanel">
-        <div v-if="history.length" class="history-list">
-          <article v-for="row in history" :key="row.id" class="history-card">
-            <div class="history-card__top">
-              <div class="history-card__title-group">
-                <payment-brand-icon :channel="row.method" size="sm" />
-                <div class="history-card__title-copy">
-                  <span class="history-card__name">
-                    {{
-                      row.package_name ||
-                      (row.pricing_mode === 'CUSTOM'
-                        ? t('commerce.recharge.customOrderLabel')
-                        : '—')
-                    }}
-                  </span>
-                  <el-tag
-                    v-if="row.pricing_mode === 'CUSTOM'"
-                    size="small"
-                    type="primary"
-                    effect="plain"
-                  >
-                    {{ t('commerce.recharge.customBadge') }}
-                  </el-tag>
-                </div>
-              </div>
-              <commerce-status-tag :type="statusTagType(row)" :label="statusLabel(row)" />
-            </div>
-
-            <div class="history-card__metrics">
-              <strong class="history-card__amount saber-mono">
-                {{ formatRechargeMoney(row.amount_fen) }}
-              </strong>
-              <span class="history-card__points saber-mono">
-                +{{ formatPoints(row.points) }} {{ t('commerce.common.pointsUnit') }}
-              </span>
-              <span v-if="hasBonusPoints(row)" class="history-card__bonus saber-mono">
-                {{
-                  t('commerce.recharge.bonusIncludedNote', {
-                    bonus: formatPoints(row.bonus_points),
-                  })
-                }}
-              </span>
-            </div>
-
-            <div class="history-card__footer">
-              <div class="history-card__meta">
-                <el-button
-                  type="primary"
-                  link
-                  size="small"
-                  class="history-card__id saber-mono"
-                  @click="openDetail(row.id)"
-                >
-                  {{ row.id }}
-                </el-button>
-                <span class="history-card__time saber-mono">
-                  {{ formatDateTime(row.created_at) }}
-                </span>
-              </div>
-              <el-button
-                v-if="canContinuePay(row)"
-                type="primary"
-                size="small"
-                @click="openDetail(row.id)"
-              >
-                {{ t('commerce.recharge.continuePay') }}
-              </el-button>
-              <el-button v-else type="primary" link size="small" @click="openDetail(row.id)">
-                {{ t('commerce.recharge.viewDetail') }}
-              </el-button>
-            </div>
-          </article>
-        </div>
-
-        <el-empty v-else-if="!historyLoading" :description="t('commerce.recharge.emptyHistory')" />
-
-        <div v-if="page.total > page.pageSize || page.currentPage > 1" class="history-panel__pager">
-          <list-pagination
-            :current-page="page.currentPage"
-            :page-size="page.pageSize"
-            :total="page.total"
-            @change="paginate"
-          />
-        </div>
-      </div>
+      <recharge-history-panel
+        v-else
+        :records="history"
+        :loading="historyLoading"
+        :current-page="page.currentPage"
+        :page-size="page.pageSize"
+        :total="page.total"
+        :cancelling-order-id="cancellingOrderId"
+        :cancelling-refund="cancellingRefund"
+        :cancelling-refund-id="cancellingRefundId"
+        :submitting="submitting"
+        :status-label-of="statusLabel"
+        :status-tag-type-of="statusTagType"
+        :can-cancel-order-of="canCancelOrder"
+        :can-continue-pay-of="canContinuePay"
+        @open-detail="openDetail"
+        @cancel-order="cancelOrder"
+        @cancel-refund="cancelRefund"
+        @open-refund-dialog="openRefundDialog"
+        @paginate="paginate"
+      />
     </div>
 
     <template #footer>
-      <el-button v-if="tab === 'history'" :loading="historyLoading" @click="loadHistory">
-        {{ t('common.refresh') }}
-      </el-button>
-      <template v-else-if="detailId">
-        <template v-if="isCredited">
-          <el-button :loading="detailLoading" @click="refreshDetail()">
-            {{ t('common.refresh') }}
+      <div class="recharge-dialog__footer-actions">
+        <el-button v-if="tab === 'history'" :loading="historyLoading" @click="loadHistory">
+          {{ t('common.refresh') }}
+        </el-button>
+        <template v-else-if="detailId">
+          <template v-if="isCredited">
+            <el-button :loading="detailLoading" @click="refreshDetail()">
+              {{ t('common.refresh') }}
+            </el-button>
+            <el-button
+              v-if="started?.order.user_refundable"
+              plain
+              @click="openRefundDialog(started.order)"
+            >
+              {{ t('commerce.recharge.userRefund.applyButton') }}
+            </el-button>
+            <el-button type="primary" :disabled="submitting" @click="reset">
+              {{ t('commerce.recharge.rechargeAgain') }}
+            </el-button>
+          </template>
+          <template v-else>
+            <el-button :disabled="submitting || cancellingRefund" @click="reset">
+              {{ t('commerce.recharge.newOrder') }}
+            </el-button>
+            <el-button
+              v-if="started && canCancelOrder(started.order)"
+              type="danger"
+              plain
+              :loading="cancellingOrderId === started.order.id"
+              :disabled="
+                submitting || Boolean(cancellingOrderId && cancellingOrderId !== started.order.id)
+              "
+              @click="cancelOrder(started.order)"
+            >
+              {{
+                t(
+                  hasPromoApplied(started.order)
+                    ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
+                    : 'commerce.promo.checkout.cancelOrderAction'
+                )
+              }}
+            </el-button>
+            <el-button :loading="detailLoading" @click="refreshDetail()">
+              {{ t('commerce.recharge.refreshStatus') }}
+            </el-button>
+            <el-button
+              v-if="canCancelRefund && started"
+              type="warning"
+              plain
+              :loading="cancellingRefund"
+              @click="cancelRefund(started.order)"
+            >
+              {{ t('commerce.recharge.userRefund.cancelButton') }}
+            </el-button>
+            <el-button
+              v-else-if="started?.order.user_refundable"
+              plain
+              @click="openRefundDialog(started.order)"
+            >
+              {{ t('commerce.recharge.userRefund.applyButton') }}
+            </el-button>
+            <el-button v-if="redirect" type="primary" @click="goToPayment">
+              {{ t('commerce.recharge.openCashier') }}
+            </el-button>
+          </template>
+        </template>
+        <template v-else-if="pending">
+          <el-button :disabled="submitting" @click="discardPending">
+            {{ t('commerce.recharge.discardPending') }}
           </el-button>
-          <el-button type="primary" :disabled="submitting" @click="reset">
-            {{ t('commerce.recharge.rechargeAgain') }}
+          <el-button type="primary" :loading="submitting" @click="submit(pending)">
+            {{ t('commerce.common.retryOriginalRequest') }}
           </el-button>
         </template>
         <template v-else>
-          <el-button :disabled="submitting" @click="reset">
-            {{ t('commerce.recharge.newOrder') }}
+          <el-button :loading="optionsLoading" @click="refreshOptions()">
+            {{ t('common.refresh') }}
           </el-button>
-          <el-button :loading="detailLoading" @click="refreshDetail()">
-            {{ t('commerce.recharge.refreshStatus') }}
-          </el-button>
-          <el-button v-if="redirect" type="primary" @click="goToPayment">
-            {{ t('commerce.recharge.openCashier') }}
+          <el-button type="primary" :disabled="!canSubmit" :loading="submitting" @click="confirm">
+            {{ submitButtonLabel }}
           </el-button>
         </template>
-      </template>
-      <template v-else-if="pending">
-        <el-button :disabled="submitting" @click="discardPending">
-          {{ t('commerce.recharge.discardPending') }}
-        </el-button>
-        <el-button type="primary" :loading="submitting" @click="submit(pending)">
-          {{ t('commerce.common.retryOriginalRequest') }}
-        </el-button>
-      </template>
-      <template v-else>
-        <el-button :loading="optionsLoading" @click="loadOptions()">
-          {{ t('common.refresh') }}
-        </el-button>
-        <el-button type="primary" :disabled="!canSubmit" :loading="submitting" @click="confirm">
-          {{ submitButtonLabel }}
-        </el-button>
-      </template>
+      </div>
     </template>
   </app-dialog>
+
+  <recharge-refund-drawer
+    ref="refundFormRef"
+    v-model="refundDialogOpen"
+    :order="refundTargetOrder"
+    :draft="refundDraft"
+    :submitting="refundSubmitting"
+    :error="refundError"
+    @update:reason="value => (refundDraft.reason = value)"
+    @discard="discardPendingRefund"
+    @submit="submitUserRefund"
+  />
 </template>
 
 <script setup lang="ts">
-import { computed, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Tickets, Wallet } from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox, type TagProps } from 'element-plus';
 import {
-  Check,
-  CircleCheckFilled,
-  Clock,
-  CopyDocument,
-  EditPen,
-  InfoFilled,
-  Present,
-  Tickets,
-  Wallet,
-} from '@element-plus/icons-vue';
-import { ElMessage, type TagProps } from 'element-plus';
-import {
+  applyMyRefund,
+  cancelMyRecharge,
+  cancelMyRefund,
   checkoutRecharge,
   getMyRecharge,
   getMyRecharges,
   getRechargeOptions,
+  type ApplyMyRefundInput,
   type CheckoutRechargeInput,
   type PaymentMethod,
   type PaymentPricingMode,
@@ -779,36 +431,51 @@ import {
   type RechargeOrder,
   type RechargeTerminal,
 } from '@/api/commerce/payment';
+import { previewRechargePromo, type RechargePromoPreview } from '@/api/commerce/promo';
 import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
-import ListPagination from '@/components/list-pagination/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import type { PaginationChange } from '@/types/list';
+import { copyText } from '@/utils/clipboard';
 import { generateQrMatrix } from '@/utils/qrCode';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
-import CommerceStatusTag from './commerce-status-tag.vue';
 import PaymentBrandIcon from './payment-brand-icon.vue';
+import RechargeCashierPanel from './recharge-cashier-panel.vue';
+import RechargeHistoryPanel from './recharge-history-panel.vue';
+import RechargeMethodPicker, { type RechargeMethodOption } from './recharge-method-picker.vue';
+import RechargeOfferPicker from './recharge-offer-picker.vue';
+import RechargePromoPanel from './recharge-promo-panel.vue';
+import RechargeRefundDrawer from './recharge-refund-drawer.vue';
+import { hasPromoApplied, hasPromoBonusPoints, normalizePromoCodeInput } from '../promoPresentation';
 import {
+  buildUserRefundProgress,
+  buyerRechargeStatus,
   calculateCustomRechargeQuote,
   calculatePackageBonus,
+  canCancelUserRefundTicket,
   fenToYuanInput,
   formatRechargeMoney,
   getBuyerMethodDeliveryKey,
+  getUserRefundDisabledReasonKey,
+  isUserRechargeCreditedView,
   rechargeRedirect,
-  rechargeStatus,
   yuanTextToFen,
   type PackageBonusSummary,
 } from '../rechargePresentation';
-import { copyText, formatDateTime, formatPoints } from '../selfServicePresentation';
+import { formatPoints } from '../selfServicePresentation';
 
 interface PendingRechargeMeta {
   pricing_mode?: PaymentPricingMode;
   package_name?: string;
   amount_fen?: string;
+  original_amount_fen?: string;
+  discount_amount_fen?: string;
   points?: string;
   bonus_points?: string;
+  promo_bonus_points?: string;
+  promo_code?: string;
 }
 
 interface StoredPendingRecharge extends CheckoutRechargeInput {
@@ -823,9 +490,13 @@ interface LoadOptionsConfig {
 const CUSTOM_SELECTION_ID = 'CUSTOM';
 const POLL_INTERVAL_MS = 5000;
 const COUNTDOWN_TICK_MS = 1000;
+const PROMO_DEBOUNCE_MS = 250;
 const MAX_AUTO_POLLS = 180;
 const POLL_FAILURE_THRESHOLD = 3;
-const TERMINAL_BUSINESS_CODES = new Set([48201, 48205, 48206, 48209, 48211, 48214, 48221]);
+const PROMO_BUSINESS_CODES = new Set([48222, 48223, 48224, 48225, 48226, 48227]);
+const TERMINAL_BUSINESS_CODES = new Set([
+  48201, 48205, 48206, 48209, 48211, 48214, 48221, 48222, 48223, 48224, 48225, 48226, 48227,
+]);
 const POSITIVE_INT_PATTERN = /^[1-9][0-9]{0,18}$/;
 const SIGNED_INT_PATTERN = /^-?[0-9]+$/;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -842,10 +513,9 @@ const props = withDefaults(
   }
 );
 const visible = defineModel<boolean>({ required: true });
-const emit = defineEmits<{ credited: []; selectOrder: [id: string] }>();
+const emit = defineEmits<{ credited: []; refundUpdated: []; selectOrder: [id: string] }>();
 const { t } = useI18n();
 
-const customInputId = `recharge-custom-amount-${Math.random().toString(36).slice(2, 8)}`;
 const tab = ref<'checkout' | 'history'>('checkout');
 const options = ref<RechargeOptions>();
 const optionsLoading = ref(false);
@@ -857,9 +527,19 @@ const detailId = ref('');
 const detailLoading = ref(false);
 const started = ref<RechargeCheckout>();
 const submitting = ref(false);
+const cancellingOrderId = ref('');
 const error = ref('');
+const activeReserveConflict = ref(false);
 const pending = ref<CheckoutRechargeInput>();
 const pendingMeta = ref<PendingRechargeMeta>();
+const promoExpanded = ref(false);
+const promoInput = ref('');
+const appliedPromoCode = ref('');
+const promoPreview = ref<RechargePromoPreview>();
+const promoPreviewKey = ref('');
+const promoLoading = ref(false);
+const promoError = ref('');
+const promoReserveConflict = ref(false);
 const now = ref(Date.now());
 const autoPollCount = ref(0);
 const pollPaused = ref(false);
@@ -867,8 +547,26 @@ const pollFailureCount = ref(0);
 const pollFailed = ref(false);
 const creditedOrders = new Set<string>();
 let requestSequence = 0;
+let promoPreviewSeq = 0;
+let promoAbortController: AbortController | undefined;
+let promoDebounceTimer: ReturnType<typeof setTimeout> | number | undefined;
+let suppressPromoWatch = false;
 let timer: number | undefined;
 let countdownTimer: number | undefined;
+
+const scheduleTimeout = (fn: () => void, ms: number) =>
+  typeof window !== 'undefined' && typeof window.setTimeout === 'function'
+    ? window.setTimeout(fn, ms)
+    : setTimeout(fn, ms);
+
+const cancelTimeout = (id: ReturnType<typeof setTimeout> | number | undefined) => {
+  if (id === undefined) return;
+  if (typeof window !== 'undefined' && typeof window.clearTimeout === 'function') {
+    window.clearTimeout(id as number);
+  } else {
+    clearTimeout(id as ReturnType<typeof setTimeout>);
+  }
+};
 
 const parseSignedBigInt = (raw?: string | null): bigint | null => {
   if (typeof raw !== 'string') return null;
@@ -892,19 +590,23 @@ const hasBonusText = (raw?: string | null): boolean => {
   return val !== null && val > 0n;
 };
 
-const hasBonusPoints = (order?: Pick<RechargeOrder, 'bonus_points'> | null): boolean =>
-  hasBonusText(order?.bonus_points);
-
 const statusLabel = (order: RechargeOrder) =>
-  t(`commerce.recharge.status.${rechargeStatus(order)}`);
+  t(`commerce.recharge.status.${buyerRechargeStatus(order)}`);
 
 const statusTagType = (order: RechargeOrder): TagProps['type'] => {
-  const state = rechargeStatus(order);
+  const state = buyerRechargeStatus(order);
   if (state === 'credited') return 'success';
   if (state === 'creditPending') return 'primary';
   if (state === 'paymentPending') return 'warning';
-  if (state === 'checking' || state === 'closed' || state === 'refund-SUCCEEDED') return 'info';
-  if (state === 'refund-FAILED') return 'danger';
+  if (
+    state === 'checking' ||
+    state === 'closed' ||
+    state === 'refund-SUCCEEDED' ||
+    state === 'refund-CANCELLED'
+  ) {
+    return 'info';
+  }
+  if (state === 'refund-FAILED' || state === 'refund-REJECTED') return 'danger';
   return 'warning';
 };
 
@@ -925,7 +627,17 @@ const isOrderExpired = (order: RechargeOrder) => {
 const canContinuePay = (order: RechargeOrder) =>
   order.payment_state === 'PENDING' && !isOrderExpired(order);
 
+const canCancelOrder = (order: RechargeOrder) => isUnpaidOrder(order);
+
+const methodPickerOptions = computed<RechargeMethodOption[]>(() =>
+  (options.value?.methods ?? []).map(item => ({
+    method: item,
+    deliveryKey: getBuyerMethodDeliveryKey(item, optionsTerminal.value),
+  }))
+);
+
 const customEnabled = computed(() => Boolean(options.value?.custom_policy?.enabled));
+const promoEnabled = computed(() => Boolean(options.value?.promo_enabled));
 
 const basePointsPerYuan = computed(() => {
   const val = parseSignedBigInt(options.value?.custom_policy?.points_per_yuan);
@@ -1017,11 +729,14 @@ const packageBonuses = computed<Record<string, PackageBonusSummary>>(() => {
   return result;
 });
 
-const activeSelection = computed(() => {
+const baseSelection = computed(() => {
   if (isCustomMode.value) {
     return customQuote.value.valid
       ? {
+          pricingMode: 'CUSTOM' as const,
           amountFen: customQuote.value.amountFen,
+          basePoints: customQuote.value.basePoints,
+          tierBonusPoints: customQuote.value.bonusPoints,
           totalPoints: customQuote.value.totalPoints,
         }
       : null;
@@ -1029,10 +744,91 @@ const activeSelection = computed(() => {
   const pkg = selectedPackage.value;
   return pkg
     ? {
+        pricingMode: 'PACKAGE' as const,
+        packageId: pkg.id,
         amountFen: pkg.amount_fen,
+        basePoints: pkg.points,
+        tierBonusPoints: '0',
         totalPoints: pkg.points,
       }
     : null;
+});
+
+const promoSelectionKey = computed(() => {
+  if (!promoEnabled.value) return 'DISABLED';
+  const base = baseSelection.value;
+  if (!base) {
+    return `INVALID:${selectedKey.value}:${customAmountFenInput.value}:${method.value ?? ''}`;
+  }
+  if (base.pricingMode === 'PACKAGE') {
+    const rev = selectedPackage.value?.revision ?? '';
+    return `PACKAGE:${base.packageId}:${method.value ?? ''}:${rev}`;
+  }
+  const rev = options.value?.custom_policy?.revision ?? '';
+  return `CUSTOM:${base.amountFen}:${method.value ?? ''}:${rev}`;
+});
+
+const isPromoOutOfSync = computed(
+  () =>
+    Boolean(appliedPromoCode.value) &&
+    (!promoPreview.value || promoPreviewKey.value !== promoSelectionKey.value)
+);
+
+const activePromoPreview = computed(() =>
+  promoEnabled.value && !isPromoOutOfSync.value ? promoPreview.value : undefined
+);
+
+const promoTierStackNotice = computed(() => {
+  const preview = activePromoPreview.value;
+  if (!preview || !isCustomMode.value || !hasBonusText(customQuote.value.bonusPoints)) return '';
+  if (preview.tier_bonus_stacked && hasBonusText(preview.tier_bonus_points)) {
+    return t('commerce.promo.checkout.tierBonusStackedNote', {
+      points: formatPoints(preview.tier_bonus_points),
+    });
+  }
+  if (!preview.tier_bonus_stacked) {
+    return t('commerce.promo.checkout.tierBonusNotStackedNote');
+  }
+  return '';
+});
+
+const promoPointsBreakdownText = computed(() => {
+  const preview = activePromoPreview.value;
+  if (!preview) return '';
+  const hasTier = hasBonusText(preview.tier_bonus_points);
+  const hasPromoBonus = hasPromoBonusPoints(preview);
+  if (hasTier && hasPromoBonus) {
+    return t('commerce.promo.checkout.pointsBreakdownWithPromo', {
+      base: formatPoints(preview.base_points),
+      tier: formatPoints(preview.tier_bonus_points),
+      promo: formatPoints(preview.promo_bonus_points),
+      total: formatPoints(preview.final_points),
+    });
+  }
+  if (hasPromoBonus) {
+    return t('commerce.promo.checkout.pointsBreakdownSimple', {
+      base: formatPoints(preview.base_points),
+      promo: formatPoints(preview.promo_bonus_points),
+      total: formatPoints(preview.final_points),
+    });
+  }
+  return '';
+});
+
+const activeSelection = computed(() => {
+  const base = baseSelection.value;
+  if (!base) return null;
+  const preview = activePromoPreview.value;
+  if (preview) {
+    return {
+      amountFen: preview.payable_amount_fen,
+      totalPoints: preview.final_points,
+    };
+  }
+  return {
+    amountFen: base.amountFen,
+    totalPoints: base.totalPoints,
+  };
 });
 
 const currentAvailableBigInt = computed(() => parseSignedBigInt(props.availablePoints) ?? 0n);
@@ -1062,8 +858,13 @@ const canSubmit = computed(() => {
     props.frozen ||
     optionsLoading.value ||
     submitting.value ||
-    pending.value
+    pending.value ||
+    promoLoading.value ||
+    isPromoOutOfSync.value
   ) {
+    return false;
+  }
+  if (appliedPromoCode.value && !activePromoPreview.value) {
     return false;
   }
   if (isCustomMode.value) {
@@ -1082,30 +883,54 @@ const pendingDisplay = computed(() => {
       isCustom: false,
       packageName: '',
       amountFen: '',
+      originalAmountFen: '',
+      discountAmountFen: '',
       points: '',
       bonusPoints: '',
+      promoBonusPoints: '',
+      promoCode: '',
     };
   }
   if (req.pricing_mode === 'CUSTOM') {
     return {
       isCustom: true,
       packageName: pendingMeta.value?.package_name || t('commerce.recharge.customOrderLabel'),
-      amountFen: req.amount_fen || pendingMeta.value?.amount_fen || '',
+      amountFen: req.expected_amount_fen || pendingMeta.value?.amount_fen || req.amount_fen || '',
+      originalAmountFen: pendingMeta.value?.original_amount_fen || req.amount_fen || '',
+      discountAmountFen: pendingMeta.value?.discount_amount_fen || '',
       points: req.expected_points || pendingMeta.value?.points || '',
       bonusPoints: pendingMeta.value?.bonus_points || '',
+      promoBonusPoints: pendingMeta.value?.promo_bonus_points || '',
+      promoCode: req.promo_code || pendingMeta.value?.promo_code || '',
     };
   }
   const pkg = options.value?.packages.find(item => item.id === req.package_id);
   return {
     isCustom: false,
     packageName: pendingMeta.value?.package_name || pkg?.name || '',
-    amountFen: pendingMeta.value?.amount_fen || pkg?.amount_fen || '',
-    points: pendingMeta.value?.points || pkg?.points || '',
+    amountFen: req.expected_amount_fen || pendingMeta.value?.amount_fen || pkg?.amount_fen || '',
+    originalAmountFen: pendingMeta.value?.original_amount_fen || pkg?.amount_fen || '',
+    discountAmountFen: pendingMeta.value?.discount_amount_fen || '',
+    points: req.expected_points || pendingMeta.value?.points || pkg?.points || '',
     bonusPoints: '',
+    promoBonusPoints: pendingMeta.value?.promo_bonus_points || '',
+    promoCode: req.promo_code || pendingMeta.value?.promo_code || '',
   };
 });
 
-const isCredited = computed(() => started.value?.order.credit_state === 'CREDITED');
+const isCredited = computed(() => isUserRechargeCreditedView(started.value?.order));
+const userRefundTicket = computed(() => started.value?.order.user_refund_ticket);
+const refundProgress = computed(() => buildUserRefundProgress(started.value?.order));
+const canCancelRefund = computed(() => canCancelUserRefundTicket(started.value?.order));
+const detailDisabledReasonKey = computed(() => {
+  const order = started.value?.order;
+  if (!order || order.payment_state !== 'PAID' || order.user_refundable) return '';
+  if (!order.user_refund_disabled_reason) return '';
+  if (order.user_refund_disabled_reason === 'ACTIVE_REFUND_EXISTS' && refundProgress.value) {
+    return '';
+  }
+  return getUserRefundDisabledReasonKey(order.user_refund_disabled_reason);
+});
 const isExpired = computed(() => Boolean(started.value && isOrderExpired(started.value.order)));
 
 const remainingSeconds = computed(() => {
@@ -1164,7 +989,7 @@ const qrUnavailable = computed(() => usableInstruction.value?.kind === 'QR' && !
 
 const shouldAutoPoll = (checkout?: RechargeCheckout) => {
   if (!checkout || isOrderExpired(checkout.order)) return false;
-  const state = rechargeStatus(checkout.order);
+  const state = buyerRechargeStatus(checkout.order);
   return ['checking', 'paymentPending', 'creditPending'].includes(state);
 };
 
@@ -1228,30 +1053,185 @@ const switchTab = (next: 'checkout' | 'history') => {
   tab.value = next;
 };
 
+const goToHistory = () => {
+  if (submitting.value) return;
+  error.value = '';
+  activeReserveConflict.value = false;
+  if (tab.value === 'history') {
+    void loadHistory();
+  } else {
+    tab.value = 'history';
+  }
+};
+
+const cancelPendingPromoRequest = () => {
+  cancelTimeout(promoDebounceTimer);
+  promoDebounceTimer = undefined;
+  if (promoAbortController) {
+    promoAbortController.abort();
+    promoAbortController = undefined;
+  }
+};
+
+const clearPromo = (cfg?: {
+  keepInput?: boolean;
+  keepExpanded?: boolean;
+  errorText?: string;
+  reserveConflict?: boolean;
+}) => {
+  cancelPendingPromoRequest();
+  promoPreviewSeq += 1;
+  appliedPromoCode.value = '';
+  promoPreview.value = undefined;
+  promoPreviewKey.value = '';
+  promoLoading.value = false;
+  promoError.value = cfg?.errorText ?? '';
+  promoReserveConflict.value = Boolean(cfg?.reserveConflict);
+  if (!cfg?.keepInput) {
+    promoInput.value = '';
+  }
+  if (!cfg?.keepExpanded && !cfg?.errorText && !cfg?.keepInput) {
+    promoExpanded.value = false;
+  }
+};
+
+const runPromoPreview = async (
+  rawCode: string,
+  mode: 'manual' | 'recalc' = 'manual'
+): Promise<boolean> => {
+  const generation = getAuthSession()?.generation;
+  if (!generation || !promoEnabled.value) return false;
+  const normalized = normalizePromoCodeInput(rawCode);
+  if (!normalized) {
+    promoError.value = t('commerce.promo.checkout.enterCodeRequired');
+    promoReserveConflict.value = false;
+    return false;
+  }
+  const base = baseSelection.value;
+  if (!base) {
+    if (mode === 'manual') {
+      promoError.value = t('commerce.promo.checkout.selectOfferFirst');
+      promoReserveConflict.value = false;
+    } else {
+      promoPreview.value = undefined;
+      promoPreviewKey.value = '';
+      promoLoading.value = false;
+    }
+    return false;
+  }
+
+  cancelPendingPromoRequest();
+  const seq = ++promoPreviewSeq;
+  const targetKey = promoSelectionKey.value;
+  const controller = new AbortController();
+  promoAbortController = controller;
+  promoLoading.value = true;
+  promoError.value = '';
+  promoReserveConflict.value = false;
+  promoExpanded.value = true;
+
+  try {
+    const result = await previewRechargePromo(
+      {
+        pricing_mode: base.pricingMode,
+        package_id: base.pricingMode === 'PACKAGE' ? base.packageId : undefined,
+        amount_fen: base.pricingMode === 'CUSTOM' ? base.amountFen : undefined,
+        promo_code: normalized,
+        method: method.value,
+      },
+      controller.signal
+    );
+    if (
+      controller.signal.aborted ||
+      seq !== promoPreviewSeq ||
+      !isSessionCurrent(generation) ||
+      targetKey !== promoSelectionKey.value
+    ) {
+      return false;
+    }
+    promoPreview.value = result;
+    promoPreviewKey.value = targetKey;
+    appliedPromoCode.value = result.display_code || normalized;
+    promoInput.value = result.display_code || normalized;
+    promoError.value = '';
+    promoReserveConflict.value = false;
+    activeReserveConflict.value = false;
+    return true;
+  } catch (cause) {
+    if (controller.signal.aborted || seq !== promoPreviewSeq || !isSessionCurrent(generation)) {
+      return false;
+    }
+    appliedPromoCode.value = '';
+    promoPreview.value = undefined;
+    promoPreviewKey.value = '';
+    if (cause instanceof BladeBusinessError) {
+      if (cause.code === 48226) {
+        promoReserveConflict.value = true;
+        promoError.value = t('commerce.promo.checkout.activeReserveConflict');
+      } else if (cause.code === 48224 && mode === 'recalc') {
+        promoError.value = t('commerce.promo.checkout.codeClearedOnAmountChange');
+      } else {
+        promoError.value = cause.message;
+      }
+    } else {
+      promoError.value = t('commerce.promo.checkout.previewFailed');
+    }
+    return false;
+  } finally {
+    if (seq === promoPreviewSeq) {
+      promoLoading.value = false;
+      if (promoAbortController === controller) {
+        promoAbortController = undefined;
+      }
+    }
+  }
+};
+
+const applyPromoCode = () => {
+  if (submitting.value || promoLoading.value) return;
+  void runPromoPreview(promoInput.value, 'manual');
+};
+
+const schedulePromoRecalc = (delayMs: number) => {
+  cancelPendingPromoRequest();
+  if (!appliedPromoCode.value || !promoEnabled.value) return;
+  promoPreview.value = undefined;
+  promoPreviewKey.value = '';
+  promoError.value = '';
+  promoReserveConflict.value = false;
+  if (!baseSelection.value) return;
+  const code = appliedPromoCode.value;
+  if (delayMs <= 0) {
+    void runPromoPreview(code, 'recalc');
+    return;
+  }
+  promoDebounceTimer = scheduleTimeout(() => {
+    promoDebounceTimer = undefined;
+    if (
+      appliedPromoCode.value === code &&
+      visible.value &&
+      tab.value === 'checkout' &&
+      !detailId.value &&
+      !pending.value
+    ) {
+      void runPromoPreview(code, 'recalc');
+    }
+  }, delayMs);
+};
+
 const selectOffer = (key: string) => {
   selectedKey.value = key;
 };
 
 const applyQuickAmount = (fen: string) => {
+  if (customEnabled.value) {
+    selectedKey.value = CUSTOM_SELECTION_ID;
+  }
   customYuanInput.value = fenToYuanInput(fen);
 };
 
 const copyOrderId = async (id: string) => {
-  let ok = await copyText(id);
-  if (!ok && typeof document !== 'undefined') {
-    try {
-      const textarea = document.createElement('textarea');
-      textarea.value = id;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      ok = document.execCommand('copy');
-      textarea.remove();
-    } catch {
-      ok = false;
-    }
-  }
+  const ok = await copyText(id);
   if (ok) ElMessage.success(t('commerce.recharge.orderIdCopied'));
   else ElMessage.error(t('common.copyFailed'));
 };
@@ -1275,6 +1255,22 @@ const readPending = () => {
       return;
     }
 
+    const rawPromo = typeof data.promo_code === 'string' ? data.promo_code.trim() : '';
+    const hasPromo = rawPromo.length > 0;
+    if (hasPromo) {
+      if (
+        rawPromo.length > 64 ||
+        typeof data.expected_amount_fen !== 'string' ||
+        !POSITIVE_INT_PATTERN.test(data.expected_amount_fen) ||
+        typeof data.expected_points !== 'string' ||
+        !POSITIVE_INT_PATTERN.test(data.expected_points)
+      ) {
+        return;
+      }
+    } else if (data.expected_amount_fen !== undefined && data.expected_amount_fen !== '') {
+      return;
+    }
+
     if (data.pricing_mode === 'CUSTOM') {
       if (
         typeof data.amount_fen === 'string' &&
@@ -1289,6 +1285,12 @@ const readPending = () => {
           amount_fen: data.amount_fen,
           policy_revision: data.policy_revision,
           expected_points: data.expected_points,
+          ...(hasPromo
+            ? {
+                promo_code: rawPromo,
+                expected_amount_fen: data.expected_amount_fen,
+              }
+            : {}),
           method: data.method,
           terminal: data.terminal,
           request_id: data.request_id,
@@ -1305,6 +1307,13 @@ const readPending = () => {
         pricing_mode: data.pricing_mode === 'PACKAGE' ? 'PACKAGE' : undefined,
         package_id: data.package_id,
         package_revision: data.package_revision,
+        ...(hasPromo
+          ? {
+              promo_code: rawPromo,
+              expected_amount_fen: data.expected_amount_fen,
+              expected_points: data.expected_points,
+            }
+          : {}),
         method: data.method,
         terminal: data.terminal,
         request_id: data.request_id,
@@ -1319,8 +1328,15 @@ const readPending = () => {
             : pending.value.pricing_mode,
         package_name: typeof data.meta.package_name === 'string' ? data.meta.package_name : '',
         amount_fen: typeof data.meta.amount_fen === 'string' ? data.meta.amount_fen : '',
+        original_amount_fen:
+          typeof data.meta.original_amount_fen === 'string' ? data.meta.original_amount_fen : '',
+        discount_amount_fen:
+          typeof data.meta.discount_amount_fen === 'string' ? data.meta.discount_amount_fen : '',
         points: typeof data.meta.points === 'string' ? data.meta.points : '',
         bonus_points: typeof data.meta.bonus_points === 'string' ? data.meta.bonus_points : '',
+        promo_bonus_points:
+          typeof data.meta.promo_bonus_points === 'string' ? data.meta.promo_bonus_points : '',
+        promo_code: typeof data.meta.promo_code === 'string' ? data.meta.promo_code : '',
       };
     }
   } catch {
@@ -1368,6 +1384,9 @@ const loadOptions = async (cfg?: LoadOptionsConfig): Promise<boolean> => {
       optionsTerminal.value = currentTerminal;
       options.value = result;
       applySelectionAfterLoad(result, cfg);
+      if (!result.promo_enabled) {
+        clearPromo();
+      }
       return true;
     }
     return false;
@@ -1379,6 +1398,19 @@ const loadOptions = async (cfg?: LoadOptionsConfig): Promise<boolean> => {
     return false;
   } finally {
     optionsLoading.value = false;
+  }
+};
+
+const refreshOptions = async () => {
+  const code = appliedPromoCode.value;
+  suppressPromoWatch = true;
+  try {
+    const loaded = await loadOptions();
+    if (loaded && code && options.value?.promo_enabled && baseSelection.value) {
+      await runPromoPreview(code, 'recalc');
+    }
+  } finally {
+    suppressPromoWatch = false;
   }
 };
 
@@ -1454,6 +1486,10 @@ const openDetail = (id: string, updateRoute = true) => {
     requestSequence += 1;
     started.value = undefined;
     detailLoading.value = false;
+    refundDialogOpen.value = false;
+    refundTargetOrder.value = undefined;
+    refundError.value = '';
+    cancellingRefundId.value = '';
     resetPollingState();
   }
   detailId.value = id;
@@ -1468,9 +1504,14 @@ const reset = () => {
   detailLoading.value = false;
   started.value = undefined;
   error.value = '';
+  activeReserveConflict.value = false;
+  refundDialogOpen.value = false;
+  refundTargetOrder.value = undefined;
+  refundError.value = '';
   selectedKey.value = '';
   customYuanInput.value = '';
   method.value = undefined;
+  clearPromo();
   resetPollingState();
   emit('selectOrder', '');
   if (!pending.value) void loadOptions();
@@ -1496,10 +1537,89 @@ const discardPending = () => {
     pendingMeta.value = undefined;
   }
   error.value = '';
+  activeReserveConflict.value = false;
   selectedKey.value = '';
   customYuanInput.value = '';
   method.value = undefined;
+  clearPromo();
   void loadOptions();
+};
+
+const cancelOrder = async (order: RechargeOrder) => {
+  const generation = getAuthSession()?.generation;
+  if (!generation || !canCancelOrder(order) || cancellingOrderId.value || submitting.value) {
+    return;
+  }
+  const hadPromo = hasPromoApplied(order);
+  try {
+    await ElMessageBox.confirm(
+      t(
+        hadPromo
+          ? 'commerce.promo.checkout.confirmCancelOrderWithPromo'
+          : 'commerce.promo.checkout.confirmCancelOrder'
+      ),
+      t('commerce.common.confirmAction'),
+      {
+        type: 'warning',
+        confirmButtonText: t(
+          hadPromo
+            ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
+            : 'commerce.promo.checkout.cancelOrderAction'
+        ),
+        cancelButtonText: t('common.cancel'),
+      }
+    );
+  } catch {
+    return;
+  }
+  if (!isSessionCurrent(generation)) return;
+
+  cancellingOrderId.value = order.id;
+  error.value = '';
+  try {
+    const closedOrder = await cancelMyRecharge(order.id);
+    if (!isSessionCurrent(generation)) return;
+    if (promoReserveConflict.value) promoError.value = '';
+    activeReserveConflict.value = false;
+    promoReserveConflict.value = false;
+    ElMessage.success(
+      t(
+        hadPromo
+          ? 'commerce.promo.checkout.orderCancelledSuccess'
+          : 'commerce.promo.checkout.orderCancelledPlainSuccess'
+      )
+    );
+    if (detailId.value === order.id && started.value) {
+      started.value = { order: closedOrder };
+      resetPollingState();
+    }
+    if (tab.value === 'history') {
+      await loadHistory();
+    }
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (cause instanceof BladeBusinessError && cause.code === 48205) {
+      activeReserveConflict.value = false;
+      promoReserveConflict.value = false;
+      ElMessage.info(t('commerce.promo.checkout.orderAlreadyPaidNotice'));
+      if (detailId.value === order.id) {
+        await refreshDetail(false);
+      } else {
+        openDetail(order.id);
+      }
+      if (tab.value === 'history') {
+        void loadHistory();
+      }
+    } else if (cause instanceof BladeBusinessError) {
+      error.value = cause.message;
+    } else {
+      error.value = t('commerce.promo.checkout.cancelOrderFailed');
+    }
+  } finally {
+    if (cancellingOrderId.value === order.id) {
+      cancellingOrderId.value = '';
+    }
+  }
 };
 
 const isTerminalSubmitError = (cause: BladeBusinessError) =>
@@ -1511,10 +1631,12 @@ const submit = async (data: CheckoutRechargeInput) => {
   if (!generation || submitting.value) return;
   submitting.value = true;
   error.value = '';
+  activeReserveConflict.value = false;
   try {
     const result = await checkoutRecharge(data);
     if (!isSessionCurrent(generation)) return;
     finishAttempt(generation);
+    clearPromo();
     resetPollingState();
     detailId.value = result.order.id;
     showCheckout(result);
@@ -1524,7 +1646,63 @@ const submit = async (data: CheckoutRechargeInput) => {
     if (cause instanceof BladeBusinessError && isTerminalSubmitError(cause)) {
       finishAttempt(generation);
       const wasCustom = data.pricing_mode === 'CUSTOM';
-      if (cause.code === 48206 || cause.code === 48221 || cause.code === 48205) {
+      const hadPromo = Boolean(data.promo_code?.trim());
+      if (cause.code === 48226) {
+        activeReserveConflict.value = true;
+        clearPromo({
+          keepInput: hadPromo,
+          keepExpanded: hadPromo,
+          errorText: hadPromo ? t('commerce.promo.checkout.activeReserveConflict') : '',
+          reserveConflict: hadPromo,
+        });
+        if (!options.value) await loadOptions();
+        error.value = t('commerce.promo.checkout.activeReserveConflict');
+      } else if (cause.code === 48206 && hadPromo) {
+        suppressPromoWatch = true;
+        try {
+          if (wasCustom) {
+            if (!customYuanInput.value.trim() && data.amount_fen) {
+              customYuanInput.value = fenToYuanInput(data.amount_fen);
+            }
+            selectedKey.value = CUSTOM_SELECTION_ID;
+          } else if (data.package_id) {
+            selectedKey.value = data.package_id;
+          }
+          if (isValidMethod(data.method)) {
+            method.value = data.method;
+          }
+          const loaded = await loadOptions({
+            preserveCustom: wasCustom,
+            autoSelectOffer: false,
+          });
+          const codeToRetry = data.promo_code?.trim() ?? '';
+          promoInput.value = codeToRetry;
+          promoExpanded.value = Boolean(codeToRetry);
+          if (loaded && options.value?.promo_enabled && codeToRetry && baseSelection.value) {
+            await runPromoPreview(codeToRetry, 'recalc');
+          } else {
+            clearPromo({
+              keepInput: Boolean(codeToRetry),
+              keepExpanded: Boolean(codeToRetry),
+            });
+          }
+          if (loaded) {
+            error.value = t('commerce.promo.checkout.quoteChangedPromo');
+          }
+        } finally {
+          suppressPromoWatch = false;
+        }
+      } else if (PROMO_BUSINESS_CODES.has(cause.code)) {
+        clearPromo({
+          keepInput: cause.code !== 48222 && hadPromo,
+          keepExpanded: cause.code !== 48222 && hadPromo,
+          errorText: cause.code !== 48222 ? cause.message : '',
+        });
+        if (cause.code === 48222 || !options.value) {
+          await loadOptions();
+        }
+        error.value = cause.message;
+      } else if (cause.code === 48206 || cause.code === 48221 || cause.code === 48205) {
         if (wasCustom && cause.code === 48206) {
           if (!customYuanInput.value.trim() && data.amount_fen) {
             customYuanInput.value = fenToYuanInput(data.amount_fen);
@@ -1560,6 +1738,7 @@ const confirm = () => {
   const generation = getAuthSession()?.generation;
   if (!generation || !canSubmit.value || !method.value) return;
   try {
+    const preview = activePromoPreview.value;
     let data: CheckoutRechargeInput;
     let meta: PendingRechargeMeta;
     if (isCustomMode.value) {
@@ -1570,7 +1749,13 @@ const confirm = () => {
         pricing_mode: 'CUSTOM',
         amount_fen: quote.amountFen,
         policy_revision: policy.revision,
-        expected_points: quote.totalPoints,
+        expected_points: preview ? preview.final_points : quote.totalPoints,
+        ...(preview
+          ? {
+              promo_code: preview.display_code,
+              expected_amount_fen: preview.payable_amount_fen,
+            }
+          : {}),
         method: method.value,
         terminal: optionsTerminal.value,
         request_id: crypto.randomUUID(),
@@ -1578,9 +1763,13 @@ const confirm = () => {
       meta = {
         pricing_mode: 'CUSTOM',
         package_name: t('commerce.recharge.customOrderLabel'),
-        amount_fen: quote.amountFen,
-        points: quote.totalPoints,
-        bonus_points: quote.bonusPoints,
+        amount_fen: preview ? preview.payable_amount_fen : quote.amountFen,
+        original_amount_fen: preview ? preview.original_amount_fen : quote.amountFen,
+        discount_amount_fen: preview ? preview.discount_amount_fen : '0',
+        points: preview ? preview.final_points : quote.totalPoints,
+        bonus_points: preview ? preview.tier_bonus_points : quote.bonusPoints,
+        promo_bonus_points: preview ? preview.promo_bonus_points : '0',
+        promo_code: preview ? preview.display_code : '',
       };
     } else {
       const pkg = selectedPackage.value;
@@ -1589,6 +1778,13 @@ const confirm = () => {
         pricing_mode: 'PACKAGE',
         package_id: pkg.id,
         package_revision: pkg.revision,
+        ...(preview
+          ? {
+              promo_code: preview.display_code,
+              expected_amount_fen: preview.payable_amount_fen,
+              expected_points: preview.final_points,
+            }
+          : {}),
         method: method.value,
         terminal: optionsTerminal.value,
         request_id: crypto.randomUUID(),
@@ -1596,8 +1792,13 @@ const confirm = () => {
       meta = {
         pricing_mode: 'PACKAGE',
         package_name: pkg.name,
-        amount_fen: pkg.amount_fen,
-        points: pkg.points,
+        amount_fen: preview ? preview.payable_amount_fen : pkg.amount_fen,
+        original_amount_fen: preview ? preview.original_amount_fen : pkg.amount_fen,
+        discount_amount_fen: preview ? preview.discount_amount_fen : '0',
+        points: preview ? preview.final_points : pkg.points,
+        bonus_points: '0',
+        promo_bonus_points: preview ? preview.promo_bonus_points : '0',
+        promo_code: preview ? preview.display_code : '',
       };
     }
     const stored: StoredPendingRecharge = { ...data, meta };
@@ -1614,6 +1815,223 @@ const goToPayment = () => {
   if (redirect.value) window.location.assign(redirect.value);
 };
 
+const refundDialogOpen = ref(false);
+const refundTargetOrder = ref<RechargeOrder>();
+const refundFormRef = ref<InstanceType<typeof RechargeRefundDrawer>>();
+const refundSubmitting = ref(false);
+const refundError = ref('');
+const refundDraft = ref<ApplyMyRefundInput>({ recharge_id: '', request_id: '', reason: '' });
+const cancellingRefund = ref(false);
+const cancellingRefundId = ref('');
+
+const dialogDirty = computed(() => {
+  if (tab.value !== 'checkout') return false;
+  if (!detailId.value && !pending.value) {
+    return Boolean(
+      (isCustomMode.value && customYuanInput.value.trim()) ||
+        promoInput.value.trim() ||
+        appliedPromoCode.value
+    );
+  }
+  return Boolean(
+    detailId.value &&
+      started.value &&
+      !isCredited.value &&
+      !isExpired.value &&
+      isUnpaidOrder(started.value.order)
+  );
+});
+
+const refundStorageKey = (generation: string, rechargeId: string) =>
+  `commerce:user-refund:${generation}:${rechargeId}`;
+
+const clearRefundStorage = (generation: string, rechargeId: string) => {
+  try {
+    sessionStorage.removeItem(refundStorageKey(generation, rechargeId));
+  } catch {
+    // 忽略会话存储清理异常。
+  }
+};
+
+const isDeterministicRefundFailure = (cause: object) =>
+  cause instanceof BladeBusinessError &&
+  !(cause.code >= 500 && cause.code < 600) &&
+  cause.code !== 408 &&
+  cause.code !== 48201 &&
+  cause.code !== 48303;
+
+const openRefundDialog = (order: RechargeOrder) => {
+  if (!order.user_refundable || refundSubmitting.value) return;
+  const generation = getAuthSession()?.generation;
+  if (!generation) return;
+  refundTargetOrder.value = order;
+  refundError.value = '';
+  refundDraft.value = { recharge_id: order.id, request_id: '', reason: '' };
+  try {
+    const raw = sessionStorage.getItem(refundStorageKey(generation, order.id));
+    if (raw) {
+      const saved: ApplyMyRefundInput = JSON.parse(raw);
+      if (
+        saved &&
+        typeof saved === 'object' &&
+        saved.recharge_id === order.id &&
+        typeof saved.request_id === 'string' &&
+        REQUEST_ID_PATTERN.test(saved.request_id) &&
+        typeof saved.reason === 'string' &&
+        saved.reason.trim().length > 0 &&
+        Array.from(saved.reason.trim()).length <= 500
+      ) {
+        refundDraft.value = {
+          recharge_id: order.id,
+          request_id: saved.request_id,
+          reason: saved.reason.trim(),
+        };
+        refundError.value = t('commerce.recharge.unconfirmed');
+      }
+    }
+  } catch {
+    refundError.value = t('commerce.shop.sessionStorageError');
+  }
+  refundDialogOpen.value = true;
+  void nextTick(() => refundFormRef.value?.clearValidate());
+};
+
+const discardPendingRefund = () => {
+  if (refundSubmitting.value) return;
+  const generation = getAuthSession()?.generation;
+  if (generation && refundDraft.value.recharge_id) {
+    clearRefundStorage(generation, refundDraft.value.recharge_id);
+  }
+  refundDraft.value = {
+    recharge_id: refundDraft.value.recharge_id,
+    request_id: '',
+    reason: '',
+  };
+  refundError.value = '';
+  void nextTick(() => refundFormRef.value?.clearValidate());
+};
+
+const submitUserRefund = async () => {
+  const generation = getAuthSession()?.generation;
+  if (!generation || refundSubmitting.value || !refundDraft.value.recharge_id) return;
+  if (refundFormRef.value) {
+    const valid = await refundFormRef.value.validate().catch(() => false);
+    if (!valid || !isSessionCurrent(generation)) return;
+  }
+  const trimmedReason = refundDraft.value.reason.trim();
+  const reasonLength = Array.from(trimmedReason).length;
+  if (!trimmedReason || reasonLength > 500) {
+    refundError.value = t(
+      reasonLength > 500
+        ? 'commerce.recharge.userRefund.reasonPlaceholder'
+        : 'commerce.recharge.userRefund.reasonRequired'
+    );
+    return;
+  }
+  refundSubmitting.value = true;
+  refundError.value = '';
+  const payload: ApplyMyRefundInput = {
+    recharge_id: refundDraft.value.recharge_id,
+    request_id: refundDraft.value.request_id || crypto.randomUUID(),
+    reason: trimmedReason,
+  };
+  const key = refundStorageKey(generation, payload.recharge_id);
+  try {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(payload));
+      refundDraft.value = payload;
+    } catch {
+      refundError.value = t('commerce.shop.sessionStorageError');
+      return;
+    }
+    await applyMyRefund(payload);
+    if (!isSessionCurrent(generation)) return;
+    clearRefundStorage(generation, payload.recharge_id);
+    refundDraft.value = { recharge_id: '', request_id: '', reason: '' };
+    refundTargetOrder.value = undefined;
+    refundDialogOpen.value = false;
+    ElMessage.success(t('commerce.recharge.userRefund.submitSuccess'));
+    emit('refundUpdated');
+    if (detailId.value === payload.recharge_id) {
+      await refreshDetail();
+    } else if (tab.value === 'history') {
+      openDetail(payload.recharge_id);
+      void loadHistory();
+    }
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (isDeterministicRefundFailure(cause as object)) {
+      clearRefundStorage(generation, payload.recharge_id);
+      refundDraft.value = { ...refundDraft.value, request_id: '' };
+      refundError.value = (cause as BladeBusinessError).message;
+      if (detailId.value === payload.recharge_id) {
+        void refreshDetail();
+      } else if (tab.value === 'history') {
+        void loadHistory();
+      }
+    } else {
+      refundError.value = t('commerce.recharge.unconfirmed');
+    }
+  } finally {
+    refundSubmitting.value = false;
+  }
+};
+
+const cancelRefund = async (order: RechargeOrder) => {
+  const generation = getAuthSession()?.generation;
+  const ticket = order.user_refund_ticket;
+  if (!generation || cancellingRefund.value || !ticket || ticket.state !== 'PENDING_REVIEW') {
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      t('commerce.recharge.userRefund.cancelConfirmMessage'),
+      t('commerce.recharge.userRefund.cancelConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+      }
+    );
+  } catch {
+    return;
+  }
+  if (!isSessionCurrent(generation)) return;
+  cancellingRefund.value = true;
+  cancellingRefundId.value = ticket.id;
+  error.value = '';
+  try {
+    await cancelMyRefund({ id: ticket.id, revision: ticket.revision });
+    if (!isSessionCurrent(generation)) return;
+    clearRefundStorage(generation, order.id);
+    ElMessage.success(t('commerce.recharge.userRefund.cancelSuccess'));
+    emit('refundUpdated');
+    if (detailId.value === order.id) {
+      await refreshDetail();
+    } else if (tab.value === 'history') {
+      await loadHistory();
+    }
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (cause instanceof BladeBusinessError && (cause.code === 48205 || cause.code === 48232)) {
+      ElMessage.warning(cause.message || t('commerce.recharge.review.conflictRefreshed'));
+      emit('refundUpdated');
+      if (detailId.value === order.id) {
+        await refreshDetail();
+      } else if (tab.value === 'history') {
+        await loadHistory();
+      }
+    } else {
+      ElMessage.error(
+        cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed')
+      );
+    }
+  } finally {
+    cancellingRefund.value = false;
+    cancellingRefundId.value = '';
+  }
+};
+
 watch(needsCountdown, active => {
   if (active) startCountdownTimer();
   else stopCountdownTimer();
@@ -1622,7 +2040,9 @@ watch(needsCountdown, active => {
 watch(
   () => props.initialId,
   id => {
-    if (visible.value && id && id !== detailId.value) openDetail(id, false);
+    if (visible.value && id && (id !== detailId.value || tab.value !== 'checkout')) {
+      openDetail(id, false);
+    }
   }
 );
 
@@ -1632,6 +2052,10 @@ watch(
     if (!open) {
       stopPollingTimer();
       stopCountdownTimer();
+      cancelPendingPromoRequest();
+      refundDialogOpen.value = false;
+      refundTargetOrder.value = undefined;
+      refundError.value = '';
       return;
     }
     startPollingTimer();
@@ -1646,18 +2070,62 @@ watch(
   { immediate: true }
 );
 
+watch(promoSelectionKey, () => {
+  if (suppressPromoWatch) return;
+  if (!promoEnabled.value) {
+    if (appliedPromoCode.value || promoPreview.value || promoInput.value || promoError.value) {
+      clearPromo();
+    }
+    return;
+  }
+  if (!visible.value || tab.value !== 'checkout' || detailId.value || pending.value) return;
+  if (!appliedPromoCode.value) return;
+  if (promoPreview.value && promoPreviewKey.value === promoSelectionKey.value) return;
+  if (!baseSelection.value) {
+    cancelPendingPromoRequest();
+    promoPreview.value = undefined;
+    promoPreviewKey.value = '';
+    promoLoading.value = false;
+    promoError.value = '';
+    promoReserveConflict.value = false;
+    return;
+  }
+  schedulePromoRecalc(isCustomMode.value ? PROMO_DEBOUNCE_MS : 0);
+});
+
 watch(tab, value => {
-  if (value === 'history' && visible.value) void loadHistory();
+  if (value === 'history') {
+    cancelPendingPromoRequest();
+    if (promoLoading.value) {
+      promoLoading.value = false;
+    }
+    if (visible.value) void loadHistory();
+    return;
+  }
+  if (
+    visible.value &&
+    !detailId.value &&
+    !pending.value &&
+    appliedPromoCode.value &&
+    promoEnabled.value &&
+    baseSelection.value
+  ) {
+    schedulePromoRecalc(0);
+  }
 });
 
 onUnmounted(() => {
   stopPollingTimer();
   stopCountdownTimer();
+  cancelPendingPromoRequest();
   requestSequence += 1;
+  promoPreviewSeq += 1;
 });
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/pay-tokens';
+
 .recharge-dialog {
   display: grid;
   gap: var(--saber-space-4);
@@ -1804,651 +2272,6 @@ onUnmounted(() => {
   line-height: var(--saber-line-height-tight);
 }
 
-.checkout-section {
-  display: grid;
-  gap: var(--saber-space-3);
-}
-
-.checkout-section__title {
-  margin: 0;
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-  line-height: var(--saber-line-height-tight);
-}
-
-.offer-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--saber-space-3);
-}
-
-.offer-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--saber-space-2);
-  min-width: 0;
-  padding: var(--saber-space-4);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--saber-motion-fast),
-    background var(--saber-motion-fast),
-    box-shadow var(--saber-motion-fast);
-}
-
-.offer-card:hover {
-  border-color: var(--el-color-primary-light-3);
-  box-shadow: var(--saber-shadow-card-hover);
-}
-
-.offer-card:focus-visible {
-  outline: none;
-  box-shadow: var(--saber-focus-ring);
-}
-
-.offer-card--custom {
-  border-style: dashed;
-}
-
-.offer-card--selected {
-  border-style: solid;
-  border-color: var(--el-color-primary);
-  background: var(--saber-pay-selected-bg);
-  box-shadow: var(--saber-pay-selected-shadow);
-}
-
-.offer-card__head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-  width: 100%;
-  min-width: 0;
-}
-
-.offer-card__name {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 500;
-  overflow-wrap: anywhere;
-}
-
-.offer-card__badge {
-  flex-shrink: 0;
-  padding: var(--saber-space-1) var(--saber-space-2);
-  border-radius: var(--saber-radius-round);
-  background: var(--el-color-primary);
-  color: var(--saber-text-on-accent);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 600;
-  line-height: 1;
-}
-
-.offer-card__points {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--saber-space-1);
-  min-width: 0;
-}
-
-.offer-card__points-num {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-xl);
-  font-weight: 700;
-  line-height: var(--saber-line-height-tight);
-  overflow-wrap: anywhere;
-}
-
-.offer-card__points-unit {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.offer-card__bonus {
-  display: inline-flex;
-  align-items: center;
-  padding: var(--saber-space-1) var(--saber-space-2);
-  border-radius: var(--saber-radius-xs);
-  background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 600;
-  line-height: var(--saber-line-height-tight);
-}
-
-.offer-card__custom-title {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-1);
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-md);
-  font-weight: 600;
-}
-
-.offer-card__custom-desc {
-  margin: 0;
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  line-height: var(--saber-line-height-normal);
-}
-
-.offer-card__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-  width: 100%;
-  margin-top: auto;
-  padding-top: var(--saber-space-2);
-  border-top: 1px solid var(--saber-border);
-}
-
-.offer-card__price {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-md);
-  font-weight: 600;
-}
-
-.offer-card--selected .offer-card__price {
-  color: var(--el-color-primary);
-}
-
-.offer-card__limit {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
-  overflow-wrap: anywhere;
-}
-
-.offer-card__check,
-.method-card__radio {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border: 1px solid var(--saber-border-strong);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface);
-  color: var(--saber-text-on-accent);
-  font-size: var(--saber-font-size-xs);
-  transition:
-    border-color var(--saber-motion-fast),
-    background-color var(--saber-motion-fast);
-}
-
-.offer-card__check--active,
-.method-card__radio--active {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary);
-}
-
-.custom-panel {
-  display: grid;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-4);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-}
-
-.custom-panel__header {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-}
-
-.custom-panel__label {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-}
-
-.custom-panel__rules {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-}
-
-.custom-panel__rule {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.custom-panel__currency {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-md);
-  font-weight: 600;
-}
-
-.custom-panel__quick {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-}
-
-.custom-panel__quick-label {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.custom-panel__quick-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2);
-}
-
-.quick-pill {
-  padding: var(--saber-space-1) var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface);
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    border-color var(--saber-motion-fast),
-    background-color var(--saber-motion-fast),
-    color var(--saber-motion-fast);
-}
-
-.quick-pill:hover {
-  border-color: var(--el-color-primary-light-3);
-  color: var(--el-color-primary);
-}
-
-.quick-pill:focus-visible {
-  outline: none;
-  box-shadow: var(--saber-focus-ring);
-}
-
-.quick-pill--active {
-  border-color: var(--el-color-primary);
-  background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
-  font-weight: 600;
-}
-
-.custom-quote {
-  display: grid;
-  gap: var(--saber-space-2);
-  padding: var(--saber-space-3) var(--saber-space-4);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface);
-}
-
-.custom-quote__summary {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-}
-
-.custom-quote__label {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-sm);
-}
-
-.custom-quote__total {
-  color: var(--el-color-primary);
-  font-size: var(--saber-font-size-lg);
-  font-weight: 700;
-}
-
-.custom-quote__bonus {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  padding: var(--saber-space-2) var(--saber-space-3);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 600;
-}
-
-.custom-quote__breakdown {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.custom-hint {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  padding: var(--saber-space-2) var(--saber-space-3);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.custom-hint--warning {
-  background: var(--saber-pay-warning-soft);
-  color: var(--el-color-warning);
-  font-weight: 500;
-}
-
-.custom-panel-reveal-enter-active,
-.custom-panel-reveal-leave-active {
-  transition:
-    opacity var(--saber-motion-fast),
-    transform var(--saber-motion-fast);
-}
-
-.custom-panel-reveal-enter-from,
-.custom-panel-reveal-leave-to {
-  opacity: 0;
-  transform: translateY(-4px);
-}
-
-.method-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--saber-space-3);
-}
-
-.method-card {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-3);
-  min-width: 0;
-  padding: var(--saber-space-3) var(--saber-space-4);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--saber-motion-fast),
-    background var(--saber-motion-fast),
-    box-shadow var(--saber-motion-fast);
-}
-
-.method-card:hover {
-  border-color: var(--el-color-primary-light-3);
-  box-shadow: var(--saber-shadow-card-hover);
-}
-
-.method-card:focus-visible {
-  outline: none;
-  box-shadow: var(--saber-focus-ring);
-}
-
-.method-card--selected {
-  border-color: var(--el-color-primary);
-  background: var(--saber-pay-selected-bg);
-  box-shadow: var(--saber-pay-selected-shadow);
-}
-
-.method-card__body {
-  display: grid;
-  gap: var(--saber-space-1);
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.method-card__name {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-base);
-  font-weight: 600;
-  line-height: var(--saber-line-height-tight);
-}
-
-.method-card__delivery {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  line-height: var(--saber-line-height-tight);
-}
-
-.receipt-success {
-  display: grid;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-5);
-  border: 1px solid var(--el-color-success);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-pay-success-soft);
-}
-
-.receipt-success__header {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--saber-space-3);
-}
-
-.receipt-success__icon-wrap {
-  display: inline-flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface);
-  color: var(--el-color-success);
-}
-
-.receipt-success__icon {
-  font-size: var(--saber-font-size-2xl);
-}
-
-.receipt-success__copy {
-  display: grid;
-  gap: var(--saber-space-1);
-  min-width: 0;
-}
-
-.receipt-success__title {
-  margin: 0;
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-lg);
-  font-weight: 600;
-  line-height: var(--saber-line-height-tight);
-}
-
-.receipt-success__subtitle {
-  margin: 0;
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-sm);
-}
-
-.receipt-success__bonus {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  width: fit-content;
-  padding: var(--saber-space-1) var(--saber-space-3);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface);
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 600;
-}
-
-.receipt-success__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2);
-}
-
-.cashier-card {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-5);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-  text-align: center;
-}
-
-.cashier-card__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-3);
-  width: 100%;
-  padding-bottom: var(--saber-space-3);
-  border-bottom: 1px solid var(--saber-border);
-  text-align: left;
-}
-
-.cashier-card__brand {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-3);
-  min-width: 0;
-}
-
-.cashier-card__brand-copy {
-  display: grid;
-  gap: var(--saber-space-1);
-  min-width: 0;
-}
-
-.cashier-card__method {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-base);
-  font-weight: 600;
-}
-
-.cashier-card__plan {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.cashier-card__amount-box {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: var(--saber-space-1);
-}
-
-.cashier-card__price {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-xl);
-  font-weight: 700;
-}
-
-.cashier-card__points {
-  color: var(--el-color-primary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-}
-
-.cashier-card__title {
-  margin: 0;
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-lg);
-  font-weight: 600;
-}
-
-.cashier-card__desc {
-  margin: 0;
-  max-width: 440px;
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-sm);
-}
-
-.cashier-card__summary {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: center;
-  gap: var(--saber-space-2);
-}
-
-.cashier-card__sep {
-  color: var(--saber-text-tertiary);
-}
-
-.recharge-qr__frame {
-  display: inline-flex;
-  padding: var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-pay-qr-bg);
-  box-shadow: var(--saber-shadow);
-}
-
-.recharge-qr__svg {
-  display: block;
-  max-width: 100%;
-  height: auto;
-}
-
-.recharge-qr__bg {
-  fill: var(--saber-pay-qr-bg);
-}
-
-.recharge-qr__fg {
-  fill: var(--saber-pay-qr-fg);
-}
-
-.cashier-card__prompt {
-  margin: 0;
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 500;
-}
-
-.cashier-card__countdown {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-1);
-  padding: var(--saber-space-1) var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface);
-  color: var(--el-color-warning);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 600;
-}
-
-.cashier-card__polling {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.polling-dot {
-  width: var(--saber-space-2);
-  height: var(--saber-space-2);
-  border-radius: var(--saber-radius-round);
-  background: var(--el-color-primary);
-  animation: recharge-pulse 1.6s ease-in-out infinite;
-}
-
-@keyframes recharge-pulse {
-  0%,
-  100% {
-    opacity: 1;
-    transform: scale(1);
-  }
-  50% {
-    opacity: 0.4;
-    transform: scale(0.8);
-  }
-}
-
 .field-inline {
   display: inline-flex;
   flex-wrap: wrap;
@@ -2456,119 +2279,23 @@ onUnmounted(() => {
   gap: var(--saber-space-2);
 }
 
-.history-panel {
-  display: grid;
-  gap: var(--saber-space-4);
-  min-height: 160px;
-}
-
-.history-list {
-  display: grid;
-  gap: var(--saber-space-3);
-}
-
-.history-card {
-  display: grid;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-4);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface);
-  transition:
-    border-color var(--saber-motion-fast),
-    box-shadow var(--saber-motion-fast);
-}
-
-.history-card:hover {
-  border-color: var(--saber-border-strong);
-  box-shadow: var(--saber-shadow);
-}
-
-.history-card__top,
-.history-card__footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-}
-
-.history-card__title-group {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  min-width: 0;
-}
-
-.history-card__title-copy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-  min-width: 0;
-}
-
-.history-card__name {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-base);
-  font-weight: 600;
-  overflow-wrap: anywhere;
-}
-
-.history-card__metrics {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--saber-space-3);
-}
-
-.history-card__amount {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-lg);
-  font-weight: 700;
-}
-
-.history-card__points {
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-}
-
-.history-card__bonus {
-  padding: var(--saber-space-1) var(--saber-space-2);
-  border-radius: var(--saber-radius-xs);
-  background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 500;
-}
-
-.history-card__footer {
-  padding-top: var(--saber-space-2);
-  border-top: 1px solid var(--saber-border);
-}
-
-.history-card__meta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-3);
-  min-width: 0;
-}
-
-.history-card__id {
-  padding: 0;
-  height: auto;
-}
-
-.history-card__time {
+.promo-strike {
   color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-xs);
+  text-decoration: line-through;
 }
 
-.history-panel__pager {
+.recharge-dialog__footer-actions {
   display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   justify-content: flex-end;
+  gap: var(--saber-space-2);
+  max-width: 100%;
+}
+
+.recharge-dialog__footer-actions .el-button + .el-button {
+  margin-left: 0;
 }
 
 @media (max-width: 640px) {
@@ -2578,39 +2305,6 @@ onUnmounted(() => {
 
   .balance-hero__balance {
     font-size: var(--saber-font-size-2xl);
-  }
-
-  .offer-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: var(--saber-space-2);
-  }
-
-  .offer-card {
-    padding: var(--saber-space-3);
-  }
-
-  .offer-card__points-num {
-    font-size: var(--saber-font-size-lg);
-  }
-
-  .method-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .cashier-card {
-    padding: var(--saber-space-4);
-  }
-
-  .cashier-card__amount-box {
-    align-items: flex-start;
-  }
-
-  .receipt-success {
-    padding: var(--saber-space-4);
-  }
-
-  .history-card {
-    padding: var(--saber-space-3);
   }
 }
 </style>

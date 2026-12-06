@@ -8,45 +8,73 @@
     <search-panel
       :model="filters"
       :loading="loading"
-      @search="search(filters)"
+      @search="handleSearch"
       @reset="resetSearch"
     >
-      <el-col :xs="24" :sm="12"
-        ><el-form-item :label="t('resource.attach.fileName')"
-          ><el-input v-model="filters.original_name" clearable /></el-form-item
-      ></el-col>
-      <el-col :xs="24" :sm="12"
-        ><el-form-item :label="t('resource.attach.extension')"
-          ><el-input
+      <el-col :xs="24" :sm="12" :md="8">
+        <el-form-item :label="t('resource.attach.fileName')">
+          <el-input v-model="filters.original_name" clearable />
+        </el-form-item>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="8">
+        <el-form-item :label="t('resource.attach.extension')">
+          <el-input
             v-model="filters.extension"
             :placeholder="t('resource.attach.extensionPlaceholder')"
-            clearable /></el-form-item
-      ></el-col>
+            clearable
+          />
+        </el-form-item>
+      </el-col>
     </search-panel>
+
     <el-alert
       v-if="failures.length"
       class="attach-alert"
       :title="t('resource.attach.partialDeleteWarning')"
       type="warning"
-      :closable="false"
+      :closable="true"
+      show-icon
+      @close="failures = []"
     >
-      <p v-for="item in failures" :key="item.id">{{ item.id }}: {{ item.message }}</p>
+      <p v-for="item in failures" :key="item.id" class="attach-alert__item">
+        <span class="saber-mono">{{ item.id }}</span
+        >: {{ item.message }}
+      </p>
     </el-alert>
-    <list-panel :title="t('resource.attach.title')">
-      <template #actions
-        ><el-button
+
+    <list-panel
+      :selected-count="selectedRows.length"
+      :failed="listFailed"
+      :loading="loading"
+      @clear-selection="clearTableSelection"
+      @retry="refresh"
+    >
+      <template #actions>
+        <el-button
           v-if="canDelete"
           type="danger"
-          :disabled="busy || !selectedIds.length"
+          plain
+          :icon="Delete"
+          :loading="deleting"
+          :disabled="deleting || selectedIds.length === 0"
           @click="remove(selectedIds.map(String))"
-          >{{ t('resource.attach.deleteSelected') }}</el-button
-        ></template
-      >
-      <template #tools
-        ><el-button :disabled="loading || busy" @click="refresh">{{
-          t('common.refresh')
-        }}</el-button></template
-      >
+        >
+          {{ t('resource.attach.deleteSelected') }}
+        </el-button>
+      </template>
+      <template #tools>
+        <el-tooltip :content="t('common.refresh')" placement="top">
+          <el-button
+            circle
+            :icon="Refresh"
+            :loading="loading"
+            :disabled="deleting"
+            :aria-label="t('common.refresh')"
+            @click="refresh"
+          />
+        </el-tooltip>
+      </template>
+
       <el-table
         ref="tableRef"
         v-loading="loading"
@@ -58,72 +86,185 @@
         <el-table-column
           prop="original_name"
           :label="t('resource.attach.fileName')"
-          min-width="200"
+          min-width="220"
           show-overflow-tooltip
-        />
-        <el-table-column prop="extension" :label="t('resource.attach.extension')" min-width="100" />
-        <el-table-column :label="t('resource.attach.byteSize')" min-width="110"
-          ><template #default="{ row }">{{
-            row.attach_size.toLocaleString()
-          }}</template></el-table-column
         >
+          <template #default="{ row }">
+            <el-button
+              v-if="isPreviewable(row as Attachment) && row.storage_state !== 'unbound'"
+              type="primary"
+              link
+              class="attach-name-link"
+              @click="openPreview(row as Attachment)"
+            >
+              {{ row.original_name }}
+            </el-button>
+            <span v-else>{{ row.original_name }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="extension" :label="t('resource.attach.extension')" min-width="100">
+          <template #default="{ row }">
+            <span class="saber-mono">{{ row.extension || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('resource.attach.byteSize')" min-width="120">
+          <template #default="{ row }">
+            <el-tooltip
+              :content="`${Number(row.attach_size ?? 0).toLocaleString()} B`"
+              placement="top"
+            >
+              <span class="saber-mono">{{
+                formatBytes(row.attach_size != null ? String(row.attach_size) : undefined)
+              }}</span>
+            </el-tooltip>
+          </template>
+        </el-table-column>
         <el-table-column
           prop="create_time"
           :label="t('resource.attach.uploadTime')"
-          min-width="170"
-        />
-        <el-table-column :label="t('resource.attach.storageOwner')" min-width="180"
-          ><template #default="{ row }">{{
-            row.storage_state === 'config'
-              ? row.storage_config_id
-              : row.storage_state === 'default'
-              ? t('resource.attach.systemDefault')
-              : t('resource.attach.unboundStorage')
-          }}</template></el-table-column
+          min-width="176"
         >
-        <el-table-column :label="t('common.actions')" fixed="right" width="230" align="center"
-          ><template #default="{ row }">
+          <template #default="{ row }">
+            <span class="saber-mono">{{ row.create_time || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('resource.attach.storageOwner')" min-width="200">
+          <template #default="{ row }">
+            <div v-if="row.storage_state === 'config'" class="attach-storage">
+              <status-tag tone="success" :dot="false" :label="resolveStorageLabel(row.storage_config_id)" />
+            </div>
+            <status-tag
+              v-else-if="row.storage_state === 'default'"
+              tone="info"
+              :label="t('resource.attach.systemDefault')"
+            />
+            <status-tag
+              v-else
+              tone="warning"
+              :label="t('resource.attach.unboundStorage')"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" fixed="right" width="236" align="center">
+          <template #default="{ row }">
             <row-actions
               :actions="getRowActions(row as Attachment)"
-              :disabled="busy"
+              :disabled="deleting"
               :max-inline="3"
               @action="key => handleRowAction(key, row as Attachment)"
-            /> </template
-        ></el-table-column>
+            />
+          </template>
+        </el-table-column>
       </el-table>
-      <template #footer
-        ><list-pagination
+
+      <template #footer>
+        <list-pagination
           v-model:current-page="page.currentPage"
           v-model:page-size="page.pageSize"
           :total="page.total"
           :disabled="loading"
-          @change="changePage"
-      /></template>
+          @change="handlePageChange"
+        />
+      </template>
     </list-panel>
+
     <form-dialog
       v-model="bindingVisible"
       mode="edit"
       :entity-name="t('resource.attach.bindingEntity')"
-      :submitting="busy"
+      :submitting="bindingSubmitting"
+      :dirty="bindingDirty"
+      size="sm"
+      destroy-on-close
       @confirm="bind"
-      @cancel="bindingVisible = false"
+      @cancel="resetBinding"
     >
-      <el-alert :title="t('resource.attach.bindingAlert')" type="warning" :closable="false" />
+      <el-alert
+        class="attach-binding-alert"
+        :title="t('resource.attach.bindingAlert')"
+        type="warning"
+        :closable="false"
+        show-icon
+      />
+      <el-alert
+        v-if="ossFailed"
+        class="attach-binding-alert"
+        :title="t('resource.attach.storageOptionsLoadFailed')"
+        type="error"
+        :closable="false"
+        show-icon
+      >
+        <template #default>
+          <el-button type="primary" link :icon="Refresh" @click="loadOssOptions">
+            {{ t('common.reload') }}
+          </el-button>
+        </template>
+      </el-alert>
       <el-form ref="bindingFormRef" :model="binding" :rules="bindingRules" label-width="auto">
-        <el-form-item :label="t('resource.attach.attachmentLabel')">{{ bindingName }}</el-form-item>
-        <el-form-item :label="t('resource.attach.storageId')" prop="storageId"
-          ><el-input
+        <el-form-item :label="t('resource.attach.attachmentLabel')">
+          <span>{{ bindingName }}</span>
+        </el-form-item>
+        <el-form-item :label="t('resource.attach.storageId')" prop="storageId">
+          <el-select
             v-model="binding.storageId"
+            filterable
+            :loading="ossLoading"
             :placeholder="t('resource.attach.storageIdPlaceholder')"
-        /></el-form-item>
+          >
+            <el-option :label="t('resource.attach.storageDefaultOption')" value="0" />
+            <el-option
+              v-for="item in ossOptions"
+              :key="item.id"
+              :label="
+                t('resource.attach.storageOptionFormat', {
+                  code: item.oss_code,
+                  driver: item.category,
+                  id: item.id,
+                })
+              "
+              :value="String(item.id)"
+            />
+          </el-select>
+        </el-form-item>
       </el-form>
     </form-dialog>
+
+    <app-dialog
+      v-model="previewVisible"
+      :title="previewName || t('resource.attach.previewTitle')"
+      size="lg"
+      :loading="previewLoading"
+      :failed="previewFailed"
+      @retry="retryPreview"
+      @close="clearPreview"
+    >
+      <div class="attach-preview-body">
+        <el-image
+          v-if="previewKind === 'image' && previewUrl"
+          class="attach-preview-image"
+          :src="previewUrl"
+          fit="contain"
+          :preview-src-list="[previewUrl]"
+        />
+        <iframe
+          v-else-if="previewKind === 'pdf' && previewUrl"
+          class="attach-preview-frame"
+          :title="previewName"
+          :src="previewUrl"
+        />
+        <el-empty v-else :description="t('resource.attach.previewUnsupported')" />
+      </div>
+      <template #footer="{ close }">
+        <el-button @click="close">{{ t('common.close') }}</el-button>
+      </template>
+    </app-dialog>
   </page-container>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Delete, Download, Link, Refresh, View } from '@element-plus/icons-vue';
 import {
   ElMessage,
   ElMessageBox,
@@ -132,82 +273,160 @@ import {
   type TableInstance,
 } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
+import AppDialog from '@/components/app-dialog/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
-import RowActions from '@/components/row-actions/main.vue';
+import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
+import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import {
   getAttachList,
+  getOssList,
   removeAttaches,
   bindAttachmentStorage,
   type Attachment,
   type DeleteResult,
+  type OssConfig,
 } from '@/api/resource/management';
 import { resolveResourceLink, resourceLink } from '@/api/resource/file';
 import request from '@/axios';
+import { formatBytes } from '@/utils/formatBytes';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
-import type { PaginationChange } from '@/types/list';
+
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif']);
 
 const { t } = useI18n();
+const tableRef = ref<TableInstance>();
 const filters = ref({ original_name: '', extension: '' });
-const { data, page, loading, load, search, reset, refresh } = usePagedList({
+
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange,
+} = usePagedList({
   fetcher: getAttachList,
   resolveResponse: res => res.data.data,
   createInitialQuery: () => ({ original_name: '', extension: '' }),
 });
-const { selectedIds, clearSelection, handleSelectionChange } = useTableSelection<Attachment>();
+
+const { selectedRows, selectedIds, clearSelection, handleSelectionChange } =
+  useTableSelection<Attachment>(undefined, tableRef);
 const { delete: canDelete } = useCrudPermission('attach', { delete: 'attach:delete' });
 const { add: canConfigure } = useCrudPermission('oss', { add: 'oss:add' });
 const canBind = computed(() => canDelete.value && canConfigure.value);
+
+const {
+  options: ossOptions,
+  loading: ossLoading,
+  failed: ossFailed,
+  load: loadOssOptions,
+} = useRemoteOptions<OssConfig>(async () => {
+  const res = await getOssList(1, 100, {});
+  return res.data.data.records;
+});
+
+const ossCodeMap = computed(() => {
+  const map = new Map<string, string>();
+  ossOptions.value.forEach(item => {
+    if (item.id) map.set(String(item.id), `${item.oss_code} (${item.category})`);
+  });
+  return map;
+});
+
+const resolveStorageLabel = (configId?: string) => {
+  if (!configId) return '—';
+  return ossCodeMap.value.get(String(configId)) ?? String(configId);
+};
+
 const bindingVisible = ref(false);
+const bindingSubmitting = ref(false);
 const binding = ref({ id: '', storageId: '' });
 const bindingName = ref('');
 const bindingFormRef = ref<FormInstance>();
+
+const { dirty: bindingDirty, markClean: markBindingClean } = useFormDirty(binding, {
+  enabled: () => bindingVisible.value,
+});
+
 const bindingRules = computed<FormRules>(() => ({
   storageId: [
     {
       required: true,
-      pattern: /^(0|[1-9][0-9]*)$/,
       message: t('resource.attach.storageIdRequired'),
-      trigger: 'blur',
+      trigger: 'change',
     },
   ],
 }));
+
 const openBinding = (row: Attachment) => {
   binding.value = { id: row.id, storageId: '' };
   bindingName.value = row.original_name;
+  markBindingClean();
   bindingVisible.value = true;
+  if (ossOptions.value.length === 0) void loadOssOptions();
 };
+
+const resetBinding = () => {
+  binding.value = { id: '', storageId: '' };
+  bindingName.value = '';
+  markBindingClean();
+  bindingFormRef.value?.clearValidate();
+};
+
 const bind = async () => {
-  if (busy.value) return;
-  busy.value = true;
+  if (bindingSubmitting.value) return;
+  if (!(await bindingFormRef.value?.validate().catch(() => false))) return;
+  bindingSubmitting.value = true;
   try {
-    if (!(await bindingFormRef.value?.validate().catch(() => false))) return;
     await ElMessageBox.confirm(
       t('resource.attach.bindConfirmMessage'),
       t('resource.attach.bindConfirmTitle'),
       { type: 'warning' }
     );
     await bindAttachmentStorage(binding.value.id, binding.value.storageId);
+    markBindingClean();
     bindingVisible.value = false;
+    resetBinding();
     ElMessage.success(t('resource.attach.bindSuccess'));
     await refresh();
   } catch {
     /* 保留人工核对输入 */
   } finally {
-    busy.value = false;
+    bindingSubmitting.value = false;
   }
 };
-const tableRef = ref<TableInstance>();
-const busy = ref(false);
+
+const deleting = ref(false);
+const downloadingIds = ref(new Set<string>());
 const failures = ref<DeleteResult['results']>([]);
+
+const setDownloading = (id: string, active: boolean) => {
+  const next = new Set(downloadingIds.value);
+  if (active) next.add(id);
+  else next.delete(id);
+  downloadingIds.value = next;
+};
+
+const clearTableSelection = () => {
+  clearSelection();
+};
+watch(data, clearTableSelection, { flush: 'post' });
+
 const remove = async (ids: string[]) => {
-  if (busy.value || !ids.length) return;
-  busy.value = true;
+  if (deleting.value || !ids.length) return;
+  deleting.value = true;
   try {
     await ElMessageBox.confirm(
       t('resource.attach.deleteConfirmMessage', { count: ids.length }),
@@ -226,33 +445,38 @@ const remove = async (ids: string[]) => {
         })
       );
     else ElMessage.success(t('resource.attach.deleteDone'));
-    // 整批失败时保留选择和页码；部分成功后刷新并留下失败明细供重试。
     if (res.data.data.affected || !failures.value.length) {
-      clearSelection();
-      tableRef.value?.clearSelection();
+      clearTableSelection();
       await refresh();
     }
   } catch {
     /* 统一错误提示，保留选择 */
   } finally {
-    busy.value = false;
+    deleting.value = false;
   }
 };
-const download = async (row: Attachment) => {
-  if (busy.value) return;
-  busy.value = true;
+
+const fetchAttachmentBlob = async (row: Attachment) => {
   const generation = getAuthSession()?.generation;
+  const link = await resolveResourceLink(resourceLink(row.name));
+  const res = await request<Blob>({
+    url: link,
+    responseType: 'blob',
+    withCredentials: false,
+    sessionGeneration: generation,
+    meta: { isToken: false, skipRefresh: true },
+  });
+  if (!generation || !isSessionCurrent(generation)) return null;
+  return res.data;
+};
+
+const download = async (row: Attachment) => {
+  if (downloadingIds.value.has(row.id) || deleting.value) return;
+  setDownloading(row.id, true);
   try {
-    const link = await resolveResourceLink(resourceLink(row.name));
-    const res = await request<Blob>({
-      url: link,
-      responseType: 'blob',
-      withCredentials: false,
-      sessionGeneration: generation,
-      meta: { isToken: false, skipRefresh: true },
-    });
-    if (!generation || !isSessionCurrent(generation)) return;
-    const url = URL.createObjectURL(res.data);
+    const blob = await fetchAttachmentBlob(row);
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = row.original_name;
@@ -261,45 +485,181 @@ const download = async (row: Attachment) => {
   } catch {
     /* 失败不打开过期或无权链接 */
   } finally {
-    busy.value = false;
+    setDownloading(row.id, false);
   }
 };
+
+const previewVisible = ref(false);
+const previewLoading = ref(false);
+const previewFailed = ref(false);
+const previewUrl = ref('');
+const previewName = ref('');
+const previewRow = ref<Attachment>();
+let previewSequence = 0;
+
+const getPreviewKind = (row?: Attachment): 'image' | 'pdf' | 'unsupported' => {
+  if (!row) return 'unsupported';
+  const ext = (row.extension || '').replace(/^\./, '').toLowerCase();
+  const contentType = (row.content_type || '').toLowerCase();
+  if (IMAGE_EXTENSIONS.has(ext) || contentType.startsWith('image/')) return 'image';
+  if (ext === 'pdf' || contentType === 'application/pdf') return 'pdf';
+  return 'unsupported';
+};
+
+const isPreviewable = (row: Attachment) => getPreviewKind(row) !== 'unsupported';
+const previewKind = computed(() => getPreviewKind(previewRow.value));
+
+const revokePreviewUrl = () => {
+  if (previewUrl.value) {
+    URL.revokeObjectURL(previewUrl.value);
+    previewUrl.value = '';
+  }
+};
+
+const clearPreview = () => {
+  previewSequence += 1;
+  revokePreviewUrl();
+  previewLoading.value = false;
+  previewFailed.value = false;
+  previewName.value = '';
+  previewRow.value = undefined;
+};
+
+const loadPreviewBlob = async (row: Attachment) => {
+  const seq = ++previewSequence;
+  revokePreviewUrl();
+  previewLoading.value = true;
+  previewFailed.value = false;
+  try {
+    const blob = await fetchAttachmentBlob(row);
+    if (seq !== previewSequence || !previewVisible.value) return;
+    if (!blob) {
+      previewFailed.value = true;
+      return;
+    }
+    previewUrl.value = URL.createObjectURL(blob);
+  } catch {
+    if (seq === previewSequence) previewFailed.value = true;
+  } finally {
+    if (seq === previewSequence) previewLoading.value = false;
+  }
+};
+
+const openPreview = (row: Attachment) => {
+  clearPreview();
+  previewRow.value = row;
+  previewName.value = row.original_name;
+  previewVisible.value = true;
+  if (isPreviewable(row)) void loadPreviewBlob(row);
+};
+
+const retryPreview = () => {
+  if (previewRow.value) void loadPreviewBlob(previewRow.value);
+};
+
+const handleSearch = () => {
+  failures.value = [];
+  void search({
+    original_name: filters.value.original_name.trim(),
+    extension: filters.value.extension.trim(),
+  });
+};
+
 const resetSearch = () => {
+  failures.value = [];
   filters.value = { original_name: '', extension: '' };
-  clearSelection();
-  tableRef.value?.clearSelection();
+  clearTableSelection();
   void reset();
 };
-const changePage = (next: PaginationChange) => {
-  page.value.currentPage = next.currentPage;
-  page.value.pageSize = next.pageSize;
-  void load();
-};
-const getRowActions = (row: Attachment) => {
-  const actions = [];
+
+const getRowActions = (row: Attachment): RowActionItem[] => {
+  const actions: RowActionItem[] = [];
+  if (isPreviewable(row)) {
+    actions.push({
+      key: 'preview',
+      label: t('resource.attach.actionPreview'),
+      icon: View,
+      disabled: row.storage_state === 'unbound',
+    });
+  }
   if (canBind.value && row.storage_state === 'unbound') {
-    actions.push({ key: 'bind', label: t('resource.attach.actionBind') });
+    actions.push({ key: 'bind', label: t('resource.attach.actionBind'), icon: Link });
   }
   actions.push({
     key: 'download',
     label: t('resource.attach.actionDownload'),
+    icon: Download,
+    loading: downloadingIds.value.has(row.id),
     disabled: row.storage_state === 'unbound',
   });
   if (canDelete.value) {
-    actions.push({ key: 'delete', label: t('common.delete'), danger: true });
+    actions.push({ key: 'delete', label: t('common.delete'), icon: Delete, danger: true });
   }
   return actions;
 };
+
 const handleRowAction = (key: string, row: Attachment) => {
-  if (key === 'bind') openBinding(row);
+  if (key === 'preview') openPreview(row);
+  else if (key === 'bind') openBinding(row);
   else if (key === 'download') void download(row);
   else if (key === 'delete') void remove([row.id]);
 };
-onMounted(load);
+
+onMounted(() => {
+  void load();
+  void loadOssOptions();
+});
+
+onBeforeUnmount(() => {
+  clearPreview();
+});
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .attach-alert {
   margin-bottom: var(--saber-space-4);
+}
+
+.attach-alert__item {
+  margin: var(--saber-space-1) 0 0;
+}
+
+.attach-name-link {
+  max-width: 100%;
+  justify-content: flex-start;
+  padding-inline: 0;
+}
+
+.attach-storage {
+  display: inline-flex;
+  align-items: center;
+}
+
+.attach-binding-alert {
+  margin-bottom: var(--saber-space-4);
+}
+
+:deep(.el-select) {
+  width: 100%;
+}
+
+.attach-preview-body {
+  display: flex;
+  min-height: 240px;
+  align-items: center;
+  justify-content: center;
+}
+
+.attach-preview-image {
+  width: 100%;
+  max-height: 65vh;
+}
+
+.attach-preview-frame {
+  width: 100%;
+  height: 65vh;
+  min-height: 360px;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
 }
 </style>

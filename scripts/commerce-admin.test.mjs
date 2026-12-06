@@ -102,6 +102,8 @@ const hooks = {
 const pagedList = evaluate(read('src/composables/usePagedList.ts'), { vue });
 const remoteDetail = evaluate(read('src/composables/useRemoteDetail.ts'), { vue });
 const remoteOptions = evaluate(read('src/composables/useRemoteOptions.ts'), { vue });
+const formDirty = evaluate(read('src/composables/useFormDirty.ts'), { vue });
+const clipboardUtilStub = { copyText: async () => true, copyWithToast: async () => true };
 const emptyPage = async () => ({ records: [], total: 0 });
 const accepted = { valid: true, count: 1, error_count: 0, errors: [], preview_digest: 'digest' };
 const csv = text => new TextEncoder().encode(text).buffer;
@@ -153,7 +155,6 @@ const view = (name, modules, globals, props = {}) => {
   };
   let session = { generation: 'session-a' };
   let listener;
-  const clipboardStub = { copyCommerceText: async () => true, copyRawText: async () => true };
   const adminSupportStub = {
     useCommerceAction: action,
     useConfirmedAction: () => ({ busy: vue.ref(false) }),
@@ -165,8 +166,10 @@ const view = (name, modules, globals, props = {}) => {
     'vue-router': {
       useRouter: () => ({ push() {}, replace() {} }),
       useRoute: () => ({ query: {} }),
+      onBeforeRouteLeave() {},
     },
     '@element-plus/icons-vue': {
+      Box: {},
       Refresh: {},
       Search: {},
       CopyDocument: {},
@@ -183,11 +186,13 @@ const view = (name, modules, globals, props = {}) => {
       Share: {},
       Check: {},
     },
-    'element-plus': { ElMessage: { warning() {}, success() {}, error() {} } },
+    'element-plus': { ElMessage: { info() {}, warning() {}, success() {}, error() {} } },
     '@/axios': { BladeBusinessError },
     '@/composables/usePagedList': pagedList,
     '@/composables/useRemoteDetail': remoteDetail,
     '@/composables/useRemoteOptions': remoteOptions,
+    '@/composables/useFormDirty': formDirty,
+    '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': { useUserStore: () => ({ permission: {} }) },
     '@/utils/permission': { hasActionPermission: () => false },
     '@/utils/session': {
@@ -203,14 +208,43 @@ const view = (name, modules, globals, props = {}) => {
       getProducts: emptyPage,
       getProduct: async () => ({ product: {}, skus: [] }),
     },
+    '@/api/commerce/selfService': {
+      getBuyerShopPolicy: async () => ({
+        default_exchange_notice: '',
+        lock_version: '0',
+        effective_exchange_notice: '',
+        stock_display_mode: 'exact',
+        low_stock_threshold: 5,
+      }),
+    },
+    '@/api/commerce/settings': {
+      getShopPolicy: async () => ({
+        default_exchange_notice: '',
+        lock_version: '0',
+        stock_display_mode: 'exact',
+        low_stock_threshold: 5,
+      }),
+      saveShopPolicy: async data => ({
+        default_exchange_notice: data?.default_exchange_notice ?? '',
+        lock_version: '1',
+        stock_display_mode: 'exact',
+        low_stock_threshold: 5,
+      }),
+      saveShopStockDisplayPolicy: async data => ({
+        default_exchange_notice: '',
+        lock_version: '1',
+        stock_display_mode: data?.stock_display_mode ?? 'exact',
+        low_stock_threshold: data?.low_stock_threshold ?? 5,
+      }),
+    },
     './adminInput': helpers,
     '../adminInput': helpers,
     './categoryTree': categoryTree,
     '../categoryTree': categoryTree,
-    './clipboard': clipboardStub,
-    '../clipboard': clipboardStub,
     './entitlementPresentation': entitlement,
     '../entitlementPresentation': entitlement,
+    './catalogPresentation': catalogPresentation,
+    '../catalogPresentation': catalogPresentation,
     './selfServicePresentation': selfServicePresentation,
     '../selfServicePresentation': selfServicePresentation,
     './cardUsagePresentation': cardUsagePresentation,
@@ -1531,9 +1565,12 @@ test('商城支持交付类型透传筛选与仅看可兑换客户端过滤', as
         getBuyerShopPolicy: async () => ({ default_exchange_notice: '', lock_version: '0' }),
         getShopProducts: async (_cur, _size, query) => {
           calls.push({ ...query });
-          const records = query.delivery_type
+          let records = query.delivery_type
             ? allProducts.filter(item => item.delivery_type === query.delivery_type)
             : allProducts;
+          if (query.only_redeemable) {
+            records = records.filter(item => item.id === 'p_card');
+          }
           return { total: records.length, records };
         },
         getShopProduct: async () => ({
@@ -1558,18 +1595,21 @@ test('商城支持交付类型透传筛选与仅看可兑换客户端过滤', as
   await state.reload();
   assert.equal(state.visibleShelfItems.value.length, 3);
 
-  state.onlyRedeemable.value = true;
+  await state.handleOnlyRedeemableChange(true);
+  assert.equal(calls.at(-1).only_redeemable, true);
   assert.deepEqual(Array.from(state.visibleShelfItems.value.map(item => item.product.id)), [
     'p_card',
   ]);
 
   await state.selectDeliveryType('FILE');
   assert.equal(calls.at(-1).delivery_type, 'FILE');
+  assert.equal(calls.at(-1).only_redeemable, true);
   assert.equal(state.visibleShelfItems.value.length, 0);
 
   await state.resetFilters();
   assert.equal(state.onlyRedeemable.value, false);
   assert.equal(calls.at(-1).delivery_type, '');
+  assert.equal(calls.at(-1).only_redeemable, false);
   assert.equal(state.visibleShelfItems.value.length, 3);
 });
 
@@ -2332,26 +2372,34 @@ const mountSfc = (
     'vue-router': {
       useRouter: () => ({ push() {}, replace() {} }),
       useRoute: () => ({ query: {} }),
+      onBeforeRouteLeave() {},
     },
     '@element-plus/icons-vue': {
       ArrowRight: {},
+      Box: {},
       Check: {},
       CircleCheck: {},
       CircleCheckFilled: {},
       CircleCloseFilled: {},
+      Coin: {},
       Connection: {},
       CopyDocument: {},
+      CreditCard: {},
       Delete: {},
       Document: {},
+      Download: {},
+      Lock: {},
       Plus: {},
       Refresh: {},
+      Share: {},
+      Sort: {},
       Ticket: {},
       Upload: {},
       View: {},
       WarningFilled: {},
     },
     'element-plus': {
-      ElMessage: { warning() {}, success() {}, error() {} },
+      ElMessage: { info() {}, warning() {}, success() {}, error() {} },
       ElMessageBox: { confirm: async () => 'confirm' },
     },
     dayjs: Object.assign(() => ({ isValid: () => true, format: () => '12:00:00' }), {
@@ -2361,6 +2409,8 @@ const mountSfc = (
     '@/composables/usePagedList': pagedList,
     '@/composables/useRemoteDetail': remoteDetail,
     '@/composables/useRemoteOptions': remoteOptions,
+    '@/composables/useFormDirty': formDirty,
+    '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': {
       useUserStore: () => ({ tenantId: '000000', permission: {}, isAdmin: false }),
     },
@@ -2379,8 +2429,36 @@ const mountSfc = (
       getFulfillmentProviders: async () => [],
       getFulfillmentVersions: emptyPage,
     },
+    '@/api/commerce/selfService': {
+      getBuyerShopPolicy: async () => ({
+        default_exchange_notice: '',
+        lock_version: '0',
+        effective_exchange_notice: '',
+        stock_display_mode: 'exact',
+        low_stock_threshold: 5,
+      }),
+      getMyDelivery: async () => ({ records: [] }),
+      getMyDownload: async () => ({ url: '' }),
+    },
     '@/api/commerce/settings': {
-      getShopPolicy: async () => ({ default_exchange_notice: '' }),
+      getShopPolicy: async () => ({
+        default_exchange_notice: '',
+        lock_version: '0',
+        stock_display_mode: 'exact',
+        low_stock_threshold: 5,
+      }),
+      saveShopPolicy: async data => ({
+        default_exchange_notice: data?.default_exchange_notice ?? '',
+        lock_version: '1',
+        stock_display_mode: 'exact',
+        low_stock_threshold: 5,
+      }),
+      saveShopStockDisplayPolicy: async data => ({
+        default_exchange_notice: '',
+        lock_version: '1',
+        stock_display_mode: data?.stock_display_mode ?? 'exact',
+        low_stock_threshold: data?.low_stock_threshold ?? 5,
+      }),
     },
     '@/api/resource/file': {
       uploadFile: async () => ({ name: '', originalName: '' }),
@@ -2406,15 +2484,18 @@ const mountSfc = (
     '../categoryTree': categoryTree,
     './entitlementPresentation': entitlement,
     '../entitlementPresentation': entitlement,
+    './catalogPresentation': catalogPresentation,
+    '../catalogPresentation': catalogPresentation,
     './selfServicePresentation': selfServicePresentation,
     '../selfServicePresentation': selfServicePresentation,
-    './clipboard': { copyCommerceText: async () => true, copyRawText: async () => true },
-    '../clipboard': { copyCommerceText: async () => true, copyRawText: async () => true },
     './cardUsagePresentation': cardUsagePresentation,
     '../cardUsagePresentation': cardUsagePresentation,
     './settingsNavigation': settingsNavigation,
     '../settingsNavigation': settingsNavigation,
     ...modules,
+    ...(modules['vue-router']
+      ? { 'vue-router': { onBeforeRouteLeave() {}, ...modules['vue-router'] } }
+      : {}),
   };
   const { default: component } = evaluate(content, baseDeps, globals);
   const state = component.setup(props, {
@@ -2474,6 +2555,7 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
     [
       'general-sales',
       'general-policy',
+      'general-stock',
       'payment-providers',
       'payment-routing',
       'payment-pricing',
@@ -2481,6 +2563,7 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
     ]
   );
   assert.equal(settingsNavigation.resolveSection(undefined, matrix.full), 'general-sales');
+  assert.equal(settingsNavigation.resolveSection('general-stock', matrix.full), 'general-stock');
   assert.equal(
     settingsNavigation.resolveSection('payment-pricing', matrix.full),
     'payment-pricing'
@@ -2496,7 +2579,14 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
     Array.from(generalGroups, g => g.id),
     ['general']
   );
-  assert.equal(generalGroups[0].items.length, 2);
+  assert.equal(generalGroups[0].items.length, 3);
+  assert.equal(settingsNavigation.getSectionGroup('general-stock'), 'general');
+  assert.equal(settingsNavigation.sectionToPaymentTab('general-stock'), 'providers');
+  assert.equal(settingsNavigation.isSectionAccessible('general-stock', matrix.paymentOnly), false);
+  assert.equal(
+    settingsNavigation.resolveSection('general-stock', matrix.readOnly),
+    'general-stock'
+  );
   assert.equal(
     settingsNavigation.isSectionAccessible('payment-providers', matrix.generalOnly),
     false
@@ -3279,8 +3369,10 @@ test('payment-configuration.vue 受控模式隐藏内层页签、向导与子面
 
   await new Promise(resolve => setTimeout(resolve, 0));
 
-  // hideTabs 隐藏内层横向页签并保留向导/子面板跳转
-  assert.match(template, /<div\s+v-if="!hideTabs"\s+class="payment-tabs">/);
+  // 支付配置面板移除不可达的 payment-tabs，保留向导与子面板切换及草稿保留（v-show）
+  assert.doesNotMatch(template, /class="payment-tabs"/);
+  assert.match(template, /v-if="currentTab === 'providers'"\s+class="launch-wizard"/);
+  assert.match(template, /v-show="currentTab === 'routing'"/);
   assert.match(template, /@navigate-webhooks="selectTab\('webhooks'\)"/);
   assert.match(template, /@navigate-providers="selectTab\('providers'\)"/);
 
@@ -4084,7 +4176,7 @@ test('FE-05 product-buyer-preview 多规格胶囊切换与上架就绪度自检�
   assert.equal(exposed.activeSku.value?.existingStock, '2');
 
   assert.match(template, /previewSkuSelectorLabel/);
-  assert.match(template, /preview-modal__sku-pills/);
+  assert.doesNotMatch(template, /preview-modal__sku-pills/);
   assert.match(template, /readinessTitle/);
   assert.match(template, /readinessFooterReady/);
   assert.match(template, /readinessFooterPending/);
@@ -5179,11 +5271,12 @@ test('货架分类计数降级与已选条件标签条单维移除', async () =>
     ['category', 'delivery', 'redeemable', 'keyword']
   );
 
-  // 移除客户端「仅看可兑换」不发额外网络请求
+  // 移除「仅看可兑换」会触发服务端重查并重置筛选标签
   const countBefore = calls.length;
-  state.removeActiveFilter('redeemable');
+  await state.removeActiveFilter('redeemable');
   assert.equal(state.onlyRedeemable.value, false);
-  assert.equal(calls.length, countBefore);
+  assert.equal(calls.length, countBefore + 1);
+  assert.equal(calls.at(-1).only_redeemable, false);
   assert.deepEqual(
     Array.from(state.activeFilterChips.value.map(c => c.key)),
     ['category', 'delivery', 'keyword']
@@ -5317,4 +5410,1475 @@ test('商品卡片售罄与不可兑态渲染中性提示而不误显积分充�
   assert.equal(availableCard.state.isUnavailable.value, false);
   assert.equal(availableCard.state.projected.value, '430');
   assert.equal(availableCard.state.ctaMeta.value.disabled, false);
+});
+
+test('orders.vue 第三页签退款审核权限、pending_count 角标与 ?tab=refund-review&refund_id 深链联动', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  const route = vue.reactive({ query: { tab: 'refund-review', refund_id: '9001' } });
+  const replaced = [];
+  const opened = [];
+  const listCalls = [];
+  const { state } = mountSfc(
+    'src/views/commerce/orders.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      'vue-router': {
+        useRoute: () => route,
+        useRouter: () => ({
+          push() {},
+          replace: arg => {
+            replaced.push(arg);
+            route.query = { ...arg.query };
+          },
+        }),
+      },
+      '@/store/user': {
+        useUserStore: () => ({
+          permission: { 'commerce:payment:recharge:view': true, 'commerce:payment:refund': true },
+          isAdmin: false,
+        }),
+      },
+      '@/api/commerce/payment': {
+        listRefundReviews: async (...args) => {
+          listCalls.push(args);
+          return { records: [], total: '0', pending_count: 3 };
+        },
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      './rechargePresentation': rechargePresentation,
+    },
+    { runMounted: true }
+  );
+
+  assert.equal(state.canViewRefundReview.value, true);
+  assert.equal(state.orderKind.value, 'refund-review');
+  assert.equal(state.pendingOpenRefundId.value, '9001');
+  assert.equal(listCalls.length, 0);
+
+  state.refundReviewListRef.value = {
+    openReview: id => opened.push(id),
+    refresh: async () => {},
+  };
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(opened, ['9001']);
+
+  // 同页面再次点击另一条通知，query.refund_id 变化自动触发打开
+  route.query = { tab: 'refund-review', refund_id: '9002' };
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(opened, ['9001', '9002']);
+
+  // 关闭抽屉清理 refund_id，保留 tab
+  state.handleReviewDrawerClose();
+  assert.equal(replaced.length, 1);
+  assert.equal(route.query.refund_id, undefined);
+  assert.equal(route.query.tab, 'refund-review');
+});
+
+test('refund-review-list.vue 默认 PENDING_REVIEW 筛选、重置与 pending_count 更新', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  const calls = [];
+  const { state, emitted, exposed } = mountSfc(
+    'src/views/commerce/components/refund-review-list.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      '@/api/commerce/payment': {
+        listRefundReviews: async (current, size, query) => {
+          calls.push({ current, size, ...query });
+          return { records: [], total: '0', current, size, pending_count: 4 };
+        },
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      '../selfServicePresentation': {
+        ...selfServicePresentation,
+        formatDateTime: value => (value ? String(value) : '—'),
+      },
+    },
+    { runMounted: true }
+  );
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].state, 'PENDING_REVIEW');
+  assert.deepEqual(
+    emitted.filter(item => item.event === 'update:pending-count').map(item => item.args[0]),
+    [4]
+  );
+
+  state.filters.value.state = '';
+  state.filters.value.initiator_type = 'USER';
+  state.filters.value.buyer_id = ' 1001 ';
+  await state.searchReviews();
+  assert.equal(calls[1].state, '');
+  assert.equal(calls[1].initiator_type, 'USER');
+  assert.equal(calls[1].buyer_id, '1001');
+
+  await state.resetSearch();
+  assert.equal(calls[2].state, 'PENDING_REVIEW');
+  assert.equal(calls[2].buyer_id, '');
+
+  exposed.openReview('777');
+  assert.equal(state.drawerVisible.value, true);
+  assert.equal(state.activeRefundId.value, '777');
+});
+
+test('refund-review-drawer.vue 一屏抽屉：余额不足/冻结硬禁用通过、消费留痕与 48232 并发刷新', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  const warnings = [];
+  const successes = [];
+  let ctxResponse = {
+    refund: {
+      id: '5001',
+      recharge_id: '3001',
+      state: 'PENDING_REVIEW',
+      amount_fen: '1000',
+      held_points: '0',
+      merchant_refund_no: 'R5001',
+      initiator_type: 'USER',
+      hold_mode: 'NONE',
+      revision: '1',
+      reason: '买错了',
+      created_at: '2026-12-05T00:00:00Z',
+    },
+    recharge: {
+      order: {
+        id: '3001',
+        package_name: '1000积分',
+        amount_fen: '1000',
+        currency: 'CNY',
+        points: '1000',
+        method: 'WECHAT',
+        payment_state: 'PAID',
+        credit_state: 'CREDITED',
+        created_at: '2026-12-05T00:00:00Z',
+        expires_at: '2026-12-05T00:30:00Z',
+        paid_at: '2026-12-05T00:01:00Z',
+        pricing_mode: 'PACKAGE',
+        bonus_points: '0',
+        user_refundable: false,
+      },
+      buyer_id: '2001',
+      merchant_id: '1001',
+      channel: 'WECHAT',
+      merchant_order_no: 'M3001',
+      refunds: [],
+      merchant_allow_refund: true,
+      merchant_allow_user_refund: true,
+    },
+    account: {
+      account_status: 1,
+      available_points: '300',
+      required_points: '1000',
+      held_points: '0',
+      shortfall_points: '700',
+    },
+    post_paid_orders: [
+      {
+        order_id: '4001',
+        order_no: 'ORD-4001',
+        product_name: '卡密商品',
+        sku_name: '默认',
+        delivery_type: 'CARD',
+        quantity: 1,
+        total_points: '700',
+        completed_time: '2026-12-05T00:02:00Z',
+        settlement_status: 'SETTLED',
+        fulfillment_status: 'DELIVERED',
+        refundable: false,
+        first_viewed_at: '2026-12-05T00:03:00Z',
+        viewed_card_count: 1,
+        download_count: 0,
+        entitlement_status: 0,
+      },
+    ],
+  };
+
+  let approveCalls = 0;
+  let rejectCalls = 0;
+  let throwConflictOnApprove = false;
+
+  const { state, exposed, emitted } = mountSfc(
+    'src/views/commerce/components/refund-review-drawer.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      'element-plus': {
+        ElMessage: {
+          warning: msg => warnings.push(msg),
+          success: msg => successes.push(msg),
+          error() {},
+        },
+        ElMessageBox: { confirm: async () => 'confirm' },
+      },
+      '@/api/commerce/payment': {
+        getRefundReviewContext: async () => JSON.parse(JSON.stringify(ctxResponse)),
+        approveRefundReview: async () => {
+          approveCalls += 1;
+          if (throwConflictOnApprove) {
+            throw new BladeBusinessError(48232, '该退款申请已被处理');
+          }
+          return { ...ctxResponse.refund, state: 'PENDING', revision: '2' };
+        },
+        rejectRefundReview: async payload => {
+          rejectCalls += 1;
+          return { ...ctxResponse.refund, state: 'REJECTED', revision: '2', review_note: payload.reason };
+        },
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      '../selfServicePresentation': {
+        ...selfServicePresentation,
+        formatDateTime: value => (value ? String(value) : '—'),
+      },
+    },
+    {
+      props: {
+        modelValue: true,
+        refundId: '5001',
+        canDecide: true,
+      },
+    }
+  );
+
+  await new Promise(resolve => setTimeout(resolve, 0));
+  // 1. hold_mode=NONE 且余额不足 -> 硬禁用通过并提示 700 缺口
+  assert.match(exposed.approveBlockedReason.value, /700/);
+  await exposed.handleApprove();
+  assert.equal(approveCalls, 0);
+
+  // 消费留痕标注
+  const cardTrace = state.consumptionTraceMeta(ctxResponse.post_paid_orders[0]);
+  assert.equal(cardTrace.tagType, 'danger');
+  assert.match(cardTrace.label, /已查看卡密/);
+
+  // 2. hold_mode=NONE 且账户冻结 -> 硬禁用通过
+  ctxResponse.account = {
+    account_status: 2,
+    available_points: '1000',
+    required_points: '1000',
+    held_points: '0',
+    shortfall_points: '0',
+  };
+  await exposed.reloadContext();
+  assert.equal(exposed.approveBlockedReason.value, t('commerce.recharge.review.accountFrozenAlert'));
+
+  // 3. hold_mode=POINTS 已占分 -> 不再因 available_points < required_points 阻塞，且支持审批与 48232 并发刷新
+  ctxResponse.refund.hold_mode = 'POINTS';
+  ctxResponse.account = {
+    account_status: 1,
+    available_points: '0',
+    required_points: '1000',
+    held_points: '1000',
+    shortfall_points: '0',
+  };
+  await exposed.reloadContext();
+  assert.equal(exposed.approveBlockedReason.value, '');
+
+  throwConflictOnApprove = true;
+  ctxResponse.refund.state = 'REJECTED';
+  ctxResponse.refund.revision = '2';
+  await exposed.handleApprove();
+  assert.equal(approveCalls, 1);
+  assert.equal(warnings[0], t('commerce.recharge.review.conflictRefreshed'));
+  assert.equal(exposed.context.value.refund.state, 'REJECTED');
+  assert.ok(emitted.some(item => item.event === 'updated'));
+
+  // 4. 驳回必填校验与提交
+  ctxResponse.refund.state = 'PENDING_REVIEW';
+  ctxResponse.refund.revision = '1';
+  await exposed.reloadContext();
+  exposed.openRejectDialog();
+  exposed.rejectFormRef.value = { validate: async () => true, clearValidate() {} };
+  exposed.rejectDraft.value.reason = '卡密已查看，拒绝退款';
+  await exposed.submitReject();
+  assert.equal(rejectCalls, 1);
+  assert.equal(exposed.rejectDialogOpen.value, false);
+  assert.equal(successes.at(-1), t('commerce.recharge.review.rejectSuccess'));
+});
+
+test('recharge-orders.vue 按服务端 refund_block_reason 区分 EPAY_UNSUPPORTED 与 MERCHANT_DISABLED', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+  let detailResponse = {
+    order: {
+      id: '301',
+      package_name: '100积分',
+      amount_fen: '100',
+      currency: 'CNY',
+      points: '100',
+      method: 'ALIPAY',
+      payment_state: 'PAID',
+      credit_state: 'CREDITED',
+      created_at: '2026-12-05T00:00:00Z',
+      expires_at: '2026-12-05T00:30:00Z',
+      pricing_mode: 'PACKAGE',
+      bonus_points: '0',
+      user_refundable: false,
+    },
+    buyer_id: '101',
+    merchant_id: '201',
+    channel: 'EPAY',
+    merchant_order_no: 'MEPAY1',
+    refunds: [],
+    merchant_allow_refund: false,
+    merchant_allow_user_refund: false,
+    refund_block_reason: 'EPAY_UNSUPPORTED',
+  };
+
+  const { state } = mountSfc(
+    'src/views/commerce/components/recharge-orders.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      '@/store/user': {
+        useUserStore: () => ({
+          permission: { 'commerce:payment:refund': true },
+          isAdmin: false,
+        }),
+      },
+      '@/api/commerce/payment': {
+        getAdminRecharges: emptyPage,
+        getAdminRecharge: async () => detailResponse,
+        refundRecharge: async () => ({}),
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      '../selfServicePresentation': {
+        ...selfServicePresentation,
+        formatDateTime: value => (value ? String(value) : '—'),
+      },
+    },
+    { runMounted: false }
+  );
+
+  await state.loadOrder('301');
+  assert.equal(state.isRefundBlocked.value, true);
+  assert.equal(state.canSubmitRefund.value, false);
+  assert.equal(state.refundBlockMessage.value, t('commerce.recharge.blockReason.EPAY_UNSUPPORTED'));
+
+  detailResponse = {
+    ...detailResponse,
+    channel: 'WECHAT',
+    merchant_allow_refund: false,
+    refund_block_reason: 'MERCHANT_DISABLED',
+  };
+  await state.loadOrder('302');
+  assert.equal(state.isRefundBlocked.value, true);
+  assert.equal(state.canSubmitRefund.value, false);
+  assert.equal(
+    state.refundBlockMessage.value,
+    t('commerce.recharge.blockReason.MERCHANT_DISABLED')
+  );
+
+  detailResponse = {
+    ...detailResponse,
+    channel: 'WECHAT',
+    merchant_allow_refund: true,
+    refund_block_reason: '',
+  };
+  await state.loadOrder('303');
+  assert.equal(state.isRefundBlocked.value, false);
+  assert.equal(state.canSubmitRefund.value, true);
+});
+
+test('工单10：product-editor-drawer 脏状态防误关、锚点吸顶与 category-tree-panel 键盘/触屏可达性', async () => {
+  const productPayload = {
+    product: {
+      id: '101',
+      lock_version: '2',
+      category_id: '10',
+      code: 'P-101',
+      name: '初始商品',
+      delivery_type: 'CARD',
+      status: 1,
+      sort: 0,
+      highlights: [],
+      notice_mode: 'default',
+      exchange_notice: '',
+      redeem_url: '',
+      usage_guide: '',
+      refundable: false,
+    },
+    skus: [
+      {
+        id: '1001',
+        lock_version: '1',
+        code: 'S-1',
+        name: '标准版',
+        points_price: '100',
+        status: 1,
+        sort: 0,
+        available_stock: '3',
+      },
+    ],
+  };
+
+  let saveCount = 0;
+  const { exposed, template } = mountSfc(
+    'src/views/commerce/components/product-editor-drawer.vue',
+    {
+      '@/api/commerce/catalog': {
+        getProduct: async () => productPayload,
+        saveProductOneStop: async () => {
+          saveCount += 1;
+          return {};
+        },
+        uploadProductCover: async () => ({ attach_id: '', cover_url: '' }),
+      },
+    },
+    {
+      props: {
+        modelValue: true,
+        productId: '101',
+        categories: [],
+        canEdit: true,
+        canPublish: true,
+        canDelete: true,
+      },
+    }
+  );
+
+  await exposed.loadEditorData();
+  assert.match(template, /:dirty="editorDirty"/);
+
+  const drawerStyle = read('src/views/commerce/components/product-editor-drawer.vue');
+  assert.match(drawerStyle, /\.workbench-anchors\s*\{[\s\S]*position:\s*sticky;/);
+
+  exposed.draft.value.name = '已修改商品名';
+  await vue.nextTick();
+  assert.equal(saveCount, 0);
+  await exposed.submitOneStop(false);
+  assert.equal(saveCount, 1);
+
+  exposed.resetDraft();
+  assert.equal(exposed.removedSkus.value.length, 0);
+
+  const treePanelSource = read('src/views/commerce/components/category-tree-panel.vue');
+  assert.doesNotMatch(treePanelSource, /\.category-tree-panel__node-ops\s*\{[^}]*display:\s*none/);
+  assert.match(treePanelSource, /\.category-tree-panel__node:focus-within\s+\.category-tree-panel__node-ops/);
+  assert.match(treePanelSource, /@media\s*\(hover:\s*none\)/);
+});
+
+test('工单10：reconciliation 页签切换与 orders / orders-list 单层页签及 ?orderId= 清理', async () => {
+  const reconciliationSource = read('src/views/commerce/reconciliation.vue');
+  assert.match(reconciliationSource, /:tabs="tabs"/);
+  assert.match(reconciliationSource, /:active-tab="activeTab"/);
+
+  const ordersSource = read('src/views/commerce/orders.vue');
+  assert.doesNotMatch(ordersSource, /<status-tabs/);
+
+  const route = vue.reactive({ query: { orderId: '8801', keep: '1' } });
+  const replaced = [];
+  const { state, template } = mountSfc(
+    'src/views/commerce/components/orders-list.vue',
+    {
+      'vue-router': {
+        useRoute: () => route,
+        useRouter: () => ({
+          push() {},
+          replace: arg => {
+            replaced.push(arg);
+            route.query = { ...arg.query };
+          },
+        }),
+        onBeforeRouteLeave() {},
+      },
+      '@/api/commerce/selfService': {
+        getOrders: async () => ({ records: [], total: 0 }),
+        getOrderBuyerOptions: async () => [],
+        getMyDelivery: async () => ({ records: [] }),
+        getMyDownload: async () => ({ url: '' }),
+      },
+    },
+    { props: { personal: true }, runMounted: true }
+  );
+
+  assert.match(template, /<status-tabs/);
+  assert.match(template, /<row-actions/);
+  assert.equal(state.visible.value, true);
+  assert.equal(state.selectedId.value, '8801');
+
+  await vue.nextTick();
+  state.visible.value = false;
+  await vue.nextTick();
+  assert.equal(replaced.length, 1);
+  assert.equal(route.query.orderId, undefined);
+  assert.equal(route.query.keep, '1');
+});
+
+test('工单10：settings.vue 跨子面板脏状态汇总与路由离开拦截', async () => {
+  let leaveHook = null;
+  let confirmCalls = 0;
+  const { state } = mountSfc(
+    'src/views/commerce/settings.vue',
+    {
+      'vue-router': {
+        useRoute: () => ({ query: {} }),
+        useRouter: () => ({ push() {}, replace() {} }),
+        onBeforeRouteLeave: cb => {
+          leaveHook = cb;
+        },
+      },
+      'element-plus': {
+        ElMessage: { warning() {}, success() {}, error() {} },
+        ElMessageBox: {
+          confirm: async () => {
+            confirmCalls += 1;
+            return 'confirm';
+          },
+        },
+      },
+    },
+    { runMounted: false }
+  );
+
+  assert.equal(typeof leaveHook, 'function');
+  assert.equal(await leaveHook(), true);
+  assert.equal(confirmCalls, 0);
+
+  state.handlePaymentHeaderState({
+    ...state.paymentHeaderState.value,
+    routingDirty: true,
+  });
+  assert.equal(state.dirtySections.value['payment-routing'], true);
+  assert.equal(await leaveHook(), true);
+  assert.equal(confirmCalls, 1);
+});
+
+test('REQ-2026-044：selfServicePresentation 库存展示模式、阈值归一化、三档状态与防反推纯函数全边界', () => {
+  // 1. 模式与阈值归一化边界
+  assert.equal(selfServicePresentation.normalizeStockDisplayMode('level'), 'level');
+  assert.equal(selfServicePresentation.normalizeStockDisplayMode('exact'), 'exact');
+  assert.equal(selfServicePresentation.normalizeStockDisplayMode('LEVEL'), 'exact');
+  assert.equal(selfServicePresentation.normalizeStockDisplayMode(''), 'exact');
+  assert.equal(selfServicePresentation.normalizeStockDisplayMode(undefined), 'exact');
+  assert.equal(selfServicePresentation.normalizeStockDisplayMode(null), 'exact');
+
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(1), 1);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(5), 5);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(999999), 999999);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(0), 5);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(-3), 5);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(1000000), 5);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(3.5), 5);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(Number.NaN), 5);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(Number.POSITIVE_INFINITY), 5);
+  assert.equal(selfServicePresentation.normalizeLowStockThreshold(undefined), 5);
+
+  // 2. resolveCardStockStatus 与 isCardSkuInStock（含 level 脱敏与旧数据缺字段兼容）
+  assert.equal(
+    selfServicePresentation.resolveCardStockStatus({ stock_status: 'SUFFICIENT', available_stock: '' }),
+    'SUFFICIENT'
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardStockStatus({ stock_status: 'LOW', available_stock: '' }),
+    'LOW'
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardStockStatus({
+      stock_status: 'OUT_OF_STOCK',
+      available_stock: '12',
+    }),
+    'OUT_OF_STOCK'
+  );
+  assert.equal(selfServicePresentation.resolveCardStockStatus({ available_stock: '0' }), 'OUT_OF_STOCK');
+  assert.equal(selfServicePresentation.resolveCardStockStatus({ available_stock: '1' }), 'LOW');
+  assert.equal(selfServicePresentation.resolveCardStockStatus({ available_stock: '5' }), 'LOW');
+  assert.equal(selfServicePresentation.resolveCardStockStatus({ available_stock: '6' }), 'SUFFICIENT');
+  assert.equal(selfServicePresentation.resolveCardStockStatus({ available_stock: '10' }, 10), 'LOW');
+  assert.equal(
+    selfServicePresentation.resolveCardStockStatus({ available_stock: '11' }, 10),
+    'SUFFICIENT'
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardStockStatus({ available_stock: '9007199254740995' }),
+    'SUFFICIENT'
+  );
+  assert.equal(selfServicePresentation.resolveCardStockStatus(null), 'OUT_OF_STOCK');
+
+  assert.equal(
+    selfServicePresentation.isCardSkuInStock({ stock_status: 'LOW', available_stock: '' }),
+    true
+  );
+  assert.equal(
+    selfServicePresentation.isCardSkuInStock({ stock_status: 'SUFFICIENT' }),
+    true
+  );
+  assert.equal(
+    selfServicePresentation.isCardSkuInStock({ stock_status: 'OUT_OF_STOCK', available_stock: '' }),
+    false
+  );
+  assert.equal(selfServicePresentation.isCardSkuInStock({ available_stock: '0' }), false);
+  assert.equal(selfServicePresentation.isCardSkuInStock({ available_stock: '3' }), true);
+
+  // 3. resolveCardMaxQuantity：level 模式有货恒为 100（消除步进器与限购 1 份侧信道）
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({
+      stock_status: 'LOW',
+      stock_display_mode: 'level',
+      available_stock: '',
+    }),
+    100
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({
+      stock_status: 'LOW',
+      stock_display_mode: 'level',
+      available_stock: '1',
+    }),
+    100
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({
+      stock_status: 'SUFFICIENT',
+      stock_display_mode: 'level',
+    }),
+    100
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({
+      stock_status: 'OUT_OF_STOCK',
+      stock_display_mode: 'level',
+      available_stock: '',
+    }),
+    0
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({
+      stock_status: 'LOW',
+      stock_display_mode: 'exact',
+      available_stock: '1',
+    }),
+    1
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({
+      stock_status: 'LOW',
+      stock_display_mode: 'exact',
+      available_stock: '8',
+    }),
+    8
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({
+      stock_status: 'SUFFICIENT',
+      stock_display_mode: 'exact',
+      available_stock: '150',
+    }),
+    100
+  );
+  assert.equal(
+    selfServicePresentation.resolveCardMaxQuantity({ available_stock: '9007199254740995' }),
+    100
+  );
+
+  // 4. formatCardStockTag 与 formatCardStockTagByPolicy（三档色标与 BigInt 精度）
+  const plainTag = v => ({ label: v.label, type: v.type });
+  assert.deepEqual(
+    plainTag(
+      selfServicePresentation.formatCardStockTag({
+        stock_status: 'OUT_OF_STOCK',
+        stock_display_mode: 'level',
+      })
+    ),
+    { label: t('commerce.shop.stockZero'), type: 'danger' }
+  );
+  assert.deepEqual(
+    plainTag(
+      selfServicePresentation.formatCardStockTag({
+        stock_status: 'LOW',
+        stock_display_mode: 'level',
+        available_stock: '',
+      })
+    ),
+    { label: t('commerce.shop.stockLevelLow'), type: 'warning' }
+  );
+  assert.deepEqual(
+    plainTag(
+      selfServicePresentation.formatCardStockTag({
+        stock_status: 'SUFFICIENT',
+        stock_display_mode: 'level',
+        available_stock: '',
+      })
+    ),
+    { label: t('commerce.shop.stockLevelSufficient'), type: 'success' }
+  );
+  assert.deepEqual(
+    plainTag(
+      selfServicePresentation.formatCardStockTag({
+        stock_status: 'LOW',
+        stock_display_mode: 'exact',
+        available_stock: '8',
+      })
+    ),
+    { label: t('commerce.shop.stockLow', { count: '8' }), type: 'warning' }
+  );
+  assert.deepEqual(
+    plainTag(
+      selfServicePresentation.formatCardStockTag({
+        stock_status: 'SUFFICIENT',
+        stock_display_mode: 'exact',
+        available_stock: '15',
+      })
+    ),
+    { label: t('commerce.shop.stockRemaining', { count: '15' }), type: 'success' }
+  );
+  // 异常降级：exact 但缺 available_stock 时不误显「仅剩 0 件」
+  assert.deepEqual(
+    plainTag(
+      selfServicePresentation.formatCardStockTag({
+        stock_status: 'LOW',
+        stock_display_mode: 'exact',
+        available_stock: '',
+      })
+    ),
+    { label: t('commerce.shop.stockLevelLow'), type: 'warning' }
+  );
+  // 旧数据缺字段兼容
+  assert.deepEqual(
+    plainTag(selfServicePresentation.formatCardStockTag({ available_stock: '4' })),
+    { label: t('commerce.shop.stockLow', { count: '4' }), type: 'warning' }
+  );
+
+  assert.deepEqual(
+    plainTag(selfServicePresentation.formatCardStockTagByPolicy(0, 'exact', 10)),
+    { label: t('commerce.shop.stockZero'), type: 'danger' }
+  );
+  assert.deepEqual(
+    plainTag(selfServicePresentation.formatCardStockTagByPolicy(10, 'exact', 10)),
+    { label: t('commerce.shop.stockLow', { count: '10' }), type: 'warning' }
+  );
+  assert.deepEqual(
+    plainTag(selfServicePresentation.formatCardStockTagByPolicy(11, 'exact', 10)),
+    { label: t('commerce.shop.stockRemaining', { count: '11' }), type: 'success' }
+  );
+  assert.deepEqual(
+    plainTag(selfServicePresentation.formatCardStockTagByPolicy(8, 'level', 10)),
+    { label: t('commerce.shop.stockLevelLow'), type: 'warning' }
+  );
+  assert.deepEqual(
+    plainTag(selfServicePresentation.formatCardStockTagByPolicy(15, 'level', 10)),
+    { label: t('commerce.shop.stockLevelSufficient'), type: 'success' }
+  );
+  assert.deepEqual(
+    plainTag(selfServicePresentation.formatCardStockTagByPolicy(9007199254740995n, 'exact', 5)),
+    { label: t('commerce.shop.stockRemaining', { count: '9,007,199,254,740,995' }), type: 'success' }
+  );
+});
+
+test('REQ-2026-044：commerce-stock-display.vue 加载失败阻断、阈值校验、48205 冲突、只读与三档实时预览', async () => {
+  let failLoad = true;
+  let nextSaveError = null;
+  let serverPolicy = {
+    default_exchange_notice: '平台原有须知',
+    lock_version: '2',
+    stock_display_mode: 'exact',
+    low_stock_threshold: 5,
+  };
+  const saveCalls = [];
+  const settingsApi = {
+    getShopPolicy: async () => {
+      if (failLoad) throw new Error('network down');
+      return { ...serverPolicy };
+    },
+    saveShopStockDisplayPolicy: async payload => {
+      saveCalls.push(payload);
+      if (nextSaveError) {
+        const err = nextSaveError;
+        nextSaveError = null;
+        throw err;
+      }
+      serverPolicy = {
+        ...serverPolicy,
+        stock_display_mode: payload.stock_display_mode,
+        low_stock_threshold: payload.low_stock_threshold,
+        lock_version: String(Number(serverPolicy.lock_version) + 1),
+      };
+      return { ...serverPolicy };
+    },
+  };
+
+  // 1. 首次加载失败：锁死编辑与提交，防止基于伪 lock_version: '0' 提交
+  const mounted = mountSfc(
+    'src/views/commerce/components/commerce-stock-display.vue',
+    { '@/api/commerce/settings': settingsApi },
+    { props: { canEdit: true }, runMounted: true }
+  );
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(mounted.exposed.policyLoaded.value, false);
+  assert.equal(mounted.exposed.policyLoadError.value, true);
+  assert.equal(mounted.exposed.controlsDisabled.value, true);
+  assert.equal(mounted.exposed.canSubmit.value, false);
+  mounted.exposed.selectMode('level');
+  assert.equal(mounted.exposed.draftMode.value, 'exact');
+  mounted.exposed.restoreDefaultDraft();
+  await mounted.exposed.submitPolicy();
+  assert.equal(saveCalls.length, 0);
+
+  // 2. 重新加载成功：解锁并反映服务端配置
+  failLoad = false;
+  await mounted.exposed.loadPolicy();
+  assert.equal(mounted.exposed.policyLoaded.value, true);
+  assert.equal(mounted.exposed.policyLoadError.value, false);
+  assert.equal(mounted.exposed.controlsDisabled.value, false);
+  assert.equal(mounted.exposed.lockVersion.value, '2');
+
+  // 3. 切换 level + 阈值 10 -> 脏态与三档预览联动；非法阈值拦截保存
+  mounted.exposed.selectMode('level');
+  mounted.exposed.draftThreshold.value = 10;
+  assert.equal(mounted.exposed.policyDirty.value, true);
+  assert.equal(mounted.exposed.canSubmit.value, true);
+  const levelSamples = mounted.exposed.previewSamples.value;
+  assert.equal(levelSamples[0].tag.label, t('commerce.shop.stockLevelSufficient'));
+  assert.equal(levelSamples[0].tag.type, 'success');
+  assert.equal(levelSamples[1].tag.label, t('commerce.shop.stockLevelLow'));
+  assert.equal(levelSamples[1].tag.type, 'warning');
+  assert.equal(levelSamples[2].tag.label, t('commerce.shop.stockZero'));
+  assert.equal(levelSamples[2].tag.type, 'danger');
+
+  // 极大阈值 999999 下充足样例恒大于阈值
+  mounted.exposed.draftThreshold.value = 999999;
+  assert.equal(mounted.exposed.thresholdValid.value, true);
+  assert.equal(mounted.exposed.previewSamples.value[0].stock, 1000000);
+  assert.equal(mounted.exposed.previewSamples.value[0].tag.type, 'success');
+
+  // 非法阈值（0 / 1000000 / undefined / 小数）拦截提交
+  for (const bad of [0, 1000000, undefined, 2.5]) {
+    mounted.exposed.draftThreshold.value = bad;
+    assert.equal(mounted.exposed.thresholdValid.value, false);
+    assert.equal(mounted.exposed.canSubmit.value, false);
+    await mounted.exposed.submitPolicy();
+  }
+  assert.equal(saveCalls.length, 0);
+
+  // 4. 合法保存推进 lock_version 并派发 saved 事件
+  mounted.exposed.draftThreshold.value = 10;
+  await mounted.exposed.submitPolicy();
+  assert.equal(saveCalls.length, 1);
+  assert.deepEqual({ ...saveCalls[0] }, {
+    stock_display_mode: 'level',
+    low_stock_threshold: 10,
+    lock_version: '2',
+  });
+  assert.equal(mounted.exposed.lockVersion.value, '3');
+  assert.equal(mounted.exposed.policyDirty.value, false);
+  const savedEvent = mounted.emitted.find(item => item.event === 'saved');
+  assert.ok(savedEvent);
+  assert.equal(savedEvent.args[0].lock_version, '3');
+
+  // 5. 48205 CAS 冲突保留草稿并阻断提交，重载后恢复
+  mounted.exposed.draftThreshold.value = 18;
+  nextSaveError = new BladeBusinessError(48205, '记录已变更');
+  await mounted.exposed.submitPolicy();
+  assert.equal(mounted.exposed.policyConflict.value, true);
+  assert.equal(mounted.exposed.draftThreshold.value, 18);
+  assert.equal(mounted.exposed.canSubmit.value, false);
+  await mounted.exposed.loadPolicy();
+  assert.equal(mounted.exposed.policyConflict.value, false);
+  assert.equal(mounted.exposed.draftThreshold.value, 10);
+
+  // 6. 只读视角锁定全部操作
+  const ro = mountSfc(
+    'src/views/commerce/components/commerce-stock-display.vue',
+    { '@/api/commerce/settings': settingsApi },
+    { props: { canEdit: false }, runMounted: true }
+  );
+  for (let i = 0; i < 5; i++) await Promise.resolve();
+  assert.equal(ro.exposed.controlsDisabled.value, true);
+  assert.equal(ro.exposed.canSubmit.value, false);
+});
+
+test('REQ-2026-044：settings.vue 双面板 lock_version 双向静默同步、脏草稿保护与 general-stock 离开拦截', async () => {
+  let leaveHook = null;
+  let confirmCalls = 0;
+  let serverPolicy = {
+    default_exchange_notice: '初始平台须知',
+    lock_version: '2',
+    stock_display_mode: 'exact',
+    low_stock_threshold: 5,
+  };
+  const noticeSaves = [];
+  const stockSaves = [];
+  const settingsApi = {
+    getShopPolicy: async () => ({ ...serverPolicy }),
+    saveShopPolicy: async payload => {
+      noticeSaves.push(payload);
+      serverPolicy = {
+        ...serverPolicy,
+        default_exchange_notice: payload.default_exchange_notice,
+        lock_version: String(Number(serverPolicy.lock_version) + 1),
+      };
+      return { ...serverPolicy };
+    },
+    saveShopStockDisplayPolicy: async payload => {
+      stockSaves.push(payload);
+      serverPolicy = {
+        ...serverPolicy,
+        stock_display_mode: payload.stock_display_mode,
+        low_stock_threshold: payload.low_stock_threshold,
+        lock_version: String(Number(serverPolicy.lock_version) + 1),
+      };
+      return { ...serverPolicy };
+    },
+  };
+  const userStore = vue.reactive({
+    tenantId: '000000',
+    userInfo: { userId: '1' },
+    sessionGeneration: 'g1',
+    permission: { 'commerce:settings:view': true, 'commerce:settings:edit': true },
+    isAdmin: false,
+  });
+
+  const settingsView = mountSfc(
+    'src/views/commerce/settings.vue',
+    {
+      '@/store/user': { useUserStore: () => userStore },
+      'vue-router': {
+        useRoute: () => ({ query: { section: 'general-stock' } }),
+        useRouter: () => ({ push() {}, replace() {} }),
+        onBeforeRouteLeave: cb => {
+          leaveHook = cb;
+        },
+      },
+      'element-plus': {
+        ElMessage: { info() {}, warning() {}, success() {}, error() {} },
+        ElMessageBox: {
+          confirm: async () => {
+            confirmCalls += 1;
+            return 'confirm';
+          },
+        },
+      },
+    },
+    { runMounted: false }
+  );
+
+  const policyPanel = mountSfc(
+    'src/views/commerce/components/commerce-exchange-policy.vue',
+    { '@/store/user': { useUserStore: () => userStore }, '@/api/commerce/settings': settingsApi },
+    { props: { canEdit: true }, runMounted: true }
+  );
+  const stockPanel = mountSfc(
+    'src/views/commerce/components/commerce-stock-display.vue',
+    { '@/store/user': { useUserStore: () => userStore }, '@/api/commerce/settings': settingsApi },
+    { props: { canEdit: true }, runMounted: true }
+  );
+  for (let i = 0; i < 6; i++) await Promise.resolve();
+
+  settingsView.state.exchangePolicyRef.value = policyPanel.exposed;
+  settingsView.state.stockDisplayRef.value = stockPanel.exposed;
+  const syncSummaries = () => {
+    const latestPolicySummary = [...policyPanel.emitted]
+      .reverse()
+      .find(item => item.event === 'update:summary')?.args[0];
+    const latestStockSummary = [...stockPanel.emitted]
+      .reverse()
+      .find(item => item.event === 'update:summary')?.args[0];
+    if (latestPolicySummary) settingsView.state.handlePolicySummary(latestPolicySummary);
+    if (latestStockSummary) settingsView.state.handleStockSummary(latestStockSummary);
+  };
+  syncSummaries();
+
+  assert.equal(settingsView.state.activeSection.value, 'general-stock');
+  assert.equal(settingsView.state.healthSnapshot.value.stockLoaded, true);
+  assert.equal(settingsView.state.healthSnapshot.value.stockDisplayMode, 'exact');
+  assert.equal(settingsView.state.healthSnapshot.value.lowStockThreshold, 5);
+  assert.equal(
+    settingsView.state.sectionBadges.value['general-stock']?.text,
+    t('commerce.settings.rail.stockExactBadge', { threshold: 5 })
+  );
+
+  // 修改库存展示触发 general-stock 脏态与路由离开确认
+  stockPanel.exposed.selectMode('level');
+  stockPanel.exposed.draftThreshold.value = 12;
+  await Promise.resolve();
+  syncSummaries();
+  assert.equal(settingsView.state.dirtySections.value['general-stock'], true);
+  assert.equal(settingsView.state.sectionBadges.value['general-stock']?.tone, 'warning');
+  assert.equal(await leaveHook(), true);
+  assert.equal(confirmCalls, 1);
+
+  // 保存库存展示后静默同步干净的兑换须知面板至 v3，随后直接保存兑换须知无假 48205 冲突
+  await stockPanel.exposed.submitPolicy();
+  const stockSavedEv = [...stockPanel.emitted].reverse().find(item => item.event === 'saved');
+  assert.ok(stockSavedEv);
+  syncSummaries();
+  settingsView.state.handleStockDisplaySaved(stockSavedEv.args[0]);
+  assert.equal(policyPanel.exposed.lockVersion.value, '3');
+  assert.equal(policyPanel.exposed.savedNotice.value, '初始平台须知');
+
+  policyPanel.exposed.draftNotice.value = '更新后的平台须知';
+  await policyPanel.exposed.submitPolicy();
+  assert.equal(noticeSaves.length, 1);
+  assert.equal(noticeSaves[0].lock_version, '3');
+  assert.equal(policyPanel.exposed.lockVersion.value, '4');
+
+  // 反向同步：当库存面板干净时静默更新至 v4；当库存面板有未保存草稿时保留草稿与旧版本号
+  const policySavedEv = [...policyPanel.emitted].reverse().find(item => item.event === 'saved');
+  settingsView.state.handlePolicySaved(policySavedEv.args[0]);
+  assert.equal(stockPanel.exposed.lockVersion.value, '4');
+
+  stockPanel.exposed.draftThreshold.value = 30;
+  await Promise.resolve();
+  syncSummaries();
+  settingsView.state.handlePolicySaved({
+    default_exchange_notice: '又一次更新',
+    lock_version: '5',
+    stock_display_mode: 'exact',
+    low_stock_threshold: 5,
+  });
+  assert.equal(stockPanel.exposed.lockVersion.value, '4');
+  assert.equal(stockPanel.exposed.draftThreshold.value, 30);
+});
+
+test('REQ-2026-044：买家货架/卡片/弹窗防反推与 48210 静默刷新 + 管理端预览三档与权限降级矩阵', async () => {
+  // 1. shop-product-card.vue：level 模式 available_stock='' 不误判售罄且展示三档文案
+  const cardProduct = {
+    id: 'p-card',
+    name: '测试礼品卡',
+    category_id: 'c1',
+    description: '',
+    delivery_type: 'CARD',
+    refundable: false,
+  };
+  const levelLowCard = mountSfc(
+    'src/views/commerce/components/shop-product-card.vue',
+    {},
+    {
+      props: {
+        product: cardProduct,
+        sku: {
+          id: 's1',
+          code: 'C1',
+          name: '默认',
+          points_price: '100',
+          sale_revision: '1',
+          available_stock: '',
+          stock_status: 'LOW',
+          stock_display_mode: 'level',
+        },
+        displayTitle: '测试礼品卡',
+        categoryName: '卡密',
+        balance: { id: 'a1', available: '500', status: 1 },
+        canRedeem: true,
+        actionDisabled: false,
+      },
+    }
+  );
+  assert.equal(levelLowCard.state.isUnavailable.value, false);
+  assert.equal(levelLowCard.state.statusTagMeta.value?.label, t('commerce.shop.stockLevelLow'));
+  assert.equal(levelLowCard.state.statusTagMeta.value?.type, 'warning');
+  assert.equal(levelLowCard.state.ctaMeta.value.disabled, false);
+
+  const levelOutCard = mountSfc(
+    'src/views/commerce/components/shop-product-card.vue',
+    {},
+    {
+      props: {
+        product: cardProduct,
+        sku: {
+          id: 's2',
+          code: 'C2',
+          name: '默认',
+          points_price: '100',
+          sale_revision: '1',
+          available_stock: '',
+          stock_status: 'OUT_OF_STOCK',
+          stock_display_mode: 'level',
+        },
+        displayTitle: '测试礼品卡',
+        categoryName: '卡密',
+        balance: { id: 'a1', available: '500', status: 1 },
+        canRedeem: true,
+        actionDisabled: false,
+      },
+    }
+  );
+  assert.equal(levelOutCard.state.isUnavailable.value, true);
+  assert.equal(levelOutCard.state.statusTagMeta.value?.label, t('commerce.shop.stockZero'));
+  assert.equal(levelOutCard.state.statusTagMeta.value?.type, 'danger');
+  assert.equal(levelOutCard.state.ctaMeta.value.disabled, true);
+
+  // 2. shop-redemption-modal.vue：level 模式有货（maxQuantity=100）保持步进器不退化限购 1 份
+  const levelModal = mountSfc(
+    'src/views/commerce/components/shop-redemption-modal.vue',
+    {},
+    {
+      props: {
+        modelValue: true,
+        detail: {
+          product: cardProduct,
+          skus: [
+            {
+              id: 's1',
+              code: 'C1',
+              name: '默认',
+              points_price: '100',
+              sale_revision: '1',
+              available_stock: '',
+              stock_status: 'LOW',
+              stock_display_mode: 'level',
+            },
+          ],
+        },
+        detailLoading: false,
+        detailFailed: false,
+        selected: {
+          id: 's1',
+          code: 'C1',
+          name: '默认',
+          points_price: '100',
+          sale_revision: '1',
+          available_stock: '',
+          stock_status: 'LOW',
+          stock_display_mode: 'level',
+        },
+        categoryName: '卡密',
+        defaultNotice: '',
+        quantity: 1,
+        maxQuantity: 100,
+        activeUnitPrice: '100',
+        quoteTotal: '100',
+        projectedBalance: '400',
+        balance: { id: 'a1', available: '500', status: 1 },
+        balanceLoading: false,
+        canViewBalance: true,
+        canRedeem: true,
+        canDeliver: true,
+        canViewSubscriptions: false,
+        isVpnPurchase: false,
+        vpnQuote: null,
+        vpnQuoteLoading: false,
+        vpnQuoteFailed: false,
+        pointsFeedback: '',
+        redeemError: '',
+        changedQuote: '',
+        pending: false,
+        needsRecovery: false,
+        submitting: false,
+        canConfirm: true,
+        completedOrder: null,
+      },
+    }
+  );
+  assert.equal(levelModal.state.showQuantityStepper.value, true);
+  assert.equal(levelModal.state.availabilityTag.value?.label, t('commerce.shop.stockLevelLow'));
+  assert.equal(levelModal.state.availabilityTag.value?.type, 'warning');
+
+  // 3. shop.vue：level 模式 maxQuantity=100 且捕获 48210 后保错静默刷新详情并切换售罄态
+  let detailCalls = 0;
+  let listCalls = 0;
+  const levelSkuInitial = {
+    id: 'sku-level-1',
+    code: 'L1',
+    name: '默认',
+    points_price: '50',
+    sale_revision: '1',
+    available_stock: '',
+    stock_status: 'LOW',
+    stock_display_mode: 'level',
+  };
+  const levelSkuSoldOut = { ...levelSkuInitial, stock_status: 'OUT_OF_STOCK' };
+  const storeMap = new Map();
+  const shopLevel = view(
+    'shop',
+    {
+      '@/store/user': {
+        useUserStore: () => ({
+          tenantId: '000000',
+          userInfo: { userId: 'u1' },
+          permission: {},
+          isAdmin: false,
+        }),
+      },
+      '@/api/commerce/selfService': {
+        getShopCategories: async () => ({ records: [] }),
+        getShopProducts: async () => {
+          listCalls += 1;
+          return { records: [{ ...cardProduct, skus: [detailCalls >= 2 ? levelSkuSoldOut : levelSkuInitial] }], total: 1 };
+        },
+        getShopProduct: async () => {
+          detailCalls += 1;
+          return {
+            product: cardProduct,
+            skus: [detailCalls >= 2 ? levelSkuSoldOut : levelSkuInitial],
+          };
+        },
+        getBuyerShopPolicy: async () => ({
+          effective_exchange_notice: '买家生效须知',
+          stock_display_mode: 'level',
+          low_stock_threshold: 10,
+        }),
+        getVpnPurchasePreview: async () => ({}),
+        getMyAsset: async () => ({ id: 'a1', available: '10000', status: 1 }),
+        redeem: async () => {
+          throw new BladeBusinessError(48210, '可用库存不足');
+        },
+      },
+    },
+    {
+      sessionStorage: {
+        getItem: k => storeMap.get(k) ?? null,
+        setItem: (k, v) => storeMap.set(k, v),
+        removeItem: k => storeMap.delete(k),
+      },
+    }
+  );
+  await shopLevel.state.open('p-card', 'sku-level-1', false);
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+  assert.equal(shopLevel.state.maxQuantity.value, 100);
+  shopLevel.state.quantity.value = 20;
+  await shopLevel.state.confirm();
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+  assert.equal(detailCalls, 2);
+  assert.equal(listCalls, 1);
+  assert.equal(shopLevel.state.redeemError.value, t('commerce.shop.errInsufficientStock'));
+  assert.equal(shopLevel.state.selected.value?.stock_status, 'OUT_OF_STOCK');
+  assert.equal(shopLevel.state.maxQuantity.value, 0);
+
+  // exact 模式 48210 缩量钳位但保留错误提示
+  let exactDetailCalls = 0;
+  const exactStoreMap = new Map();
+  const shopExact = view(
+    'shop',
+    {
+      '@/store/user': {
+        useUserStore: () => ({
+          tenantId: '000000',
+          userInfo: { userId: 'u2' },
+          permission: {},
+          isAdmin: false,
+        }),
+      },
+      '@/api/commerce/selfService': {
+        getShopCategories: async () => ({ records: [] }),
+        getShopProducts: emptyPage,
+        getShopProduct: async () => {
+          exactDetailCalls += 1;
+          return {
+            product: cardProduct,
+            skus: [
+              {
+                id: 'sku-exact-1',
+                code: 'E1',
+                name: '默认',
+                points_price: '50',
+                sale_revision: '1',
+                available_stock: exactDetailCalls >= 2 ? '2' : '5',
+                stock_status: 'LOW',
+                stock_display_mode: 'exact',
+              },
+            ],
+          };
+        },
+        getBuyerShopPolicy: async () => ({
+          effective_exchange_notice: '',
+          stock_display_mode: 'exact',
+          low_stock_threshold: 5,
+        }),
+        getVpnPurchasePreview: async () => ({}),
+        getMyAsset: async () => ({ id: 'a2', available: '10000', status: 1 }),
+        redeem: async () => {
+          throw new BladeBusinessError(48210, '可用库存不足');
+        },
+      },
+    },
+    {
+      sessionStorage: {
+        getItem: k => exactStoreMap.get(k) ?? null,
+        setItem: (k, v) => exactStoreMap.set(k, v),
+        removeItem: k => exactStoreMap.delete(k),
+      },
+    }
+  );
+  await shopExact.state.open('p-card', 'sku-exact-1', false);
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+  shopExact.state.quantity.value = 4;
+  await shopExact.state.confirm();
+  for (let i = 0; i < 4; i++) await Promise.resolve();
+  assert.equal(shopExact.state.maxQuantity.value, 2);
+  assert.equal(shopExact.state.quantity.value, 2);
+  assert.equal(shopExact.state.redeemError.value, t('commerce.shop.errInsufficientStock'));
+
+  // 4. product-buyer-preview.vue：按策略渲染三档标签（含黄色 warning 低库存与 BigInt）
+  const previewLevelLow = mountSfc(
+    'src/views/commerce/components/product-buyer-preview.vue',
+    {},
+    {
+      props: {
+        name: '卡密预览',
+        categoryName: '卡密',
+        deliveryType: 'CARD',
+        coverUrl: '',
+        pointsPrice: '100',
+        description: '',
+        highlights: [],
+        usageGuide: '',
+        redeemUrl: '',
+        noticeMode: 'default',
+        exchangeNotice: '',
+        defaultNotice: '',
+        initialCardsCount: 3,
+        existingStock: '5',
+        stockDisplayMode: 'level',
+        lowStockThreshold: 10,
+      },
+    }
+  );
+  assert.equal(previewLevelLow.exposed.shelfStatusTag.value.label, t('commerce.shop.stockLevelLow'));
+  assert.equal(previewLevelLow.exposed.shelfStatusTag.value.type, 'warning');
+
+  const previewExactLow = mountSfc(
+    'src/views/commerce/components/product-buyer-preview.vue',
+    {},
+    {
+      props: {
+        name: '卡密预览',
+        categoryName: '卡密',
+        deliveryType: 'CARD',
+        coverUrl: '',
+        pointsPrice: '100',
+        description: '',
+        highlights: [],
+        usageGuide: '',
+        redeemUrl: '',
+        noticeMode: 'default',
+        exchangeNotice: '',
+        defaultNotice: '',
+        initialCardsCount: 0,
+        existingStock: '8',
+        stockDisplayMode: 'exact',
+        lowStockThreshold: 10,
+      },
+    }
+  );
+  assert.equal(
+    previewExactLow.exposed.shelfStatusTag.value.label,
+    t('commerce.shop.stockLow', { count: '8' })
+  );
+  assert.equal(previewExactLow.exposed.shelfStatusTag.value.type, 'warning');
+
+  // 5. product-editor-drawer.vue 与 product.vue 四组权限降级矩阵（无 403 噪音）
+  const policyPermMatrix = [
+    {
+      name: 'exact settings:view -> getShopPolicy',
+      user: { tenantId: '000000', permission: { 'commerce:settings:view': true }, isAdmin: false },
+      expectSettings: 1,
+      expectBuyer: 0,
+      expectMode: 'level',
+      expectThreshold: 12,
+    },
+    {
+      name: 'shop:view only -> getBuyerShopPolicy',
+      user: { tenantId: '000000', permission: { 'commerce:shop:view': true }, isAdmin: false },
+      expectSettings: 0,
+      expectBuyer: 1,
+      expectMode: 'level',
+      expectThreshold: 9,
+    },
+    {
+      name: 'isAdmin without exact settings:view -> getBuyerShopPolicy',
+      user: { tenantId: '000000', permission: {}, isAdmin: true },
+      expectSettings: 0,
+      expectBuyer: 1,
+      expectMode: 'level',
+      expectThreshold: 9,
+    },
+    {
+      name: 'catalog:view only -> 0 policy requests, fallback exact/5',
+      user: { tenantId: '000000', permission: { 'commerce:catalog:view': true }, isAdmin: false },
+      expectSettings: 0,
+      expectBuyer: 0,
+      expectMode: 'exact',
+      expectThreshold: 5,
+    },
+  ];
+  const realPermUtil = evaluate(read('src/utils/permission.ts'));
+
+  for (const tc of policyPermMatrix) {
+    let settingsCalls = 0;
+    let buyerCalls = 0;
+    const settingsStub = {
+      getShopPolicy: async () => {
+        settingsCalls += 1;
+        return {
+          default_exchange_notice: '管理端须知',
+          lock_version: '2',
+          stock_display_mode: 'level',
+          low_stock_threshold: 12,
+        };
+      },
+    };
+    const buyerStub = {
+      getBuyerShopPolicy: async () => {
+        buyerCalls += 1;
+        return {
+          effective_exchange_notice: '买家端须知',
+          stock_display_mode: 'level',
+          low_stock_threshold: 9,
+        };
+      },
+    };
+
+    const drawer = mountSfc(
+      'src/views/commerce/components/product-editor-drawer.vue',
+      {
+        '@/store/user': { useUserStore: () => tc.user },
+        '@/utils/permission': realPermUtil,
+        '@/api/commerce/settings': settingsStub,
+        '@/api/commerce/selfService': buyerStub,
+      },
+      { props: { modelValue: false, categories: [], canEdit: true } }
+    );
+    await drawer.state.loadPlatformPolicy();
+    assert.equal(settingsCalls, tc.expectSettings, `drawer settings calls: ${tc.name}`);
+    assert.equal(buyerCalls, tc.expectBuyer, `drawer buyer calls: ${tc.name}`);
+    assert.equal(drawer.state.stockDisplayMode.value, tc.expectMode, `drawer mode: ${tc.name}`);
+    assert.equal(
+      drawer.state.lowStockThreshold.value,
+      tc.expectThreshold,
+      `drawer threshold: ${tc.name}`
+    );
+
+    settingsCalls = 0;
+    buyerCalls = 0;
+    const prod = view('product', {
+      '@/store/user': { useUserStore: () => tc.user },
+      '@/utils/permission': realPermUtil,
+      '@/api/commerce/settings': settingsStub,
+      '@/api/commerce/selfService': buyerStub,
+      '@/api/commerce/catalog': {
+        getCategories: async () => ({ records: [] }),
+        getProducts: emptyPage,
+        getProduct: async () => ({ product: cardProduct, skus: [] }),
+      },
+    });
+    await prod.state.loadBuyerPreviewPolicy();
+    assert.equal(settingsCalls, tc.expectSettings, `product settings calls: ${tc.name}`);
+    assert.equal(buyerCalls, tc.expectBuyer, `product buyer calls: ${tc.name}`);
+    assert.equal(
+      prod.state.previewStockDisplayMode.value,
+      tc.expectMode,
+      `product mode: ${tc.name}`
+    );
+    assert.equal(
+      prod.state.previewLowStockThreshold.value,
+      tc.expectThreshold,
+      `product threshold: ${tc.name}`
+    );
+  }
 });

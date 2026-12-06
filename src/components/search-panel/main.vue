@@ -18,22 +18,12 @@
             data-search-panel-actions
           >
             <slot name="extra-actions" :expanded="expanded" />
-            <template v-if="followFields">
-              <el-button type="primary" :icon="Search" :loading="loading" native-type="submit">
-                {{ submitText || t('common.query') }}
-              </el-button>
-              <el-button :icon="RefreshLeft" :disabled="loading || disabled" @click="emit('reset')">
-                {{ t('common.reset') }}
-              </el-button>
-            </template>
-            <template v-else>
-              <el-button :icon="RefreshLeft" :disabled="loading || disabled" @click="emit('reset')">
-                {{ t('common.reset') }}
-              </el-button>
-              <el-button type="primary" :icon="Search" :loading="loading" native-type="submit">
-                {{ submitText || t('common.query') }}
-              </el-button>
-            </template>
+            <el-button type="primary" :icon="Search" :loading="loading" native-type="submit">
+              {{ submitText || t('common.query') }}
+            </el-button>
+            <el-button :icon="RefreshLeft" :disabled="loading || disabled" @click="emit('reset')">
+              {{ t('common.reset') }}
+            </el-button>
             <el-button
               v-if="canExpand"
               class="search-panel__toggle"
@@ -42,7 +32,17 @@
               :aria-expanded="expanded"
               @click="toggleExpanded"
             >
-              {{ expanded ? t('common.collapse') : t('common.expand') }}
+              <span>{{ expanded ? t('common.collapse') : t('common.expand') }}</span>
+              <span
+                v-if="!expanded && resolvedHiddenActiveCount > 0"
+                class="search-panel__toggle-badge saber-mono"
+                :title="t('common.searchPanel.hiddenActiveBadge', { count: resolvedHiddenActiveCount })"
+                :aria-label="
+                  t('common.searchPanel.hiddenActiveBadge', { count: resolvedHiddenActiveCount })
+                "
+              >
+                {{ resolvedHiddenActiveCount }}
+              </span>
               <el-icon>
                 <ArrowUp v-if="expanded" />
                 <ArrowDown v-else />
@@ -56,7 +56,7 @@
 </template>
 
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { FormInstance } from 'element-plus';
 import { ArrowDown, ArrowUp, RefreshLeft, Search } from '@element-plus/icons-vue';
@@ -70,6 +70,7 @@ interface SearchPanelProps {
   disabled?: boolean;
   submitText?: string;
   actionCol?: ResponsiveCol;
+  hiddenActiveCount?: number;
 }
 
 interface ResponsiveCol {
@@ -88,6 +89,7 @@ const props = withDefaults(defineProps<SearchPanelProps>(), {
   disabled: false,
   submitText: undefined,
   actionCol: () => ({ xs: 24, sm: 12, md: 6 }),
+  hiddenActiveCount: undefined,
 });
 
 const { t } = useI18n();
@@ -106,6 +108,10 @@ const expanded = ref(props.defaultExpanded);
 const canExpand = ref(false);
 const followFields = ref(false);
 const collapsedFieldCount = ref(0);
+const measuredHiddenActiveCount = ref(0);
+const resolvedHiddenActiveCount = computed(
+  () => props.hiddenActiveCount ?? measuredHiddenActiveCount.value
+);
 let resizeObserver: ResizeObserver | undefined;
 let mutationObserver: MutationObserver | undefined;
 let animationFrameId: number | undefined;
@@ -155,6 +161,44 @@ const getLayoutElements = () => {
   return { row, actions, fields };
 };
 
+const isCollapsedFieldActive = (field: HTMLElement) => {
+  if (typeof field.querySelectorAll !== 'function') return false;
+
+  const textControls = field.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>(
+    'input:not(.el-select__input):not([type="checkbox"]):not([type="radio"]), textarea'
+  );
+  for (const control of textControls) {
+    if (control.value && control.value.trim().length > 0) return true;
+  }
+
+  const checkedControls = field.querySelectorAll<HTMLInputElement>(
+    'input[type="checkbox"]:checked, input[type="radio"]:checked'
+  );
+  if (checkedControls.length > 0) return true;
+
+  if (field.querySelectorAll('.el-select__selection .el-tag').length > 0) return true;
+
+  const selectedLabels = field.querySelectorAll(
+    '.el-select__selected-item.el-select__placeholder:not(.is-transparent)'
+  );
+  for (const label of selectedLabels) {
+    if (label.textContent && label.textContent.trim().length > 0) return true;
+  }
+
+  return false;
+};
+
+const updateHiddenActiveCount = () => {
+  if (!canExpand.value || expanded.value) {
+    measuredHiddenActiveCount.value = 0;
+    return;
+  }
+  const { fields } = getLayoutElements();
+  const visibleFields = fields.filter(isFieldVisible);
+  const collapsedFields = visibleFields.slice(collapsedFieldCount.value);
+  measuredHiddenActiveCount.value = collapsedFields.filter(isCollapsedFieldActive).length;
+};
+
 const applyFieldVisibility = () => {
   const { fields } = getLayoutElements();
   fields.forEach(field => field.removeAttribute('data-search-panel-collapsed'));
@@ -164,6 +208,7 @@ const applyFieldVisibility = () => {
     const collapsed = canExpand.value && !expanded.value && index >= collapsedFieldCount.value;
     field.toggleAttribute('data-search-panel-collapsed', collapsed);
   });
+  updateHiddenActiveCount();
 };
 
 const measureCapacity = () => {
@@ -283,6 +328,12 @@ watch(
   { deep: true }
 );
 
+watch(
+  () => props.model,
+  () => void nextTick(updateHiddenActiveCount),
+  { deep: true }
+);
+
 onBeforeUnmount(() => {
   resizeObserver?.disconnect();
   mutationObserver?.disconnect();
@@ -344,6 +395,22 @@ defineExpose({
   .el-icon {
     margin-left: var(--saber-space-1);
   }
+}
+
+.search-panel__toggle-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  margin-left: var(--saber-space-1);
+  padding: 0 var(--saber-space-1);
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-accent-soft);
+  color: var(--el-color-primary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  line-height: 1;
 }
 
 @media (min-width: 768px) {

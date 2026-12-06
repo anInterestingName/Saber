@@ -12,7 +12,7 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import PageContainer from '@/components/page-container/main.vue';
-import AccountWorkspace from './account-workspace.vue';
+import AccountWorkspace from './components/account-workspace.vue';
 
 const { t } = useI18n();
 </script>

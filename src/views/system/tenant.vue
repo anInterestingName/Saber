@@ -1,5 +1,10 @@
 <template>
-  <page-container layout="workspace">
+  <page-container
+    layout="workspace"
+    :title="t('system.tenant.title')"
+    :description="t('system.tenant.description')"
+    :show-breadcrumb="false"
+  >
     <div class="tenant-management-page">
       <search-panel
         :model="searchForm"
@@ -27,20 +32,10 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('system.tenant.listTitle')">
-        <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
+      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+        <template v-if="canAdd" #actions>
+          <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
-          </el-button>
-          <el-button
-            v-if="canDelete"
-            type="danger"
-            plain
-            :icon="Delete"
-            :disabled="loading"
-            @click="handleBatchDelete"
-          >
-            {{ t('common.delete') }}
           </el-button>
         </template>
         <template #tools>
@@ -54,6 +49,46 @@
             />
           </el-tooltip>
         </template>
+        <template v-if="canDelete" #selection>
+          <div class="tenant-selection-bar">
+            <div class="tenant-selection-bar__meta">
+              <template v-if="selectedRows.length > 0">
+                <span class="tenant-selection-bar__count saber-mono">
+                  {{ t('system.common.selectedCount', { count: selectedRows.length }) }}
+                </span>
+                <el-button type="primary" link @click="clearTableSelection">
+                  {{ t('common.listPanel.clearSelection') }}
+                </el-button>
+              </template>
+              <span v-else class="tenant-selection-bar__hint">
+                {{ t('system.common.noSelectionHint') }}
+              </span>
+            </div>
+            <el-tooltip
+              v-if="selectedRows.length === 0"
+              :content="t('system.common.selectAtLeastOne')"
+              placement="top"
+            >
+              <span class="tenant-selection-bar__tooltip-wrap">
+                <el-button size="small" type="danger" plain :icon="Delete" disabled>
+                  {{ t('system.common.batchDelete') }}
+                </el-button>
+              </span>
+            </el-tooltip>
+            <el-button
+              v-else
+              size="small"
+              type="danger"
+              plain
+              :icon="Delete"
+              :loading="deleting"
+              :disabled="loading"
+              @click="handleBatchDelete"
+            >
+              {{ t('system.common.batchDelete') }}
+            </el-button>
+          </div>
+        </template>
 
         <el-table
           ref="tableRef"
@@ -64,12 +99,11 @@
         >
           <el-table-column type="selection" fixed="left" width="48" />
           <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
-          <el-table-column
-            prop="tenantId"
-            :label="t('system.tenant.tenantId')"
-            min-width="150"
-            show-overflow-tooltip
-          />
+          <el-table-column :label="t('system.tenant.tenantId')" min-width="150">
+            <template #default="{ row }">
+              <copy-chip :value="row.tenantId" :label="t('system.tenant.tenantId')" plain mono />
+            </template>
+          </el-table-column>
           <el-table-column
             prop="tenantName"
             :label="t('system.tenant.tenantName')"
@@ -82,23 +116,30 @@
             min-width="130"
             show-overflow-tooltip
           />
-          <el-table-column
-            prop="contactNumber"
-            :label="t('system.tenant.contactNumber')"
-            min-width="150"
-            show-overflow-tooltip
-          />
+          <el-table-column :label="t('system.tenant.contactNumber')" min-width="150">
+            <template #default="{ row }">
+              <copy-chip
+                :value="row.contactNumber"
+                :label="t('system.tenant.contactNumber')"
+                plain
+                mono
+              />
+            </template>
+          </el-table-column>
           <el-table-column
             prop="address"
             :label="t('system.tenant.address')"
             min-width="220"
             show-overflow-tooltip
           />
-          <el-table-column prop="status" :label="t('common.status')" min-width="100"
-            ><template #default="{ row }">{{
-              row.status === 1 ? t('common.normal') : t('common.frozen')
-            }}</template></el-table-column
-          >
+          <el-table-column prop="status" :label="t('common.status')" min-width="100">
+            <template #default="{ row }">
+              <status-tag
+                :tone="row.status === 1 ? 'success' : 'danger'"
+                :label="row.status === 1 ? t('common.normal') : t('common.frozen')"
+              />
+            </template>
+          </el-table-column>
           <el-table-column
             v-if="canView || canEdit || canDelete"
             :label="t('common.actions')"
@@ -111,7 +152,7 @@
                 :show-view="canView"
                 :show-edit="canEdit"
                 :show-delete="canDelete"
-                :disabled="loading || submitting"
+                :disabled="loading || submitting || deleting"
                 @view="openView(row as TenantEntity)"
                 @edit="openEdit(row as TenantEntity)"
                 @delete="handleRowDelete(row as TenantEntity)"
@@ -137,59 +178,106 @@
         :entity-name="t('system.tenant.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
+        :failed="detailFailed"
+        :dirty="dirty"
+        :can-edit="canEdit"
         destroy-on-close
+        @edit="handleViewEdit"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
+        @retry="retryDetail"
       >
-        <el-alert
-          v-if="detailFailed"
-          type="error"
-          :title="t('system.tenant.loadFailed')"
-          :closable="false"
-        />
+        <template #failed="{ retry }">
+          <el-result
+            status="error"
+            :title="t('system.tenant.loadFailed')"
+            :sub-title="t('system.common.loadFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :disabled="detailLoading" @click="retry">
+                {{ t('common.reload') }}
+              </el-button>
+            </template>
+          </el-result>
+        </template>
+
+        <detail-section v-if="mode === 'view'" :title="t('system.common.basicInfo')" :columns="2">
+          <field-value
+            :label="t('system.tenant.tenantCode')"
+            :value="form.tenantId"
+            mono
+            copyable
+          />
+          <field-value :label="t('system.tenant.tenantName')" :value="form.tenantName" />
+          <field-value :label="t('system.tenant.linkman')" :value="form.linkman" />
+          <field-value
+            :label="t('system.tenant.contactNumber')"
+            :value="form.contactNumber"
+            mono
+            copyable
+          />
+          <field-value :label="t('common.status')" :value="form.status">
+            <status-tag
+              :tone="form.status === 1 ? 'success' : 'danger'"
+              :label="form.status === 1 ? t('common.normal') : t('common.frozen')"
+            />
+          </field-value>
+          <field-value
+            :label="t('system.tenant.address')"
+            :value="form.address"
+            span="full"
+            multiline
+          />
+        </detail-section>
+
         <el-form
+          v-else
           ref="formRef"
           :model="form"
           :rules="formRules"
-          :disabled="mode === 'view' || detailLoading || detailFailed"
+          :disabled="detailLoading || detailFailed"
           label-width="auto"
         >
-          <el-form-item :label="t('system.tenant.tenantCode')">
-            <el-input
-              v-model="form.tenantId"
-              :disabled="mode !== 'add'"
-              :placeholder="t('system.tenant.tenantCodePlaceholder')"
-            />
-          </el-form-item>
-          <el-form-item :label="t('system.tenant.tenantName')" prop="tenantName">
-            <el-input
-              v-model="form.tenantName"
-              :placeholder="t('system.tenant.tenantNamePlaceholder')"
-            />
-          </el-form-item>
-          <el-form-item :label="t('system.tenant.linkman')" prop="linkman">
-            <el-input v-model="form.linkman" :placeholder="t('system.tenant.linkmanPlaceholder')" />
-          </el-form-item>
-          <el-form-item :label="t('system.tenant.contactNumber')" prop="contactNumber">
-            <el-input
-              v-model="form.contactNumber"
-              :placeholder="t('system.tenant.contactNumberPlaceholder')"
-            />
-          </el-form-item>
-          <el-form-item :label="t('common.status')"
-            ><el-select v-model="form.status"
-              ><el-option :label="t('common.normal')" :value="1" /><el-option
-                :label="t('common.frozen')"
-                :value="2" /></el-select
-          ></el-form-item>
-          <el-form-item :label="t('system.tenant.address')" prop="address">
-            <el-input
-              v-model="form.address"
-              type="textarea"
-              :rows="4"
-              :placeholder="t('system.tenant.addressPlaceholder')"
-            />
-          </el-form-item>
+          <form-section :title="t('system.common.basicInfo')" :columns="2">
+            <el-form-item :label="t('system.tenant.tenantCode')">
+              <el-input
+                v-model="form.tenantId"
+                :disabled="mode !== 'add'"
+                :placeholder="t('system.tenant.tenantCodePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.tenant.tenantName')" prop="tenantName">
+              <el-input
+                v-model="form.tenantName"
+                :placeholder="t('system.tenant.tenantNamePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.tenant.linkman')" prop="linkman">
+              <el-input v-model="form.linkman" :placeholder="t('system.tenant.linkmanPlaceholder')" />
+            </el-form-item>
+            <el-form-item :label="t('system.tenant.contactNumber')" prop="contactNumber">
+              <el-input
+                v-model="form.contactNumber"
+                :placeholder="t('system.tenant.contactNumberPlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('common.status')">
+              <el-select v-model="form.status" class="tenant-form-control">
+                <el-option :label="t('common.normal')" :value="1" />
+                <el-option :label="t('common.frozen')" :value="2" />
+              </el-select>
+            </el-form-item>
+          </form-section>
+          <form-section :divided="false" :columns="1">
+            <el-form-item :label="t('system.tenant.address')" prop="address">
+              <el-input
+                v-model="form.address"
+                type="textarea"
+                :rows="4"
+                :placeholder="t('system.tenant.addressPlaceholder')"
+              />
+            </el-form-item>
+          </form-section>
         </el-form>
       </form-dialog>
     </div>
@@ -201,13 +289,21 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
+import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { add, getList, info, remove, update } from '@/api/system/tenant';
 import type { CrudMode } from '@/types/crud';
@@ -247,12 +343,21 @@ const form = ref<TenantForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
-const deleting = ref(false),
-  detailLoading = ref(false),
-  detailFailed = ref(false);
-let detailVersion = 0;
+const deleting = ref(false);
+const detailTargetTenantId = ref<string>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
+
+const detail = useRemoteDetail<TenantEntity, string>(async tenantId => {
+  const response = await info(tenantId);
+  return response.data.data as TenantEntity;
+});
+const { loading: detailLoading, failed: detailFailed } = detail;
+
+const { dirty, markClean } = useFormDirty(form, {
+  enabled: () =>
+    dialogVisible.value && mode.value !== 'view' && !detailLoading.value && !detailFailed.value,
+});
 
 const formRules = computed<FormRules>(() => ({
   tenantName: [
@@ -308,39 +413,60 @@ const handlePageChange = (nextPage: PaginationChange) => {
   void load();
 };
 
-const prepareDialog = (dialogMode: CrudMode, row?: TenantEntity) => {
-  mode.value = dialogMode;
-  form.value = row ? { ...row } : createInitialForm();
+const loadDetail = async (tenantId: string) => {
+  const record = await detail.load(tenantId);
+  if (!dialogVisible.value || !record) return;
+  form.value = { ...record };
+  markClean(form.value);
+  await nextTick();
+  formRef.value?.clearValidate();
+};
+
+const retryDetail = () => {
+  if (detailTargetTenantId.value) void loadDetail(detailTargetTenantId.value);
+};
+
+const resetDialogState = () => {
+  detail.clear();
+  detailTargetTenantId.value = undefined;
+  const initial = createInitialForm();
+  form.value = initial;
+  markClean(initial);
+  formRef.value?.clearValidate();
+};
+
+const openAdd = () => {
+  if (!canAdd.value) return;
+  resetDialogState();
+  mode.value = 'add';
   dialogVisible.value = true;
   nextTick(() => formRef.value?.clearValidate());
 };
 
-const openAdd = () => prepareDialog('add');
 const openFresh = async (row: TenantEntity, nextMode: CrudMode) => {
-  const version = ++detailVersion;
-  detailFailed.value = false;
-  detailLoading.value = true;
-  prepareDialog(nextMode);
-  try {
-    const current = await info(row.tenantId);
-    if (version === detailVersion) form.value = current.data.data;
-  } catch {
-    if (version === detailVersion) detailFailed.value = true;
-  } finally {
-    if (version === detailVersion) detailLoading.value = false;
-  }
+  if (!row.tenantId) return;
+  resetDialogState();
+  detailTargetTenantId.value = row.tenantId;
+  mode.value = nextMode;
+  dialogVisible.value = true;
+  await loadDetail(row.tenantId);
 };
-const openView = (row: TenantEntity) => void openFresh(row, 'view');
+
+const openView = (row: TenantEntity) => {
+  if (canView.value) void openFresh(row, 'view');
+};
+
 const openEdit = (row: TenantEntity) => {
   if (canEdit.value) void openFresh(row, 'edit');
 };
 
-const resetDialogState = () => {
-  detailVersion++;
-  detailFailed.value = false;
-  detailLoading.value = false;
-  formRef.value?.clearValidate();
-  form.value = createInitialForm();
+const handleViewEdit = async () => {
+  if (!canEdit.value || !detailTargetTenantId.value) return;
+  await loadDetail(detailTargetTenantId.value);
+  if (detailFailed.value || !dialogVisible.value) return;
+  mode.value = 'edit';
+  markClean(form.value);
+  nextTick(() => formRef.value?.clearValidate());
 };
 
 const handleDialogCancel = () => {
@@ -348,15 +474,17 @@ const handleDialogCancel = () => {
 };
 
 const handleSubmit = async () => {
+  const hasSubmitPermission = mode.value === 'add' ? canAdd.value : canEdit.value;
   if (
-    !canAdd.value ||
+    !hasSubmitPermission ||
     !formRef.value ||
     submitting.value ||
     detailLoading.value ||
     detailFailed.value ||
     mode.value === 'view'
-  )
+  ) {
     return;
+  }
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid) return;
 
@@ -365,6 +493,7 @@ const handleSubmit = async () => {
     const payload = { ...form.value };
     const submit = mode.value === 'add' ? add : update;
     await submit(payload);
+    markClean(form.value);
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
@@ -377,11 +506,14 @@ const handleSubmit = async () => {
   }
 };
 
-const confirmDelete = async (deleteIds: string) => {
+const confirmDelete = async (deleteIds: string, targetName?: string) => {
   if (!canDelete.value || deleting.value || !deleteIds) return;
   deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('system.common.confirmDelete'), {
+    const message = targetName
+      ? t('system.common.confirmDeleteNamed', { name: targetName })
+      : t('system.common.confirmBatchDeleteCount', { count: selectedRows.value.length });
+    await ElMessageBox.confirm(message, {
       confirmButtonText: t('common.confirm'),
       cancelButtonText: t('common.cancel'),
       type: 'warning',
@@ -399,7 +531,7 @@ const confirmDelete = async (deleteIds: string) => {
 };
 
 const handleRowDelete = (row: TenantEntity) => {
-  void confirmDelete(row.id);
+  void confirmDelete(row.id, row.tenantName || row.tenantId);
 };
 
 const handleBatchDelete = () => {
@@ -418,5 +550,40 @@ onMounted(() => {
 <style scoped lang="scss">
 .tenant-management-page {
   min-width: 0;
+}
+
+.tenant-selection-bar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  width: 100%;
+}
+
+.tenant-selection-bar__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.tenant-selection-bar__count {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.tenant-selection-bar__hint {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+}
+
+.tenant-selection-bar__tooltip-wrap {
+  display: inline-flex;
+}
+
+.tenant-form-control {
+  width: 100%;
 }
 </style>

@@ -15,15 +15,6 @@ const routes: RouteRecordRaw[] = [
         },
         component: () => import(/* webpackChunkName: "views" */ '@/views/wel/index.vue'),
       },
-      {
-        path: 'more',
-        name: 'more',
-        meta: {
-          i18n: 'more',
-          menu: false,
-        },
-        component: () => import(/* webpackChunkName: "views" */ '@/views/wel/dashboard.vue'),
-      },
     ],
   },
   {

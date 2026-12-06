@@ -253,8 +253,8 @@ import {
   type DeliveryUnit,
   type OrderDetail,
 } from '@/api/commerce/selfService';
+import { copyWithToast } from '@/utils/clipboard';
 import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/session';
-import { copyCommerceText } from '../clipboard';
 import {
   buildCardExportText,
   cardUsageProgressMeta,
@@ -395,7 +395,7 @@ onBeforeUnmount(() => {
 });
 
 const copySingleUnit = async (unit: DeliveryUnit) => {
-  const ok = await copyCommerceText(unit.card_content, t('commerce.orders.cardCopied'));
+  const ok = await copyWithToast(unit.card_content, t('commerce.orders.cardCopied'));
   if (ok && !unit.buyer_used_time) {
     promptUnitNo.value = unit.unit_no;
   }
@@ -434,7 +434,7 @@ const copyBatchCards = async () => {
   const pool = unused.length > 0 ? unused : units.value;
   if (pool.length === 0) return;
   const content = pool.map(unit => unit.card_content).join('\n');
-  await copyCommerceText(
+  await copyWithToast(
     content,
     t('commerce.cardUsage.batchCopied', { count: pool.length })
   );

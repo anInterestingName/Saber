@@ -60,10 +60,8 @@ export function useNavHoverPill(options: UseNavHoverPillOptions) {
     };
   };
 
-  const handlePointerOver = (event: PointerEvent) => {
-    if (event.pointerType === 'touch') return;
+  const movePillToTarget = (target: EventTarget | null) => {
     const host = hostRef.value;
-    const target = event.target;
     if (!host || !(target instanceof Element)) return;
 
     const item = target.closest(itemSelector);
@@ -93,7 +91,23 @@ export function useNavHoverPill(options: UseNavHoverPillOptions) {
     rect.value = nextRect;
   };
 
+  const handlePointerOver = (event: PointerEvent) => {
+    if (event.pointerType === 'touch') return;
+    movePillToTarget(event.target);
+  };
+
   const handlePointerLeave = () => {
+    hidePill();
+  };
+
+  const handleFocusIn = (event: FocusEvent) => {
+    movePillToTarget(event.target);
+  };
+
+  const handleFocusOut = (event: FocusEvent) => {
+    const host = hostRef.value;
+    const nextTarget = event.relatedTarget;
+    if (host && nextTarget instanceof Node && host.contains(nextTarget)) return;
     hidePill();
   };
 
@@ -101,6 +115,8 @@ export function useNavHoverPill(options: UseNavHoverPillOptions) {
     if (!boundHost) return;
     boundHost.removeEventListener('pointerover', handlePointerOver);
     boundHost.removeEventListener('pointerleave', handlePointerLeave);
+    boundHost.removeEventListener('focusin', handleFocusIn);
+    boundHost.removeEventListener('focusout', handleFocusOut);
     boundHost = null;
   };
 
@@ -114,6 +130,8 @@ export function useNavHoverPill(options: UseNavHoverPillOptions) {
     boundHost = host;
     host.addEventListener('pointerover', handlePointerOver);
     host.addEventListener('pointerleave', handlePointerLeave);
+    host.addEventListener('focusin', handleFocusIn);
+    host.addEventListener('focusout', handleFocusOut);
   };
 
   const unbindScrollHide = () => {

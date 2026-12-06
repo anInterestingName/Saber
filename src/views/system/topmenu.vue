@@ -1,5 +1,10 @@
 <template>
-  <page-container layout="workspace">
+  <page-container
+    layout="workspace"
+    :title="t('system.topmenu.title')"
+    :description="t('system.topmenu.description')"
+    :show-breadcrumb="false"
+  >
     <el-result v-if="!canList" icon="warning" :title="t('system.topmenu.noPermissionTitle')" />
     <div v-else class="topmenu-management-page">
       <search-panel
@@ -28,16 +33,10 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('system.topmenu.listTitle')">
-        <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
+      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+        <template v-if="canAdd" #actions>
+          <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
-          </el-button>
-          <el-button v-if="canDelete" type="danger" plain :icon="Delete" @click="handleBatchDelete">
-            {{ t('common.delete') }}
-          </el-button>
-          <el-button v-if="canSetting" :icon="Setting" @click="openGrantFromSelection">
-            {{ t('system.topmenu.menuConfig') }}
           </el-button>
         </template>
         <template #tools>
@@ -50,6 +49,67 @@
               @click="refresh"
             />
           </el-tooltip>
+        </template>
+        <template v-if="canDelete || canSetting" #selection>
+          <div class="topmenu-selection-bar">
+            <div class="topmenu-selection-bar__meta">
+              <template v-if="selectedRows.length > 0">
+                <span class="topmenu-selection-bar__count saber-mono">
+                  {{ t('system.common.selectedCount', { count: selectedRows.length }) }}
+                </span>
+                <el-button type="primary" link @click="clearTableSelection">
+                  {{ t('common.listPanel.clearSelection') }}
+                </el-button>
+              </template>
+              <span v-else class="topmenu-selection-bar__hint">
+                {{ t('system.common.noSelectionHint') }}
+              </span>
+            </div>
+
+            <div class="topmenu-selection-bar__actions">
+              <template v-if="canSetting">
+                <el-tooltip
+                  v-if="selectedRows.length !== 1"
+                  :content="t('system.topmenu.selectOneToGrantReason')"
+                  placement="top"
+                >
+                  <span class="topmenu-selection-bar__tooltip-wrap">
+                    <el-button size="small" :icon="Setting" disabled>
+                      {{ t('system.topmenu.menuConfig') }}
+                    </el-button>
+                  </span>
+                </el-tooltip>
+                <el-button v-else size="small" :icon="Setting" @click="openGrantFromSelection">
+                  {{ t('system.topmenu.menuConfig') }}
+                </el-button>
+              </template>
+
+              <template v-if="canDelete">
+                <el-tooltip
+                  v-if="selectedRows.length === 0"
+                  :content="t('system.common.selectAtLeastOne')"
+                  placement="top"
+                >
+                  <span class="topmenu-selection-bar__tooltip-wrap">
+                    <el-button size="small" type="danger" plain :icon="Delete" disabled>
+                      {{ t('system.common.batchDelete') }}
+                    </el-button>
+                  </span>
+                </el-tooltip>
+                <el-button
+                  v-else
+                  size="small"
+                  type="danger"
+                  plain
+                  :icon="Delete"
+                  :loading="deleting"
+                  @click="handleBatchDelete"
+                >
+                  {{ t('system.common.batchDelete') }}
+                </el-button>
+              </template>
+            </div>
+          </div>
         </template>
 
         <el-table
@@ -71,30 +131,21 @@
               <i :class="row.source" class="topmenu-icon" />{{ row.name }}
             </template>
           </el-table-column>
-          <el-table-column
-            prop="source"
-            :label="t('system.topmenu.icon')"
-            width="80"
-            align="center"
-          >
-            <template #default="{ row }"><i :class="row.source" /></template>
+          <el-table-column :label="t('system.topmenu.menuCode')" min-width="170">
+            <template #default="{ row }">
+              <copy-chip :value="row.code" :label="t('system.topmenu.menuCode')" plain mono />
+            </template>
           </el-table-column>
-          <el-table-column
-            prop="code"
-            :label="t('system.topmenu.menuCode')"
-            min-width="160"
-            show-overflow-tooltip
-          />
           <el-table-column prop="sort" :label="t('system.topmenu.menuSort')" min-width="150">
             <template #default="{ row }">
               <el-input-number
-                :model-value="row.sort"
+                :model-value="pendingSortValues[row.id] ?? row.sort"
                 :min="1"
                 :max="100"
                 size="small"
                 controls-position="right"
-                :disabled="!canEdit || sortingId !== ''"
-                @change="value => handleSortChange(row as TopMenuRecord, value)"
+                :disabled="!canEdit || Boolean(sortingMap[row.id])"
+                @change="value => scheduleSortChange(row as TopMenuRecord, value)"
               />
             </template>
           </el-table-column>
@@ -103,8 +154,12 @@
             :label="t('system.topmenu.menuRoute')"
             min-width="220"
             show-overflow-tooltip
-          />
-          <el-table-column :label="t('common.actions')" fixed="right" width="170" align="center">
+          >
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.path || '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('common.actions')" fixed="right" width="180" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="canView"
@@ -115,7 +170,7 @@
                     ? [{ key: 'setting', label: t('system.topmenu.configureAction'), icon: Setting }]
                     : []
                 "
-                :disabled="sortingId !== ''"
+                :disabled="deleting || Boolean(sortingMap[row.id])"
                 @view="openDetail(row as TopMenuRecord, 'view')"
                 @edit="openDetail(row as TopMenuRecord, 'edit')"
                 @delete="handleRowDelete(row as TopMenuRecord)"
@@ -130,7 +185,7 @@
             v-model:current-page="page.currentPage"
             v-model:page-size="page.pageSize"
             :total="page.total"
-            :disabled="loading || sortingId !== ''"
+            :disabled="loading"
             @change="handlePageChange"
           />
         </template>
@@ -142,75 +197,120 @@
         :entity-name="t('system.topmenu.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
+        :failed="detailFailed"
+        :dirty="isFormDirty"
+        :can-edit="canEdit"
         size="md"
         destroy-on-close
+        @edit="handleViewEdit"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
+        @retry="retryDetail"
       >
-        <el-alert v-if="detailFailed" type="error" :closable="false" show-icon>
-          <template #title>{{ t('system.topmenu.loadFailed') }}</template>
-        </el-alert>
+        <template #failed="{ retry }">
+          <el-result
+            status="error"
+            :title="t('system.topmenu.loadFailed')"
+            :sub-title="t('system.common.loadFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :disabled="detailLoading" @click="retry">
+                {{ t('common.reload') }}
+              </el-button>
+            </template>
+          </el-result>
+        </template>
+
+        <detail-section v-if="mode === 'view'" :title="t('system.common.basicInfo')" :columns="2">
+          <field-value :label="t('system.topmenu.menuName')" :value="form.name" />
+          <field-value :label="t('system.topmenu.menuCode')" :value="form.code" mono copyable />
+          <field-value :label="t('system.topmenu.menuIcon')" :value="form.source" mono />
+          <field-value :label="t('system.topmenu.menuSort')" :value="form.sort" mono />
+          <field-value
+            :label="t('system.topmenu.menuRoute')"
+            :value="form.path"
+            mono
+            copyable
+            span="full"
+          />
+        </detail-section>
+
         <el-form
+          v-else
           ref="formRef"
           :model="form"
           :rules="formRules"
-          :disabled="mode === 'view' || detailLoading || detailFailed"
+          :disabled="detailLoading || detailFailed"
           label-width="auto"
         >
-          <el-row :gutter="24">
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.topmenu.menuName')" prop="name">
-                <el-input v-model="form.name" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.topmenu.menuCode')" prop="code">
-                <el-input v-model="form.code" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.topmenu.menuIcon')" prop="source">
-                <icon-select v-model="form.source" :disabled="mode === 'view'" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.topmenu.menuSort')" prop="sort">
-                <el-input-number
-                  v-model="form.sort"
-                  :min="1"
-                  :max="100"
-                  controls-position="right"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('system.topmenu.menuRoute')" prop="path">
-                <el-input
-                  v-model="form.path"
-                  maxlength="255"
-                  :placeholder="t('system.topmenu.menuRoutePlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-          </el-row>
+          <form-section :title="t('system.common.basicInfo')" :columns="2">
+            <el-form-item :label="t('system.topmenu.menuName')" prop="name">
+              <el-input v-model="form.name" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="t('system.topmenu.menuCode')" prop="code">
+              <el-input v-model="form.code" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="t('system.topmenu.menuIcon')" prop="source">
+              <icon-select v-model="form.source" />
+            </el-form-item>
+            <el-form-item :label="t('system.topmenu.menuSort')" prop="sort">
+              <el-input-number
+                v-model="form.sort"
+                :min="1"
+                :max="100"
+                controls-position="right"
+              />
+            </el-form-item>
+          </form-section>
+          <form-section :divided="false" :columns="1">
+            <el-form-item :label="t('system.topmenu.menuRoute')" prop="path">
+              <el-input
+                v-model="form.path"
+                maxlength="255"
+                :placeholder="t('system.topmenu.menuRoutePlaceholder')"
+              />
+            </el-form-item>
+          </form-section>
         </el-form>
       </form-dialog>
 
       <app-dialog
         v-model="grantVisible"
         :title="t('system.topmenu.grantDialogTitle')"
+        :subtitle="
+          grantTarget
+            ? t('system.topmenu.grantTargetSubtitle', { name: grantTarget.name })
+            : undefined
+        "
         size="sm"
         :loading="grantLoading"
         :failed="grantFailed"
         :submitting="grantSubmitting"
+        :dirty="isGrantDirty"
         @retry="retryGrant"
         @cancel="closeGrant"
+        @close="clearGrant"
       >
+        <template #failed="{ retry }">
+          <el-result
+            status="error"
+            :title="t('system.topmenu.loadFailed')"
+            :sub-title="t('system.topmenu.grantFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :disabled="grantLoading" @click="retry">
+                {{ t('common.reload') }}
+              </el-button>
+            </template>
+          </el-result>
+        </template>
+
         <el-alert
+          class="topmenu-grant-dialog__alert"
           type="info"
           :closable="false"
+          show-icon
           :title="t('system.topmenu.grantAlert')"
-          style="margin-bottom: 12px"
         />
         <div class="topmenu-grant-dialog">
           <tree-check-panel
@@ -221,8 +321,8 @@
             :disabled="grantSubmitting"
           />
         </div>
-        <template #footer="{ cancel }">
-          <el-button :disabled="grantSubmitting" @click="cancel">{{ t('common.cancel') }}</el-button>
+        <template #footer="{ close }">
+          <el-button :disabled="grantSubmitting" @click="close">{{ t('common.cancel') }}</el-button>
           <el-button
             type="primary"
             :loading="grantSubmitting"
@@ -238,21 +338,27 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh, Setting } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
 import { useRouter } from 'vue-router';
+import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
-import { useUserStore } from '@/store/user';
 import IconSelect from '@/components/icon-select/main.vue';
 import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
+import { useUserStore } from '@/store/user';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
@@ -315,9 +421,14 @@ const form = ref<TopMenuForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
-const sortingId = ref('');
+const deleting = ref(false);
+const detailTargetId = ref<string>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
+
+const pendingSortValues = ref<Record<string, number>>({});
+const sortingMap = ref<Record<string, boolean>>({});
+const sortTimers = new Map<string, ReturnType<typeof setTimeout>>();
 
 const formRules = computed<FormRules>(() => ({
   name: [{ required: true, message: t('system.topmenu.menuNamePlaceholder'), trigger: 'blur' }],
@@ -346,6 +457,11 @@ const detail = useRemoteDetail<TopMenuRecord, string>(async id => {
   return response.data.data;
 });
 const { loading: detailLoading, failed: detailFailed } = detail;
+
+const { dirty: isFormDirty, markClean: markFormClean } = useFormDirty(form, {
+  enabled: () =>
+    dialogVisible.value && mode.value !== 'view' && !detailLoading.value && !detailFailed.value,
+});
 
 const clearTableSelection = () => {
   clearSelection();
@@ -379,25 +495,52 @@ const handlePageChange = (nextPage: PaginationChange) => {
 
 const resetDialogState = () => {
   detail.clear();
+  detailTargetId.value = undefined;
+  const initial = createInitialForm();
+  form.value = initial;
+  markFormClean(initial);
   formRef.value?.clearValidate();
 };
-const openAdd = () => {
-  resetDialogState();
-  mode.value = 'add';
-  form.value = createInitialForm();
-  dialogVisible.value = true;
-  nextTick(() => formRef.value?.clearValidate());
-};
-const openDetail = async (row: TopMenuRecord, dialogMode: 'edit' | 'view') => {
-  resetDialogState();
-  mode.value = dialogMode;
-  form.value = createInitialForm();
-  dialogVisible.value = true;
-  const entity = await detail.load(row.id);
-  if (entity) form.value = { ...entity };
+
+const loadDetail = async (id: string) => {
+  const entity = await detail.load(id);
+  if (!dialogVisible.value || !entity) return;
+  form.value = { ...entity };
+  markFormClean(form.value);
   await nextTick();
   formRef.value?.clearValidate();
 };
+
+const retryDetail = () => {
+  if (detailTargetId.value) void loadDetail(detailTargetId.value);
+};
+
+const openAdd = () => {
+  if (!canAdd.value || deleting.value) return;
+  resetDialogState();
+  mode.value = 'add';
+  dialogVisible.value = true;
+  nextTick(() => formRef.value?.clearValidate());
+};
+
+const openDetail = async (row: TopMenuRecord, dialogMode: 'edit' | 'view') => {
+  if (dialogMode === 'edit' && (!canEdit.value || deleting.value)) return;
+  resetDialogState();
+  detailTargetId.value = row.id;
+  mode.value = dialogMode;
+  dialogVisible.value = true;
+  await loadDetail(row.id);
+};
+
+const handleViewEdit = async () => {
+  if (!canEdit.value || !detailTargetId.value || deleting.value) return;
+  await loadDetail(detailTargetId.value);
+  if (detailFailed.value || !dialogVisible.value) return;
+  mode.value = 'edit';
+  markFormClean(form.value);
+  nextTick(() => formRef.value?.clearValidate());
+};
+
 const handleDialogCancel = () => resetDialogState();
 const handleSubmit = async () => {
   if (!formRef.value || submitting.value || detailLoading.value || detailFailed.value) return;
@@ -408,6 +551,7 @@ const handleSubmit = async () => {
   try {
     const submitFn = mode.value === 'add' ? add : update;
     await submitFn({ ...form.value });
+    markFormClean(form.value);
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
@@ -415,23 +559,29 @@ const handleSubmit = async () => {
     await syncTopNavigation();
     ElMessage.success(t('system.common.operationSuccess'));
   } catch {
-    // Axios 已处理接口错误，保留当前输入供重试。
+    // Axios 已处理错误提示，保留当前输入供重试。
   } finally {
     submitting.value = false;
   }
 };
 
-const confirmDelete = async (deleteIds: string) => {
+const confirmDelete = async (deleteIds: string, targetName?: string) => {
+  if (!canDelete.value || deleting.value || !deleteIds) return;
   const idArray = deleteIds
     .split(',')
     .map(id => id.trim())
     .filter(Boolean);
+  deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('system.common.confirmDelete'), {
+    const message = targetName
+      ? t('system.common.confirmDeleteNamed', { name: targetName })
+      : t('system.common.confirmBatchDeleteCount', { count: selectedRows.value.length });
+    await ElMessageBox.confirm(message, {
       confirmButtonText: t('common.confirm'),
       cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
+    if (!canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
@@ -439,9 +589,11 @@ const confirmDelete = async (deleteIds: string) => {
     ElMessage.success(t('system.common.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保持当前列表状态。
+  } finally {
+    deleting.value = false;
   }
 };
-const handleRowDelete = (row: TopMenuRecord) => void confirmDelete(row.id);
+const handleRowDelete = (row: TopMenuRecord) => void confirmDelete(row.id, row.name || row.code);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
     ElMessage.warning(t('system.common.selectAtLeastOne'));
@@ -450,10 +602,17 @@ const handleBatchDelete = () => {
   void confirmDelete(ids.value);
 };
 
-const handleSortChange = async (row: TopMenuRecord, nextSort?: number) => {
-  if (!canEdit.value || sortingId.value || nextSort == null || nextSort === row.sort) return;
-  if (nextSort < 1 || nextSort > 100) return;
-  sortingId.value = row.id;
+/** 防抖并按行隔离提交内联排序变更，避免连点触发请求风暴或整表冻结。 */
+const commitSortChange = async (row: TopMenuRecord, nextSort: number) => {
+  if (!canEdit.value || sortingMap.value[row.id] || nextSort < 1 || nextSort > 100) {
+    delete pendingSortValues.value[row.id];
+    return;
+  }
+  if (nextSort === row.sort) {
+    delete pendingSortValues.value[row.id];
+    return;
+  }
+  sortingMap.value[row.id] = true;
   try {
     const latest = (await getDetail(row.id)).data.data;
     await update({ ...latest, sort: nextSort });
@@ -461,10 +620,23 @@ const handleSortChange = async (row: TopMenuRecord, nextSort?: number) => {
     await syncTopNavigation();
     ElMessage.success(t('system.topmenu.sortUpdated'));
   } catch {
-    // 列表实体未做乐观修改，失败后仍显示服务端确认值。
+    ElMessage.warning(t('system.topmenu.sortSaveFailed'));
   } finally {
-    sortingId.value = '';
+    delete pendingSortValues.value[row.id];
+    delete sortingMap.value[row.id];
   }
+};
+
+const scheduleSortChange = (row: TopMenuRecord, nextSort?: number) => {
+  if (!canEdit.value || sortingMap.value[row.id] || nextSort == null) return;
+  pendingSortValues.value[row.id] = nextSort;
+  const existing = sortTimers.get(row.id);
+  if (existing) clearTimeout(existing);
+  const timer = setTimeout(() => {
+    sortTimers.delete(row.id);
+    void commitSortChange(row, nextSort);
+  }, 400);
+  sortTimers.set(row.id, timer);
 };
 
 const grantVisible = ref(false);
@@ -480,6 +652,10 @@ const grantDetail = useRemoteDetail<GrantModel, string>(async topMenuId => {
 });
 const { loading: grantLoading, failed: grantFailed } = grantDetail;
 
+const { dirty: isGrantDirty, markClean: markGrantClean } = useFormDirty(grantKeys, {
+  enabled: () => grantVisible.value && !grantLoading.value && !grantFailed.value,
+});
+
 const clearGrant = () => {
   grantDetail.clear();
   grantTargetIds.value = [];
@@ -487,12 +663,14 @@ const clearGrant = () => {
   grantTreeData.value = [];
   grantKeys.value = [];
   grantLinked.value = false;
+  markGrantClean([]);
 };
 const loadGrant = async (row: TopMenuRecord) => {
   const result = await grantDetail.load(row.id);
-  if (!result) return;
+  if (!result || !grantVisible.value) return;
   grantTreeData.value = result.tree;
   grantKeys.value = result.keys;
+  markGrantClean([...result.keys]);
 };
 const openGrant = (row: TopMenuRecord) => {
   clearGrant();
@@ -526,6 +704,7 @@ const submitGrant = async () => {
     if (verifyId) {
       await getGrantKeys(verifyId);
     }
+    markGrantClean([...grantKeys.value]);
     grantVisible.value = false;
     clearGrant();
     await refresh();
@@ -541,6 +720,11 @@ const submitGrant = async () => {
 onMounted(() => {
   if (canList.value) void load();
 });
+
+onBeforeUnmount(() => {
+  sortTimers.forEach(timer => clearTimeout(timer));
+  sortTimers.clear();
+});
 </script>
 
 <style scoped lang="scss">
@@ -550,6 +734,48 @@ onMounted(() => {
 
 .topmenu-icon {
   margin-right: var(--saber-space-2);
+}
+
+.topmenu-selection-bar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  width: 100%;
+}
+
+.topmenu-selection-bar__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.topmenu-selection-bar__count {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.topmenu-selection-bar__hint {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+}
+
+.topmenu-selection-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.topmenu-selection-bar__tooltip-wrap {
+  display: inline-flex;
+}
+
+.topmenu-grant-dialog__alert {
+  margin-bottom: var(--saber-space-3);
 }
 
 .topmenu-grant-dialog {

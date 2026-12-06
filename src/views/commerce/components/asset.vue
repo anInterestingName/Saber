@@ -58,11 +58,11 @@
             <div class="account-user-cell__body">
               <div class="account-user-cell__primary">
                 <span class="account-user-cell__name">{{ row.owner_name || '—' }}</span>
-                <commerce-id-chip
+                <copy-chip
                   :value="row.owner_id"
-                  prefix="UID"
-                  shorten
-                  :tooltip="t('commerce.asset.copyUidTooltip', { uid: row.owner_id })"
+                  size="small"
+                  plain
+                  :success-message="t('commerce.asset.copyUidTooltip', { uid: row.owner_id })"
                 />
               </div>
               <div class="account-user-cell__account saber-mono">
@@ -89,7 +89,7 @@
 
       <el-table-column :label="t('common.status')" min-width="120">
         <template #default="{ row }">
-          <commerce-status-tag
+          <status-tag
             :type="accountStatusMeta(row as Account).tagType"
             :label="accountStatusMeta(row as Account).label"
           />
@@ -140,7 +140,7 @@
     @close="clearLedger"
   >
     <template v-if="selectedAccount" #status>
-      <commerce-status-tag
+      <status-tag
         :type="accountStatusMeta(selectedAccount).tagType"
         :label="accountStatusMeta(selectedAccount).label"
       />
@@ -175,17 +175,47 @@
     size="sm"
     :title="targetEntry ? t('commerce.asset.reverseDialogTitle') : t('commerce.asset.adjustDialogTitle')"
     :submitting="submitting"
+    :dirty="dialogDirty"
     @close="clearDraft"
   >
     <el-form ref="form" :model="draft" label-position="top" :disabled="submitting || !!pending">
       <el-form-item :label="t('commerce.asset.targetUser')" prop="owner_id" :rules="ownerRules">
-        <div v-if="fixedTarget && targetAccount" class="dialog-account-card">
+        <el-select
+          v-if="!fixedTarget"
+          v-model="draft.owner_id"
+          class="dialog-user-select"
+          filterable
+          remote
+          clearable
+          :value-on-clear="''"
+          :remote-method="searchCandidates"
+          :loading="candidates.loading.value"
+          :no-data-text="
+            candidates.failed.value
+              ? t('commerce.asset.searchFailed')
+              : t('commerce.asset.noMatchingUsers')
+          "
+          :placeholder="t('commerce.asset.searchUserPlaceholder')"
+          @change="selectCandidate"
+        >
+          <el-option
+            v-for="account in candidates.options.value"
+            :key="account.owner_id"
+            :value="account.owner_id"
+            :label="accountLabel(account)"
+          />
+        </el-select>
+        <div
+          v-if="targetAccount"
+          class="dialog-account-card"
+          :class="{ 'dialog-account-card--inline': !fixedTarget }"
+        >
           <div class="dialog-account-card__user">
             <span class="account-avatar" aria-hidden="true">{{ ownerAvatar(targetAccount) }}</span>
             <div class="dialog-account-card__meta">
               <div class="dialog-account-card__name-row">
                 <span class="dialog-account-card__name">{{ accountLabel(targetAccount) }}</span>
-                <commerce-status-tag
+                <status-tag
                   :type="accountStatusMeta(targetAccount).tagType"
                   :label="accountStatusMeta(targetAccount).label"
                 />
@@ -202,62 +232,13 @@
             </span>
           </div>
         </div>
-        <template v-else>
-          <el-select
-            v-model="draft.owner_id"
-            class="dialog-user-select"
-            filterable
-            remote
-            clearable
-            :value-on-clear="''"
-            :remote-method="searchCandidates"
-            :loading="candidates.loading.value"
-            :no-data-text="
-              candidates.failed.value
-                ? t('commerce.asset.searchFailed')
-                : t('commerce.asset.noMatchingUsers')
-            "
-            :placeholder="t('commerce.asset.searchUserPlaceholder')"
-            @change="selectCandidate"
-          >
-            <el-option
-              v-for="account in candidates.options.value"
-              :key="account.owner_id"
-              :value="account.owner_id"
-              :label="accountLabel(account)"
-            />
-          </el-select>
-          <div v-if="targetAccount" class="dialog-account-card dialog-account-card--inline">
-            <div class="dialog-account-card__user">
-              <span class="account-avatar" aria-hidden="true">{{ ownerAvatar(targetAccount) }}</span>
-              <div class="dialog-account-card__meta">
-                <div class="dialog-account-card__name-row">
-                  <span class="dialog-account-card__name">{{ accountLabel(targetAccount) }}</span>
-                  <commerce-status-tag
-                    :type="accountStatusMeta(targetAccount).tagType"
-                    :label="accountStatusMeta(targetAccount).label"
-                  />
-                </div>
-                <span class="dialog-account-card__uid saber-mono">{{ targetAccount.owner_id }}</span>
-              </div>
-            </div>
-            <div class="dialog-account-card__balance">
-              <span class="dialog-account-card__balance-label">
-                {{ t('commerce.asset.currentAvailableLabel') }}
-              </span>
-              <span class="dialog-account-card__balance-value saber-mono">
-                {{ formatPoints(targetAccount.available) }}
-              </span>
-            </div>
-          </div>
-        </template>
       </el-form-item>
 
       <template v-if="targetEntry">
         <div class="reverse-origin-card">
           <div class="reverse-origin-card__header">
             <span class="reverse-origin-card__title">{{ t('commerce.asset.reverseOriginTitle') }}</span>
-            <commerce-status-tag
+            <status-tag
               :type="entrySourceMeta(targetEntry.source_type).tagType"
               :label="entrySourceMeta(targetEntry.source_type).label"
             />
@@ -265,7 +246,7 @@
           <div class="reverse-origin-card__grid">
             <div class="reverse-origin-card__item">
               <span class="reverse-origin-card__label">{{ t('commerce.ledger.entryId') }}</span>
-              <commerce-id-chip :value="targetEntry.id" />
+              <copy-chip :value="targetEntry.id" size="small" plain />
             </div>
             <div class="reverse-origin-card__item">
               <span class="reverse-origin-card__label">
@@ -304,10 +285,7 @@
 
       <template v-else>
         <el-form-item :label="t('commerce.asset.adjustType')">
-          <el-radio-group v-model="draft.direction">
-            <el-radio-button value="grant">{{ t('commerce.asset.grant') }}</el-radio-button>
-            <el-radio-button value="deduct">{{ t('commerce.asset.deduct') }}</el-radio-button>
-          </el-radio-group>
+          <el-segmented v-model="draft.direction" :options="directionOptions" />
         </el-form-item>
 
         <el-form-item prop="amount" :rules="idRules">
@@ -407,8 +385,8 @@
       show-icon
     />
 
-    <template #footer="{ cancel }">
-      <el-button :disabled="submitting" @click="cancel">{{ t('common.close') }}</el-button>
+    <template #footer="{ close }">
+      <el-button :disabled="submitting" @click="close">{{ t('common.close') }}</el-button>
       <el-button
         type="primary"
         :loading="submitting"
@@ -436,11 +414,14 @@ import {
   type Entry,
 } from '@/api/commerce/asset';
 import AppDialog from '@/components/app-dialog/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/session';
@@ -452,8 +433,6 @@ import {
   formatSignedPointsGrouped,
   pointsSign,
 } from '../selfServicePresentation';
-import CommerceIdChip from './commerce-id-chip.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
 import Ledger from './ledger.vue';
 
 interface PointsHeaderState {
@@ -563,6 +542,12 @@ const fixedTarget = ref(false);
 const lastEntry = ref<Entry>();
 const blank = (owner_id = '') => ({ owner_id, direction: 'grant', amount: '', reason: '' });
 const draft = ref(blank());
+const { dirty: draftDirty, markClean: markDraftClean } = useFormDirty(draft);
+const dialogDirty = computed(() => !submitting.value && (draftDirty.value || Boolean(pending.value)));
+const directionOptions = computed(() => [
+  { label: t('commerce.asset.grant'), value: 'grant' },
+  { label: t('commerce.asset.deduct'), value: 'deduct' },
+]);
 const quickAmounts = ['50', '100', '500', '1000'];
 const quickReasons = computed(() => {
   if (targetEntry.value) {
@@ -662,6 +647,7 @@ const clearDraft = () => {
   fixedTarget.value = false;
   candidates.clear();
   draft.value = blank();
+  markDraftClean();
 };
 const openAdjust = (row?: Account) => {
   if (!canAdjust.value || submitting.value) return;
@@ -671,6 +657,7 @@ const openAdjust = (row?: Account) => {
     fixedTarget.value = !!row;
     candidates.clear();
     draft.value = blank(row?.owner_id);
+    markDraftClean();
   }
   visible.value = true;
 };
@@ -691,6 +678,7 @@ const openReverse = (row: Entry) => {
     targetAccount.value = selectedAccount.value;
     fixedTarget.value = true;
     draft.value = blank(selectedAccount.value.owner_id);
+    markDraftClean();
   }
   visible.value = true;
 };

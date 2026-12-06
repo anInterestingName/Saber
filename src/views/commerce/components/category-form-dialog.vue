@@ -4,6 +4,7 @@
     :mode="draft.id ? 'edit' : 'add'"
     :entity-name="t('commerce.category.entityName')"
     :submitting="saving"
+    :dirty="dirty"
     :confirm-disabled="!canEdit"
     @confirm="submit"
   >
@@ -42,6 +43,7 @@ import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance } from 'element-plus';
 import { saveCategory, type Category } from '@/api/commerce/catalog';
 import FormDialog from '@/components/form-dialog/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import {
   buildCategoryTree,
   collectCategorySubtreeIds,
@@ -72,6 +74,7 @@ const blank = (parentId = ''): Category => ({
 });
 
 const draft = ref<Category>(blank());
+const { dirty, markClean } = useFormDirty(draft);
 
 const nameRules = computed(() => [
   { required: true, whitespace: true, message: t('commerce.category.nameRequired') },
@@ -88,6 +91,7 @@ const parentOptions = computed(() => {
 const open = async (row?: Category, parentId = '') => {
   if (!props.canEdit) return;
   draft.value = row ? { ...row } : blank(parentId);
+  markClean();
   visible.value = true;
   await nextTick();
   form.value?.clearValidate();

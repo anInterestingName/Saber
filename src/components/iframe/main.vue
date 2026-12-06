@@ -1,91 +1,103 @@
 <template>
-  <basic-container>
-    <iframe :src="src" class="iframe" ref="iframe" />
-  </basic-container>
+  <div class="saber-iframe-container">
+    <div class="saber-iframe-card">
+      <iframe :src="src" class="saber-iframe" @load="handleLoad" />
+    </div>
+  </div>
 </template>
 
-<script>
-import NProgress from 'nprogress'; // progress bar
-import 'nprogress/nprogress.css'; // progress bar style
-export default {
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
+import { useRoute } from 'vue-router';
+import NProgress from 'nprogress';
+import 'nprogress/nprogress.css';
+
+defineOptions({
   name: 'SaberIframe',
-  data() {
-    return {};
-  },
-  created() {
-    NProgress.configure({ showSpinner: false });
-  },
-  mounted() {
-    this.load();
-  },
-  watch: {
-    $route: function () {
-      this.load();
-    },
-  },
-  computed: {
-    src() {
-      const value = this.$route.query.url;
-      if (typeof value !== 'string' || value.includes('${token}')) return 'about:blank';
-      try {
-        const url = new URL(value);
-        return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
-          ? url.href
-          : 'about:blank';
-      } catch {
-        return 'about:blank';
-      }
-    },
-  },
-  methods: {
-    // 显示等待框
-    show() {
-      NProgress.start();
-    },
-    // 隐藏等待狂
-    hide() {
-      NProgress.done();
-    },
-    // 加载组件
-    load() {
-      this.show();
-      //超时3s自动隐藏等待狂，加强用户体验
-      let time = 3;
-      const timeFunc = setInterval(() => {
-        time--;
-        if (time == 0) {
-          this.hide();
-          clearInterval(timeFunc);
-        }
-      }, 1000);
-      this.iframeInit();
-    },
-    //iframe窗口初始化
-    iframeInit() {
-      const iframe = this.$refs.iframe;
-      const clientHeight = document.documentElement.clientHeight - 150;
-      if (!iframe) return;
-      iframe.style.height = `${clientHeight}px`;
-      if (iframe.attachEvent) {
-        iframe.attachEvent('onload', () => {
-          this.hide();
-        });
-      } else {
-        iframe.onload = () => {
-          this.hide();
-        };
-      }
-    },
-  },
+});
+
+const route = useRoute();
+NProgress.configure({ showSpinner: false });
+
+let loadingTimer: ReturnType<typeof setTimeout> | null = null;
+
+const clearLoadingTimer = () => {
+  if (loadingTimer !== null) {
+    clearTimeout(loadingTimer);
+    loadingTimer = null;
+  }
 };
+
+const hide = () => {
+  clearLoadingTimer();
+  NProgress.done();
+};
+
+const load = () => {
+  clearLoadingTimer();
+  NProgress.start();
+  // 超时 3s 自动收起进度条，避免外链阻塞加载态
+  loadingTimer = setTimeout(() => {
+    hide();
+  }, 3000);
+};
+
+const handleLoad = () => {
+  hide();
+};
+
+const src = computed(() => {
+  const value = route.query.url;
+  if (typeof value !== 'string' || value.includes('${token}')) return 'about:blank';
+  try {
+    const url = new URL(value);
+    return ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password
+      ? url.href
+      : 'about:blank';
+  } catch {
+    return 'about:blank';
+  }
+});
+
+watch(
+  () => route.fullPath,
+  () => {
+    load();
+  }
+);
+
+onMounted(() => {
+  load();
+});
+
+onBeforeUnmount(() => {
+  hide();
+});
 </script>
 
-<style lang="scss">
-.iframe {
+<style lang="scss" scoped>
+.saber-iframe-container {
+  height: 100%;
+  padding: var(--saber-space-4);
+  box-sizing: border-box;
+}
+
+.saber-iframe-card {
   width: 100%;
   height: 100%;
-  border: 0;
+  min-height: calc(100vh - 150px);
   overflow: hidden;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
   box-sizing: border-box;
+}
+
+.saber-iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: calc(100vh - 150px);
+  border: 0;
 }
 </style>

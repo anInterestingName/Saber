@@ -92,7 +92,7 @@
         </el-form-item>
 
         <el-form-item
-          :label="t(draft.channel === 'EPAY' ? 'commerce.payment.pid' : 'commerce.payment.merchantRef')"
+          :label="t(usesEpayGateway ? 'commerce.payment.pid' : 'commerce.payment.merchantRef')"
           prop="merchant_ref"
         >
           <el-input
@@ -105,7 +105,7 @@
         </el-form-item>
 
         <el-form-item
-          v-if="draft.channel !== 'EPAY'"
+          v-if="!usesEpayGateway"
           :label="t('commerce.payment.appRef')"
           prop="app_ref"
         >
@@ -203,7 +203,13 @@
 
         <template v-if="replaceCredentials && encryptionReady">
           <el-alert
-            :title="t('commerce.payment.credentialHint')"
+            :title="
+              t(
+                isEpayV2
+                  ? 'commerce.payment.merchantDrawer.epayV2CredentialsHint'
+                  : 'commerce.payment.credentialHint'
+              )
+            "
             type="info"
             show-icon
             :closable="false"
@@ -212,7 +218,7 @@
           <el-form-item
             v-for="field in credentialFields"
             :key="field"
-            :label="t(`commerce.payment.field.${field}`)"
+            :label="credentialFieldLabel(field)"
             :prop="`credential_fields.${field}`"
           >
             <el-input
@@ -319,6 +325,46 @@
           </div>
         </el-form-item>
       </form-section>
+
+      <!-- Section 4: 退款策略开关 -->
+      <form-section :title="t('commerce.payment.merchantDrawer.sectionRefundPolicy')" :columns="1">
+        <el-alert
+          v-if="isEpayV1"
+          :title="t('commerce.payment.merchantDrawer.epayV1RefundWarningTitle')"
+          :description="t('commerce.payment.merchantDrawer.epayV1RefundWarning')"
+          type="warning"
+          show-icon
+          :closable="false"
+        />
+        <el-alert
+          v-else-if="isEpayV2"
+          :title="t('commerce.payment.merchantDrawer.epayV2RefundHint')"
+          type="info"
+          show-icon
+          :closable="false"
+        />
+
+        <el-form-item :label="t('commerce.payment.merchantDrawer.allowRefundLabel')">
+          <div class="payment-merchant-drawer__switch-row">
+            <el-switch
+              v-model="draft.allow_refund"
+              @change="val => handleAllowRefundChange(Boolean(val))"
+            />
+            <span class="payment-merchant-drawer__hint">
+              {{ t('commerce.payment.merchantDrawer.allowRefundHint') }}
+            </span>
+          </div>
+        </el-form-item>
+
+        <el-form-item :label="t('commerce.payment.merchantDrawer.allowUserRefundLabel')">
+          <div class="payment-merchant-drawer__switch-row">
+            <el-switch v-model="draft.allow_user_refund" :disabled="!draft.allow_refund" />
+            <span class="payment-merchant-drawer__hint">
+              {{ t('commerce.payment.merchantDrawer.allowUserRefundHint') }}
+            </span>
+          </div>
+        </el-form-item>
+      </form-section>
     </el-form>
 
     <template #footer="{ close }">
@@ -357,7 +403,13 @@ import FieldValue from '@/components/field-value/main.vue';
 import FormSection from '@/components/form-section/main.vue';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
-import { buildMerchantNotifyUrl } from '../rechargePresentation';
+import {
+  PAYMENT_CHANNELS,
+  buildMerchantNotifyUrl,
+  getChannelCredentialFields,
+  isEpayChannel,
+  supportsRefundQuery,
+} from '../rechargePresentation';
 import PaymentBrandIcon from './payment-brand-icon.vue';
 
 interface PaymentMerchantDrawerProps {
@@ -387,7 +439,7 @@ const emit = defineEmits<{
   reload: [];
 }>();
 
-const channels: PaymentChannel[] = ['ALIPAY', 'WECHAT', 'ALLINPAY', 'EPAY'];
+const channels = PAYMENT_CHANNELS;
 
 const createEmptyDraft = (channel: PaymentChannel = 'ALIPAY'): MerchantDraft => ({
   channel,
@@ -397,6 +449,8 @@ const createEmptyDraft = (channel: PaymentChannel = 'ALIPAY'): MerchantDraft => 
   notify_url: '',
   name: '',
   enabled: false,
+  allow_refund: false,
+  allow_user_refund: false,
   revision: '0',
   credential_fields: { wap_enabled: 'false' },
 });
@@ -414,6 +468,9 @@ const visible = computed({
 });
 
 const isEdit = computed(() => Boolean(props.merchant?.id));
+const usesEpayGateway = computed(() => isEpayChannel(draft.value.channel));
+const isEpayV1 = computed(() => !supportsRefundQuery(draft.value.channel));
+const isEpayV2 = computed(() => draft.value.channel === 'EPAY_V2');
 const identityLocked = computed(() => isEdit.value && Boolean(props.merchant?.identity_locked));
 const isConfigured = computed(() => Boolean(props.merchant?.credential_configured));
 const currentCredentialVersion = computed(() => props.merchant?.credential_version || '1');
@@ -440,15 +497,18 @@ const canEnableMerchant = computed(
 
 const credentialFields = computed<PaymentCredentialField[]>(() => {
   if (!replaceCredentials.value || !props.encryptionReady) return [];
-  if (draft.value.channel === 'EPAY') return ['merchant_key'];
-  if (draft.value.channel === 'WECHAT') {
-    return ['merchant_serial', 'platform_serial', 'api_v3_key', 'private_key', 'public_key'];
-  }
-  if (draft.value.channel === 'ALLINPAY') {
-    return ['org_id', 'private_key', 'public_key'];
-  }
-  return ['private_key', 'public_key'];
+  return getChannelCredentialFields(draft.value.channel);
 });
+
+const credentialFieldLabel = (field: PaymentCredentialField) => {
+  if (isEpayV2.value && field === 'private_key') {
+    return t('commerce.payment.merchantDrawer.epayV2PrivateKeyLabel');
+  }
+  if (isEpayV2.value && field === 'public_key') {
+    return t('commerce.payment.merchantDrawer.epayV2PublicKeyLabel');
+  }
+  return t(`commerce.payment.field.${field}`);
+};
 
 const snapshotState = () =>
   JSON.stringify({
@@ -467,6 +527,8 @@ const dirty = computed(
 const resetFromProps = () => {
   const target = props.merchant;
   if (target) {
+    const allowRefund = Boolean(target.allow_refund);
+    const allowUserRefund = allowRefund && Boolean(target.allow_user_refund);
     replaceCredentials.value = !target.credential_configured && props.encryptionReady;
     draft.value = {
       id: target.id,
@@ -477,6 +539,8 @@ const resetFromProps = () => {
       notify_url: target.notify_url ?? '',
       name: target.name,
       enabled: target.enabled,
+      allow_refund: allowRefund,
+      allow_user_refund: allowUserRefund,
       revision: target.revision,
       credential_fields: {
         wap_enabled: target.wap_enabled ? 'true' : 'false',
@@ -490,10 +554,18 @@ const resetFromProps = () => {
   formRef.value?.clearValidate();
 };
 
+const handleAllowRefundChange = (allowed: boolean) => {
+  if (!allowed) {
+    draft.value.allow_user_refund = false;
+  }
+};
+
 const handleChannelChange = () => {
   if (isEdit.value) return;
   draft.value.credential_fields = { wap_enabled: 'false' };
-  if (draft.value.channel === 'EPAY') {
+  draft.value.allow_refund = false;
+  draft.value.allow_user_refund = false;
+  if (isEpayChannel(draft.value.channel)) {
     draft.value.app_ref = '';
   } else {
     draft.value.gateway_url = '';
@@ -539,6 +611,11 @@ const isPemValid = (field: 'private_key' | 'public_key') => {
     return (
       /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/.test(trimmed) &&
       /-----END (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/.test(trimmed)
+    );
+  }
+  if (isEpayV2.value) {
+    return (
+      /-----BEGIN PUBLIC KEY-----/.test(trimmed) && /-----END PUBLIC KEY-----/.test(trimmed)
     );
   }
   return (
@@ -631,7 +708,7 @@ const rules = computed<FormRules>(() => {
     notify_url: [notifyUrlRule],
   };
 
-  if (draft.value.channel === 'EPAY') {
+  if (usesEpayGateway.value) {
     checks.gateway_url = [required, gatewayUrlRule];
   } else {
     checks.app_ref = [required, refPattern];
@@ -683,15 +760,21 @@ const handleSubmit = async () => {
       }
     }
 
+    const allowRefund = Boolean(current.allow_refund);
+    const allowUserRefund = allowRefund && Boolean(current.allow_user_refund);
+    const epayGateway = isEpayChannel(current.channel);
+
     const saved = await savePaymentMerchant({
       id: current.id,
       channel: current.channel,
       merchant_ref: current.merchant_ref.trim(),
-      app_ref: current.channel === 'EPAY' ? '' : current.app_ref.trim(),
-      gateway_url: current.channel === 'EPAY' ? current.gateway_url.trim() : '',
+      app_ref: epayGateway ? '' : current.app_ref.trim(),
+      gateway_url: epayGateway ? current.gateway_url.trim() : '',
       notify_url: current.notify_url?.trim() ?? '',
       name: current.name.trim(),
       enabled: canEnableMerchant.value ? current.enabled : false,
+      allow_refund: allowRefund,
+      allow_user_refund: allowUserRefund,
       revision: current.revision,
       credential_fields: shouldWriteCredentials ? credentialPayload : undefined,
     });
@@ -730,9 +813,20 @@ watch(
 watch(canEnableMerchant, allowed => {
   if (!allowed) draft.value.enabled = false;
 });
+
+watch(
+  () => draft.value.allow_refund,
+  allowed => {
+    if (!allowed) {
+      draft.value.allow_user_refund = false;
+    }
+  }
+);
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/pay-tokens';
+
 .payment-merchant-drawer__header-meta {
   display: inline-flex;
   align-items: center;

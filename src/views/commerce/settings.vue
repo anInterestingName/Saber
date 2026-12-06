@@ -55,9 +55,17 @@
           :loading="
             activeSection === 'general-policy'
               ? policySummary.loading
-              : salesSummary.loading && !salesSummary.refreshingAuthoritative
+              : activeSection === 'general-stock'
+                ? stockSummary.loading
+                : salesSummary.loading && !salesSummary.refreshingAuthoritative
           "
-          :disabled="activeSection === 'general-policy' ? policySummary.saving : salesSummary.loading"
+          :disabled="
+            activeSection === 'general-policy'
+              ? policySummary.saving
+              : activeSection === 'general-stock'
+                ? stockSummary.saving
+                : salesSummary.loading
+          "
           @click="handleGeneralRefresh"
         >
           {{ t('commerce.settings.refreshCurrent') }}
@@ -135,6 +143,16 @@
               ref="exchangePolicyRef"
               :can-edit="canEditGeneral"
               @update:summary="handlePolicySummary"
+              @saved="handlePolicySaved"
+            />
+          </section>
+
+          <section v-show="activeSection === 'general-stock'" class="commerce-settings-panel">
+            <commerce-stock-display
+              ref="stockDisplayRef"
+              :can-edit="canEditGeneral"
+              @update:summary="handleStockSummary"
+              @saved="handleStockDisplaySaved"
             />
           </section>
         </template>
@@ -157,9 +175,11 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { ElMessageBox } from 'element-plus';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
+import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { Check, Refresh, View } from '@element-plus/icons-vue';
+import type { ShopPolicy } from '@/api/commerce/settings';
 import PageContainer from '@/components/page-container/main.vue';
 import { useUserStore } from '@/store/user';
 import { useCommerceAction } from './adminSupport';
@@ -171,9 +191,16 @@ import CommerceSalesSwitches, {
   type SalesSwitchesSummary,
 } from './components/commerce-sales-switches.vue';
 import CommerceSettingsRail from './components/commerce-settings-rail.vue';
+import CommerceStockDisplay, {
+  type StockDisplaySummary,
+} from './components/commerce-stock-display.vue';
 import PaymentConfiguration, {
   type PaymentHeaderState,
 } from './components/payment-configuration.vue';
+import {
+  DEFAULT_LOW_STOCK_THRESHOLD,
+  DEFAULT_STOCK_DISPLAY_MODE,
+} from './selfServicePresentation';
 import {
   getSectionGroup,
   isSectionAccessible,
@@ -221,6 +248,7 @@ const pageDescription = computed(() => {
 
 const salesSwitchesRef = ref<InstanceType<typeof CommerceSalesSwitches>>();
 const exchangePolicyRef = ref<InstanceType<typeof CommerceExchangePolicy>>();
+const stockDisplayRef = ref<InstanceType<typeof CommerceStockDisplay>>();
 const salesSummary = ref<SalesSwitchesSummary>({
   loaded: false,
   loading: false,
@@ -242,6 +270,16 @@ const policySummary = ref<ExchangePolicySummary>({
   lockVersion: '0',
   hasConflict: false,
 });
+const stockSummary = ref<StockDisplaySummary>({
+  loaded: false,
+  loading: false,
+  saving: false,
+  dirty: false,
+  mode: DEFAULT_STOCK_DISPLAY_MODE,
+  threshold: DEFAULT_LOW_STOCK_THRESHOLD,
+  lockVersion: '0',
+  hasConflict: false,
+});
 
 const handleSalesSummary = (next: SalesSwitchesSummary) => {
   salesSummary.value = next;
@@ -249,6 +287,22 @@ const handleSalesSummary = (next: SalesSwitchesSummary) => {
 
 const handlePolicySummary = (next: ExchangePolicySummary) => {
   policySummary.value = next;
+};
+
+const handleStockSummary = (next: StockDisplaySummary) => {
+  stockSummary.value = next;
+};
+
+const handlePolicySaved = (policy: ShopPolicy) => {
+  if (!stockSummary.value.dirty) {
+    stockDisplayRef.value?.syncPolicySnapshot(policy);
+  }
+};
+
+const handleStockDisplaySaved = (policy: ShopPolicy) => {
+  if (!policySummary.value.dirty) {
+    exchangePolicyRef.value?.syncPolicySnapshot(policy);
+  }
 };
 
 const paymentConfigRef = ref<InstanceType<typeof PaymentConfiguration>>();
@@ -296,7 +350,31 @@ const paymentSummaryForBridge = computed<PaymentBridgeSummary | null>(() => {
 const dirtySections = computed<Partial<Record<CommerceSettingsSection, boolean>>>(() => ({
   'general-sales': salesSummary.value.dirty,
   'general-policy': policySummary.value.dirty,
+  'general-stock': stockSummary.value.dirty,
+  'payment-routing': Boolean(paymentHeaderState.value.routingDirty),
+  'payment-pricing': Boolean(paymentHeaderState.value.pricingDirty),
+  'payment-webhooks': Boolean(paymentHeaderState.value.webhooksDirty),
 }));
+
+const hasUnsavedChanges = computed(() => Object.values(dirtySections.value).some(Boolean));
+
+onBeforeRouteLeave(async () => {
+  if (!hasUnsavedChanges.value) return true;
+  try {
+    await ElMessageBox.confirm(
+      t('common.overlayGuard.message'),
+      t('common.overlayGuard.title'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.overlayGuard.confirm'),
+        cancelButtonText: t('common.overlayGuard.cancel'),
+      }
+    );
+    return true;
+  } catch {
+    return false;
+  }
+});
 
 const sectionBadges = computed<Partial<Record<CommerceSettingsSection, CommerceSettingsSectionBadge>>>(
   () => {
@@ -321,6 +399,21 @@ const sectionBadges = computed<Partial<Record<CommerceSettingsSection, CommerceS
             version: policySummary.value.lockVersion,
           }),
           tone: policySummary.value.dirty ? 'warning' : 'muted',
+        };
+      }
+      if (stockSummary.value.loaded) {
+        badges['general-stock'] = {
+          text: t(
+            stockSummary.value.mode === 'level'
+              ? 'commerce.settings.rail.stockLevelBadge'
+              : 'commerce.settings.rail.stockExactBadge',
+            { threshold: stockSummary.value.threshold }
+          ),
+          tone: stockSummary.value.dirty
+            ? 'warning'
+            : stockSummary.value.mode === 'level'
+              ? 'primary'
+              : 'muted',
         };
       }
     }
@@ -374,6 +467,9 @@ const healthSnapshot = computed<CommerceSettingsHealthSnapshot>(() => ({
   policyLoaded: policySummary.value.loaded,
   policyCustomized: policySummary.value.customized,
   policyVersion: policySummary.value.lockVersion,
+  stockLoaded: stockSummary.value.loaded,
+  stockDisplayMode: stockSummary.value.mode,
+  lowStockThreshold: stockSummary.value.threshold,
   paymentLoaded: paymentHeaderState.value.hasSettings,
   checkoutEnabled: paymentHeaderState.value.enabled,
   merchantCount: paymentHeaderState.value.merchantCount ?? 0,
@@ -409,6 +505,10 @@ const handleGeneralRefresh = () => {
     void exchangePolicyRef.value?.loadPolicy();
     return;
   }
+  if (activeSection.value === 'general-stock') {
+    void stockDisplayRef.value?.loadPolicy();
+    return;
+  }
   void salesSwitchesRef.value?.load('cached');
 };
 
@@ -437,6 +537,9 @@ watch(
 const loadPolicy = () => exchangePolicyRef.value?.loadPolicy();
 const submitPolicy = () => exchangePolicyRef.value?.submitPolicy();
 const resetPolicyDraft = () => exchangePolicyRef.value?.resetPolicyDraft();
+const loadStockPolicy = () => stockDisplayRef.value?.loadPolicy();
+const submitStockPolicy = () => stockDisplayRef.value?.submitPolicy();
+const resetStockDraft = () => stockDisplayRef.value?.resetDraft();
 const draftNotice = computed({
   get: () => exchangePolicyRef.value?.draftNotice ?? '',
   set: (value: string) => {
@@ -452,6 +555,9 @@ defineExpose({
   loadPolicy,
   submitPolicy,
   resetPolicyDraft,
+  loadStockPolicy,
+  submitStockPolicy,
+  resetStockDraft,
   draftNotice,
   savedNotice,
   lockVersion,

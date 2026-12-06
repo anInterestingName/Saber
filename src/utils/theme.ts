@@ -36,6 +36,20 @@ const toRgb = (color: string) => {
   return [16, 8, 0].map(shift => (value >> shift) & 0xff).join(', ');
 };
 
+const relativeLuminance = (color: string) => {
+  const value = Number.parseInt(color.slice(1), 16);
+  const [r, g, b] = [16, 8, 0].map(shift => {
+    const channel = ((value >> shift) & 0xff) / 255;
+    return channel <= 0.03928 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+
+const resolvePrimaryTextColor = (primaryColor: string) => {
+  // 明亮主色（如日暮黄、明青、极光绿）配浅底白字对比度不足 3:1，切换深色前景色保证可读性
+  return relativeLuminance(primaryColor) > 0.36 ? 'var(--saber-ink-on-bright)' : '#ffffff';
+};
+
 export const normalizePrimaryColor = (color: string | undefined) => {
   return normalizeHex(color || DEFAULT_PRIMARY_COLOR);
 };
@@ -102,5 +116,6 @@ export const applyTheme = (setting: Pick<AppSetting, 'theme' | 'colorPrimary'>) 
   root.style.setProperty('--saber-accent-hover', mixColor(primaryColor, paletteTarget, 0.94));
   root.style.setProperty('--saber-accent-hover-strong', authHoverStrong);
   root.style.setProperty('--saber-focus-ring-color', mixColor(primaryColor, paletteTarget, 0.55));
+  root.style.setProperty('--saber-text-on-primary', resolvePrimaryTextColor(primaryColor));
   updateFavicon(primaryColor);
 };

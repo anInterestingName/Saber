@@ -1,69 +1,87 @@
 <template>
-  <page-container layout="workspace" :title="t('report.title')" :show-breadcrumb="false">
+  <page-container
+    layout="workspace"
+    :title="t('report.title')"
+    :description="t('report.description')"
+    :show-breadcrumb="false"
+  >
+    <template #actions>
+      <el-button v-if="permission.add.value" type="primary" :icon="Plus" @click="create">
+        {{ t('report.createReport') }}
+      </el-button>
+    </template>
+
     <search-panel
       :model="queryForm"
       :loading="loading"
-      @search="search(queryForm)"
+      @search="handleSearch"
       @reset="resetQuery"
-      ><el-col :xs="24" :sm="12"
-        ><el-form-item :label="t('report.reportName')"
-          ><el-input v-model="queryForm.name" clearable /></el-form-item></el-col
-    ></search-panel>
-    <list-panel :title="t('report.title')">
-      <template #actions
-        ><el-button v-if="permission.add.value" type="primary" @click="create">
-          {{ t('report.createReport') }}
-        </el-button></template
-      >
-      <template #tools
-        ><el-button :loading="loading" @click="refresh">{{
-          t('common.refresh')
-        }}</el-button></template
-      >
+    >
+      <el-col :xs="24" :sm="12" :md="8">
+        <el-form-item :label="t('report.reportName')">
+          <el-input
+            v-model="queryForm.name"
+            clearable
+            :placeholder="t('report.reportNamePlaceholder')"
+          />
+        </el-form-item>
+      </el-col>
+    </search-panel>
+
+    <list-panel :failed="listFailed" :loading="loading" @retry="refresh">
+      <template #tools>
+        <el-tooltip :content="t('common.refresh')" placement="top">
+          <el-button
+            circle
+            :icon="Refresh"
+            :loading="loading"
+            :aria-label="t('common.refresh')"
+            @click="refresh"
+          />
+        </el-tooltip>
+      </template>
+
       <el-table v-loading="loading" :data="data" row-key="id">
-        <el-table-column prop="name" :label="t('report.name')" min-width="180" /><el-table-column
-          prop="revision"
-          :label="t('report.revision')"
-          min-width="90"
-        /><el-table-column prop="state" :label="t('report.operationState')" min-width="130" />
-        <el-table-column :label="t('common.actions')" width="280" fixed="right" align="center"
-          ><template #default="{ row }">
-            <el-button
-              v-if="canPreview"
-              link
-              :disabled="busy || row.state !== 'ready'"
-              @click="openPreview(row as ReportRecord)"
-              >{{ t('report.preview') }}</el-button
-            >
-            <el-button
-              v-if="permission.edit.value"
-              link
-              :disabled="busy || row.state.startsWith('delete_')"
-              @click="edit(row as ReportRecord)"
-              >{{
-                row.state === 'ready' ? t('report.design') : t('report.recoverSave')
-              }}</el-button
-            >
-            <el-button
-              v-if="permission.delete.value"
-              link
-              type="danger"
-              :disabled="busy || row.state === 'sync_pending'"
-              @click="deleteRow(row as ReportRecord)"
-              >{{
-                row.state.startsWith('delete_') ? t('report.retryDelete') : t('common.delete')
-              }}</el-button
-            >
-          </template></el-table-column
-        >
+        <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
+        <el-table-column
+          prop="name"
+          :label="t('report.name')"
+          min-width="200"
+          show-overflow-tooltip
+        />
+        <el-table-column prop="revision" :label="t('report.revision')" min-width="100">
+          <template #default="{ row }">
+            <span class="saber-mono">v{{ row.revision ?? 0 }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="state" :label="t('report.operationState')" min-width="140">
+          <template #default="{ row }">
+            <status-tag :tone="getStateTone(row.state)" :label="getStateLabel(row.state)" />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="240" fixed="right" align="center">
+          <template #default="{ row }">
+            <row-actions
+              :actions="getRowActions(row as ReportRecord)"
+              :max-inline="3"
+              :disabled="busy"
+              @action="key => handleRowAction(key, row as ReportRecord)"
+            />
+          </template>
+        </el-table-column>
       </el-table>
-      <list-pagination
-        :current-page="page.currentPage"
-        :page-size="page.pageSize"
-        :total="page.total"
-        @change="changePagination"
-      />
+
+      <template #footer>
+        <list-pagination
+          v-model:current-page="page.currentPage"
+          v-model:page-size="page.pageSize"
+          :total="page.total"
+          :disabled="loading"
+          @change="handlePageChange"
+        />
+      </template>
     </list-panel>
+
     <form-dialog
       v-model="designVisible"
       :mode="form.id ? 'edit' : 'add'"
@@ -71,21 +89,43 @@
       :submitting="busy"
       :loading="detailLoading"
       :failed="detailFailed"
+      :dirty="designDirty"
+      :confirm-disabled="sessionExpired || Boolean(pending)"
+      size="lg"
+      destroy-on-close
+      @retry="retryEdit"
       @confirm="save"
       @cancel="closeDesign"
     >
-      <el-alert :title="t('report.htmlRuleHint')" type="info" :closable="false" />
+      <template #footer-extra>
+        <el-button
+          v-if="!detailFailed"
+          :icon="View"
+          :disabled="detailLoading"
+          @click="openDraftPreview"
+        >
+          {{ t('report.previewDraft') }}
+        </el-button>
+      </template>
+
+      <el-alert :title="t('report.htmlRuleHint')" type="info" :closable="false" show-icon />
       <el-alert
         v-if="expiresAt"
-        :title="t('report.sessionValidUntil', { time: expiresAt })"
-        type="warning"
+        :title="
+          sessionExpired
+            ? t('report.sessionExpired')
+            : t('report.sessionRemaining', { time: expiresAt, countdown: remainingLabel })
+        "
+        :type="sessionExpired ? 'error' : 'warning'"
         :closable="false"
+        show-icon
       />
       <el-alert
         v-if="pending"
         :title="t('report.pendingSaveHint')"
         type="warning"
         :closable="false"
+        show-icon
       />
       <el-form
         ref="formRef"
@@ -94,36 +134,52 @@
         :disabled="busy || detailLoading || detailFailed || !!pending"
         @submit.prevent
       >
-        <el-form-item :label="t('report.name')" prop="name" :rules="nameRules"
-          ><el-input v-model="form.name" maxlength="100"
-        /></el-form-item>
-        <el-form-item :label="t('report.htmlTemplate')" prop="content" :rules="contentRules"
-          ><el-input v-model="form.content" type="textarea" :rows="16" maxlength="65536"
-        /></el-form-item>
+        <el-form-item :label="t('report.name')" prop="name" :rules="nameRules">
+          <el-input
+            v-model="form.name"
+            maxlength="100"
+            :placeholder="t('report.reportNamePlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('report.htmlTemplate')" prop="content" :rules="contentRules">
+          <el-input
+            v-model="form.content"
+            class="saber-mono"
+            type="textarea"
+            :rows="16"
+            maxlength="65536"
+            show-word-limit
+          />
+        </el-form-item>
       </el-form>
     </form-dialog>
+
     <app-dialog
       v-model="previewVisible"
-      :title="t('report.previewDialogTitle')"
+      :title="previewMode === 'draft' ? t('report.draftPreviewTitle') : t('report.previewDialogTitle')"
       size="lg"
       @close="clearPreview"
     >
-      <el-form inline @submit.prevent
-        ><el-form-item :label="t('report.month')"
-          ><el-date-picker
+      <el-form v-if="previewMode === 'server'" inline @submit.prevent>
+        <el-form-item :label="t('report.month')">
+          <el-date-picker
             v-model="month"
             type="month"
             value-format="YYYY-MM"
-            :clearable="false" /></el-form-item
-        ><el-button :loading="previewLoading" @click="renderPreview">
+            :clearable="false"
+            @change="renderPreview"
+          />
+        </el-form-item>
+        <el-button :loading="previewLoading" :icon="Refresh" @click="renderPreview">
           {{ t('report.refreshPreview') }}
-        </el-button></el-form
-      >
+        </el-button>
+      </el-form>
       <el-alert
         class="report-preview-alert"
-        :title="t('report.previewScopeHint')"
+        :title="previewMode === 'draft' ? t('report.draftPreviewHint') : t('report.previewScopeHint')"
         type="info"
         :closable="false"
+        show-icon
       />
       <div v-loading="previewLoading">
         <iframe
@@ -133,14 +189,21 @@
           referrerpolicy="no-referrer"
           :srcdoc="previewHTML"
           class="report-frame"
-        /><el-empty v-else :description="t('report.selectMonthHint')" />
+        />
+        <el-empty v-else :description="t('report.selectMonthHint')" />
       </div>
+
+      <template #footer="{ close }">
+        <el-button @click="close">{{ t('common.close') }}</el-button>
+      </template>
     </app-dialog>
   </page-container>
 </template>
+
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Delete, Edit, Plus, Refresh, View } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox } from 'element-plus';
 import dayjs from 'dayjs';
 import PageContainer from '@/components/page-container/main.vue';
@@ -148,11 +211,15 @@ import AppDialog from '@/components/app-dialog/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
+import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { hasActionPermission } from '@/utils/permission';
 import { useUserStore } from '@/store/user';
+import type { StatusTone } from '@/types/primitives';
 import {
   getList,
   saveReport,
@@ -163,7 +230,7 @@ import {
   type ReportRecord,
   type ReportSave,
 } from '@/api/report/report';
-import type { PaginationChange } from '@/types/list';
+
 const { t } = useI18n();
 const user = useUserStore();
 const permission = useCrudPermission('report', {
@@ -179,57 +246,169 @@ const canPreview = computed(() =>
 const nameRules = computed(() => [{ required: true, message: t('report.nameRequired') }]);
 const contentRules = computed(() => [{ required: true, message: t('report.contentRequired') }]);
 const queryForm = ref({ name: '' });
-const { data, page, loading, search, reset, load, refresh, changePage, changeSize } = usePagedList({
+
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  search,
+  reset,
+  load,
+  refresh,
+  handlePageChange,
+} = usePagedList({
   fetcher: getList,
   resolveResponse: r => r.data.data,
   createInitialQuery: () => ({ name: '' }),
 });
+
+const handleSearch = () => void search({ ...queryForm.value });
 const resetQuery = () => {
   queryForm.value = { name: '' };
   void reset();
 };
-const changePagination = (p: PaginationChange) =>
-  p.pageSize !== page.value.pageSize ? changeSize(p.pageSize) : changePage(p.currentPage);
+
+const getStateTone = (state?: string): StatusTone => {
+  if (state === 'ready') return 'success';
+  if (state?.startsWith('delete_')) return 'danger';
+  if (state === 'sync_pending') return 'warning';
+  return 'neutral';
+};
+
+const getStateLabel = (state?: string) => {
+  if (state === 'ready') return t('report.stateReady');
+  if (state === 'sync_pending') return t('report.stateSyncPending');
+  if (state?.startsWith('delete_')) return t('report.stateDeletePending');
+  return state || '—';
+};
+
+const getRowActions = (row: ReportRecord): RowActionItem[] => {
+  const actions: RowActionItem[] = [];
+  if (canPreview.value) {
+    actions.push({
+      key: 'preview',
+      label: t('report.preview'),
+      icon: View,
+      disabled: busy.value || row.state !== 'ready',
+    });
+  }
+  if (permission.edit.value) {
+    actions.push({
+      key: 'design',
+      label: row.state === 'ready' ? t('report.design') : t('report.recoverSave'),
+      icon: Edit,
+      disabled: busy.value || row.state.startsWith('delete_'),
+    });
+  }
+  if (permission.delete.value) {
+    actions.push({
+      key: 'delete',
+      label: row.state.startsWith('delete_') ? t('report.retryDelete') : t('common.delete'),
+      icon: Delete,
+      danger: true,
+      disabled: busy.value || row.state === 'sync_pending',
+    });
+  }
+  return actions;
+};
+
+const handleRowAction = (key: string, row: ReportRecord) => {
+  if (key === 'preview') void openPreview(row);
+  else if (key === 'design') void edit(row);
+  else if (key === 'delete') void deleteRow(row);
+};
+
 const getSample = () =>
   `<h1>{{title}}</h1><p>{{month}}</p><table><thead><tr><th>${t('report.sample.dept')}</th><th>${t(
     'report.sample.totalUsers'
   )}</th><th>${t('report.sample.newUsers')}</th><th>${t(
     'report.sample.activeUsers'
   )}</th></tr></thead><tbody>{{#each rows}}<tr><td>{{deptName}}</td><td>{{totalUsers}}</td><td>{{newUsers}}</td><td>{{activeUsers}}</td></tr>{{/each}}</tbody></table>`;
+
 const initialForm = (): ReportSave => ({
   name: t('report.defaultName'),
   content: getSample(),
   revision: 0,
   operationKey: crypto.randomUUID(),
 });
-const form = ref<ReportSave>(initialForm()),
-  formRef = ref<InstanceType<typeof ElForm>>();
-const designVisible = ref(false),
-  busy = ref(false),
-  detailLoading = ref(false),
-  detailFailed = ref(false),
-  expiresAt = ref('');
+
+const form = ref<ReportSave>(initialForm());
+const formRef = ref<InstanceType<typeof ElForm>>();
+const designVisible = ref(false);
+const busy = ref(false);
+const detailLoading = ref(false);
+const detailFailed = ref(false);
+const expiresAt = ref('');
+const remainingSeconds = ref<number | null>(null);
+const editingRow = ref<ReportRecord>();
 let designSequence = 0;
+let countdownTimer: ReturnType<typeof setInterval> | undefined;
 const pending = ref<ReportSave>();
+
+const { dirty: designDirty, markClean: markDesignClean } = useFormDirty(
+  () => ({ name: form.value.name, content: form.value.content }),
+  { enabled: () => designVisible.value && !detailLoading.value && !detailFailed.value && !pending.value }
+);
+
+const stopCountdown = () => {
+  if (countdownTimer) {
+    clearInterval(countdownTimer);
+    countdownTimer = undefined;
+  }
+  remainingSeconds.value = null;
+};
+
+const updateCountdown = () => {
+  if (!expiresAt.value) {
+    remainingSeconds.value = null;
+    return;
+  }
+  const diff = dayjs(expiresAt.value).diff(dayjs(), 'second');
+  remainingSeconds.value = Number.isNaN(diff) ? null : Math.max(diff, 0);
+};
+
+const startCountdown = () => {
+  stopCountdown();
+  updateCountdown();
+  if (expiresAt.value) {
+    countdownTimer = setInterval(updateCountdown, 1000);
+  }
+};
+
+const sessionExpired = computed(
+  () => Boolean(expiresAt.value) && remainingSeconds.value !== null && remainingSeconds.value <= 0
+);
+
+const remainingLabel = computed(() => {
+  if (remainingSeconds.value === null) return '—';
+  const mins = Math.floor(remainingSeconds.value / 60);
+  const secs = remainingSeconds.value % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+});
+
 const closeDesign = () => {
   ++designSequence;
+  stopCountdown();
+  editingRow.value = undefined;
   form.value = initialForm();
+  markDesignClean();
   expiresAt.value = '';
   pending.value = undefined;
 };
+
 const create = () => {
   if (busy.value || !permission.add.value) return;
   closeDesign();
   detailLoading.value = false;
   detailFailed.value = false;
+  markDesignClean();
   designVisible.value = true;
 };
-const edit = async (row: ReportRecord) => {
-  if (busy.value || !permission.edit.value) return;
-  closeDesign();
-  const n = ++designSequence,
-    tenant = user.tenantId;
-  designVisible.value = true;
+
+const loadDesignRow = async (row: ReportRecord) => {
+  const n = ++designSequence;
+  const tenant = user.tenantId;
   detailLoading.value = true;
   detailFailed.value = false;
   try {
@@ -238,6 +417,7 @@ const edit = async (row: ReportRecord) => {
     if (n !== designSequence || tenant !== user.tenantId) return;
     const d = r.data.data;
     expiresAt.value = d.expiresAt;
+    startCountdown();
     form.value = {
       id: row.id,
       name: d.pendingName || d.report.name,
@@ -246,6 +426,7 @@ const edit = async (row: ReportRecord) => {
       operationKey: d.report.state === 'ready' ? crypto.randomUUID() : d.report.operationKey,
       session: d.session,
     };
+    markDesignClean();
     if (d.report.state !== 'ready') pending.value = { ...form.value };
   } catch {
     if (n === designSequence) detailFailed.value = true;
@@ -253,13 +434,28 @@ const edit = async (row: ReportRecord) => {
     if (n === designSequence) detailLoading.value = false;
   }
 };
+
+const edit = async (row: ReportRecord) => {
+  if (busy.value || !permission.edit.value) return;
+  closeDesign();
+  editingRow.value = row;
+  designVisible.value = true;
+  await loadDesignRow(row);
+};
+
+const retryEdit = () => {
+  if (editingRow.value) void loadDesignRow(editingRow.value);
+};
+
 const save = async () => {
   if (
     busy.value ||
     detailFailed.value ||
+    sessionExpired.value ||
     !(form.value.id ? permission.edit.value : permission.add.value)
-  )
+  ) {
     return;
+  }
   if (!(await formRef.value?.validate().catch(() => false))) return;
   busy.value = true;
   const tenant = user.tenantId;
@@ -267,6 +463,7 @@ const save = async () => {
   try {
     await saveReport(pending.value);
     if (tenant !== user.tenantId) return;
+    markDesignClean();
     designVisible.value = false;
     closeDesign();
     ElMessage.success(t('report.saveSuccess'));
@@ -277,6 +474,7 @@ const save = async () => {
     busy.value = false;
   }
 };
+
 const deleteRow = async (row: ReportRecord) => {
   if (busy.value || !permission.delete.value) return;
   try {
@@ -297,42 +495,95 @@ const deleteRow = async (row: ReportRecord) => {
     busy.value = false;
   }
 };
-const previewVisible = ref(false),
-  previewLoading = ref(false),
-  previewHTML = ref(''),
-  month = ref(dayjs().format('YYYY-MM'));
+
+const previewVisible = ref(false);
+const previewMode = ref<'server' | 'draft'>('server');
+const previewLoading = ref(false);
+const previewHTML = ref('');
+const month = ref(dayjs().format('YYYY-MM'));
 let previewID = '';
 let previewSequence = 0;
+
+const CSP_HEADER =
+  "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'none'; form-action 'none'; base-uri 'none'\">";
+
+const escapeHtml = (value: string) =>
+  value
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+
+const renderLocalDraftHtml = (template: string, reportName: string, targetMonth: string) => {
+  const sampleRows = [
+    { deptName: 'R&D', totalUsers: 42, newUsers: 5, activeUsers: 39 },
+    { deptName: 'Operations', totalUsers: 28, newUsers: 2, activeUsers: 26 },
+  ];
+  const withRows = template.replace(
+    /\{\{#each rows\}\}([\s\S]*?)\{\{\/each\}\}/g,
+    (_match, rowTpl: string) =>
+      sampleRows
+        .map(item =>
+          rowTpl
+            .replace(/\{\{deptName\}\}/g, escapeHtml(item.deptName))
+            .replace(/\{\{totalUsers\}\}/g, String(item.totalUsers))
+            .replace(/\{\{newUsers\}\}/g, String(item.newUsers))
+            .replace(/\{\{activeUsers\}\}/g, String(item.activeUsers))
+        )
+        .join('')
+  );
+  return (
+    CSP_HEADER +
+    withRows
+      .replace(/\{\{title\}\}/g, escapeHtml(reportName || t('report.defaultName')))
+      .replace(/\{\{month\}\}/g, escapeHtml(targetMonth))
+  );
+};
+
 const clearPreview = () => {
   ++previewSequence;
   previewHTML.value = '';
   previewID = '';
 };
+
+const openDraftPreview = () => {
+  clearPreview();
+  previewMode.value = 'draft';
+  previewHTML.value = renderLocalDraftHtml(
+    form.value.content || '',
+    form.value.name || '',
+    month.value
+  );
+  previewVisible.value = true;
+};
+
 const openPreview = async (row: ReportRecord) => {
   if (!canPreview.value) return;
   clearPreview();
+  previewMode.value = 'server';
   previewID = row.id;
   previewVisible.value = true;
   await renderPreview();
 };
+
 const renderPreview = async () => {
-  if (!previewID || !canPreview.value) return;
-  const n = ++previewSequence,
-    tenant = user.tenantId;
+  if (!previewID || !canPreview.value || previewMode.value !== 'server') return;
+  const n = ++previewSequence;
+  const tenant = user.tenantId;
   previewLoading.value = true;
   previewHTML.value = '';
   try {
     const r = await previewReport(previewID, month.value);
     if (n !== previewSequence || tenant !== user.tenantId) return;
-    previewHTML.value =
-      "<meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; style-src 'none'; form-action 'none'; base-uri 'none'\">" +
-      r.data.data.html;
+    previewHTML.value = CSP_HEADER + r.data.data.html;
   } catch {
     /* 统一提示，清空旧结果 */
   } finally {
     if (n === previewSequence) previewLoading.value = false;
   }
 };
+
 watch(
   () => user.tenantId,
   () => {
@@ -343,21 +594,26 @@ watch(
     void reset();
   }
 );
+
 onMounted(() => void load());
+
 onBeforeUnmount(() => {
   closeDesign();
   clearPreview();
 });
 </script>
-<style scoped>
+
+<style scoped lang="scss">
 .report-preview-alert {
   margin: var(--saber-space-3) 0 var(--saber-space-4);
 }
+
 .report-frame {
   width: 100%;
   height: 60vh;
   min-height: 300px;
-  border: 1px solid var(--el-border-color);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
   color-scheme: light;
   background: Canvas;
 }

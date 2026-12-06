@@ -18,6 +18,10 @@ export default {
   tagsView: {
     search: '搜索',
     menu: '更多',
+    refresh: '刷新当前页',
+    closeCurrent: '关闭当前',
+    closeLeft: '关闭左侧',
+    closeRight: '关闭右侧',
     closeOthers: '关闭其他',
     closeAll: '关闭所有',
   },
@@ -48,6 +52,7 @@ export default {
     searchEmpty: '未找到匹配的页面或操作',
     searchShortcutTooltip: '快捷搜索 (Ctrl / ⌘ + K)',
     commandPagesGroup: '页面导航',
+    commandRecentGroup: '最近访问',
     commandActionsGroup: '快捷操作',
     commandActionNavigate: '跳转页面',
     commandActionTheme: '切换外观',

@@ -380,8 +380,8 @@ import { BladeBusinessError } from '@/axios';
 import { commerceSettings } from '@/api/commerce/settings';
 import type { RuntimeSetting, SettingReadMode } from '@/api/runtimeSettings';
 import { useUserStore } from '@/store/user';
+import { copyWithToast } from '@/utils/clipboard';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
-import { copyCommerceText } from '../clipboard';
 import type { CommerceSettingsSection } from '../settingsNavigation';
 
 export interface PaymentBridgeSummary {
@@ -584,7 +584,7 @@ const clear = () => {
 };
 
 const copySettingKey = (key: string) => {
-  void copyCommerceText(key, t('commerce.settings.sales.keyCopied'));
+  void copyWithToast(key, t('commerce.settings.sales.keyCopied'));
 };
 
 const resolveItem = (target: SalesSwitchItem | string) =>

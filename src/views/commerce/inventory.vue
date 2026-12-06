@@ -63,17 +63,17 @@
           <el-table v-loading="cardLoading" :data="cards" row-key="id">
             <el-table-column :label="t('commerce.inventory.cardId')" min-width="180">
               <template #default="{ row }">
-                <commerce-id-chip :value="row.id" shorten />
+                <copy-chip :value="row.id" size="small" truncate />
               </template>
             </el-table-column>
             <el-table-column :label="t('commerce.inventory.skuId')" min-width="180">
               <template #default="{ row }">
-                <commerce-id-chip :value="row.sku_id" shorten />
+                <copy-chip :value="row.sku_id" size="small" truncate />
               </template>
             </el-table-column>
             <el-table-column :label="t('commerce.inventory.batchId')" min-width="180">
               <template #default="{ row }">
-                <commerce-id-chip :value="row.batch_id" shorten />
+                <copy-chip :value="row.batch_id" size="small" truncate />
               </template>
             </el-table-column>
             <el-table-column :label="t('commerce.inventory.cardCode')" min-width="100">
@@ -83,7 +83,7 @@
             </el-table-column>
             <el-table-column :label="t('common.status')" min-width="115">
               <template #default="{ row }">
-                <commerce-status-tag
+                <status-tag
                   :type="stateTones[row.status] ?? 'info'"
                   :label="states[row.status] || String(row.status)"
                 />
@@ -122,12 +122,12 @@
           <el-table v-loading="batchLoading" :data="batches" row-key="id">
             <el-table-column :label="t('commerce.inventory.batchId')" min-width="185">
               <template #default="{ row }">
-                <commerce-id-chip :value="row.id" shorten />
+                <copy-chip :value="row.id" size="small" truncate />
               </template>
             </el-table-column>
             <el-table-column :label="t('commerce.inventory.skuId')" min-width="185">
               <template #default="{ row }">
-                <commerce-id-chip :value="row.sku_id" shorten />
+                <copy-chip :value="row.sku_id" size="small" truncate />
               </template>
             </el-table-column>
             <el-table-column :label="t('commerce.inventory.importedCount')" min-width="130">
@@ -195,16 +195,16 @@ import {
   type BatchSummary,
   type CardSummary,
 } from '@/api/commerce/inventory';
+import CopyChip from '@/components/copy-chip/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { positiveInt64 } from './adminInput';
 import { useCommerceAction, useConfirmedAction } from './adminSupport';
 import CardImportDialog from './components/card-import-dialog.vue';
-import CommerceIdChip from './components/commerce-id-chip.vue';
-import CommerceStatusTag from './components/commerce-status-tag.vue';
 import { formatDateTime, formatPoints } from './selfServicePresentation';
 
 const { t } = useI18n();
@@ -265,7 +265,6 @@ const showBatch = (batch: BatchSummary) => {
   tab.value = 'cards';
 };
 watch(tab, search);
-onMounted(search);
 const toggle = (card: CardSummary) => {
   if (!canEdit.value || ![1, 3].includes(card.status)) return;
   const next = card.status === 1 ? 3 : 1;
@@ -296,8 +295,8 @@ onMounted(() => {
   const skuId = typeof rawSkuId === 'string' ? rawSkuId.trim() : '';
   if (skuId && positiveInt64(skuId)) {
     filters.value.sku_id = skuId;
-    if (canView.value) void searchCards({ ...filters.value });
   }
+  void search();
 });
 </script>
 

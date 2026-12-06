@@ -1,9 +1,16 @@
 <template>
-  <page-container layout="workspace">
-    <div class="notice-management-page">
-      <el-alert :title="realtime.label" type="info" :closable="false">
+  <page-container
+    layout="workspace"
+    :title="t('desk.notice.pageTitle')"
+    :description="t('desk.notice.pageDescription')"
+    :show-breadcrumb="false"
+  >
+    <template #status>
+      <div class="notice-realtime-status">
+        <status-tag :tone="realtimeTone" :label="realtime.label" />
         <el-switch
           :model-value="realtime.enabled"
+          size="small"
           :active-text="t('desk.notice.liveNotifications')"
           @change="realtime.setEnabled(Boolean($event))"
         />
@@ -11,16 +18,37 @@
           v-if="realtime.enabled && ['paused', 'unavailable'].includes(realtime.status)"
           link
           type="primary"
+          size="small"
           @click="realtime.retry"
-          >{{ t('common.noticeRealtime.retry') }}</el-button
         >
-      </el-alert>
+          {{ t('common.noticeRealtime.retry') }}
+        </el-button>
+      </div>
+    </template>
+
+    <template #actions>
+      <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
+        {{ t('common.add') }}
+      </el-button>
+    </template>
+
+    <div class="notice-management-page">
       <el-alert
-        v-if="realtime.revision > 1"
+        v-if="showUpdatedBanner"
+        class="notice-management-page__banner"
         :title="t('desk.notice.updatedBanner')"
         type="info"
         :closable="true"
-      />
+        show-icon
+        @close="dismissedRevision = realtime.revision"
+      >
+        <template #default>
+          <el-button type="primary" link :icon="Refresh" @click="handleRefreshFromBanner">
+            {{ t('desk.notice.refreshNow') }}
+          </el-button>
+        </template>
+      </el-alert>
+
       <search-panel
         :model="searchForm"
         :loading="loading"
@@ -48,17 +76,20 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('desk.notice.listTitle')">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :failed="listFailed"
+        :loading="loading"
+        @clear-selection="clearTableSelection"
+        @retry="refresh"
+      >
         <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">{{
-            t('common.add')
-          }}</el-button>
           <el-button
             v-if="canDelete"
             type="danger"
             plain
             :icon="Delete"
-            :disabled="loading"
+            :disabled="loading || selectedRows.length === 0"
             @click="handleBatchDelete"
           >
             {{ t('common.delete') }}
@@ -90,7 +121,20 @@
             :label="t('desk.notice.title')"
             min-width="220"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <el-button
+                v-if="canView"
+                type="primary"
+                link
+                class="notice-title-link"
+                @click="openViewDrawer(row as NoticeListItem)"
+              >
+                {{ row.title }}
+              </el-button>
+              <span v-else>{{ row.title }}</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="category" :label="t('desk.notice.category')" min-width="130">
             <template #default="{ row }">
               <dict-tag code="notice" :value="row.category" value-type="number" />
@@ -101,13 +145,19 @@
             :label="t('desk.notice.releaseTime')"
             min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.releaseTime || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="contentSummary"
             :label="t('desk.notice.content')"
             min-width="280"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">{{ row.contentSummary || '—' }}</template>
+          </el-table-column>
           <el-table-column
             v-if="canView || canEdit || canDelete"
             :label="t('common.actions')"
@@ -121,8 +171,8 @@
                 :show-edit="canEdit"
                 :show-delete="canDelete"
                 :disabled="loading || submitting"
-                @view="openDetail(row as NoticeListItem, 'view')"
-                @edit="openDetail(row as NoticeListItem, 'edit')"
+                @view="openViewDrawer(row as NoticeListItem)"
+                @edit="openEditDialog(row as NoticeListItem)"
                 @delete="handleRowDelete(row as NoticeListItem)"
               />
             </template>
@@ -140,98 +190,129 @@
         </template>
       </list-panel>
 
+      <detail-drawer
+        v-model="viewDrawerVisible"
+        :title="t('desk.notice.viewTitle')"
+        size="lg"
+        :loading="viewDetailLoading"
+        :failed="viewDetailFailed"
+        @retry="retryViewDetail"
+        @close="resetViewDrawer"
+      >
+        <article v-if="viewDetailData" class="notice-article">
+          <header class="notice-article__header">
+            <h2 class="notice-article__title">{{ viewDetailData.title || '—' }}</h2>
+            <div class="notice-article__meta">
+              <dict-tag code="notice" :value="viewDetailData.category" value-type="number" />
+              <span class="notice-article__time saber-mono">
+                {{ viewDetailData.releaseTime || viewDetailData.createTime || '—' }}
+              </span>
+            </div>
+          </header>
+
+          <el-alert
+            v-if="viewCompatibilityRisk"
+            class="notice-article__alert"
+            type="warning"
+            :closable="false"
+            :title="t('desk.notice.compatibilityRisk')"
+            show-icon
+          />
+
+          <div class="notice-article__body">
+            <notice-editor :model-value="viewSafeHtml" disabled />
+          </div>
+        </article>
+
+        <template #footer="{ close }">
+          <el-button @click="close">{{ t('common.close') }}</el-button>
+          <el-button
+            v-if="canEdit && viewDetailData"
+            type="primary"
+            :icon="Edit"
+            @click="switchViewToEdit"
+          >
+            {{ t('common.edit') }}
+          </el-button>
+        </template>
+      </detail-drawer>
+
       <form-dialog
         v-model="dialogVisible"
         :mode="mode"
         :entity-name="t('desk.notice.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
+        :failed="detailFailed"
+        :dirty="formDirty"
         :confirm-disabled="formUnavailable"
         size="lg"
         destroy-on-close
+        @retry="retryDetail"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
       >
-        <el-result v-if="detailFailed" status="error" :title="t('desk.notice.detailLoadFailed')">
-          <template #extra>
-            <el-button type="primary" :icon="Refresh" @click="retryDetail">{{
-              t('common.reload')
-            }}</el-button>
-          </template>
-        </el-result>
-        <el-form
-          v-else
-          ref="formRef"
-          :model="form"
-          :rules="formRules"
-          :disabled="mode === 'view' || detailLoading"
-          label-width="auto"
-        >
-          <el-row :gutter="24">
-            <el-col :span="24">
-              <el-form-item :label="t('desk.notice.title')" prop="title">
-                <el-input v-model="form.title" :placeholder="t('desk.notice.titlePlaceholder')" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('desk.notice.category')" prop="category">
-                <dict-select
-                  v-model="form.category"
-                  code="notice"
-                  value-type="number"
-                  :disabled="mode === 'view'"
-                  :placeholder="t('desk.notice.categoryPlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('desk.notice.releaseTime')" prop="releaseTime">
-                <el-date-picker
-                  v-model="form.releaseTime"
-                  type="datetime"
-                  format="YYYY-MM-DD HH:mm:ss"
-                  value-format="YYYY-MM-DD HH:mm:ss"
-                  :placeholder="t('desk.notice.releaseTimePlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('desk.notice.content')">
-                <el-alert
-                  v-if="contentCompatibilityRisk"
-                  class="notice-management-page__editor-alert"
-                  type="warning"
-                  :closable="false"
-                  :title="t('desk.notice.compatibilityRisk')"
-                  show-icon
-                />
-                <el-alert
-                  v-if="editorFailed"
-                  class="notice-management-page__editor-alert"
-                  type="error"
-                  :closable="false"
-                  :title="t('desk.notice.editorLoadFailed')"
-                  show-icon
-                >
-                  <template #default>
-                    <el-button type="primary" link :icon="Refresh" @click="retryEditor">
-                      {{ t('desk.notice.reloadEditor') }}
-                    </el-button>
-                  </template>
-                </el-alert>
-                <notice-editor
-                  v-if="mode === 'add' || detailData"
-                  :key="editorVersion"
-                  v-model="form.content"
-                  :disabled="mode === 'view' || detailLoading"
-                  :rows="3"
-                  @ready="handleEditorReady"
-                  @error="handleEditorError"
-                  @uploading="handleEditorUploading"
-                />
-              </el-form-item>
-            </el-col>
-          </el-row>
+        <el-form ref="formRef" :model="form" :rules="formRules" label-width="auto">
+          <form-section :columns="2" :divided="false">
+            <el-form-item
+              class="notice-form-span-full"
+              :label="t('desk.notice.title')"
+              prop="title"
+            >
+              <el-input v-model="form.title" :placeholder="t('desk.notice.titlePlaceholder')" />
+            </el-form-item>
+            <el-form-item :label="t('desk.notice.category')" prop="category">
+              <dict-select
+                v-model="form.category"
+                code="notice"
+                value-type="number"
+                :placeholder="t('desk.notice.categoryPlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('desk.notice.releaseTime')" prop="releaseTime">
+              <el-date-picker
+                v-model="form.releaseTime"
+                type="datetime"
+                format="YYYY-MM-DD HH:mm:ss"
+                value-format="YYYY-MM-DD HH:mm:ss"
+                :placeholder="t('desk.notice.releaseTimePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item class="notice-form-span-full" :label="t('desk.notice.content')">
+              <el-alert
+                v-if="contentCompatibilityRisk"
+                class="notice-management-page__editor-alert"
+                type="warning"
+                :closable="false"
+                :title="t('desk.notice.compatibilityRisk')"
+                show-icon
+              />
+              <el-alert
+                v-if="editorFailed"
+                class="notice-management-page__editor-alert"
+                type="error"
+                :closable="false"
+                :title="t('desk.notice.editorLoadFailed')"
+                show-icon
+              >
+                <template #default>
+                  <el-button type="primary" link :icon="Refresh" @click="retryEditor">
+                    {{ t('desk.notice.reloadEditor') }}
+                  </el-button>
+                </template>
+              </el-alert>
+              <notice-editor
+                v-if="mode === 'add' || detailData"
+                :key="editorVersion"
+                v-model="form.content"
+                :disabled="detailLoading"
+                :rows="3"
+                @ready="handleEditorReady"
+                @error="handleEditorError"
+                @uploading="handleEditorUploading"
+              />
+            </el-form-item>
+          </form-section>
         </el-form>
       </form-dialog>
     </div>
@@ -241,24 +322,28 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
+import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailDrawer from '@/components/detail-drawer/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import NoticeEditor from '@/views/desk/components/notice-editor.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useNoticeRealtimeStore } from '@/store/noticeRealtime';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { add, getList, getNotice, remove, update } from '@/api/desk/notice';
 import type { CrudMode } from '@/types/crud';
-import type { PaginationChange } from '@/types/list';
+import type { StatusTone } from '@/types/primitives';
 import {
   extractNoticeText,
   hasNoticeHtmlCompatibilityRisk,
@@ -272,6 +357,7 @@ interface NoticeEntity {
   category?: number;
   categoryName?: string;
   releaseTime?: string;
+  createTime?: string;
   content?: string;
   status?: number;
 }
@@ -318,6 +404,7 @@ const toListItem = (entity: NoticeEntity): NoticeListItem => {
 const { t } = useI18n();
 const searchForm = ref<NoticeQuery>(createInitialQuery());
 const realtime = useNoticeRealtimeStore();
+const dismissedRevision = ref(1);
 const form = ref<NoticeForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
@@ -331,6 +418,32 @@ const contentCompatibilityRisk = ref(false);
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 
+const viewDrawerVisible = ref(false);
+const viewDetailId = ref<string>();
+
+const { dirty: formDirty, markClean } = useFormDirty(form, {
+  enabled: () => dialogVisible.value,
+  serialize: value =>
+    JSON.stringify({
+      id: value.id ?? '',
+      title: value.title ?? '',
+      category: value.category ?? null,
+      releaseTime: value.releaseTime ?? '',
+      content: isNoticeHtmlEmpty(value.content) ? '' : value.content,
+      status: value.status,
+    }),
+});
+
+const realtimeTone = computed<StatusTone>(() => {
+  if (!realtime.enabled) return 'neutral';
+  if (realtime.status === 'online') return 'success';
+  if (realtime.status === 'connecting' || realtime.status === 'retrying') return 'warning';
+  if (realtime.status === 'paused' || realtime.status === 'unavailable') return 'danger';
+  return 'info';
+});
+
+const showUpdatedBanner = computed(() => realtime.revision > dismissedRevision.value);
+
 const formRules = computed<FormRules>(() => ({
   title: [{ required: true, message: t('desk.notice.titleRequired'), trigger: 'blur' }],
   category: [{ required: true, message: t('desk.notice.categoryRequired'), trigger: 'change' }],
@@ -339,11 +452,17 @@ const formRules = computed<FormRules>(() => ({
   ],
 }));
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  NoticeListItem,
-  NoticeQuery,
-  NoticeListResponse
->({
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange,
+} = usePagedList<NoticeListItem, NoticeQuery, NoticeListResponse>({
   fetcher: (current, size, query) => getList(current, size, query),
   resolveResponse: response => ({
     records: response.data.data.records.map((item: NoticeEntity) => toListItem(item)),
@@ -351,8 +470,9 @@ const { data, page, loading, load, search, reset, refresh } = usePagedList<
   }),
   createInitialQuery,
 });
+
 const { selectedRows, ids, handleSelectionChange, clearSelection } =
-  useTableSelection<NoticeListItem>();
+  useTableSelection<NoticeListItem>(undefined, tableRef);
 const {
   add: canAdd,
   view: canView,
@@ -364,6 +484,7 @@ const {
   view: 'desk:notice:view',
   delete: 'notice:delete',
 });
+
 const {
   data: detailData,
   loading: detailLoading,
@@ -375,12 +496,30 @@ const {
   return response.data.data;
 });
 
+const {
+  data: viewDetailData,
+  loading: viewDetailLoading,
+  failed: viewDetailFailed,
+  load: loadViewDetail,
+  clear: clearViewDetail,
+} = useRemoteDetail<NoticeEntity, string>(async id => {
+  const response = await getNotice(id);
+  return response.data.data;
+});
+
+const viewCompatibilityRisk = computed(() =>
+  viewDetailData.value ? hasNoticeHtmlCompatibilityRisk(viewDetailData.value.content) : false
+);
+const viewSafeHtml = computed(() => sanitizeNoticeHtml(viewDetailData.value?.content));
+
 const formUnavailable = computed(
   () =>
     detailLoading.value ||
     detailFailed.value ||
     contentCompatibilityRisk.value ||
-    (mode.value !== 'view' && (!editorReady.value || editorFailed.value || editorUploading.value))
+    !editorReady.value ||
+    editorFailed.value ||
+    editorUploading.value
 );
 
 const resetEditorState = () => {
@@ -413,10 +552,14 @@ const retryEditor = () => {
 
 const clearTableSelection = () => {
   clearSelection();
-  tableRef.value?.clearSelection();
 };
 
 watch(data, clearTableSelection, { flush: 'post' });
+
+const handleRefreshFromBanner = async () => {
+  dismissedRevision.value = realtime.revision;
+  await refresh();
+};
 
 const handleSearch = () => {
   void search({ ...searchForm.value });
@@ -427,9 +570,27 @@ const handleReset = () => {
   void reset();
 };
 
-const handlePageChange = (nextPage: PaginationChange) => {
-  page.value = { ...page.value, ...nextPage };
-  void load();
+const openViewDrawer = async (row: NoticeListItem) => {
+  clearViewDetail();
+  viewDetailId.value = row.id;
+  viewDrawerVisible.value = true;
+  await loadViewDetail(row.id);
+};
+
+const retryViewDetail = () => {
+  if (viewDetailId.value) void loadViewDetail(viewDetailId.value);
+};
+
+const resetViewDrawer = () => {
+  clearViewDetail();
+  viewDetailId.value = undefined;
+};
+
+const switchViewToEdit = () => {
+  if (!canEdit.value || !viewDetailData.value) return;
+  const target = viewDetailData.value;
+  viewDrawerVisible.value = false;
+  openEditDialog({ ...target, contentSummary: '' });
 };
 
 const openAdd = () => {
@@ -438,27 +599,31 @@ const openAdd = () => {
   detailId.value = undefined;
   mode.value = 'add';
   form.value = createInitialForm();
+  markClean();
   dialogVisible.value = true;
-  nextTick(() => formRef.value?.clearValidate());
+  void nextTick(() => formRef.value?.clearValidate());
 };
 
 const requestDetail = async () => {
   if (!detailId.value) return;
   form.value = createInitialForm();
+  markClean();
   const detail = await loadDetail(detailId.value);
   if (!detail) return;
   contentCompatibilityRisk.value = hasNoticeHtmlCompatibilityRisk(detail.content);
   form.value = toForm(detail);
+  markClean();
   await nextTick();
   formRef.value?.clearValidate();
 };
 
-const openDetail = (row: NoticeListItem, dialogMode: 'edit' | 'view') => {
+const openEditDialog = (row: NoticeListItem) => {
   clearDetail();
   resetEditorState();
   detailId.value = row.id;
-  mode.value = dialogMode;
+  mode.value = 'edit';
   form.value = createInitialForm();
+  markClean();
   dialogVisible.value = true;
   void requestDetail();
 };
@@ -472,6 +637,7 @@ const resetDialogState = () => {
   clearDetail();
   detailId.value = undefined;
   form.value = createInitialForm();
+  markClean();
   resetEditorState();
 };
 
@@ -498,11 +664,12 @@ const handleSubmit = async () => {
 
   submitting.value = true;
   try {
-    const submit = mode.value === 'add' ? add : update;
+    const submitFn = mode.value === 'add' ? add : update;
     const content = isNoticeHtmlEmpty(form.value.content)
       ? ''
       : sanitizeNoticeHtml(form.value.content);
-    await submit({ ...form.value, content });
+    await submitFn({ ...form.value, content });
+    markClean();
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
@@ -553,12 +720,70 @@ onMounted(() => {
   min-width: 0;
 }
 
+.notice-realtime-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+.notice-management-page__banner {
+  margin-bottom: var(--saber-space-4);
+}
+
+.notice-title-link {
+  max-width: 100%;
+  justify-content: flex-start;
+  padding-inline: 0;
+}
+
+.notice-form-span-full {
+  grid-column: 1 / -1;
+}
+
 .notice-management-page__editor-alert {
   width: 100%;
   margin-bottom: var(--saber-space-3);
 }
 
-:deep(.el-date-editor.el-input) {
+.notice-article {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-4);
+}
+
+.notice-article__header {
+  padding-bottom: var(--saber-space-4);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.notice-article__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xl);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.notice-article__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-3);
+  margin-top: var(--saber-space-2);
+}
+
+.notice-article__time {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.notice-article__body {
+  min-width: 0;
+}
+
+:deep(.el-date-editor.el-input),
+:deep(.el-select) {
   width: 100%;
 }
 </style>

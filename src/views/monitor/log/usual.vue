@@ -46,6 +46,15 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
+          <el-form-item :label="t('monitor.logId')">
+            <el-input
+              v-model="searchForm.logId"
+              clearable
+              :placeholder="t('monitor.logIdPlaceholder')"
+            />
+          </el-form-item>
+        </el-col>
+        <el-col :xs="24" :sm="12" :md="6">
           <el-form-item :label="t('monitor.requestUri')">
             <el-input
               v-model="searchForm.requestUri"
@@ -56,7 +65,7 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('monitor.usualListTitle')">
+      <list-panel :failed="listFailed" :loading="loading" @retry="refresh">
         <template #tools>
           <el-tooltip :content="t('monitor.refresh')" placement="top">
             <el-button
@@ -88,37 +97,64 @@
             :label="t('monitor.serverIp')"
             min-width="140"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.serverIp || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="env"
             :label="t('monitor.env')"
             min-width="90"
             show-overflow-tooltip
-          />
-          <el-table-column
-            prop="logLevel"
-            :label="t('monitor.logLevel')"
-            min-width="100"
-            show-overflow-tooltip
-          />
-          <el-table-column
-            prop="logId"
-            :label="t('monitor.logId')"
-            min-width="180"
-            show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">{{ row.env || '—' }}</template>
+          </el-table-column>
+          <el-table-column prop="logLevel" :label="t('monitor.logLevel')" min-width="104">
+            <template #default="{ row }">
+              <status-tag
+                :tone="getLogLevelTone(row.logLevel)"
+                :label="row.logLevel || 'INFO'"
+              />
+            </template>
+          </el-table-column>
+          <el-table-column prop="logId" :label="t('monitor.logId')" min-width="210">
+            <template #default="{ row }">
+              <div v-if="row.logId" class="usual-log-id">
+                <copy-chip :value="row.logId" :label="t('monitor.logId')" max-width="150px" />
+                <el-tooltip :content="t('monitor.filterByLogId')" placement="top">
+                  <el-button
+                    link
+                    type="primary"
+                    :icon="Filter"
+                    :aria-label="t('monitor.filterByLogId')"
+                    @click="filterByLogId(row.logId)"
+                  />
+                </el-tooltip>
+              </div>
+              <span v-else>—</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="requestUri"
             :label="t('monitor.requestUri')"
             min-width="220"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.requestUri || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="createTime"
             :label="t('monitor.logTime')"
-            min-width="170"
+            min-width="176"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.createTime || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column :label="t('monitor.actions')" fixed="right" width="96" align="center">
             <template #default="{ row }">
               <row-actions
@@ -151,22 +187,51 @@
         @retry="retryDetail"
         @close="handleDrawerClose"
       >
-        <detail-section v-if="detailData" :title="t('monitor.logInfo')">
-          <field-value :label="t('monitor.logPrimaryKey')" :value="detailData.id" copyable />
-          <field-value :label="t('monitor.tenantId')" :value="detailData.tenantId" />
+        <detail-section
+          v-if="detailData"
+          :title="t('monitor.logInfo')"
+          :columns="2"
+          variant="bordered"
+        >
+          <field-value :label="t('monitor.logPrimaryKey')" :value="detailData.id" mono copyable />
+          <field-value :label="t('monitor.tenantId')" :value="detailData.tenantId" mono />
           <field-value :label="t('monitor.serviceId')" :value="detailData.serviceId" />
           <field-value :label="t('monitor.serverHost')" :value="detailData.serverHost" />
-          <field-value :label="t('monitor.serverIp')" :value="detailData.serverIp" />
+          <field-value :label="t('monitor.serverIp')" :value="detailData.serverIp" mono />
           <field-value :label="t('monitor.softwareEnv')" :value="detailData.env" />
-          <field-value :label="t('monitor.logLevel')" :value="detailData.logLevel" />
-          <field-value :label="t('monitor.operatorAccount')" :value="detailData.account || '-'" />
-          <field-value :label="t('monitor.logId')" :value="detailData.logId" copyable span="full" />
-          <field-value :label="t('monitor.requestUri')" :value="detailData.requestUri" span="full" />
-          <field-value :label="t('monitor.createTime')" :value="detailData.createTime" span="full" />
+          <field-value :label="t('monitor.logLevel')" :value="detailData.logLevel">
+            <status-tag
+              :tone="getLogLevelTone(detailData.logLevel)"
+              :label="detailData.logLevel || 'INFO'"
+            />
+          </field-value>
+          <field-value :label="t('monitor.operatorAccount')" :value="detailData.account" />
+          <field-value
+            :label="t('monitor.logId')"
+            :value="detailData.logId"
+            mono
+            copyable
+            span="full"
+          />
+          <field-value
+            :label="t('monitor.requestUri')"
+            :value="detailData.requestUri"
+            mono
+            copyable
+            span="full"
+          />
+          <field-value
+            :label="t('monitor.createTime')"
+            :value="detailData.createTime"
+            mono
+            span="full"
+          />
           <field-value
             :label="t('monitor.logSummary')"
-            :value="detailData.logData"
+            :value="formattedLogData"
+            mono
             multiline
+            copyable
             span="full"
           />
           <field-value
@@ -175,13 +240,48 @@
             multiline
             span="full"
           />
-          <field-value
-            :label="t('monitor.detailDataMasked')"
-            :value="detailData.params"
-            multiline
-            span="full"
-          />
         </detail-section>
+
+        <section v-if="formattedParams" class="usual-log-params">
+          <header class="usual-log-params__header">
+            <h4>{{ t('monitor.detailDataMasked') }}</h4>
+            <div class="usual-log-params__tools">
+              <el-checkbox v-model="wrapParams">{{ t('monitor.wrapLines') }}</el-checkbox>
+              <el-button
+                text
+                size="small"
+                :icon="CopyDocument"
+                @click="copyWithToast(formattedParams)"
+              >
+                {{ t('monitor.copyContent') }}
+              </el-button>
+            </div>
+          </header>
+          <pre
+            class="usual-log-params__code saber-mono"
+            :class="{ 'usual-log-params__code--nowrap': !wrapParams }"
+            >{{ formattedParams }}</pre
+          >
+        </section>
+
+        <template v-if="activeIndex >= 0" #footer-extra>
+          <div class="usual-log-nav">
+            <el-button :disabled="!hasPrev" :icon="ArrowLeft" @click="navigateRecord(-1)">
+              {{ t('monitor.prevRecord') }}
+            </el-button>
+            <span class="usual-log-nav__pos saber-mono">
+              {{ t('monitor.recordPosition', { index: activeIndex + 1, total: data.length }) }}
+            </span>
+            <el-button :disabled="!hasNext" @click="navigateRecord(1)">
+              {{ t('monitor.nextRecord') }}
+              <el-icon class="el-icon--right"><ArrowRight /></el-icon>
+            </el-button>
+          </div>
+        </template>
+
+        <template #footer="{ close }">
+          <el-button @click="close">{{ t('common.close') }}</el-button>
+        </template>
       </detail-drawer>
     </template>
   </page-container>
@@ -190,7 +290,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Refresh } from '@element-plus/icons-vue';
+import { ArrowLeft, ArrowRight, CopyDocument, Filter, Refresh } from '@element-plus/icons-vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
@@ -199,6 +299,8 @@ import DetailDrawer from '@/components/detail-drawer/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import {
@@ -209,7 +311,8 @@ import {
 } from '@/api/system/systemLogs';
 import { useUserStore } from '@/store/user';
 import { hasActionPermission } from '@/utils/permission';
-import type { PaginationChange } from '@/types/list';
+import { copyWithToast } from '@/utils/clipboard';
+import { formatJsonPretty, getLogLevelTone } from '@/components/system-log/format';
 
 type UsualLogListResponse = Awaited<ReturnType<typeof getUsualLogList>>;
 
@@ -223,12 +326,19 @@ const createInitialQuery = (): UsualLogQuery => ({});
 const searchForm = ref<UsualLogQuery>(createInitialQuery());
 const drawerVisible = ref(false);
 const detailId = ref<string>();
+const wrapParams = ref(true);
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  UsualLogRecord,
-  UsualLogQuery,
-  UsualLogListResponse
->({
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange,
+} = usePagedList<UsualLogRecord, UsualLogQuery, UsualLogListResponse>({
   fetcher: (current, size, query) => getUsualLogList(current, size, query),
   resolveResponse: response => ({
     records: response.data.data.records,
@@ -248,8 +358,24 @@ const {
   return response.data.data;
 });
 
+const formattedLogData = computed(() => formatJsonPretty(detailData.value?.logData));
+const formattedParams = computed(() => formatJsonPretty(detailData.value?.params));
+const activeIndex = computed(() =>
+  detailId.value ? data.value.findIndex(item => item.id === detailId.value) : -1
+);
+const hasPrev = computed(() => activeIndex.value > 0);
+const hasNext = computed(
+  () => activeIndex.value >= 0 && activeIndex.value < data.value.length - 1
+);
+
 const handleSearch = () => {
-  void search({ ...searchForm.value });
+  void search({
+    serviceId: searchForm.value.serviceId?.trim() || undefined,
+    serverHost: searchForm.value.serverHost?.trim() || undefined,
+    logLevel: searchForm.value.logLevel || undefined,
+    logId: searchForm.value.logId?.trim() || undefined,
+    requestUri: searchForm.value.requestUri?.trim() || undefined,
+  });
 };
 
 const handleReset = () => {
@@ -257,9 +383,9 @@ const handleReset = () => {
   void reset();
 };
 
-const handlePageChange = (nextPage: PaginationChange) => {
-  page.value = { ...page.value, ...nextPage };
-  void load();
+const filterByLogId = (logId: string) => {
+  searchForm.value.logId = logId;
+  handleSearch();
 };
 
 const openDetail = (row: UsualLogRecord) => {
@@ -268,6 +394,11 @@ const openDetail = (row: UsualLogRecord) => {
   detailId.value = row.id;
   drawerVisible.value = true;
   void loadDetail(row.id);
+};
+
+const navigateRecord = (offset: -1 | 1) => {
+  const next = data.value[activeIndex.value + offset];
+  if (next) openDetail(next);
 };
 
 const retryDetail = () => {
@@ -296,7 +427,75 @@ onMounted(() => {
 .log-page {
   min-width: 0;
 }
+
 :deep(.el-select) {
   width: 100%;
+}
+
+.usual-log-id {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.usual-log-params {
+  margin-top: var(--saber-space-5);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+  overflow: hidden;
+}
+
+.usual-log-params__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border-bottom: 1px solid var(--saber-border);
+  background: var(--saber-surface);
+
+  h4 {
+    margin: 0;
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-sm);
+    font-weight: 600;
+  }
+}
+
+.usual-log-params__tools {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+}
+
+.usual-log-params__code {
+  margin: 0;
+  padding: var(--saber-space-3) var(--saber-space-4);
+  max-height: 360px;
+  overflow: auto;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-relaxed);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.usual-log-params__code--nowrap {
+  white-space: pre;
+  overflow-wrap: normal;
+}
+
+.usual-log-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.usual-log-nav__pos {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
 }
 </style>

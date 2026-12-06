@@ -6,9 +6,9 @@
     :direction="direction"
     :size="drawerSize"
     :destroy-on-close="destroyOnClose"
-    :close-on-click-modal="!submitting"
-    :close-on-press-escape="!submitting"
-    :show-close="!submitting"
+    :close-on-click-modal="closeOnClickModal && !submitting"
+    :close-on-press-escape="closeOnPressEscape && !submitting"
+    :show-close="showClose && !submitting"
     :before-close="handleBeforeClose"
     @close="emit('close')"
   >
@@ -16,7 +16,9 @@
       <div class="detail-drawer__header">
         <div class="detail-drawer__title-row">
           <span :id="titleId" :class="[titleClass, 'detail-drawer__title']">{{ title }}</span>
-          <div v-if="$slots.status" class="detail-drawer__status"><slot name="status" /></div>
+          <div v-if="$slots.status" class="detail-drawer__status">
+            <slot name="status" />
+          </div>
         </div>
         <div v-if="subtitle" class="detail-drawer__subtitle">{{ subtitle }}</div>
       </div>
@@ -39,9 +41,14 @@
       </slot>
     </div>
 
-    <template v-if="$slots.footer" #footer>
+    <template v-if="$slots.footer || $slots['footer-extra']" #footer>
       <div class="detail-drawer__footer">
-        <slot name="footer" :close="handleCancel" />
+        <div v-if="$slots['footer-extra']" class="detail-drawer__footer-extra">
+          <slot name="footer-extra" />
+        </div>
+        <div class="detail-drawer__buttons">
+          <slot name="footer" :close="handleCancel" />
+        </div>
       </div>
     </template>
   </el-drawer>
@@ -53,7 +60,7 @@ import { useI18n } from 'vue-i18n';
 import { useOverlayCloseGuard } from '@/composables/useOverlayCloseGuard';
 
 type DrawerDirection = 'rtl' | 'ltr' | 'ttb' | 'btt';
-type DrawerSize = 'sm' | 'md' | 'lg' | 'xl';
+type DrawerSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 type DrawerPadding = 'default' | 'compact' | 'none';
 
 interface DetailDrawerProps {
@@ -64,10 +71,15 @@ interface DetailDrawerProps {
   failed?: boolean;
   submitting?: boolean;
   dirty?: boolean;
-  size?: DrawerSize | string | number;
+  confirmCloseTitle?: string;
+  confirmCloseMessage?: string;
+  size?: DrawerSize;
   direction?: DrawerDirection;
   padding?: DrawerPadding;
   destroyOnClose?: boolean;
+  showClose?: boolean;
+  closeOnClickModal?: boolean;
+  closeOnPressEscape?: boolean;
 }
 
 const props = withDefaults(defineProps<DetailDrawerProps>(), {
@@ -76,10 +88,15 @@ const props = withDefaults(defineProps<DetailDrawerProps>(), {
   failed: false,
   submitting: false,
   dirty: false,
+  confirmCloseTitle: undefined,
+  confirmCloseMessage: undefined,
   size: 'md',
   direction: 'rtl',
   padding: 'default',
   destroyOnClose: true,
+  showClose: true,
+  closeOnClickModal: true,
+  closeOnPressEscape: true,
 });
 
 const emit = defineEmits<{
@@ -90,12 +107,7 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const semanticSizes: DrawerSize[] = ['sm', 'md', 'lg', 'xl'];
-const drawerSize = computed(() =>
-  typeof props.size === 'string' && semanticSizes.includes(props.size as DrawerSize)
-    ? `var(--saber-drawer-size-${props.size})`
-    : props.size
-);
+const drawerSize = computed(() => `var(--saber-drawer-size-${props.size})`);
 const visible = computed({
   get: () => props.modelValue,
   set: value => {
@@ -107,6 +119,8 @@ const visible = computed({
 const { canClose } = useOverlayCloseGuard({
   submitting: () => props.submitting,
   dirty: () => props.dirty,
+  title: () => props.confirmCloseTitle,
+  message: () => props.confirmCloseMessage,
 });
 
 const handleCancel = async () => {
@@ -253,12 +267,24 @@ const handleRetry = () => {
   display: flex;
   min-height: var(--saber-control-height);
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+}
+
+.detail-drawer__footer-extra,
+.detail-drawer__buttons {
+  display: flex;
+  min-width: 0;
+  align-items: center;
   gap: var(--saber-space-2);
 
   :deep(.el-button + .el-button) {
     margin-left: 0;
   }
+}
+
+.detail-drawer__buttons {
+  margin-left: auto;
 }
 
 @media (max-width: 767px) {

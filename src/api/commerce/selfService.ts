@@ -17,9 +17,16 @@ export interface Category {
 
 export type NoticeMode = 'default' | 'prepend' | 'override';
 
+export type StockDisplayMode = 'exact' | 'level';
+
+export type StockStatus = 'SUFFICIENT' | 'LOW' | 'OUT_OF_STOCK';
+
 export interface ShopPolicy {
   default_exchange_notice: string;
   lock_version: string;
+  effective_exchange_notice?: string;
+  stock_display_mode?: StockDisplayMode;
+  low_stock_threshold?: number;
 }
 
 export interface Product {
@@ -42,6 +49,7 @@ export interface Product {
   sku_count?: number;
   min_points_price?: string;
   max_points_price?: string;
+  refundable?: boolean;
 }
 
 export interface Sku {
@@ -50,7 +58,9 @@ export interface Sku {
   name: string;
   points_price: string;
   sale_revision: string;
-  available_stock: string;
+  available_stock?: string;
+  stock_status?: StockStatus;
+  stock_display_mode?: StockDisplayMode;
   provider_code?: string;
   vpn_purchase_preview?: boolean;
   entitlement_version?: EntitlementVersion;
@@ -121,6 +131,7 @@ export interface Order {
   buyer_name?: string;
   failure_code?: string;
   card_used_count?: number;
+  refundable?: boolean;
 }
 
 export interface OrderDetail {
@@ -138,6 +149,7 @@ export interface OrderDetail {
     redeem_url?: string;
     usage_guide?: string;
     exchange_notice?: string;
+    refundable?: boolean;
   };
   settlement_id: string;
   asset_entry_id: string;
@@ -148,6 +160,9 @@ export interface OrderDetail {
     failure_code?: string;
   };
   account_id?: string;
+  first_viewed_at?: string;
+  first_downloaded_at?: string;
+  download_count?: number;
 }
 
 export interface OrderStatusCounts {
@@ -178,6 +193,7 @@ export interface DeliveryUnit {
   card_content: string;
   entitlement_id: string;
   buyer_used_time?: string;
+  first_viewed_at?: string;
 }
 
 export interface DeliveryUsageResult {
@@ -214,6 +230,7 @@ export const getShopProducts = (
     category_id: string;
     delivery_type?: string;
     sort_by?: ShopSortOption;
+    only_redeemable?: boolean;
   }
 ) =>
   read<PageResult<Product>>('/shop/products', {
@@ -223,6 +240,7 @@ export const getShopProducts = (
     category_id: query.category_id,
     ...(query.delivery_type ? { delivery_type: query.delivery_type } : {}),
     ...(query.sort_by ? { sort_by: query.sort_by } : {}),
+    ...(query.only_redeemable ? { only_redeemable: true } : {}),
   });
 
 export const getShopProduct = (id: string) => read<ProductDetail>('/shop/product', { id }, true);

@@ -1,48 +1,5 @@
 export default {
   wel: {
-    info: '欢迎使用星图企业级管理平台',
-    dept: '基于 Vue 3、TypeScript 与 Element Plus 构建',
-    team: '团队内排名',
-    project: '项目访问',
-    count: '项目数',
-    data: {
-      subtitle: '实时',
-      column1: '分类统计',
-      column2: '附件统计',
-      column3: '文章统计',
-      key1: '分',
-      key2: '附',
-      key3: '评',
-      text1: '当前分类总记录数',
-      text2: '当前上传的附件数',
-      text3: '评论次数',
-    },
-    data2: {
-      column1: '今日注册',
-      column2: '今日登录',
-      column3: '今日订阅',
-      column4: '今日评论',
-    },
-    data3: {
-      column1: '转化率（日同比 28%）',
-      column2: '签到率（日同比 11%）',
-      column3: '签到率（日同比 11%）',
-    },
-    data4: {
-      column1: '错误日志',
-      column2: '数据展示',
-      column3: '权限管理',
-      column4: '用户管理',
-    },
-    table: {
-      rw: '工作任务',
-      nr: '工作内容',
-      sj: '工作时间',
-    },
-    dashboard: {
-      tileDesc: '用于展示可扩展的工作台磁贴内容和响应式布局效果',
-      startMenu: '开始菜单{num}',
-    },
     workspace: {
       pageTitle: '工作台',
       tenantLabel: '租户 {tenant}',
@@ -71,6 +28,15 @@ export default {
       noRecentOrders: '暂无兑换订单',
       noticesTitle: '最新公告',
       noticeTag: '公告',
+      inbox: {
+        title: '我的待办与消息',
+        pendingBadge: '{count} 项待处理',
+        unreadBadge: '{count} 未读',
+        empty: '暂无待办或个人消息',
+        openCenter: '打开消息中心',
+        goToHandle: '立即处理',
+        viewResult: '查看详情',
+      },
     },
   },
 };

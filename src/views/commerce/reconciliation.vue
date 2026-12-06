@@ -3,14 +3,17 @@
     layout="workspace"
     :title="t('commerce.reconciliation.pageTitle')"
     :description="t('commerce.reconciliation.pageDesc')"
+    :tabs="tabs"
+    :active-tab="activeTab"
     :show-breadcrumb="false"
+    @tab-change="tab => (activeTab = tab as 'ledger' | 'payment')"
   >
     <el-result
       v-if="!canCheck && !canViewPayment"
       icon="warning"
       :title="t('commerce.reconciliation.noPermission')"
     />
-    <template v-if="canCheck">
+    <div v-if="canCheck" v-show="activeTab === 'ledger'" class="reconcile-tab-pane">
       <search-panel
         ref="form"
         class="reconcile-search-panel"
@@ -118,12 +121,12 @@
           >
             <el-table-column :label="t('commerce.reconciliation.discrepancyType')" min-width="160">
               <template #default="{ row }">
-                <commerce-status-tag type="warning" :label="kinds[row.kind] || row.kind" />
+                <status-tag type="warning" :label="kinds[row.kind] || row.kind" />
               </template>
             </el-table-column>
             <el-table-column :label="t('commerce.reconciliation.subjectId')" min-width="210">
               <template #default="{ row }">
-                <commerce-id-chip :value="row.subject_id" />
+                <copy-chip :value="row.subject_id" />
               </template>
             </el-table-column>
             <el-table-column
@@ -143,8 +146,8 @@
           </div>
         </template>
       </list-panel>
-    </template>
-    <payment-discrepancies v-if="canViewPayment" />
+    </div>
+    <payment-discrepancies v-if="canViewPayment" v-show="activeTab === 'payment'" />
   </page-container>
 </template>
 
@@ -158,16 +161,16 @@ import {
   type ReconcileQuery,
   type ReconcileResult,
 } from '@/api/commerce/reconciliation';
+import CopyChip from '@/components/copy-chip/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
 import { positiveInt64 } from './adminInput';
 import { useCommerceAction } from './adminSupport';
-import CommerceIdChip from './components/commerce-id-chip.vue';
-import CommerceStatusTag from './components/commerce-status-tag.vue';
 import PaymentDiscrepancies from './components/payment-discrepancies.vue';
 import { formatDateTime, formatPoints } from './selfServicePresentation';
 
@@ -175,6 +178,27 @@ const { t } = useI18n();
 const canCheck = useCommerceAction('reconcile:view');
 const user = useUserStore();
 const canViewPayment = computed(() => user.permission['commerce:payment:reconcile:view'] === true);
+const tabs = computed(() => {
+  const list: Array<{ key: 'ledger' | 'payment'; label: string }> = [];
+  if (canCheck.value) {
+    list.push({ key: 'ledger', label: t('commerce.reconciliation.pageTitle') });
+  }
+  if (canViewPayment.value) {
+    list.push({ key: 'payment', label: t('commerce.recharge.discrepancies') });
+  }
+  return list;
+});
+const activeTab = ref<'ledger' | 'payment'>(canCheck.value ? 'ledger' : 'payment');
+watch(
+  tabs,
+  list => {
+    if (!list.length) return;
+    if (!list.some(item => item.key === activeTab.value)) {
+      activeTab.value = list[0].key;
+    }
+  },
+  { immediate: true }
+);
 const route = useRoute();
 const rowAccount = computed(() => {
   const id = route.query.account_id;
@@ -274,6 +298,11 @@ const nextPage = async () => {
 </script>
 
 <style scoped>
+.reconcile-tab-pane {
+  display: grid;
+  gap: var(--saber-space-4);
+}
+
 .reconcile-search-panel {
   --saber-search-column-width: clamp(280px, 42%, 520px);
 }

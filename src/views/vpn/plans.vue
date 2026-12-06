@@ -5,9 +5,9 @@
     :description="t('vpn.plan.pageDesc')"
     :show-breadcrumb="false"
   >
-    <template v-if="canView && page.total > 0" #status>
+    <template v-if="canView && (statusCounts?.all ?? page.total) > 0" #status>
       <el-tag type="info" effect="plain" class="saber-mono">
-        {{ t('vpn.plan.totalCountTag', { count: page.total }) }}
+        {{ t('vpn.plan.totalCountTag', { count: statusCounts?.all ?? page.total }) }}
       </el-tag>
     </template>
     <template v-if="canView || canCreate" #actions>
@@ -25,28 +25,20 @@
       :title="t('vpn.plan.operationDenied')"
     />
     <template v-else>
-      <vpn-metric-strip
+      <metric-strip
         v-if="canView"
         :items="metricItems"
         :active-key="statusFilter"
         @select="toggleStatusFilter"
       />
 
-      <list-panel v-if="canView" title="">
+      <list-panel v-if="canView">
         <template #actions>
-          <div class="plan-filter-pills" role="group">
-            <el-button
-              v-for="tab in statusTabs"
-              :key="tab.key"
-              size="small"
-              round
-              :type="statusFilter === tab.key ? 'primary' : 'default'"
-              :plain="statusFilter !== tab.key"
-              @click="statusFilter = tab.key"
-            >
-              {{ tab.label }}
-            </el-button>
-          </div>
+          <el-segmented
+            v-model="statusFilter"
+            :options="statusTabs"
+            @change="handleStatusFilterChange"
+          />
         </template>
         <template #tools>
           <el-input
@@ -55,6 +47,8 @@
             :placeholder="t('vpn.plan.searchPlaceholder')"
             clearable
             class="plan-search-input"
+            @keyup.enter="triggerKeywordSearch"
+            @clear="triggerKeywordSearch"
           />
           <el-button v-if="hasFilters" @click="clearFilters">
             {{ t('vpn.common.clearFilters') }}
@@ -72,14 +66,12 @@
           }}</el-button>
         </el-alert>
 
-        <div ref="tableContainer">
+        <div>
           <el-table
             v-loading="listing"
-            :data="filteredRows"
+            :data="rows"
             row-key="id"
-            :empty-text="
-              hasFilters && rows.length > 0 ? t('vpn.common.filterEmpty') : t('vpn.plan.empty')
-            "
+            :empty-text="hasFilters ? t('vpn.common.filterEmpty') : t('vpn.plan.empty')"
           >
             <el-table-column :label="t('vpn.plan.planCol')" min-width="210" show-overflow-tooltip>
               <template #default="{ row }">
@@ -87,27 +79,15 @@
                   (row.published ?? row.draft)?.name || row.code
                 }}</strong>
                 <div class="plan-code-row">
-                  <span class="plan-note saber-mono">{{ row.code }}</span>
-                  <el-tooltip :content="t('vpn.common.copy')" placement="top">
-                    <el-button
-                      link
-                      type="primary"
-                      size="small"
-                      :icon="CopyDocument"
-                      :aria-label="
-                        t('common.fieldValue.copyAria', { label: t('vpn.plan.codeLabel') })
-                      "
-                      @click="copyToClipboard(row.code)"
-                    />
-                  </el-tooltip>
+                  <copy-chip :value="row.code" :label="t('vpn.plan.codeLabel')" plain />
                 </div>
               </template>
             </el-table-column>
 
             <el-table-column :label="t('common.status')" min-width="115">
               <template #default="{ row }">
-                <vpn-status-tag
-                  :type="stateTones[row.state]"
+                <status-tag
+                  :tone="stateTones[row.state]"
                   :label="t(`vpn.plan.states.${row.state}`)"
                 />
               </template>
@@ -153,14 +133,14 @@
 
             <el-table-column
               :label="t('common.actions')"
-              :width="actionsColumnWidth"
+              width="200"
               fixed="right"
               align="center"
             >
               <template #default="{ row }">
                 <row-actions
                   :actions="rowActionItems(row as VpnPlan)"
-                  :max-inline="compactRows ? 1 : 3"
+                  :max-inline="2"
                   @action="key => handleRowAction(key, row as VpnPlan)"
                 />
               </template>
@@ -192,8 +172,8 @@
       @retry="showDetail(detailID)"
     >
       <template v-if="detail" #status>
-        <vpn-status-tag
-          :type="stateTones[detail.state]"
+        <status-tag
+          :tone="stateTones[detail.state]"
           :label="t(`vpn.plan.states.${detail.state}`)"
         />
       </template>
@@ -213,9 +193,9 @@
           >
             <div class="plan-version__top">
               <h3>{{ item.label }}</h3>
-              <vpn-status-tag
+              <status-tag
                 v-if="item.version"
-                :type="item.key === 'published' ? 'success' : 'primary'"
+                :tone="item.key === 'published' ? 'success' : 'primary'"
                 :label="versionLabel(item.version)"
               />
             </div>
@@ -246,14 +226,12 @@
         </div>
 
         <list-panel v-if="previewVersion" :title="t('vpn.plan.cardPreviewTitle')" compact>
-          <el-radio-group v-model="previewMode" :aria-label="t('vpn.plan.previewModeAria')">
-            <el-radio-button v-if="detail.published" value="published">
-              {{ t('vpn.plan.publishedVersionLabel') }}
-            </el-radio-button>
-            <el-radio-button v-if="detail.draft" value="draft">
-              {{ t('vpn.plan.draftLabel') }}
-            </el-radio-button>
-          </el-radio-group>
+          <el-segmented
+            v-if="previewModeOptions.length > 1"
+            v-model="previewMode"
+            :options="previewModeOptions"
+            :aria-label="t('vpn.plan.previewModeAria')"
+          />
           <entitlement-card
             class="plan-card-preview"
             :title="previewVersion.name"
@@ -266,9 +244,15 @@
 
         <list-panel :title="t('vpn.plan.publishedHistoryTitle')" compact>
           <template #tools>
-            <el-button :loading="historyLoading" @click="history.refresh()">
-              {{ t('vpn.plan.refreshHistory') }}
-            </el-button>
+            <el-tooltip :content="t('vpn.plan.refreshHistory')" placement="top">
+              <el-button
+                circle
+                :icon="Refresh"
+                :loading="historyLoading"
+                :aria-label="t('vpn.plan.refreshHistory')"
+                @click="history.refresh()"
+              />
+            </el-tooltip>
           </template>
           <el-alert
             v-if="historyFailed"
@@ -309,21 +293,12 @@
             </el-table-column>
             <el-table-column :label="t('vpn.plan.versionIdCol')" min-width="200">
               <template #default="{ row }">
-                <div class="plan-code-row">
-                  <span class="saber-mono plan-version-id">{{ row.id }}</span>
-                  <el-tooltip :content="t('vpn.common.copy')" placement="top">
-                    <el-button
-                      link
-                      type="primary"
-                      size="small"
-                      :icon="CopyDocument"
-                      :aria-label="
-                        t('common.fieldValue.copyAria', { label: t('vpn.plan.versionIdCol') })
-                      "
-                      @click="copyToClipboard(row.id)"
-                    />
-                  </el-tooltip>
-                </div>
+                <copy-chip
+                  :value="row.id"
+                  :label="t('vpn.plan.versionIdCol')"
+                  plain
+                  max-width="11rem"
+                />
               </template>
             </el-table-column>
             <el-table-column :label="t('vpn.plan.publishedAtCol')" min-width="175">
@@ -336,7 +311,7 @@
             <el-table-column
               v-if="canGrant && detail.state === 'published'"
               :label="t('common.actions')"
-              :width="historyActionsColumnWidth"
+              width="120"
               fixed="right"
               align="center"
             >
@@ -408,6 +383,7 @@
       :confirm-disabled="editorConflict"
       :loading="reloadingEditor"
       :submitting="submitting"
+      :dirty="editorDirty"
       destroy-on-close
       @confirm="saveEditor"
     >
@@ -448,7 +424,7 @@
 
 <script setup lang="ts">
 import dayjs from 'dayjs';
-import { CopyDocument, Plus, Refresh, Search } from '@element-plus/icons-vue';
+import { Plus, Refresh, Search } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
@@ -462,44 +438,39 @@ import {
   publishPlan,
   retirePlan,
   savePlanDraft,
+  type PlanListQuery,
+  type PlanPageResult,
+  type PlanStatusCounts,
   type PlanTerms,
   type PlanVersion,
   type VpnPlan,
 } from '@/api/vpn/plans';
+import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import EntitlementCard from '@/components/entitlement-card/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import MetricStrip from '@/components/metric-strip/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
-import { copyToClipboard, formatBytes, matchesVpnBackendMessage } from './accountPresentation';
-import VpnMetricStrip, { type VpnMetricItem } from './components/vpn-metric-strip.vue';
-import VpnStatusTag from './components/vpn-status-tag.vue';
-import VpnQuotaInput from './vpn-quota-input.vue';
-import SubscriptionGrant from './subscription-grant.vue';
-import { useVpnListWidth } from './useVpnListWidth';
+import type { MetricStripItem, StatusTone } from '@/types/primitives';
+import { formatBytes, matchesVpnBackendMessage } from './accountPresentation';
+import VpnQuotaInput from './components/vpn-quota-input.vue';
+import SubscriptionGrant from './components/subscription-grant.vue';
 
 type PlanFilterKey = 'all' | 'published' | 'has_draft' | 'retired';
 
-const { t, locale } = useI18n();
-const { container: tableContainer, width: tableWidth } = useVpnListWidth();
-const compactRows = computed(() => tableWidth.value > 0 && tableWidth.value < 640);
-const isEnglish = computed(() => locale.value === 'en');
-const actionsColumnWidth = computed(() => {
-  if (compactRows.value) {
-    if (canGrant.value || canEdit.value) return isEnglish.value ? 156 : 136;
-    return isEnglish.value ? 104 : 96;
-  }
-  if (canGrant.value && canEdit.value) return isEnglish.value ? 340 : 250;
-  if (canEdit.value) return isEnglish.value ? 240 : 180;
-  if (canGrant.value) return isEnglish.value ? 200 : 150;
-  return isEnglish.value ? 104 : 96;
-});
-const historyActionsColumnWidth = computed(() => (isEnglish.value ? 128 : 96));
-const stateTones = { draft: 'info', published: 'success', retired: 'warning' } as const;
+const { t } = useI18n();
+const stateTones: Record<VpnPlan['state'], StatusTone> = {
+  draft: 'info',
+  published: 'success',
+  retired: 'warning',
+};
 const versionLabel = (version?: PlanVersion) => (version ? `V${version.number}` : '—');
 const user = useUserStore();
 const canView = computed(() => user.permission['vpn:plan:view'] === true);
@@ -516,94 +487,112 @@ const closeGrant = () => {
 };
 const listFailed = ref(false);
 const historyFailed = ref(false);
-const emptyPage = { records: [], total: 0 };
+const statusCounts = ref<PlanStatusCounts>();
+const emptyPage: PlanPageResult = { records: [], total: 0 };
 let planRead: AbortController | undefined;
 let historyRead: AbortController | undefined;
 const plans = usePagedList({
-  createInitialQuery: () => ({}),
-  fetcher: async (current, size) => {
+  createInitialQuery: (): PlanListQuery => ({ keyword: '', status: 'all' }),
+  fetcher: async (current, size, query) => {
     planRead?.abort();
     listFailed.value = false;
     if (!canView.value) return emptyPage;
     const request = new AbortController();
     planRead = request;
     try {
-      return (await listPlans(current, size, request.signal)).data.data;
+      return (await listPlans(current, size, request.signal, query)).data.data;
     } catch (error) {
       if (!request.signal.aborted) listFailed.value = true;
       throw error;
     }
   },
-  resolveResponse: result => result,
+  resolveResponse: result => {
+    statusCounts.value = result.statusCounts;
+    return result;
+  },
 });
 const { data: rows, page, loading: listing } = plans;
 
 const statusFilter = ref<PlanFilterKey>('all');
 const keyword = ref('');
+let keywordTimer: ReturnType<typeof setTimeout> | undefined;
+let suppressKeywordWatch = false;
 const hasFilters = computed(() => statusFilter.value !== 'all' || keyword.value !== '');
-const clearFilters = () => {
+const searchFilters = () => {
+  clearTimeout(keywordTimer);
+  if (canView.value) {
+    return plans.search({ keyword: keyword.value, status: statusFilter.value });
+  }
+};
+const resetFilterRefs = () => {
+  clearTimeout(keywordTimer);
+  suppressKeywordWatch = keyword.value !== '';
   statusFilter.value = 'all';
   keyword.value = '';
 };
+const clearFilters = () => {
+  resetFilterRefs();
+  if (canView.value) return plans.reset();
+};
+const handleStatusFilterChange = () => {
+  void searchFilters();
+};
+const triggerKeywordSearch = () => {
+  void searchFilters();
+};
 const toggleStatusFilter = (key: string) => {
   statusFilter.value = key === 'all' || statusFilter.value === key ? 'all' : (key as PlanFilterKey);
+  void searchFilters();
 };
+watch(keyword, (next, prev) => {
+  if (suppressKeywordWatch) {
+    suppressKeywordWatch = false;
+    return;
+  }
+  if (next === prev) return;
+  clearTimeout(keywordTimer);
+  keywordTimer = setTimeout(() => {
+    void searchFilters();
+  }, 300);
+});
 
-const publishedCount = computed(() => rows.value.filter(row => row.state === 'published').length);
-const pendingDraftCount = computed(
-  () => rows.value.filter(row => row.draft && row.state !== 'retired').length
-);
-const retiredCount = computed(() => rows.value.filter(row => row.state === 'retired').length);
-
-const metricItems = computed<VpnMetricItem[]>(() => [
+const metricItems = computed<MetricStripItem[]>(() => [
   {
     key: 'all',
     label: t('vpn.plan.kpiTotal'),
-    value: page.value.total || rows.value.length,
+    value: statusCounts.value?.all ?? page.value.total,
     hint: t('vpn.plan.kpiTotalHint'),
     tone: 'primary',
   },
   {
     key: 'published',
     label: t('vpn.plan.kpiPublished'),
-    value: publishedCount.value,
+    value: statusCounts.value?.published ?? 0,
     hint: t('vpn.plan.kpiPublishedHint'),
     tone: 'success',
   },
   {
     key: 'has_draft',
     label: t('vpn.plan.kpiDraft'),
-    value: pendingDraftCount.value,
+    value: statusCounts.value?.hasDraft ?? 0,
     hint: t('vpn.plan.kpiDraftHint'),
     tone: 'info',
   },
   {
     key: 'retired',
     label: t('vpn.plan.kpiRetired'),
-    value: retiredCount.value,
+    value: statusCounts.value?.retired ?? 0,
     hint: t('vpn.plan.kpiRetiredHint'),
     tone: 'warning',
   },
 ]);
 
 const statusTabs = computed(() => [
-  { key: 'all' as const, label: t('vpn.plan.filterAll') },
-  { key: 'published' as const, label: t('vpn.plan.states.published') },
-  { key: 'has_draft' as const, label: t('vpn.plan.filterHasDraft') },
-  { key: 'retired' as const, label: t('vpn.plan.states.retired') },
+  { value: 'all' as const, label: t('vpn.plan.filterAll') },
+  { value: 'published' as const, label: t('vpn.plan.states.published') },
+  { value: 'has_draft' as const, label: t('vpn.plan.filterHasDraft') },
+  { value: 'retired' as const, label: t('vpn.plan.states.retired') },
 ]);
-
-const filteredRows = computed(() => {
-  const term = keyword.value.toLowerCase();
-  return rows.value.filter(row => {
-    if (statusFilter.value === 'published' && row.state !== 'published') return false;
-    if (statusFilter.value === 'has_draft' && !(row.draft && row.state !== 'retired')) return false;
-    if (statusFilter.value === 'retired' && row.state !== 'retired') return false;
-    if (!term) return true;
-    const title = (row.published ?? row.draft)?.name || '';
-    return `${title} ${row.code}`.toLowerCase().includes(term);
-  });
-});
 
 const rowActionItems = (row: VpnPlan) => {
   const items: Array<{ key: string; label: string }> = [
@@ -636,7 +625,7 @@ const history = usePagedList({
   fetcher: async (current, size, { id }) => {
     historyRead?.abort();
     historyFailed.value = false;
-    if (!id || !canView.value) return emptyPage;
+    if (!id || !canView.value) return { records: [] as PlanVersion[], total: 0 };
     const request = new AbortController();
     historyRead = request;
     try {
@@ -663,10 +652,26 @@ const showGrant = (versionId: string) => {
     }
   }
 };
-const remote = useRemoteDetail(async (id: string) => (await getPlan(id)).data.data);
+let detailRequest: AbortController | undefined;
+const remote = useRemoteDetail(async (id: string) => {
+  detailRequest?.abort();
+  const request = new AbortController();
+  detailRequest = request;
+  return (await getPlan(id, { signal: request.signal })).data.data;
+});
 const { data: detail, loading: detailLoading, failed: detailFailed } = remote;
 const previewMode = ref<'draft' | 'published'>('published');
 const previewVersion = computed(() => detail.value?.[previewMode.value]);
+const previewModeOptions = computed(() => {
+  const options: Array<{ value: 'published' | 'draft'; label: string }> = [];
+  if (detail.value?.published) {
+    options.push({ value: 'published', label: t('vpn.plan.publishedVersionLabel') });
+  }
+  if (detail.value?.draft) {
+    options.push({ value: 'draft', label: t('vpn.plan.draftLabel') });
+  }
+  return options;
+});
 const overviewVersions = computed(() => [
   {
     key: 'published' as const,
@@ -714,6 +719,16 @@ const editorTitle = computed(() => {
 });
 const form = ref<FormInstance>();
 const fields = reactive({ code: '', name: '', durationDays: 30, quotaBytes: '' });
+const { dirty: editorFormDirty, markClean: markEditorClean } = useFormDirty(
+  () => ({
+    code: fields.code,
+    name: fields.name,
+    durationDays: fields.durationDays,
+    quotaBytes: fields.quotaBytes,
+  }),
+  { enabled: () => editorOpen.value }
+);
+const editorDirty = computed(() => editorOpen.value && editorFormDirty.value);
 const rules = computed<FormRules<typeof fields>>(() => ({
   code: [
     {
@@ -760,6 +775,7 @@ const showDetail = (id: string) => {
 const closeDetail = (open = false) => {
   if (!open) closeGrant();
   if (open) return;
+  detailRequest?.abort();
   detailID.value = '';
   remote.clear();
   versions.value = [];
@@ -780,6 +796,7 @@ const openEditor = (plan?: VpnPlan) => {
     durationDays: version?.durationDays ?? 30,
     quotaBytes: version?.quotaBytes ?? '',
   });
+  markEditorClean();
   editorOpen.value = true;
 };
 
@@ -803,6 +820,13 @@ const reloadEditor = async () => {
     editing.value = plan;
     editorConflict.value = false;
     editorError.value = t('vpn.plan.errors.latestReloadedHint');
+    const latestVersion = plan.draft ?? plan.published;
+    markEditorClean({
+      code: plan.code,
+      name: latestVersion?.name ?? '',
+      durationDays: latestVersion?.durationDays ?? 30,
+      quotaBytes: latestVersion?.quotaBytes ?? '',
+    });
   } catch (error) {
     if (startedIn === session && editorOpen.value && editing.value === previous)
       editorError.value =
@@ -935,7 +959,8 @@ watch(
   () => {
     clearWrite();
     closeDetail();
-    clearFilters();
+    resetFilterRefs();
+    statusCounts.value = undefined;
     rows.value = [];
     page.value.total = 0;
     void plans.reset();
@@ -943,23 +968,15 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 onScopeDispose(() => {
+  clearTimeout(keywordTimer);
   clearWrite();
   planRead?.abort();
+  detailRequest?.abort();
   historyRead?.abort();
 });
 </script>
 
 <style scoped>
-.plan-filter-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2);
-}
-
-.plan-filter-pills .el-button + .el-button {
-  margin-left: 0;
-}
-
 .plan-search-input {
   width: min(16rem, 100%);
 }
@@ -1020,11 +1037,6 @@ onScopeDispose(() => {
 
 .plan-version h3 {
   font-size: var(--saber-font-size-sm);
-}
-
-.plan-version-id {
-  font-size: var(--saber-font-size-xs);
-  color: var(--saber-text-secondary);
 }
 
 .plan-editor-error {

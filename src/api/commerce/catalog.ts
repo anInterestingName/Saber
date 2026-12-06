@@ -30,6 +30,7 @@ export interface ProductInput extends Versioned {
   usage_button_text?: string;
   redeem_url?: string;
   usage_guide?: string;
+  refundable?: boolean;
 }
 
 export interface Product extends ProductInput {
@@ -100,6 +101,7 @@ export interface OneStopProductInput {
   skus?: OneStopSkuInput[];
   sku_name?: string;
   removed_skus?: Versioned[];
+  refundable?: boolean;
 }
 
 export interface OneStopProductResult extends Versioned {

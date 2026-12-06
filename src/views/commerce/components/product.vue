@@ -23,188 +23,61 @@
     <div class="product-workspace__main">
       <list-panel title="">
         <div class="product-workspace__toolbar-head">
-          <product-status-tabs
-            v-model="statusTab"
-            :counts="statusCounts"
+          <status-tabs
+            :model-value="statusTab"
+            :items="productStatusTabItems"
             :disabled="batchBusy"
-            @update:model-value="selectStatusTab"
+            @update:model-value="value => selectStatusTab(value as ProductStatusTabKey)"
           />
 
-          <el-button-group class="product-view-switch" role="group">
-            <el-button
-              size="small"
-              :type="viewMode === 'table' ? 'primary' : 'default'"
-              :plain="viewMode !== 'table'"
-              :icon="Menu"
-              @click="viewMode = 'table'"
-            >
-              {{ t('commerce.product.viewTable') }}
-            </el-button>
-            <el-button
-              size="small"
-              :type="viewMode === 'grid' ? 'primary' : 'default'"
-              :plain="viewMode !== 'grid'"
-              :icon="Grid"
-              @click="viewMode = 'grid'"
-            >
-              {{ t('commerce.product.viewGrid') }}
-            </el-button>
-          </el-button-group>
-        </div>
-
-        <div v-if="selectedRows.length > 0" class="product-batch-bar">
-          <div class="product-batch-bar__summary">
-            <el-tag type="primary" effect="dark" size="small" class="saber-mono">
-              {{ t('commerce.product.batchSelectedCount', { count: selectedRows.length }) }}
-            </el-tag>
-            <el-tag v-if="selectedRows.length > 50" type="warning" size="small" effect="light">
-              {{ t('commerce.product.batchLimitWarning') }}
-            </el-tag>
-          </div>
-
-          <div class="product-batch-bar__actions">
-            <el-button
-              v-if="canPublish"
-              size="small"
-              type="success"
-              plain
-              :disabled="batchBusy || busy"
-              @click="executeBatchStatus(2)"
-            >
-              {{ t('commerce.product.batchPublish') }}
-            </el-button>
-            <el-button
-              v-if="canPublish"
-              size="small"
-              type="warning"
-              plain
-              :disabled="batchBusy || busy"
-              @click="executeBatchStatus(3)"
-            >
-              {{ t('commerce.product.batchUnpublish') }}
-            </el-button>
-            <el-button
-              v-if="canEdit"
-              size="small"
-              type="primary"
-              plain
-              :disabled="batchBusy || busy"
-              @click="openBatchMoveDialog"
-            >
-              {{ t('commerce.product.batchMoveCategory') }}
-            </el-button>
-            <el-button
-              v-if="canDelete"
-              size="small"
-              type="danger"
-              plain
-              :disabled="batchBusy || busy"
-              @click="executeBatchDelete"
-            >
-              {{ t('commerce.product.batchDelete') }}
-            </el-button>
-            <el-button size="small" link :disabled="batchBusy" @click="clearTableSelection">
-              {{ t('commerce.product.batchClearSelection') }}
-            </el-button>
-          </div>
-        </div>
-
-        <div v-else class="product-filter-bar">
-          <el-input
-            v-model="filters.keyword"
-            class="product-filter-bar__keyword"
-            maxlength="100"
-            clearable
-            :prefix-icon="Search"
-            :placeholder="t('commerce.product.searchPlaceholderV2')"
-            @input="handleKeywordInput"
-            @keyup.enter="handleKeywordImmediate"
-            @clear="handleKeywordClear"
-          />
-
-          <el-tree-select
-            v-model="filters.category_id"
-            class="product-filter-bar__mobile-category"
-            :data="categorySelectOptions"
-            :placeholder="t('commerce.product.allCategories')"
-            check-strictly
-            filterable
-            clearable
-            default-expand-all
-            :render-after-expand="false"
-            @change="val => selectCategory(val || '')"
-          />
-
-          <div
-            class="product-delivery-pills"
-            role="group"
-            :aria-label="t('commerce.product.deliveryType')"
+          <el-segmented
+            v-model="viewMode"
+            :options="viewModeOptions"
+            size="small"
+            class="product-view-switch"
           >
-            <button
-              v-for="opt in deliveryFilterOptions"
-              :key="opt.value || 'all'"
-              type="button"
-              class="product-delivery-pill"
-              :class="{ 'is-active': (filters.delivery_type || '') === opt.value }"
-              @click="selectDeliveryType(opt.value)"
-            >
-              {{ opt.label }}
-            </button>
-          </div>
-
-          <el-select v-model="filters.sort_by" class="product-filter-bar__sort" @change="runSearch">
-            <el-option value="" :label="t('commerce.product.sortDefault')" />
-            <el-option value="price_asc" :label="t('commerce.product.sortPriceAsc')" />
-            <el-option value="price_desc" :label="t('commerce.product.sortPriceDesc')" />
-            <el-option value="stock_asc" :label="t('commerce.product.sortStockAsc')" />
-          </el-select>
-
-          <el-tag
-            v-if="activeCategoryPath"
-            closable
-            type="primary"
-            effect="light"
-            @close="selectCategory('')"
-          >
-            {{ t('commerce.product.activeCategoryFilter', { path: activeCategoryPath }) }}
-            <template v-if="filters.include_descendants">
-              · {{ t('commerce.product.includeDescendantsTag') }}
+            <template #default="{ item }">
+              <span class="product-view-switch__item">
+                <el-icon><component :is="item.icon" /></el-icon>
+                <span>{{ item.label }}</span>
+              </span>
             </template>
-          </el-tag>
-
-          <el-button v-if="hasActiveFilters" link type="primary" @click="resetFilters">
-            {{ t('commerce.product.clearAllFilters') }}
-          </el-button>
+          </el-segmented>
         </div>
 
-        <el-alert
-          v-if="batchFailureSummary"
-          class="product-batch-alert"
-          type="warning"
-          :title="batchFailureSummary.title"
-          show-icon
-          closable
-          @close="clearBatchFailureSummary"
-        >
-          <ul class="product-batch-alert__list">
-            <li v-for="item in batchFailureSummary.items" :key="item.id">
-              {{ item.text }}
-            </li>
-          </ul>
-        </el-alert>
-
-        <el-alert
-          v-if="restockUncertain"
-          class="product-batch-alert"
-          type="warning"
-          :title="t('commerce.inventory.importUncertain')"
-          :closable="false"
-          show-icon
-        >
-          <el-button link type="primary" @click="resumeRestock">
-            {{ t('commerce.inventory.resumeImport') }}
-          </el-button>
-        </el-alert>
+        <product-filter-toolbar
+          :selected-count="selectedRows.length"
+          :busy="busy"
+          :batch-busy="batchBusy"
+          :can-publish="canPublish"
+          :can-edit="canEdit"
+          :can-delete="canDelete"
+          :keyword="filters.keyword"
+          :category-id="filters.category_id || ''"
+          :category-select-options="categorySelectOptions"
+          :delivery-type="filters.delivery_type || ''"
+          :sort-by="filters.sort_by || ''"
+          :active-category-path="activeCategoryPath"
+          :include-descendants="Boolean(filters.include_descendants)"
+          :has-active-filters="hasActiveFilters"
+          :batch-failure-summary="batchFailureSummary"
+          :restock-uncertain="restockUncertain"
+          @batch-status="executeBatchStatus"
+          @open-batch-move="openBatchMoveDialog"
+          @batch-delete="executeBatchDelete"
+          @clear-selection="clearTableSelection"
+          @update:keyword="val => (filters.keyword = val)"
+          @keyword-input="handleKeywordInput"
+          @keyword-immediate="handleKeywordImmediate"
+          @keyword-clear="handleKeywordClear"
+          @select-category="selectCategory"
+          @select-delivery-type="selectDeliveryType"
+          @update:sort-by="val => (filters.sort_by = val)"
+          @sort-change="runSearch"
+          @reset-filters="resetFilters"
+          @clear-batch-failure="clearBatchFailureSummary"
+          @resume-restock="resumeRestock"
+        />
 
         <el-table
           v-show="viewMode === 'table'"
@@ -253,24 +126,13 @@
           <el-table-column :label="t('commerce.product.colProductInfo')" min-width="260">
             <template #default="{ row }">
               <div class="product-cell-row">
-                <div
-                  class="product-cell-thumb"
-                  :class="`product-cell-thumb--${deliveryToneClass(row.delivery_type)}`"
-                  aria-hidden="true"
-                >
-                  <img
-                    v-if="resolveSafeCoverUrl(row.cover_url) && !failedCovers.has(row.id)"
-                    :src="resolveSafeCoverUrl(row.cover_url)"
-                    :alt="row.name"
-                    class="product-cell-thumb__img"
-                    @error="markCoverFailed(row.id)"
-                  />
-                  <el-icon v-else :size="18">
-                    <Ticket v-if="row.delivery_type === 'CARD'" />
-                    <Connection v-else-if="row.delivery_type === 'SERVICE'" />
-                    <Document v-else />
-                  </el-icon>
-                </div>
+                <product-cover-thumb
+                  :cover-url="row.cover_url"
+                  :delivery-type="row.delivery_type"
+                  :alt="row.name"
+                  size="md"
+                  decorative
+                />
                 <div class="product-cell">
                   <button
                     v-if="canEdit"
@@ -283,7 +145,7 @@
                   </button>
                   <span v-else class="product-cell__name">{{ row.name }}</span>
                   <div class="product-cell__meta">
-                    <commerce-id-chip :value="row.code" />
+                    <copy-chip :value="row.code" size="small" />
                     <el-tag
                       v-if="row.highlights?.length"
                       size="small"
@@ -380,7 +242,7 @@
                   {{ productStates[row.status] || String(row.status) }}
                 </span>
               </div>
-              <commerce-status-tag
+              <status-tag
                 v-else
                 :type="productStateTones[row.status] ?? 'info'"
                 :label="productStates[row.status] || String(row.status)"
@@ -425,8 +287,12 @@
           :busy="busy || batchBusy || Boolean(restockPreparingId)"
           :can-edit="canEdit"
           :can-import="canImport"
+          :can-publish="canPublish"
+          :publishing-ids="publishingIds"
           :has-active-filters="hasActiveFilters"
           @toggle-select="handleCardToggleSelect"
+          @toggle-publish="handleQuickPublishSwitch"
+          @preview="openBuyerPreview"
           @edit="openProduct"
           @restock="handleQuickRestock"
           @clear-filters="resetFilters"
@@ -450,6 +316,7 @@
     v-model="moveCategoryVisible"
     size="sm"
     :title="t('commerce.product.batchMoveConfirmTitle')"
+    :dirty="Boolean(moveTargetCategoryId) && !batchBusy"
     :submitting="batchBusy"
     @close="moveTargetCategoryId = ''"
   >
@@ -467,8 +334,8 @@
         />
       </el-form-item>
     </el-form>
-    <template #footer="{ cancel }">
-      <el-button :disabled="batchBusy" @click="cancel">{{ t('common.cancel') }}</el-button>
+    <template #footer="{ close }">
+      <el-button :disabled="batchBusy" @click="close">{{ t('common.cancel') }}</el-button>
       <el-button
         type="primary"
         :disabled="!moveTargetCategoryId || batchBusy"
@@ -503,59 +370,19 @@
     @saved="handleOneStopSaved"
   />
 
-  <app-dialog
-    v-model="previewVisible"
-    size="sm"
-    :title="previewDetail?.product.name || t('commerce.product.buyerPreviewAction')"
+  <product-preview-dialog
+    v-model:visible="previewVisible"
+    v-model:sku-id="previewSkuId"
     :loading="previewLoading"
     :failed="previewFailed"
+    :detail="previewDetail"
+    :active-sku="previewActiveSku"
+    :category-paths="categoryPaths"
+    :stock-display-mode="previewStockDisplayMode"
+    :low-stock-threshold="previewLowStockThreshold"
     @retry="reloadBuyerPreview"
     @close="resetBuyerPreview"
-  >
-    <div v-if="previewDetail" class="buyer-preview-dialog">
-      <div v-if="previewDetail.skus.length > 1" class="buyer-preview-dialog__sku-bar">
-        <span class="buyer-preview-dialog__sku-label">
-          {{ t('commerce.product.previewSkuSelectorLabel') }}
-        </span>
-        <el-select v-model="previewSkuId" size="small" class="buyer-preview-dialog__sku-select">
-          <el-option
-            v-for="sku in previewDetail.skus"
-            :key="sku.id"
-            :label="`${sku.name} (${formatPoints(sku.points_price)} ${t(
-              'commerce.common.pointsUnit'
-            )})`"
-            :value="sku.id"
-          />
-        </el-select>
-      </div>
-      <product-buyer-preview
-        :name="previewDetail.product.name"
-        :category-name="
-          categoryPaths.get(previewDetail.product.category_id) || previewDetail.product.category_id
-        "
-        :delivery-type="previewDetail.product.delivery_type"
-        :cover-url="previewDetail.product.cover_url || ''"
-        :points-price="
-          previewActiveSku?.points_price || previewDetail.product.min_points_price || ''
-        "
-        :description="previewDetail.product.description || ''"
-        :highlights="previewDetail.product.highlights || []"
-        :usage-guide="previewDetail.product.usage_guide || ''"
-        :redeem-url="previewDetail.product.redeem_url || ''"
-        :notice-mode="previewDetail.product.notice_mode || 'default'"
-        :exchange-notice="previewDetail.product.exchange_notice || ''"
-        :default-notice="previewDetail.product.effective_exchange_notice || ''"
-        :initial-cards-count="0"
-        :existing-stock="previewActiveSku?.available_stock"
-        :entitlement-version="previewActiveSku?.entitlement_version"
-        :provider-code="previewActiveSku?.provider_code"
-        :file-name="previewActiveSku?.product_asset_name"
-      />
-    </div>
-    <template #footer="{ cancel }">
-      <el-button @click="cancel">{{ t('common.close') }}</el-button>
-    </template>
-  </app-dialog>
+  />
 
   <card-import-dialog
     ref="cardImportDialogRef"
@@ -577,9 +404,10 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, ElMessageBox, type TableInstance, type TagProps } from 'element-plus';
-import { Connection, Document, Grid, Menu, Search, Ticket } from '@element-plus/icons-vue';
+import { Grid, Menu } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import { useUserStore } from '@/store/user';
+import { hasActionPermission } from '@/utils/permission';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import {
   batchMoveProductCategory,
@@ -602,38 +430,45 @@ import {
   type SkuInput,
 } from '@/api/commerce/catalog';
 import type { BatchSummary } from '@/api/commerce/inventory';
+import { getBuyerShopPolicy, type StockDisplayMode } from '@/api/commerce/selfService';
+import { getShopPolicy } from '@/api/commerce/settings';
 import AppDialog from '@/components/app-dialog/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { positiveInt64 } from '../adminInput';
 import { useCommerceAction, useConfirmedAction, versionConflict } from '../adminSupport';
-import type { ProductStatusTabKey } from '../catalogPresentation';
+import { toProductStatusTabs, type ProductStatusTabKey } from '../catalogPresentation';
 import { buildCategoryTree, toCategorySelectOptions } from '../categoryTree';
-import { formatPoints, resolveSafeCoverUrl } from '../selfServicePresentation';
+import {
+  DEFAULT_LOW_STOCK_THRESHOLD,
+  DEFAULT_STOCK_DISPLAY_MODE,
+  formatPoints,
+  normalizeLowStockThreshold,
+  normalizeStockDisplayMode,
+} from '../selfServicePresentation';
 import CardImportDialog from './card-import-dialog.vue';
 import CategoryFormDialog from './category-form-dialog.vue';
 import CategoryTreePanel from './category-tree-panel.vue';
-import CommerceIdChip from './commerce-id-chip.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
-import ProductBuyerPreview from './product-buyer-preview.vue';
+import StatusTabs from '@/components/status-tabs/main.vue';
 import ProductCardGrid from './product-card-grid.vue';
+import ProductCoverThumb from './product-cover-thumb.vue';
 import ProductEditorDrawer from './product-editor-drawer.vue';
+import ProductFilterToolbar, {
+  type ProductBatchFailureSummary as BatchFailureSummary,
+} from './product-filter-toolbar.vue';
 import ProductHealthCell from './product-health-cell.vue';
 import ProductInlinePrice from './product-inline-price.vue';
+import ProductPreviewDialog from './product-preview-dialog.vue';
 import ProductSkuExpand from './product-sku-expand.vue';
-import ProductStatusTabs from './product-status-tabs.vue';
 
 interface ExpandedProductState {
   loading: boolean;
   failed: boolean;
   detail: { product: Product; skus: Sku[] } | null;
-}
-
-interface BatchFailureSummary {
-  title: string;
-  items: Array<{ id: string; text: string }>;
 }
 
 const props = withDefaults(
@@ -662,6 +497,10 @@ const canPublish = useCommerceAction('catalog:publish');
 const canImport = useCommerceAction('inventory:import');
 const user = useUserStore();
 const canBind = useCommerceAction('catalog:file');
+const canViewSettings = computed(() => user.permission?.['commerce:settings:view'] === true);
+const canViewShop = computed(() =>
+  hasActionPermission(user.permission ?? {}, 'commerce:shop:view', Boolean(user.isAdmin))
+);
 const { busy, run } = useConfirmedAction();
 
 const treeCollapsed = ref(false);
@@ -672,6 +511,7 @@ const categorySelectOptions = computed(() => toCategorySelectOptions(categoryTre
 const categoryDialogRef = ref<InstanceType<typeof CategoryFormDialog>>();
 
 const statusTab = ref<ProductStatusTabKey>('all');
+const productStatusTabItems = computed(() => toProductStatusTabs(statusCounts.value));
 const viewMode = ref<'table' | 'grid'>('table');
 const tableRef = ref<TableInstance>();
 const selectedRows = ref<Product[]>([]);
@@ -681,13 +521,9 @@ const batchFailureSummary = ref<BatchFailureSummary | null>(null);
 const moveCategoryVisible = ref(false);
 const moveTargetCategoryId = ref('');
 
-const deliveryFilterOptions = computed<
-  Array<{ value: '' | 'CARD' | 'SERVICE' | 'FILE'; label: string }>
->(() => [
-  { value: '', label: t('commerce.product.deliveryFilterAll') },
-  { value: 'CARD', label: t('commerce.product.deliveryCard') },
-  { value: 'SERVICE', label: t('commerce.product.deliveryService') },
-  { value: 'FILE', label: t('commerce.product.deliveryFile') },
+const viewModeOptions = computed(() => [
+  { value: 'table' as const, label: t('commerce.product.viewTable'), icon: Menu },
+  { value: 'grid' as const, label: t('commerce.product.viewGrid'), icon: Grid },
 ]);
 
 const productStates = computed<Record<number, string>>(() => ({
@@ -957,19 +793,6 @@ const handleCardImported = async (payload: {
     await refreshCatalogKeepingValidPage();
   }
 };
-
-const failedCovers = reactive(new Set<string>());
-const markCoverFailed = (id: string) => {
-  failedCovers.add(id);
-};
-const deliveryToneClass = (deliveryType: Product['delivery_type']) => {
-  if (deliveryType === 'CARD') return 'card';
-  if (deliveryType === 'SERVICE') return 'service';
-  return 'file';
-};
-watch(data, () => {
-  failedCovers.clear();
-});
 
 const expandedRowKeys = ref<string[]>([]);
 const expandedStates = reactive<Record<string, ExpandedProductState>>({});
@@ -1561,13 +1384,49 @@ const previewFailed = ref(false);
 const previewProductId = ref('');
 const previewSkuId = ref('');
 const previewDetail = ref<{ product: Product; skus: Sku[] } | null>(null);
+const previewStockDisplayMode = ref<StockDisplayMode>(DEFAULT_STOCK_DISPLAY_MODE);
+const previewLowStockThreshold = ref<number>(DEFAULT_LOW_STOCK_THRESHOLD);
 let previewRequestSeq = 0;
+let previewPolicyRequestSeq = 0;
 
 const previewActiveSku = computed(
   () =>
     previewDetail.value?.skus.find(sku => sku.id === previewSkuId.value) ??
     previewDetail.value?.skus[0]
 );
+
+const loadBuyerPreviewPolicy = async () => {
+  const seq = ++previewPolicyRequestSeq;
+  const generation = getAuthSession()?.generation;
+  const scope = productScopeVersion;
+  if (!canViewSettings.value && !canViewShop.value) {
+    previewStockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
+    previewLowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
+    return;
+  }
+  try {
+    const policy = canViewSettings.value ? await getShopPolicy() : await getBuyerShopPolicy();
+    if (
+      seq !== previewPolicyRequestSeq ||
+      scope !== productScopeVersion ||
+      (generation && !isSessionCurrent(generation))
+    ) {
+      return;
+    }
+    previewStockDisplayMode.value = normalizeStockDisplayMode(policy?.stock_display_mode);
+    previewLowStockThreshold.value = normalizeLowStockThreshold(policy?.low_stock_threshold);
+  } catch {
+    if (
+      seq !== previewPolicyRequestSeq ||
+      scope !== productScopeVersion ||
+      (generation && !isSessionCurrent(generation))
+    ) {
+      return;
+    }
+    previewStockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
+    previewLowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
+  }
+};
 
 const loadBuyerPreviewDetail = async (id: string) => {
   if (!id) return;
@@ -1577,7 +1436,7 @@ const loadBuyerPreviewDetail = async (id: string) => {
   previewLoading.value = true;
   previewFailed.value = false;
   try {
-    const res = await getProduct(id);
+    const [res] = await Promise.all([getProduct(id), loadBuyerPreviewPolicy()]);
     if (
       seq !== previewRequestSeq ||
       scope !== productScopeVersion ||
@@ -1618,12 +1477,15 @@ const reloadBuyerPreview = () => loadBuyerPreviewDetail(previewProductId.value);
 
 const resetBuyerPreview = () => {
   previewRequestSeq += 1;
+  previewPolicyRequestSeq += 1;
   previewVisible.value = false;
   previewLoading.value = false;
   previewFailed.value = false;
   previewProductId.value = '';
   previewSkuId.value = '';
   previewDetail.value = null;
+  previewStockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
+  previewLowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
 };
 
 const oneStopVisible = ref(false);
@@ -1822,7 +1684,6 @@ watch(
     moveCategoryVisible.value = false;
     moveTargetCategoryId.value = '';
     resetBuyerPreview();
-    failedCovers.clear();
     clearRecordMap(publishingIds);
     clearRecordMap(inlinePriceSaving);
     clearRecordMap(inlinePriceConflict);
@@ -1905,104 +1766,10 @@ defineExpose({
   flex: 0 0 auto;
 }
 
-.product-filter-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-  margin-bottom: var(--saber-space-4);
-}
-
-.product-filter-bar__keyword {
-  flex: 1 1 220px;
-  min-width: 180px;
-  max-width: 320px;
-}
-
-.product-filter-bar__mobile-category {
-  display: none;
-  flex: 1 1 100%;
-  min-width: 0;
-}
-
-.product-delivery-pills {
+.product-view-switch__item {
   display: inline-flex;
-  flex-wrap: nowrap;
   align-items: center;
   gap: var(--saber-space-1);
-  padding: var(--saber-space-1);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface-muted);
-  max-width: 100%;
-  overflow-x: auto;
-}
-
-.product-delivery-pill {
-  border: 0;
-  border-radius: var(--saber-radius-xs);
-  padding: var(--saber-space-1) var(--saber-space-3);
-  background: transparent;
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  white-space: nowrap;
-  cursor: pointer;
-  transition: background-color var(--saber-motion-fast) ease, color var(--saber-motion-fast) ease;
-
-  &:hover {
-    color: var(--saber-text-primary);
-  }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: var(--saber-focus-ring);
-  }
-
-  &.is-active {
-    background: var(--saber-surface);
-    color: var(--el-color-primary);
-    font-weight: 600;
-    box-shadow: var(--saber-shadow);
-  }
-}
-
-.product-filter-bar__sort {
-  width: 190px;
-  flex: 0 0 auto;
-}
-
-.product-batch-bar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-  padding: var(--saber-space-2) var(--saber-space-3);
-  margin-bottom: var(--saber-space-4);
-  border: 1px solid var(--el-color-primary-light-7);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-accent-soft);
-}
-
-.product-batch-bar__summary,
-.product-batch-bar__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-}
-
-.product-batch-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
-.product-batch-alert__list {
-  margin: var(--saber-space-1) 0 0;
-  padding-left: var(--saber-space-4);
-  font-size: var(--saber-font-size-xs);
 }
 
 .batch-move-select {
@@ -2014,45 +1781,6 @@ defineExpose({
   align-items: flex-start;
   gap: var(--saber-space-3);
   min-width: 0;
-}
-
-.product-cell-thumb {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--saber-control-height-large);
-  height: var(--saber-control-height-large);
-  flex-shrink: 0;
-  overflow: hidden;
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-  color: var(--saber-text-secondary);
-}
-
-.product-cell-thumb--card {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-7);
-}
-
-.product-cell-thumb--service {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
-}
-
-.product-cell-thumb--file {
-  color: var(--el-color-info);
-  background: var(--el-color-info-light-9);
-  border-color: var(--el-color-info-light-7);
-}
-
-.product-cell-thumb__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 
 .product-cell,
@@ -2138,43 +1866,5 @@ defineExpose({
 .product-publish-cell__label {
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-xs);
-}
-
-.buyer-preview-dialog {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-3);
-}
-
-.buyer-preview-dialog__sku-bar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-}
-
-.buyer-preview-dialog__sku-label {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.buyer-preview-dialog__sku-select {
-  flex: 1 1 200px;
-  min-width: 0;
-}
-
-@media (max-width: 1023px) {
-  .product-filter-bar__mobile-category {
-    display: block;
-  }
-}
-
-@media (max-width: 767px) {
-  .product-filter-bar__keyword,
-  .product-filter-bar__sort {
-    flex: 1 1 100%;
-    max-width: 100%;
-    width: 100%;
-  }
 }
 </style>

@@ -15,7 +15,7 @@
     </template>
     <template v-else>
       <p class="auth-field-hint" role="status">{{ t('login.forgotAccepted') }}</p>
-      <el-form-item :label="t('login.emailCodePlaceholder')">
+      <el-form-item :label="t('login.emailCode')">
         <el-input
           id="reset-email-code"
           v-model="emailCode"
@@ -65,14 +65,20 @@
         </template>
       </el-input>
     </el-form-item>
-    <p v-if="validationError" class="auth-field-hint" role="alert">{{ t(validationError) }}</p>
+    <p v-if="!emailAvailable" class="auth-field-hint" role="status">
+      {{ t('login.forgotUnavailable') }}
+    </p>
+    <p v-else-if="validationError" class="auth-field-error" role="alert">{{ t(validationError) }}</p>
     <el-form-item>
       <el-button
         type="primary"
         native-type="submit"
         class="login-submit"
         :loading="busy"
-        :disabled="(!transaction || resending) && (captchaLoading || !captchaKey || remaining > 0)"
+        :disabled="
+          !emailAvailable ||
+          ((!transaction || resending) && (captchaLoading || !captchaKey || remaining > 0))
+        "
       >
         {{
           !transaction || resending
@@ -91,7 +97,7 @@
         v-if="transaction && !resending"
         link
         type="primary"
-        :disabled="remaining > 0"
+        :disabled="remaining > 0 || !emailAvailable"
         @click="startResending"
       >
         {{ remaining > 0 ? t('login.registrationResend', { seconds: remaining }) : t('login.forgotResend') }}
@@ -108,11 +114,11 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 import { useI18n } from 'vue-i18n';
-import { confirmPasswordReset, sendPasswordResetCode } from '@/api/email';
+import { confirmPasswordReset, isMailUnavailableError, sendPasswordResetCode } from '@/api/email';
 import { getCaptcha } from '@/api/user';
 import CaptchaImage from '@/components/captcha-image/main.vue';
 
-const props = defineProps<{ tenantId: string; initialEmail?: string }>();
+const props = defineProps<{ tenantId: string; initialEmail?: string; emailEnabled?: boolean }>();
 const emit = defineEmits<{ back: []; success: [email: string] }>();
 const { t } = useI18n();
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
@@ -126,6 +132,8 @@ const newPassword = ref('');
 const confirmPassword = ref('');
 const transaction = ref('');
 const validationError = ref('');
+const serviceUnavailable = ref(false);
+const emailAvailable = computed(() => props.emailEnabled !== false && !serviceUnavailable.value);
 const busy = ref(false);
 const resending = ref(false);
 const lastSentEmail = ref('');
@@ -204,7 +212,7 @@ function leave() {
 }
 
 async function sendCode() {
-  if (captchaLoading.value || !captchaKey.value || remaining.value > 0) return;
+  if (!emailAvailable.value || captchaLoading.value || !captchaKey.value || remaining.value > 0) return;
   const normalized = normalizeEmail(email.value);
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalized)) {
     validationError.value = 'login.forgotEmailInvalid';
@@ -235,15 +243,21 @@ async function sendCode() {
     const cooldown = data.retryAfterSeconds > 0 ? data.retryAfterSeconds : 60;
     deadline.value = now.value + cooldown * 1000;
     clearCaptcha();
-  } catch {
-    // 服务端业务错误由 Axios 提示，重试需要新的图形验证码。
+  } catch (error) {
+    if (alive && typeof error === 'object' && error !== null && isMailUnavailableError(error)) {
+      serviceUnavailable.value = true;
+      clearSensitive();
+    } else if (alive && error instanceof Error) {
+      ElMessage.error?.(error.message);
+    }
   } finally {
     busy.value = false;
-    if (alive && !accepted) void refreshCaptcha();
+    if (alive && !accepted && emailAvailable.value) void refreshCaptcha();
   }
 }
 
 async function confirmReset() {
+  if (!emailAvailable.value) return;
   if (!/^\d{6}$/.test(emailCode.value)) {
     validationError.value = 'login.emailCodePlaceholder';
     return;
@@ -273,21 +287,26 @@ async function confirmReset() {
       ElMessage.success(t('login.forgotSuccess'));
       emit('success', email.value);
     }
-  } catch {
-    // 保留本次输入，统一错误提示交给 Axios。
+  } catch (error) {
+    if (alive && typeof error === 'object' && error !== null && isMailUnavailableError(error)) {
+      serviceUnavailable.value = true;
+      clearSensitive();
+    } else if (alive && error instanceof Error) {
+      ElMessage.error?.(error.message);
+    }
   } finally {
     busy.value = false;
   }
 }
 
 function submit() {
-  if (!alive || busy.value) return;
+  if (!alive || busy.value || !emailAvailable.value) return;
   validationError.value = '';
   return !transaction.value || resending.value ? sendCode() : confirmReset();
 }
 
 onMounted(() => {
-  void refreshCaptcha();
+  if (emailAvailable.value) void refreshCaptcha();
   timer = setInterval(() => { now.value = Date.now(); }, 1000);
 });
 onBeforeUnmount(() => {

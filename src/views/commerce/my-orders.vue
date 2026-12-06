@@ -12,7 +12,7 @@
     </template>
 
     <template #tabs>
-      <orders-status-tabs v-model="activeTab" :counts="statusCounts" />
+      <status-tabs v-model="activeTab" :items="statusTabItems" />
     </template>
 
     <orders-list
@@ -32,13 +32,15 @@ import { useI18n } from 'vue-i18n';
 import { Refresh } from '@element-plus/icons-vue';
 import type { OrderStatusCounts } from '@/api/commerce/selfService';
 import PageContainer from '@/components/page-container/main.vue';
+import StatusTabs from '@/components/status-tabs/main.vue';
 import OrdersList from './components/orders-list.vue';
-import OrdersStatusTabs from './components/orders-status-tabs.vue';
+import { toOrderStatusTabs } from './selfServicePresentation';
 
 const { t } = useI18n();
 const activeTab = ref('ALL');
 const listLoading = ref(false);
 const statusCounts = ref<OrderStatusCounts>();
+const statusTabItems = computed(() => toOrderStatusTabs(statusCounts.value));
 const ordersListRef = ref<InstanceType<typeof OrdersList>>();
 
 const activeStatus = computed(() => (activeTab.value === 'ALL' ? '' : activeTab.value));

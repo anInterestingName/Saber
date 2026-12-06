@@ -24,15 +24,17 @@
         @busy-change="loginBusy = $event"
       />
       <register-form
-        v-if="mode === 'register' && registerConfig.enabled"
+        v-if="mode === 'register' && registerConfig.enabled && emailEnabled"
         :config="registerConfig"
+        :email-enabled="emailEnabled"
         @back="mode = 'login'"
         @success="handleRegisterSuccess"
       />
       <forgot-password
-        v-if="mode === 'forgot'"
+        v-if="mode === 'forgot' && emailEnabled"
         :tenant-id="loginPrefill?.tenantId || website.defaultTenantId"
         :initial-email="loginPrefill?.account"
+        :email-enabled="emailEnabled"
         @back="mode = 'login'"
         @success="handleResetSuccess"
       />
@@ -51,7 +53,14 @@
           <el-button
             link
             type="primary"
-            :disabled="loginBusy || registerConfigLoading || !registerConfig.enabled"
+            :disabled="
+              loginBusy ||
+              registerConfigLoading ||
+              !registerConfig.enabled ||
+              emailConfigLoading ||
+              !emailEnabled
+            "
+            aria-describedby="register-availability"
             @click="mode = 'register'"
           >
             {{ t('login.register') }}
@@ -64,16 +73,34 @@
         class="auth-field-hint"
         role="status"
       >
-        {{ emailConfigLoading ? t('login.forgotConfigLoading') : t('login.forgotUnavailable') }}
+        {{
+          t(
+            emailConfigLoading
+              ? 'login.forgotConfigLoading'
+              : emailConfigFailed
+              ? 'login.emailConfigFailed'
+              : 'login.forgotUnavailable'
+          )
+        }}
       </p>
-      <p v-if="mode === 'login' && !registerConfig.enabled" class="auth-field-hint" role="status">
+      <p
+        v-if="
+          mode === 'login' &&
+          (!registerConfig.enabled || (!emailConfigLoading && !emailEnabled && !emailConfigFailed))
+        "
+        id="register-availability"
+        class="auth-field-hint"
+        role="status"
+      >
         {{
           t(
             registerConfigLoading
               ? 'login.registerConfigLoading'
               : registerConfigFailed
               ? 'login.registerConfigUnavailable'
-              : 'login.registerNotEnabled'
+              : !registerConfig.enabled
+              ? 'login.registerNotEnabled'
+              : 'login.emailDisabled'
           )
         }}
       </p>
@@ -101,7 +128,11 @@ const copy = {
   register: { title: 'login.registerTitle', hint: 'login.registerHint' },
   forgot: { title: 'login.forgotTitle', hint: 'login.forgotHint' },
 };
-const { enabled: emailEnabled, loading: emailConfigLoading } = useEmailLoginConfig();
+const {
+  enabled: emailEnabled,
+  loading: emailConfigLoading,
+  failed: emailConfigFailed,
+} = useEmailLoginConfig();
 const loginBusy = ref(false);
 const loginPrefill = ref<{ tenantId?: string; account?: string }>();
 const registerConfigLoading = ref(true);
@@ -178,11 +209,5 @@ onMounted(() => {
   display: inline-flex;
   align-items: center;
   gap: var(--saber-space-1);
-}
-.auth-form-stage > .auth-field-hint {
-  margin: var(--saber-space-2) 0 0;
-  color: var(--auth-muted);
-  font-size: var(--saber-font-size-xs);
-  line-height: 1.5;
 }
 </style>

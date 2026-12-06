@@ -1,5 +1,6 @@
 import dayjs from 'dayjs';
 import type { TagProps } from 'element-plus';
+import type { StatusTabItem, StatusTone } from '@/types/primitives';
 import type { EntrySource } from '@/api/commerce/asset';
 import type { FulfillmentStatus } from '@/api/commerce/fulfillment';
 import type {
@@ -10,6 +11,8 @@ import type {
   Product,
   ShopSortOption,
   Sku,
+  StockDisplayMode,
+  StockStatus,
   VpnPurchasePreview,
 } from '@/api/commerce/selfService';
 import { t } from '@/lang';
@@ -505,6 +508,34 @@ export const buildOrderStatusTabs = (counts?: OrderStatusCounts): OrderStatusTab
   },
 ];
 
+const resolveOrderTabTone = (dotClass: string, badgeType: TagProps['type']): StatusTone => {
+  const suffix = dotClass.replace('order-tab-dot--', '');
+  if (
+    suffix === 'success' ||
+    suffix === 'primary' ||
+    suffix === 'info' ||
+    suffix === 'warning' ||
+    suffix === 'danger'
+  ) {
+    return suffix;
+  }
+  return badgeType === 'success' ||
+    badgeType === 'primary' ||
+    badgeType === 'warning' ||
+    badgeType === 'danger'
+    ? badgeType
+    : 'info';
+};
+
+export const toOrderStatusTabs = (counts?: OrderStatusCounts): StatusTabItem[] =>
+  buildOrderStatusTabs(counts).map(tab => ({
+    name: tab.name,
+    label: tab.label,
+    count: tab.count,
+    tone: resolveOrderTabTone(tab.dotClass, tab.badgeType),
+    dot: Boolean(tab.dotClass),
+  }));
+
 export const DELIVERY_TYPE_META: Record<string, StatusBadgeMeta> = {
   SERVICE: {
     get label() {
@@ -606,14 +637,147 @@ export const formatDateTime = (value?: string | null): string => {
   return parsed.isValid() ? parsed.format('YYYY-MM-DD HH:mm:ss') : value;
 };
 
-export const copyText = async (value?: string | null): Promise<boolean> => {
-  if (!value || typeof navigator === 'undefined' || !navigator.clipboard?.writeText) {
-    return false;
+export const DEFAULT_STOCK_DISPLAY_MODE: StockDisplayMode = 'exact';
+export const DEFAULT_LOW_STOCK_THRESHOLD = 5;
+export const MIN_LOW_STOCK_THRESHOLD = 1;
+export const MAX_LOW_STOCK_THRESHOLD = 999999;
+export const MAX_CARD_REDEMPTION_QUANTITY = 100;
+
+export interface CardStockTagMeta {
+  label: string;
+  type: 'success' | 'warning' | 'danger';
+}
+
+const isStockStatus = (value?: string | null): value is StockStatus =>
+  value === 'SUFFICIENT' || value === 'LOW' || value === 'OUT_OF_STOCK';
+
+const normalizeNonNegativeStockBigInt = (stock: number | bigint): bigint => {
+  if (typeof stock === 'bigint') {
+    return stock > 0n ? stock : 0n;
   }
-  try {
-    await navigator.clipboard.writeText(value);
-    return true;
-  } catch {
-    return false;
+  if (!Number.isFinite(stock) || stock <= 0) {
+    return 0n;
   }
+  return BigInt(Math.trunc(stock));
+};
+
+/**
+ * 归一化买家端库存展示模式：仅 'level' 生效，其余值统一回退 'exact'。
+ */
+export const normalizeStockDisplayMode = (mode?: string | null): StockDisplayMode =>
+  mode === 'level' ? 'level' : DEFAULT_STOCK_DISPLAY_MODE;
+
+/**
+ * 归一化低库存阈值：仅闭区间 [1, 999999] 整数生效，其余回退默认值 5。
+ */
+export const normalizeLowStockThreshold = (threshold?: number | null): number =>
+  typeof threshold === 'number' &&
+  Number.isInteger(threshold) &&
+  threshold >= MIN_LOW_STOCK_THRESHOLD &&
+  threshold <= MAX_LOW_STOCK_THRESHOLD
+    ? threshold
+    : DEFAULT_LOW_STOCK_THRESHOLD;
+
+/**
+ * 解析卡密 SKU 三档库存状态：优先信任服务端下发的 stock_status，缺省时按 available_stock 与阈值兜底计算。
+ */
+export const resolveCardStockStatus = (
+  sku?: Pick<Sku, 'available_stock' | 'stock_status'> | null,
+  fallbackThreshold = DEFAULT_LOW_STOCK_THRESHOLD
+): StockStatus => {
+  if (isStockStatus(sku?.stock_status)) {
+    return sku.stock_status;
+  }
+  const stock = parseBigIntSafe(sku?.available_stock);
+  if (stock === null || stock <= 0n) {
+    return 'OUT_OF_STOCK';
+  }
+  const threshold = BigInt(normalizeLowStockThreshold(fallbackThreshold));
+  return stock <= threshold ? 'LOW' : 'SUFFICIENT';
+};
+
+/**
+ * 判断卡密 SKU 当前是否有可售库存（兼容 level 模式下 available_stock 为空的场景）。
+ */
+export const isCardSkuInStock = (
+  sku?: Pick<Sku, 'available_stock' | 'stock_status'> | null
+): boolean => resolveCardStockStatus(sku) !== 'OUT_OF_STOCK';
+
+/**
+ * 计算卡密 SKU 单笔兑换数量上限：
+ * - 售罄返回 0；
+ * - level 模式下有货恒返回 100（消除步进器与限购侧信道，超库由服务端 48210 兜底）；
+ * - exact 模式下取实际可用库存与 100 的较小值。
+ */
+export const resolveCardMaxQuantity = (
+  sku?: Pick<Sku, 'available_stock' | 'stock_status' | 'stock_display_mode'> | null
+): number => {
+  if (!isCardSkuInStock(sku)) {
+    return 0;
+  }
+  if (normalizeStockDisplayMode(sku?.stock_display_mode) === 'level') {
+    return MAX_CARD_REDEMPTION_QUANTITY;
+  }
+  const stock = parseBigIntSafe(sku?.available_stock);
+  if (stock === null || stock <= 0n) {
+    return 0;
+  }
+  return stock >= BigInt(MAX_CARD_REDEMPTION_QUANTITY)
+    ? MAX_CARD_REDEMPTION_QUANTITY
+    : Number(stock);
+};
+
+/**
+ * 依据买家接口返回的 SKU 字段格式化卡密库存标签文案与语义色。
+ */
+export const formatCardStockTag = (
+  sku?: Pick<Sku, 'available_stock' | 'stock_status' | 'stock_display_mode'> | null,
+  fallbackThreshold = DEFAULT_LOW_STOCK_THRESHOLD
+): CardStockTagMeta => {
+  const status = resolveCardStockStatus(sku, fallbackThreshold);
+  if (status === 'OUT_OF_STOCK') {
+    return { label: t('commerce.shop.stockZero'), type: 'danger' };
+  }
+  const mode = normalizeStockDisplayMode(sku?.stock_display_mode);
+  if (mode === 'level') {
+    return status === 'LOW'
+      ? { label: t('commerce.shop.stockLevelLow'), type: 'warning' }
+      : { label: t('commerce.shop.stockLevelSufficient'), type: 'success' };
+  }
+  const stock = parseBigIntSafe(sku?.available_stock);
+  if (stock === null || stock <= 0n) {
+    return status === 'LOW'
+      ? { label: t('commerce.shop.stockLevelLow'), type: 'warning' }
+      : { label: t('commerce.shop.stockLevelSufficient'), type: 'success' };
+  }
+  const count = groupBigIntDigits(stock);
+  return status === 'LOW'
+    ? { label: t('commerce.shop.stockLow', { count }), type: 'warning' }
+    : { label: t('commerce.shop.stockRemaining', { count }), type: 'success' };
+};
+
+/**
+ * 依据指定库存数量与策略参数格式化卡密库存标签（供设置实时预览与管理端买家预览复用）。
+ */
+export const formatCardStockTagByPolicy = (
+  stock: number | bigint,
+  mode?: StockDisplayMode | string | null,
+  threshold = DEFAULT_LOW_STOCK_THRESHOLD
+): CardStockTagMeta => {
+  const normalizedStock = normalizeNonNegativeStockBigInt(stock);
+  if (normalizedStock <= 0n) {
+    return { label: t('commerce.shop.stockZero'), type: 'danger' };
+  }
+  const safeThreshold = normalizeLowStockThreshold(threshold);
+  const safeMode = normalizeStockDisplayMode(mode);
+  const status: StockStatus = normalizedStock <= BigInt(safeThreshold) ? 'LOW' : 'SUFFICIENT';
+  if (safeMode === 'level') {
+    return status === 'LOW'
+      ? { label: t('commerce.shop.stockLevelLow'), type: 'warning' }
+      : { label: t('commerce.shop.stockLevelSufficient'), type: 'success' };
+  }
+  const count = groupBigIntDigits(normalizedStock);
+  return status === 'LOW'
+    ? { label: t('commerce.shop.stockLow', { count }), type: 'warning' }
+    : { label: t('commerce.shop.stockRemaining', { count }), type: 'success' };
 };

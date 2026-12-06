@@ -118,13 +118,13 @@ flowchart LR
 ### 5.1 `pkg/xerr` 业务错误码规划
 
 在 `pkg/xerr/commerce.go` 扩展连续区间并同步 `pkg/xerr/errors.go`（与 `TestCommerceGRPCMapping` 覆盖校验）：
-- `CommerceRefundDisabled = 48222`（「当前支付服务商未开启退款功能」）
-- `CommerceUserRefundDisabled = 48223`（「当前支付渠道暂不支持用户自助申请退款」）
-- `CommerceRefundWindowExpired = 48224`（「已超过 30 天可申请退款期限」）
-- `CommerceRefundLimitReached = 48225`（「该订单退款申请已达次数上限」）
-- `CommerceRefundAlreadyHandled = 48226`（「该退款申请已被处理或买家已撤销，请刷新后查看」）
+- `CommerceRefundDisabled = 48228`（「当前支付服务商未开启退款功能」）
+- `CommerceUserRefundDisabled = 48229`（「当前支付渠道暂不支持用户自助申请退款」）
+- `CommerceRefundWindowExpired = 48230`（「已超过 30 天可申请退款期限」）
+- `CommerceRefundLimitReached = 48231`（「该订单退款申请已达次数上限」）
+- `CommerceRefundAlreadyHandled = 48232`（「该退款申请已被处理或买家已撤销，请刷新后查看」）
 
-*(注：需核对与并行 `REQ-2026-041` 错误码区间是否相邻，实施 `P1-BE-01` 时顺取 `pkg/xerr/commerce.go` 当前末尾连续整数即可。)*
+*(注：因与并行需求 `REQ-2026-041` 充值优惠码错误码 `48222`–`48227` 合并，本需求错误码已顺延至 `48228`–`48232`。)*
 
 ### 5.2 `services/commerce` 改造要点
 

@@ -131,6 +131,21 @@
                 }}
               </dd>
             </div>
+            <div class="settings-rail__snapshot-row">
+              <dt>{{ t('commerce.settings.health.stockLabel') }}</dt>
+              <dd class="saber-mono">
+                {{
+                  health.stockLoaded
+                    ? t(
+                        health.stockDisplayMode === 'level'
+                          ? 'commerce.settings.health.stockLevelValue'
+                          : 'commerce.settings.health.stockExactValue',
+                        { threshold: health.lowStockThreshold }
+                      )
+                    : t('commerce.settings.health.stockLoading')
+                }}
+              </dd>
+            </div>
           </template>
 
           <template v-if="health.canViewPayment">
@@ -261,7 +276,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CircleCheck, Coin, CreditCard, Document, Lock, Sort } from '@element-plus/icons-vue';
+import { Box, CircleCheck, Coin, CreditCard, Document, Lock, Sort } from '@element-plus/icons-vue';
 import type {
   CommerceSettingsHealthSnapshot,
   CommerceSettingsIconName,
@@ -294,6 +309,7 @@ const { t } = useI18n();
 const ICON_MAP: Record<CommerceSettingsIconName, Component> = {
   'shield-check': CircleCheck,
   document: Document,
+  box: Box,
   'credit-card': CreditCard,
   sort: Sort,
   coin: Coin,

@@ -33,32 +33,79 @@
           }}</el-button>
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.recharge.buyerId')" min-width="140">
+      <el-table-column :label="t('commerce.recharge.buyerId')" min-width="175">
         <template #default="{ row }">
-          <span class="saber-mono">{{ row.buyer_id }}</span>
+          <copy-chip :value="row.buyer_id" size="small" plain />
         </template>
       </el-table-column>
-      <el-table-column
-        prop="order.package_name"
-        :label="t('commerce.payment.name')"
-        min-width="140"
-      />
-      <el-table-column :label="t('commerce.payment.price')" min-width="100">
+      <el-table-column :label="t('commerce.payment.name')" min-width="160">
         <template #default="{ row }">
-          <span class="saber-mono">{{ formatRechargeMoney(row.order.amount_fen) }}</span>
+          <div class="recharge-orders__cell">
+            <span>{{ row.order.package_name || t('commerce.recharge.customOrderLabel') }}</span>
+            <el-tag
+              v-if="row.order.promo_code"
+              size="small"
+              type="primary"
+              effect="plain"
+              class="recharge-orders__promo-tag saber-mono"
+            >
+              {{ row.order.promo_code }}
+            </el-tag>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.payment.points')" min-width="110">
+      <el-table-column :label="t('commerce.payment.price')" min-width="140">
         <template #default="{ row }">
-          <span class="saber-mono">{{ formatPoints(row.order.points) }}</span>
+          <div class="recharge-orders__cell">
+            <span class="saber-mono">{{ formatRechargeMoney(row.order.amount_fen) }}</span>
+            <span v-if="hasPromoDiscount(row.order)" class="recharge-orders__sub saber-mono">
+              <span class="recharge-orders__strike">
+                {{ formatRechargeMoney(row.order.original_amount_fen) }}
+              </span>
+              <span class="recharge-orders__promo-delta">
+                {{
+                  t('commerce.promo.checkout.promoDiscountBadge', {
+                    amount: formatRechargeMoney(row.order.discount_amount_fen),
+                  })
+                }}
+              </span>
+            </span>
+          </div>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('commerce.payment.points')" min-width="140">
+        <template #default="{ row }">
+          <div class="recharge-orders__cell">
+            <span class="saber-mono">{{ formatPoints(row.order.points) }}</span>
+            <span
+              v-if="hasPromoBonusPoints(row.order)"
+              class="recharge-orders__promo-delta saber-mono"
+            >
+              {{
+                t('commerce.promo.checkout.promoBonusBadge', {
+                  points: formatPoints(row.order.promo_bonus_points),
+                })
+              }}
+            </span>
+          </div>
         </template>
       </el-table-column>
       <el-table-column :label="t('common.status')" min-width="150">
-        <template #default="{ row }">{{ status(row.order) }}</template>
+        <template #default="{ row }">
+          <status-tag :type="statusTagType(row.order)" :label="status(row.order)" />
+        </template>
       </el-table-column>
       <el-table-column :label="t('commerce.myAssets.createdAt')" min-width="175">
         <template #default="{ row }">
           <span class="saber-mono">{{ formatDateTime(row.order.created_at) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('common.actions')" width="130" fixed="right" align="center">
+        <template #default="{ row }">
+          <row-actions
+            :actions="getOrderActions()"
+            @action="() => openOrder(row.order.id)"
+          />
         </template>
       </el-table-column>
     </el-table>
@@ -81,6 +128,13 @@
     @retry="loadOrder(orderId)"
   >
     <template v-if="order">
+      <el-alert
+        v-if="showRefundAction && isRefundBlocked"
+        :title="refundBlockMessage"
+        type="info"
+        show-icon
+        :closable="false"
+      />
       <detail-section :title="t('commerce.recharge.receipt')" :columns="2">
         <field-value
           :label="t('commerce.recharge.orderId')"
@@ -88,8 +142,8 @@
           mono
           copyable
         />
-        <field-value :label="t('commerce.recharge.buyerId')" :value="order.buyer_id" mono />
-        <field-value :label="t('commerce.payment.merchant')" :value="order.merchant_id" mono />
+        <field-value :label="t('commerce.recharge.buyerId')" :value="order.buyer_id" mono copyable />
+        <field-value :label="t('commerce.payment.merchant')" :value="order.merchant_id" mono copyable />
         <field-value
           :label="t('commerce.payment.channel')"
           :value="t(`commerce.payment.channelName.${order.channel}`)"
@@ -104,6 +158,7 @@
           :label="t('commerce.recharge.channelTradeNo')"
           :value="order.channel_trade_no"
           mono
+          copyable
         />
         <field-value
           :label="t('commerce.payment.price')"
@@ -120,11 +175,48 @@
           :label="t('commerce.recharge.creditEntry')"
           :value="order.order.credit_entry_id"
           mono
+          copyable
         />
         <field-value
           v-if="order.credit_failure_code"
           :label="t('commerce.recharge.failure')"
           :value="failure(order.credit_failure_code)"
+        />
+      </detail-section>
+      <detail-section
+        v-if="hasPromoApplied(order.order)"
+        :title="t('commerce.promo.checkout.promoSnapshotSection')"
+        :columns="2"
+      >
+        <field-value
+          v-if="order.order.promo_code"
+          :label="t('commerce.promo.checkout.promoCodeSnapshotLabel')"
+          :value="order.order.promo_code"
+          mono
+          copyable
+        />
+        <field-value
+          :label="t('commerce.promo.checkout.originalAmountLabel')"
+          :value="formatRechargeMoney(order.order.original_amount_fen)"
+          mono
+        />
+        <field-value
+          :label="t('commerce.promo.checkout.discountAmountLabel')"
+          :value="
+            hasPromoDiscount(order.order)
+              ? `-${formatRechargeMoney(order.order.discount_amount_fen)}`
+              : formatRechargeMoney('0')
+          "
+          mono
+        />
+        <field-value
+          :label="t('commerce.promo.checkout.promoBonusLabel')"
+          :value="
+            hasPromoBonusPoints(order.order)
+              ? `+${formatPoints(order.order.promo_bonus_points)} ${t('commerce.common.pointsUnit')}`
+              : '0'
+          "
+          mono
         />
       </detail-section>
       <detail-section
@@ -137,32 +229,60 @@
           :label="t('commerce.recharge.refundNo')"
           :value="refund.merchant_refund_no"
           mono
+          copyable
         />
         <field-value
           :label="t('commerce.recharge.channelRefundNo')"
           :value="refund.channel_refund_no"
           mono
+          copyable
         />
         <field-value
           :label="t('common.status')"
-          :value="t(`commerce.recharge.status.refund-${refund.state}`)"
+          :value="t(refundStateLabelKey(refund.state))"
         />
         <field-value
           :label="t('commerce.recharge.heldPoints')"
           :value="formatPoints(refund.held_points)"
           mono
         />
-        <field-value :label="t('commerce.recharge.holdEntry')" :value="refund.hold_entry_id" mono />
+        <field-value
+          :label="t('commerce.recharge.holdEntry')"
+          :value="refund.hold_entry_id"
+          mono
+          copyable
+        />
         <field-value
           :label="t('commerce.recharge.releaseEntry')"
           :value="refund.release_entry_id"
           mono
+          copyable
         />
         <field-value :label="t('commerce.recharge.reason')" :value="refund.reason" />
         <field-value
           v-if="refund.failure_code"
           :label="t('commerce.recharge.failure')"
           :value="failure(refund.failure_code)"
+        />
+        <field-value
+          v-if="refund.manual_resolved_by"
+          :label="t('commerce.recharge.review.manualResolvedByLabel')"
+          :value="refund.manual_resolved_by"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="refund.manual_resolved_at"
+          :label="t('commerce.recharge.review.manualResolvedAtLabel')"
+          :value="formatDateTime(refund.manual_resolved_at)"
+          mono
+        />
+        <field-value
+          v-if="refund.manual_resolution_note"
+          :label="t('commerce.recharge.review.manualResolutionNoteLabel')"
+          :value="refund.manual_resolution_note"
+          multiline
+          span="full"
         />
       </detail-section>
     </template>
@@ -171,13 +291,13 @@
         t('common.refresh')
       }}</el-button>
       <el-tooltip
-        v-if="showRefundAction && isEpayOrder"
-        :content="t('commerce.recharge.epayRefundUnsupported')"
+        v-if="showRefundAction && isRefundBlocked"
+        :content="refundBlockMessage"
         placement="top"
       >
         <span class="recharge-orders__disabled-action">
           <el-button type="danger" disabled>
-            {{ t('commerce.recharge.refund') }}
+            {{ t(reviewRefund ? 'commerce.recharge.retryRefund' : 'commerce.recharge.refund') }}
           </el-button>
         </span>
       </el-tooltip>
@@ -191,6 +311,7 @@
     v-model="refundOpen"
     :title="t(reviewRefund ? 'commerce.recharge.retryRefund' : 'commerce.recharge.refund')"
     :submitting="saving"
+    :dirty="Boolean(draft.reason.trim()) && !draft.request_id && !saving"
     size="sm"
     destroy-on-close
   >
@@ -218,8 +339,8 @@
         />
       </el-form-item>
     </el-form>
-    <template #footer="{ cancel }">
-      <el-button :disabled="saving" @click="cancel">{{ t('common.cancel') }}</el-button>
+    <template #footer="{ close }">
+      <el-button :disabled="saving" @click="close">{{ t('common.cancel') }}</el-button>
       <el-button type="danger" :loading="saving" :disabled="saving" @click="submitRefund">
         {{ t('commerce.recharge.confirmRefund') }}
       </el-button>
@@ -243,18 +364,27 @@ import {
 } from '@/api/commerce/payment';
 import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
+import type { StatusTone } from '@/types/primitives';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
-import { formatRechargeMoney, rechargeStatus } from '../rechargePresentation';
+import { hasPromoApplied, hasPromoBonusPoints, hasPromoDiscount } from '../promoPresentation';
+import {
+  formatRechargeMoney,
+  rechargeStatus,
+  refundStateLabelKey,
+} from '../rechargePresentation';
 import { formatDateTime, formatPoints } from '../selfServicePresentation';
 
 const emit = defineEmits<{
@@ -283,6 +413,23 @@ const resetSearch = () => {
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
 const status = (row: RechargeOrder) => t(`commerce.recharge.status.${rechargeStatus(row)}`);
+const statusTagType = (row: RechargeOrder): StatusTone => {
+  const key = rechargeStatus(row);
+  if (key === 'credited') return 'success';
+  if (key === 'creditPending') return 'primary';
+  if (key === 'paymentPending') return 'warning';
+  if (key === 'refund-FAILED' || key === 'refund-REJECTED') return 'danger';
+  if (
+    key === 'checking' ||
+    key === 'closed' ||
+    key === 'refund-SUCCEEDED' ||
+    key === 'refund-CANCELLED'
+  ) {
+    return 'info';
+  }
+  return 'warning';
+};
+const getOrderActions = () => [{ key: 'view', label: t('commerce.orders.viewDetails') }];
 const failure = (code: string) =>
   te(`commerce.recharge.failureName.${code}`) ? t(`commerce.recharge.failureName.${code}`) : code;
 
@@ -302,7 +449,20 @@ const openOrder = (id: string) => {
 const reviewRefund = computed(() =>
   order.value?.refunds.find(refund => refund.state === 'NEEDS_REVIEW')
 );
-const isEpayOrder = computed(() => order.value?.channel === 'EPAY');
+const refundBlockReason = computed(() => {
+  const current = order.value;
+  if (!current) return '';
+  if (current.refund_block_reason) return current.refund_block_reason;
+  if (current.merchant_allow_refund === false) return 'MERCHANT_DISABLED';
+  return '';
+});
+const isRefundBlocked = computed(() => Boolean(refundBlockReason.value));
+const refundBlockMessage = computed(() => {
+  const code = refundBlockReason.value;
+  if (!code) return '';
+  const key = `commerce.recharge.blockReason.${code}`;
+  return te(key) ? t(key) : t('commerce.recharge.blockReason.MERCHANT_DISABLED');
+});
 const showRefundAction = computed(
   () =>
     canRefund.value &&
@@ -311,7 +471,7 @@ const showRefundAction = computed(
       (order.value.refunds.every(refund => refund.state === 'FAILED') &&
         ['PENDING', 'CREDITED'].includes(order.value.order.credit_state)))
 );
-const canSubmitRefund = computed(() => showRefundAction.value && !isEpayOrder.value);
+const canSubmitRefund = computed(() => showRefundAction.value && !isRefundBlocked.value);
 
 const refundOpen = ref(false);
 const form = ref<FormInstance>();
@@ -419,5 +579,33 @@ onMounted(load);
 <style scoped>
 .recharge-orders__disabled-action {
   display: inline-flex;
+}
+
+.recharge-orders__cell {
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.recharge-orders__promo-tag {
+  width: fit-content;
+}
+
+.recharge-orders__sub {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+}
+
+.recharge-orders__strike {
+  color: var(--saber-text-tertiary);
+  text-decoration: line-through;
+}
+
+.recharge-orders__promo-delta {
+  color: var(--el-color-success);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
 }
 </style>

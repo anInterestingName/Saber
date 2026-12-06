@@ -1,48 +1,56 @@
 <template>
-  <page-container layout="workspace">
-    <basic-container class="region-page">
-      <div class="region-toolbar">
-        <el-button
-          v-if="canAdd"
-          type="primary"
-          :icon="Plus"
-          :disabled="operationLocked"
-          @click="openAddChild"
-        >
-          {{ t('base.region.addChild') }}
-        </el-button>
-        <el-button
-          v-if="canDelete"
-          type="danger"
-          plain
-          :icon="Delete"
-          :loading="deleting"
-          :disabled="submitting"
-          @click="handleDelete"
-        >
-          {{ t('common.delete') }}
-        </el-button>
-        <el-button v-if="canDebug" :icon="VideoPlay" :disabled="operationLocked" @click="openDebug">
-          {{ t('base.region.debug') }}
-        </el-button>
-        <el-tooltip :content="t('base.region.reloadTree')" placement="top">
-          <el-button
-            circle
-            :icon="Refresh"
-            :loading="rootLoading"
-            :disabled="operationLocked"
-            :aria-label="t('base.region.reloadTree')"
-            @click="rebuildTree"
-          />
-        </el-tooltip>
-      </div>
+  <page-container
+    layout="workspace"
+    :title="t('base.region.pageTitle')"
+    :description="t('base.region.pageDescription')"
+    :show-breadcrumb="false"
+  >
+    <template #actions>
+      <el-button
+        v-if="canAdd"
+        type="primary"
+        :icon="Plus"
+        :disabled="operationLocked || !hasEditableSelection"
+        @click="openAddChild"
+      >
+        {{ t('base.region.addChild') }}
+      </el-button>
+      <el-button
+        v-if="canDelete"
+        type="danger"
+        plain
+        :icon="Delete"
+        :loading="deleting"
+        :disabled="operationLocked || !hasEditableSelection"
+        @click="handleDelete"
+      >
+        {{ t('common.delete') }}
+      </el-button>
+      <el-button v-if="canDebug" :icon="VideoPlay" :disabled="operationLocked" @click="openDebug">
+        {{ t('base.region.debug') }}
+      </el-button>
+    </template>
 
+    <div class="region-page">
       <div class="region-layout">
-        <section class="region-tree-panel" :aria-label="t('base.region.treeAriaLabel')">
-          <h2 class="region-section-title">{{ t('base.region.treeTitle') }}</h2>
+        <section class="region-card region-tree-panel" :aria-label="t('base.region.treeAriaLabel')">
+          <header class="region-card__header">
+            <h3 class="region-card__title">{{ t('base.region.treeTitle') }}</h3>
+            <el-tooltip :content="t('base.region.reloadTree')" placement="top">
+              <el-button
+                circle
+                :icon="Refresh"
+                :loading="rootLoading"
+                :disabled="operationLocked"
+                :aria-label="t('base.region.reloadTree')"
+                @click="handleReloadTree"
+              />
+            </el-tooltip>
+          </header>
+
           <el-alert
             v-if="rootFailed"
-            class="region-tree-alert"
+            class="region-alert"
             :title="t('base.region.treeLoadFailed')"
             type="error"
             :closable="false"
@@ -54,6 +62,7 @@
               </el-button>
             </template>
           </el-alert>
+
           <div v-loading="rootLoading" class="region-tree-scroll">
             <el-tree
               v-if="!rootFailed"
@@ -69,6 +78,7 @@
               <template #default="{ data }">
                 <span class="region-tree-node">
                   <span class="region-tree-node__label">{{ data.title || data.name }}</span>
+                  <span class="region-tree-node__code saber-mono">{{ data.id }}</span>
                   <el-tooltip
                     v-if="failedNodeCodes.has(String(data.id))"
                     :content="t('base.region.reloadChildren')"
@@ -89,15 +99,15 @@
           </div>
         </section>
 
-        <section class="region-form-panel" :aria-label="t('base.region.formAriaLabel')">
-          <div class="region-form-header">
-            <h2 class="region-section-title">{{ t('base.region.formTitle') }}</h2>
-            <el-tag :type="modeTagType" effect="plain">{{ modeLabel }}</el-tag>
-          </div>
+        <section class="region-card region-form-panel" :aria-label="t('base.region.formAriaLabel')">
+          <header class="region-card__header">
+            <h3 class="region-card__title">{{ t('base.region.formTitle') }}</h3>
+            <status-tag :tone="modeTone" :label="modeLabel" />
+          </header>
 
           <el-alert
             v-if="mode === 'idle'"
-            class="region-form-alert"
+            class="region-alert"
             :title="t('base.region.selectPrompt')"
             type="info"
             :closable="false"
@@ -105,7 +115,7 @@
           />
           <el-alert
             v-else-if="mode === 'error'"
-            class="region-form-alert"
+            class="region-alert"
             :title="t('base.region.detailLoadFailed')"
             type="error"
             :closable="false"
@@ -119,12 +129,41 @@
           </el-alert>
           <el-alert
             v-if="dictionaryFailed"
-            class="region-form-alert"
+            class="region-alert"
             :title="t('base.region.levelLoadFailed')"
             type="error"
             :closable="false"
             show-icon
           />
+
+          <detail-section
+            v-if="mode === 'edit' || mode === 'add-child'"
+            class="region-context-summary"
+            variant="bordered"
+            :columns="2"
+            :divided="false"
+          >
+            <field-value
+              :label="t('base.region.parentCode')"
+              :value="form.parentCode"
+              mono
+              copyable
+            />
+            <field-value :label="t('base.region.parentName')" :value="form.parentName" />
+            <field-value
+              :label="t('base.region.fullCode')"
+              :value="mode === 'add-child' ? codePreview : form.code"
+              mono
+              copyable
+            />
+            <field-value
+              v-if="mode === 'edit'"
+              :label="t('base.region.subCode')"
+              :value="form.subCode"
+              mono
+              copyable
+            />
+          </detail-section>
 
           <el-form
             ref="formRef"
@@ -134,59 +173,54 @@
             :disabled="formDisabled"
             label-width="auto"
           >
-            <el-form-item :label="t('base.region.parentCode')">
-              <el-input :model-value="form.parentCode" readonly />
-            </el-form-item>
-            <el-form-item :label="t('base.region.parentName')">
-              <el-input :model-value="form.parentName" readonly />
-            </el-form-item>
-            <el-form-item
-              v-if="mode === 'add-child'"
-              :label="t('base.region.subCode')"
-              prop="subCode"
-            >
-              <el-input v-model="form.subCode" maxlength="12">
-                <template v-if="codePrefix" #prepend>{{ codePrefix }}</template>
-              </el-input>
-            </el-form-item>
-            <el-form-item :label="t('base.region.fullCode')">
-              <el-input :model-value="mode === 'add-child' ? codePreview : form.code" readonly />
-            </el-form-item>
-            <el-form-item v-if="mode === 'edit'" :label="t('base.region.subCode')">
-              <el-input :model-value="form.subCode" readonly />
-            </el-form-item>
-            <el-form-item :label="t('base.region.name')" prop="name">
-              <el-input v-model="form.name" maxlength="32" show-word-limit />
-            </el-form-item>
-            <el-form-item :label="t('base.region.level')" prop="level">
-              <dict-select
-                :model-value="form.level"
-                code="region"
-                value-type="number"
-                :placeholder="t('base.region.levelPlaceholder')"
-                @update:model-value="handleLevelChange"
-                @load-error="dictionaryFailed = true"
-                @load-success="dictionaryFailed = false"
-              />
-            </el-form-item>
-            <el-form-item :label="t('base.region.sort')" prop="sort">
-              <el-input-number v-model="form.sort" :min="0" controls-position="right" />
-            </el-form-item>
-            <el-form-item :label="t('base.region.remark')" prop="remark">
-              <el-input
-                v-model="form.remark"
-                type="textarea"
-                :rows="5"
-                maxlength="255"
-                show-word-limit
-              />
-            </el-form-item>
+            <form-section :columns="2" :divided="false">
+              <el-form-item
+                v-if="mode === 'add-child'"
+                class="region-form-span-full"
+                :label="t('base.region.subCode')"
+                prop="subCode"
+              >
+                <el-input v-model="form.subCode" class="saber-mono" maxlength="12">
+                  <template v-if="codePrefix" #prepend>{{ codePrefix }}</template>
+                </el-input>
+              </el-form-item>
+              <el-form-item :label="t('base.region.name')" prop="name">
+                <el-input v-model="form.name" maxlength="32" show-word-limit />
+              </el-form-item>
+              <el-form-item :label="t('base.region.level')" prop="level">
+                <dict-select
+                  :model-value="form.level"
+                  code="region"
+                  value-type="number"
+                  :placeholder="t('base.region.levelPlaceholder')"
+                  @update:model-value="handleLevelChange"
+                  @load-error="dictionaryFailed = true"
+                  @load-success="dictionaryFailed = false"
+                />
+              </el-form-item>
+              <el-form-item :label="t('base.region.sort')" prop="sort">
+                <el-input-number v-model="form.sort" :min="0" controls-position="right" />
+              </el-form-item>
+              <el-form-item
+                class="region-form-span-full"
+                :label="t('base.region.remark')"
+                prop="remark"
+              >
+                <el-input
+                  v-model="form.remark"
+                  type="textarea"
+                  :rows="4"
+                  maxlength="255"
+                  show-word-limit
+                />
+              </el-form-item>
+            </form-section>
           </el-form>
 
           <div v-if="mode === 'edit' || mode === 'add-child'" class="region-form-actions">
-            <el-button :disabled="operationLocked" @click="handleCancel">{{
-              t('common.cancel')
-            }}</el-button>
+            <el-button :disabled="operationLocked" @click="handleCancel">
+              {{ t('common.cancel') }}
+            </el-button>
             <el-button
               type="primary"
               :loading="submitting"
@@ -201,7 +235,6 @@
 
       <app-dialog
         v-model="debugVisible"
-        class="region-debug-dialog"
         :title="t('base.region.debugTitle')"
         size="sm"
         destroy-on-close
@@ -297,16 +330,37 @@
             </el-select>
           </el-form-item>
         </el-form>
-        <template #footer="{ cancel }">
-          <el-button @click="cancel">{{ t('common.close') }}</el-button>
+
+        <detail-section
+          :title="t('base.region.debugResultTitle')"
+          variant="bordered"
+          :columns="1"
+          :divided="true"
+        >
+          <field-value
+            :label="t('base.region.debugSelectedCode')"
+            :value="debugSelectedCode"
+            mono
+            copyable
+          />
+          <field-value
+            :label="t('base.region.debugSelectedPath')"
+            :value="debugSelectedPath"
+            copyable
+          />
+        </detail-section>
+
+        <template #footer="{ close }">
+          <el-button @click="close">{{ t('common.close') }}</el-button>
         </template>
       </app-dialog>
-    </basic-container>
+    </div>
   </page-container>
 </template>
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue';
+import { onBeforeRouteLeave } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh, VideoPlay } from '@element-plus/icons-vue';
 import {
@@ -321,12 +375,18 @@ import {
 import { storeToRefs } from 'pinia';
 import DictSelect from '@/components/dict-select/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { getDetail, getLazyTree, getRegionOptions, remove, submit } from '@/api/base/region';
 import { hasActionPermission } from '@/utils/permission';
 import { useUserStore } from '@/store/user';
 import type { DictionaryValue } from '@/types/option';
+import type { StatusTone } from '@/types/primitives';
 import type { TreeNode } from '@/types/tree';
 
 interface RegionTreeNode extends TreeNode {
@@ -412,6 +472,10 @@ const submitting = ref(false);
 const deleting = ref(false);
 const dictionaryFailed = ref(false);
 
+const { dirty: formDirty, markClean } = useFormDirty(form, {
+  enabled: () => mode.value === 'edit' || mode.value === 'add-child',
+});
+
 const treeProps = {
   label: 'title',
   children: 'children',
@@ -424,6 +488,12 @@ const detail = useRemoteDetail<RegionEntity, string>(async code => {
 });
 const { loading: detailLoading } = detail;
 const operationLocked = computed(() => submitting.value || deleting.value);
+const hasEditableSelection = computed(
+  () =>
+    mode.value === 'edit' &&
+    Boolean(detail.data.value) &&
+    detail.data.value?.code === selectedCode.value
+);
 const formLoading = computed(() => mode.value === 'loading' || detailLoading.value);
 const formDisabled = computed(
   () =>
@@ -446,10 +516,10 @@ const modeLabel = computed(() => {
   };
   return labels[mode.value];
 });
-const modeTagType = computed(() => {
+const modeTone = computed<StatusTone>(() => {
   if (mode.value === 'error') return 'danger';
   if (mode.value === 'edit' || mode.value === 'add-child') return 'primary';
-  return 'info';
+  return 'neutral';
 });
 
 const validateSubCode: FormItemRule['validator'] = (_rule, value, callback) => {
@@ -475,6 +545,20 @@ const formRules = computed<FormRules>(() => ({
   level: [{ required: true, message: t('base.region.levelRequired'), trigger: 'change' }],
   sort: [{ required: true, message: t('base.region.sortRequired'), trigger: 'change' }],
 }));
+
+const confirmDiscardDirty = async () => {
+  if (!formDirty.value) return true;
+  try {
+    await ElMessageBox.confirm(t('common.overlayGuard.message'), t('common.overlayGuard.title'), {
+      confirmButtonText: t('common.overlayGuard.confirm'),
+      cancelButtonText: t('common.overlayGuard.cancel'),
+      type: 'warning',
+    });
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 const replaceSetValue = (target: typeof failedNodeCodes, value: string, add: boolean) => {
   const next = new Set(target.value);
@@ -517,20 +601,36 @@ const loadTreeNode: LoadFunction = async (node, resolve) => {
   }
 };
 
+const refreshParentChildren = async (parentCode: string) => {
+  if (!parentCode || parentCode === ROOT_CODE) return;
+  const currentTreeVersion = treeVersion.value;
+  try {
+    const response = await getLazyTree<RegionTreeNode>(parentCode);
+    if (currentTreeVersion !== treeVersion.value) return;
+    const rows = normalizeTreeRows(response.data.data);
+    const parentNode = treeRef.value?.getNode(parentCode);
+    if (parentNode) {
+      parentNode.isLeaf = rows.length === 0;
+      parentNode.loaded = true;
+    }
+    treeRef.value?.updateKeyChildren(parentCode, rows);
+    if (parentNode && rows.length > 0 && !parentNode.expanded) {
+      parentNode.expand();
+    }
+    replaceSetValue(failedNodeCodes, parentCode, false);
+  } catch {
+    if (currentTreeVersion === treeVersion.value) {
+      replaceSetValue(failedNodeCodes, parentCode, true);
+    }
+  }
+};
+
 const retryChildren = async (row: RegionTreeNode) => {
   const code = String(row.id);
   if (retryingNodeCodes.value.has(code)) return;
-  const currentTreeVersion = treeVersion.value;
   replaceSetValue(retryingNodeCodes, code, true);
   try {
-    const response = await getLazyTree<RegionTreeNode>(code);
-    if (currentTreeVersion !== treeVersion.value) return;
-    treeRef.value?.updateKeyChildren(code, normalizeTreeRows(response.data.data));
-    replaceSetValue(failedNodeCodes, code, false);
-  } catch {
-    if (currentTreeVersion === treeVersion.value) {
-      replaceSetValue(failedNodeCodes, code, true);
-    }
+    await refreshParentChildren(code);
   } finally {
     replaceSetValue(retryingNodeCodes, code, false);
   }
@@ -552,6 +652,7 @@ const loadRegionDetail = async (code: string) => {
   selectedCode.value = code;
   parentContext.value = undefined;
   form.value = createInitialForm();
+  markClean();
   dictionaryFailed.value = false;
   mode.value = 'loading';
   const entity = await detail.load(code);
@@ -562,26 +663,34 @@ const loadRegionDetail = async (code: string) => {
   }
   form.value = toEditForm(entity);
   mode.value = 'edit';
+  markClean();
   await nextTick();
   formRef.value?.clearValidate();
 };
 
-const handleNodeClick = (row: RegionTreeNode) => {
+const handleNodeClick = async (row: RegionTreeNode) => {
   if (operationLocked.value) return;
-  void loadRegionDetail(String(row.id));
+  const nextCode = String(row.id);
+  if (nextCode === selectedCode.value && mode.value === 'edit') return;
+  if (!(await confirmDiscardDirty())) {
+    treeRef.value?.setCurrentKey(selectedCode.value || undefined);
+    return;
+  }
+  await loadRegionDetail(nextCode);
 };
 
 const retryDetail = () => {
   if (selectedCode.value) void loadRegionDetail(selectedCode.value);
 };
 
-const openAddChild = () => {
-  if (!canAdd.value) return;
+const openAddChild = async () => {
+  if (!canAdd.value || operationLocked.value) return;
   const current = detail.data.value;
   if (mode.value !== 'edit' || !current || current.code !== selectedCode.value) {
     ElMessage.warning(t('base.region.selectFirst'));
     return;
   }
+  if (!(await confirmDiscardDirty())) return;
   parentContext.value = {
     code: current.code,
     name: current.name,
@@ -594,8 +703,9 @@ const openAddChild = () => {
     level: Math.min(current.level + 1, 5),
   };
   mode.value = 'add-child';
+  markClean();
   dictionaryFailed.value = false;
-  nextTick(() => formRef.value?.clearValidate());
+  await nextTick(() => formRef.value?.clearValidate());
 };
 
 const handleCancel = () => {
@@ -607,6 +717,7 @@ const handleCancel = () => {
   }
   if (mode.value === 'edit' && detail.data.value) {
     form.value = toEditForm(detail.data.value);
+    markClean();
     dictionaryFailed.value = false;
     nextTick(() => formRef.value?.clearValidate());
   }
@@ -626,6 +737,7 @@ const clearSelectionAndForm = () => {
   selectedCode.value = '';
   parentContext.value = undefined;
   form.value = createInitialForm();
+  markClean();
   dictionaryFailed.value = false;
   mode.value = 'idle';
   formRef.value?.clearValidate();
@@ -640,6 +752,12 @@ const rebuildTree = () => {
   clearSelectionAndForm();
 };
 
+const handleReloadTree = async () => {
+  if (operationLocked.value) return;
+  if (!(await confirmDiscardDirty())) return;
+  rebuildTree();
+};
+
 const handleSubmit = async () => {
   if (!formRef.value || submitting.value || deleting.value || dictionaryFailed.value) return;
   if (mode.value !== 'edit' && mode.value !== 'add-child') return;
@@ -647,9 +765,10 @@ const handleSubmit = async () => {
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid) return;
 
+  const isAddChild = mode.value === 'add-child';
   let code = '';
   let parentCode = '';
-  if (mode.value === 'add-child') {
+  if (isAddChild) {
     if (!parentContext.value || parentContext.value.code !== selectedCode.value) return;
     code = codePreview.value;
     parentCode = parentContext.value.code;
@@ -662,7 +781,7 @@ const handleSubmit = async () => {
   if (!code || code.length > MAX_CODE_LENGTH || form.value.level === undefined) return;
 
   const payload = {
-    ...(mode.value === 'edit' ? detail.data.value : {}),
+    ...(!isAddChild ? detail.data.value : {}),
     code,
     parentCode,
     name: form.value.name ?? '',
@@ -674,8 +793,34 @@ const handleSubmit = async () => {
   try {
     await submit(payload);
     ElMessage.success(t('common.operationSuccess'));
+    markClean();
     submitting.value = false;
-    rebuildTree();
+
+    if (parentCode === ROOT_CODE) {
+      const node = treeRef.value?.getNode(code);
+      if (node) {
+        node.data.name = payload.name;
+        node.data.title = payload.name;
+      }
+      await loadRegionDetail(code);
+    } else if (isAddChild) {
+      await refreshParentChildren(parentCode);
+      await nextTick();
+      treeRef.value?.setCurrentKey(code);
+      await loadRegionDetail(code);
+    } else {
+      const currentNode = treeRef.value?.getNode(code);
+      const hadExpandedChildren = Boolean(currentNode?.expanded);
+      if (hadExpandedChildren && currentNode) {
+        currentNode.data.name = payload.name;
+        currentNode.data.title = payload.name;
+      } else {
+        await refreshParentChildren(parentCode);
+        await nextTick();
+        treeRef.value?.setCurrentKey(code);
+      }
+      await loadRegionDetail(code);
+    }
   } catch {
     // Axios 已处理接口错误，保留当前树和表单供重试。
   } finally {
@@ -691,6 +836,7 @@ const handleDelete = async () => {
     return;
   }
   const code = current.code;
+  const parentCode = current.parentCode;
   try {
     await ElMessageBox.confirm(t('base.region.deleteConfirm', { name: current.name }), {
       confirmButtonText: t('common.confirm'),
@@ -709,7 +855,13 @@ const handleDelete = async () => {
     await remove(code);
     ElMessage.success(t('common.operationSuccess'));
     deleting.value = false;
-    rebuildTree();
+    clearSelectionAndForm();
+    if (parentCode === ROOT_CODE) {
+      const targetNode = treeRef.value?.getNode(code);
+      if (targetNode) treeRef.value?.remove(targetNode);
+    } else {
+      await refreshParentChildren(parentCode);
+    }
   } catch {
     // 用户取消或接口失败时保留当前选择和表单。
   } finally {
@@ -730,6 +882,21 @@ const cityState = useRemoteOptions<RegionOption, [string]>(async code => {
 const districtState = useRemoteOptions<RegionOption, [string]>(async code => {
   const response = await getRegionOptions<RegionOption>(code);
   return response.data.data;
+});
+
+const debugSelectedCode = computed(
+  () => debugForm.value.district || debugForm.value.city || debugForm.value.province
+);
+
+const debugSelectedPath = computed(() => {
+  const parts: string[] = [];
+  const p = provinceState.options.value.find(item => item.code === debugForm.value.province);
+  if (p) parts.push(p.name);
+  const c = cityState.options.value.find(item => item.code === debugForm.value.city);
+  if (c) parts.push(c.name);
+  const d = districtState.options.value.find(item => item.code === debugForm.value.district);
+  if (d) parts.push(d.name);
+  return parts.length ? parts.join(' / ') : undefined;
 });
 
 const clearDebugState = () => {
@@ -760,6 +927,8 @@ const handleCityChange = (code?: string) => {
   if (code) void districtState.load(code);
 };
 
+onBeforeRouteLeave(async () => confirmDiscardDirty());
+
 onBeforeUnmount(() => {
   treeVersion.value += 1;
   detail.clear();
@@ -770,76 +939,53 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .region-page {
   min-width: 0;
-
-  :deep(.basic-container__card) {
-    border: 0;
-    border-radius: var(--saber-radius-control);
-    box-shadow: none;
-    background: var(--saber-surface);
-  }
-}
-
-.region-toolbar {
-  display: flex;
-  min-height: 32px;
-  margin-bottom: var(--saber-space-4);
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2);
-
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
 }
 
 .region-layout {
   display: grid;
   min-width: 0;
-  border-top: 1px solid var(--saber-border);
-  grid-template-columns: minmax(260px, 32%) minmax(0, 1fr);
+  grid-template-columns: minmax(280px, 34%) minmax(0, 1fr);
+  gap: var(--saber-space-4);
+  align-items: start;
 }
 
-.region-tree-panel,
-.region-form-panel {
+.region-card {
   min-width: 0;
-  padding-top: var(--saber-space-4);
+  padding: var(--saber-space-5) var(--saber-space-6);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface, var(--el-border-radius-base));
+  background: var(--saber-surface);
 }
 
-.region-tree-panel {
-  padding-right: var(--saber-space-5);
-  border-right: 1px solid var(--saber-border);
-}
-
-.region-form-panel {
-  padding-left: var(--saber-space-6);
-}
-
-.region-section-title {
-  margin: 0;
-  color: var(--saber-text-primary);
-  font-size: 16px;
-  font-weight: 600;
-  line-height: 32px;
-  letter-spacing: 0;
-}
-
-.region-form-header {
+.region-card__header {
   display: flex;
+  min-height: var(--saber-control-height);
   margin-bottom: var(--saber-space-4);
   align-items: center;
   justify-content: space-between;
   gap: var(--saber-space-3);
 }
 
-.region-tree-alert,
-.region-form-alert {
+.region-card__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-lg);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+  letter-spacing: 0;
+}
+
+.region-alert {
   margin-bottom: var(--saber-space-4);
 }
 
+.region-context-summary {
+  margin-bottom: var(--saber-space-5);
+}
+
 .region-tree-scroll {
-  min-height: 240px;
-  max-height: min(680px, calc(100vh - 220px));
-  margin-top: var(--saber-space-3);
+  min-height: 260px;
+  max-height: min(680px, calc(100vh - 240px));
   overflow: auto;
 }
 
@@ -856,12 +1002,22 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+.region-tree-node__code {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
 .region-tree-node__retry {
   flex: 0 0 auto;
 }
 
+.region-form-span-full {
+  grid-column: 1 / -1;
+}
+
 .region-form-actions {
   display: flex;
+  margin-top: var(--saber-space-5);
   justify-content: flex-end;
   gap: var(--saber-space-2);
 
@@ -875,24 +1031,19 @@ onBeforeUnmount(() => {
   width: 100%;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 1024px) {
   .region-layout {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .region-tree-panel {
-    padding-right: 0;
-    padding-bottom: var(--saber-space-5);
-    border-right: 0;
-    border-bottom: 1px solid var(--saber-border);
-  }
-
-  .region-form-panel {
-    padding-left: 0;
-  }
-
   .region-tree-scroll {
     max-height: 360px;
+  }
+}
+
+@media (max-width: 767px) {
+  .region-card {
+    padding: var(--saber-space-4);
   }
 }
 </style>

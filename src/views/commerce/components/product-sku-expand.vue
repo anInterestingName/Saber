@@ -38,8 +38,8 @@
           <div class="sku-cell">
             <span class="sku-cell__name">{{ sku.name }}</span>
             <div class="sku-cell__sub saber-mono">
-              <commerce-id-chip :value="sku.code" />
-              <commerce-id-chip :value="sku.id" shorten />
+              <copy-chip :value="sku.code" size="small" />
+              <copy-chip :value="sku.id" size="small" truncate />
             </div>
           </div>
         </template>
@@ -101,7 +101,7 @@
               >
                 {{ sku.product_asset_name }}
               </span>
-              <commerce-id-chip :value="sku.product_asset_id" shorten />
+              <copy-chip :value="sku.product_asset_id" size="small" truncate />
             </template>
             <template v-else>
               <el-tag type="warning" size="small" effect="light">
@@ -150,7 +150,7 @@
               {{ sku.status === 1 ? t('common.enabled') : t('common.disabled') }}
             </span>
           </div>
-          <commerce-status-tag
+          <status-tag
             v-else
             :type="sku.status === 1 ? 'success' : 'info'"
             :label="sku.status === 1 ? t('common.enabled') : t('common.disabled')"
@@ -192,12 +192,12 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import type { Product, Sku } from '@/api/commerce/catalog';
+import CopyChip from '@/components/copy-chip/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { DefaultLowStockThreshold } from '../catalogPresentation';
 import { entitlementItems } from '../entitlementPresentation';
 import { formatPoints } from '../selfServicePresentation';
-import CommerceIdChip from './commerce-id-chip.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
 import ProductInlinePrice from './product-inline-price.vue';
 
 withDefaults(

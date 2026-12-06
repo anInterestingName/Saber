@@ -6,15 +6,15 @@
 | --- | --- |
 | 需求名称 | Commerce 充值优惠码与营销活动 |
 | 需求编号 | REQ-2026-041 |
-| 文档版本 | 0.1 |
+| 文档版本 | 0.2 |
 | 所属模块 | Commerce、System、Gateway、Saber |
 | 目标版本/迭代 | 单轨道充值营销一期（BE-01～BE-05、FE-01～FE-05） |
-| 文档状态 | 待评审 |
+| 文档状态 | 开发中 |
 | 产品负责人 | Antigravity |
 | 技术负责人 | Antigravity |
 | 创建日期 | 2026-12-05 |
 | 最后更新日期 | 2026-12-05 |
-| 关联事项 | [需求索引](../requirements-index.md) · [数据库设计](../database/DB-REQ-2026-041-commerce-recharge-promo.md) · [详细设计](../design/DESIGN-REQ-2026-041-commerce-recharge-promo.md) · [后端规划与工单](../../../go-blade/.scratch/commerce-recharge-promo/plan.md) |
+| 关联事项 | [需求索引](../requirements-index.md) · [数据库设计](../database/DB-REQ-2026-041-commerce-recharge-promo.md) · [详细设计](../design/DESIGN-REQ-2026-041-commerce-recharge-promo.md) · [测试文档](../test/TEST-REQ-2026-041-commerce-recharge-promo.md) |
 
 ---
 
@@ -282,6 +282,14 @@ flowchart TD
 | `FE-04` | 买家端收银台用码试算、托底提示、主动取消释放与双端订单优惠快照展示 |
 | `FE-05` | 全端门禁验证、三主题三视口检查、编写 `TEST-REQ-2026-041` 与文档收口 |
 
+### 9.4 当前实现与验证状态
+
+- **已实现范围**：`go-blade`（`feat/commerce-recharge-promo`：`BE-01`–`BE-05`）与 `Saber`（`feat/commerce-recharge-promo`：`FE-01`–`FE-05`）全部功能代码、契约生成、单元测试、PostgreSQL 集成测试与正式手工测试文档 [TEST-REQ-2026-041](../test/TEST-REQ-2026-041-commerce-recharge-promo.md) 已完成。
+- **实现对齐补充**：
+  - 受管总开关 `commerce.promo.recharge_enabled` 在网关提供专属路由 `GET /blade-commerce/promo/settings/list`（`commerce:promo:view`）与 `POST /blade-commerce/promo/settings/item`（`commerce:promo:edit`），与通用商城设置 `commerce:settings:*` 严格权限隔离。
+  - 前端 `rechargeStatus` 修正 `payment_state === 'CLOSED'` 优先于 `credit_state === 'CANCELLED'`，确保买家主动取消或关单产生的 `CLOSED/CANCELLED` 订单正确展示为「已关闭」而非「已退款」。
+- **自动化验证与待验收项**：双仓静态检查、单测、构建及 PostgreSQL 18.7 集成测试均已通过（详见 [TEST-REQ-2026-041](../test/TEST-REQ-2026-041-commerce-recharge-promo.md)）；11 项联调环境手工验收用例（`TC-001`–`TC-011`）待用户在目标环境执行通过后再将本需求置为「已验收」。
+
 ---
 
 ## 10. 评审与变更
@@ -305,3 +313,4 @@ flowchart TD
 | 日期 | 版本 | 变更内容 | 原因 | 影响范围 | 修改人 |
 | --- | --- | --- | --- | --- | --- |
 | 2026-12-05 | 0.1 | 初稿：完成充值优惠码需求定义与 10 项工单拆解 | 立项规划单轨道充值营销活动 | Commerce、System、Gateway、Saber | Antigravity |
+| 2026-12-05 | 0.2 | 状态更新为「开发中」，关联 `TEST-REQ-2026-041`，补充实现对齐与工程验证状态 | 完成 `BE-01`–`BE-05` 与 `FE-01`–`FE-05` 开发与自动化门禁，进入待人工验收阶段 | Commerce、System、Gateway、Saber | Antigravity |

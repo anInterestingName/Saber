@@ -1,7 +1,7 @@
 <template>
   <div class="nav-user-actions" :class="`nav-user-actions--${placement}`">
     <div class="nav-user-actions__tools">
-      <el-tooltip :content="searchTooltip" :placement="tooltipPlacement">
+      <el-tooltip v-if="setting.search" :content="searchTooltip" :placement="tooltipPlacement">
         <button
           type="button"
           class="nav-user-actions__tool"
@@ -27,6 +27,11 @@
       <el-tooltip v-if="setting.lock" :content="t('layout.lockTooltip')" :placement="tooltipPlacement">
         <div class="nav-user-actions__tool">
           <top-lock />
+        </div>
+      </el-tooltip>
+      <el-tooltip :content="t('desk.inbox.bellTooltip')" :placement="tooltipPlacement">
+        <div class="nav-user-actions__tool">
+          <top-inbox :primary="isPrimaryInboxHost" />
         </div>
       </el-tooltip>
       <el-tooltip :content="t('navbar.language')" :placement="tooltipPlacement">
@@ -119,6 +124,7 @@ import { applyTheme, resolveThemeMode } from '@/utils/theme';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
 import BrandMark from '@/components/brand-mark/main.vue';
+import topInbox from './top/top-inbox.vue';
 import topLang from './top/top-lang.vue';
 import topLock from './top/top-lock.vue';
 import topLogs from './top/top-logs.vue';
@@ -152,10 +158,24 @@ const accountSubtitle = computed(() => {
 const avatarUrl = computed(() => userInfo.value?.avatar || '');
 const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
 const searchTooltip = computed(() => t('layout.searchShortcutTooltip'));
-const tooltipPlacement = computed(() => (props.placement === 'sidebar' ? 'top' : 'bottom'));
-const dropdownPlacement = computed(() =>
-  props.placement === 'sidebar' ? 'top-start' : 'bottom-end'
+const isCollapsedSidebar = computed(
+  () => props.placement === 'sidebar' && commonStore.isCollapse && !commonStore.isMobile
 );
+const tooltipPlacement = computed(() =>
+  isCollapsedSidebar.value ? 'right' : props.placement === 'sidebar' ? 'top' : 'bottom'
+);
+const dropdownPlacement = computed(() =>
+  isCollapsedSidebar.value
+    ? 'right-end'
+    : props.placement === 'sidebar'
+      ? 'top-start'
+      : 'bottom-end'
+);
+const isPrimaryInboxHost = computed(() => {
+  const expectedPlacement: UserActionsPlacement =
+    commonStore.layoutMode === 'side' && !commonStore.isMobile ? 'sidebar' : 'header';
+  return props.placement === expectedPlacement;
+});
 
 const openSearch = () => {
   commonStore.setSearch(true);

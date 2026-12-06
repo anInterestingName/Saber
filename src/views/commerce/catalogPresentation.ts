@@ -1,4 +1,5 @@
 import type { TagProps } from 'element-plus';
+import type { StatusTabItem } from '@/types/primitives';
 import type { Product, ProductHealthLevel, ProductStatusCounts, Sku } from '@/api/commerce/catalog';
 import { t } from '@/lang';
 import { positiveInt64 } from './adminInput';
@@ -107,6 +108,16 @@ export const buildProductStatusTabs = (counts?: ProductStatusCounts): ProductSta
     },
   ];
 };
+
+export const toProductStatusTabs = (counts?: ProductStatusCounts): StatusTabItem[] =>
+  buildProductStatusTabs(counts).map(tab => ({
+    name: tab.name,
+    label: tab.label,
+    count: tab.count,
+    tone: tab.tone,
+    dot: Boolean(tab.dotClass),
+    highlight: tab.hasAlert,
+  }));
 
 export interface ProductHealthBadge {
   level: ProductHealthLevel;

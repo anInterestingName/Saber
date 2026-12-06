@@ -1,5 +1,22 @@
 <template>
-  <page-container layout="content">
+  <page-container
+    layout="content"
+    :title="t('asset.prompt.pageTitle')"
+    :description="t('asset.prompt.pageDescription')"
+    :show-breadcrumb="false"
+  >
+    <template #actions>
+      <el-button
+        v-if="canAdd"
+        type="primary"
+        :icon="Plus"
+        :disabled="operationRunning"
+        @click="openAdd"
+      >
+        {{ t('asset.prompt.addPrompt') }}
+      </el-button>
+    </template>
+
     <div class="prompt-management-page">
       <search-panel
         :model="searchForm"
@@ -73,18 +90,7 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('asset.prompt.listTitle')">
-        <template #actions>
-          <el-button
-            v-if="canAdd"
-            type="primary"
-            :icon="Plus"
-            :disabled="operationRunning"
-            @click="openAdd"
-          >
-            {{ t('common.add') }}
-          </el-button>
-        </template>
+      <list-panel :failed="listFailed" :loading="loading" @retry="refresh">
         <template #tools>
           <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
@@ -101,18 +107,31 @@
           <el-table-column
             prop="promptName"
             :label="t('asset.prompt.name')"
-            min-width="160"
+            min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <el-button
+                v-if="canPreview || canView"
+                type="primary"
+                link
+                class="prompt-name-link"
+                :disabled="operationRunning"
+                @click="canPreview ? openPreview(row.id) : openView(row.id)"
+              >
+                {{ row.promptName }}
+              </el-button>
+              <span v-else>{{ row.promptName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="promptCode"
             :label="t('asset.prompt.code')"
-            min-width="160"
-            show-overflow-tooltip
+            min-width="180"
           >
-            <template #default="{ row }"
-              ><code>{{ row.promptCode }}</code></template
-            >
+            <template #default="{ row }">
+              <copy-chip :value="row.promptCode" :label="t('asset.prompt.code')" />
+            </template>
           </el-table-column>
           <el-table-column :label="t('asset.prompt.type')" min-width="100">
             <template #default="{ row }">
@@ -121,54 +140,63 @@
           </el-table-column>
           <el-table-column :label="t('asset.prompt.publishMode')" min-width="120">
             <template #default="{ row }">
-              <el-tag :type="row.publishMode === 2 ? 'success' : 'info'" effect="plain">
-                {{ getPublishModeLabel(row as PromptListItem) }}
-              </el-tag>
+              <status-tag
+                :tone="row.publishMode === 2 ? 'primary' : 'neutral'"
+                :dot="false"
+                effect="plain"
+                :label="getPublishModeLabel(row as PromptListItem)"
+              />
             </template>
           </el-table-column>
-          <el-table-column :label="t('asset.prompt.status')" min-width="100">
+          <el-table-column :label="t('asset.prompt.status')" min-width="108">
             <template #default="{ row }">
-              <el-tag :type="getStatusType(row.status)">
-                {{ getStatusLabel(row as PromptListItem) }}
-              </el-tag>
+              <status-tag
+                :tone="getStatusTone(row.status)"
+                :label="getStatusLabel(row as PromptListItem)"
+              />
             </template>
           </el-table-column>
-          <el-table-column :label="t('asset.prompt.currentVersion')" min-width="110">
+          <el-table-column :label="t('asset.prompt.currentVersion')" min-width="108">
             <template #default="{ row }">
-              {{ row.currentVersionNo ? `V${row.currentVersionNo}` : '-' }}
+              <span class="saber-mono">{{
+                row.currentVersionNo ? `V${row.currentVersionNo}` : '—'
+              }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('asset.prompt.draftStatus')" min-width="140">
+          <el-table-column :label="t('asset.prompt.draftStatus')" min-width="136">
             <template #default="{ row }">
-              <el-tag v-if="row.draftDirty" type="warning">
-                {{ t('asset.prompt.draftDirtyTag') }}
-              </el-tag>
-              <span v-else>-</span>
+              <status-tag
+                v-if="row.draftDirty"
+                tone="warning"
+                :label="t('asset.prompt.draftDirtyTag')"
+              />
+              <span v-else>—</span>
             </template>
           </el-table-column>
           <el-table-column
             prop="updateTime"
             :label="t('asset.prompt.updateTime')"
-            min-width="180"
+            min-width="176"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
+            <template #default="{ row }">
+              <span class="saber-mono">{{ formatTime(row.updateTime) }}</span>
+            </template>
           </el-table-column>
           <el-table-column
             v-if="hasAnyRowAction"
             :label="t('common.actions')"
             fixed="right"
-            width="180"
+            width="248"
             align="center"
           >
             <template #default="{ row }">
               <row-actions
-                :show-view="canView"
-                :show-edit="canEdit && row.actions.editable"
                 :actions="getVisibleCustomActions(row as PromptListItem)"
+                :show-delete="canDelete && row.actions.removable"
+                :max-inline="3"
                 :disabled="isRowBusy(row.id)"
-                @view="openView(row.id)"
-                @edit="openEdit(row.id)"
+                @delete="deletePrompt(row.id)"
                 @action="action => handleRowAction(action, row as PromptListItem)"
               />
             </template>
@@ -230,6 +258,7 @@
         mode="add"
         :entity-name="t('asset.prompt.copyEntity')"
         :submitting="copying"
+        :dirty="copyDirty"
         size="sm"
         destroy-on-close
         @confirm="submitCopy"
@@ -268,7 +297,7 @@ import {
   CircleClose,
   Clock,
   CopyDocument,
-  Delete,
+  Edit,
   Plus,
   Promotion,
   Refresh,
@@ -281,14 +310,18 @@ import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import PromptEditorDialog from './components/prompt-editor-dialog.vue';
 import PromptPreviewDrawer from './components/prompt-preview-drawer.vue';
 import PromptVersionDrawer from './components/prompt-version-drawer.vue';
 import PromptActionDialog, { type PromptAction } from './components/prompt-action-dialog.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import { hasActionPermission } from '@/utils/permission';
+import type { StatusTone } from '@/types/primitives';
 import {
   copyPrompt,
   getPromptDetail,
@@ -304,17 +337,16 @@ import {
   type PromptVersion,
 } from '@/api/ai/prompt';
 import type { CrudMode } from '@/types/crud';
-import type { PaginationChange } from '@/types/list';
 import { normalizePromptVariable } from './promptVariable';
 
 type PromptListResponse = Awaited<ReturnType<typeof getPromptList>>;
-type MoreAction = 'copy' | 'preview' | 'versions' | 'publish' | 'disable' | 'delete';
+type RowCustomAction = 'preview' | 'versions' | 'edit' | 'publish' | 'disable' | 'view' | 'copy';
 
 interface PromptRowAction {
-  key: MoreAction;
+  key: RowCustomAction;
   label: string;
   icon: Component;
-  danger?: boolean;
+  overflow?: boolean;
 }
 
 interface CopyForm {
@@ -349,6 +381,8 @@ const contextLoadingPromptId = ref('');
 const deletingPromptId = ref('');
 let latestContextRequest = 0;
 
+const { dirty: copyDirty, markClean: markCopyClean } = useFormDirty(copyForm);
+
 const { permission, isAdmin } = storeToRefs(useUserStore());
 const {
   add: canAdd,
@@ -382,11 +416,17 @@ const operationRunning = computed(() =>
   Boolean(contextLoadingPromptId.value || deletingPromptId.value || copying.value)
 );
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  PromptListItem,
-  PromptQuery,
-  PromptListResponse
->({
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange,
+} = usePagedList<PromptListItem, PromptQuery, PromptListResponse>({
   fetcher: (current, size, query) => getPromptList(current, size, query),
   resolveResponse: response => ({
     records: response.data.data.records,
@@ -406,10 +446,10 @@ const copyRules = computed<FormRules>(() => ({
   ],
 }));
 
-const getStatusType = (status: number) => {
+const getStatusTone = (status: number): StatusTone => {
   if (status === 1) return 'success';
   if (status === 2) return 'danger';
-  return 'info';
+  return 'neutral';
 };
 const getStatusLabel = (row: PromptListItem) => {
   if (row.statusName) return row.statusName;
@@ -426,15 +466,24 @@ const getPublishModeLabel = (row: PromptListItem) =>
   row.publishModeName ||
   promptPublishModeOptions.find(option => option.value === row.publishMode)?.label ||
   t('asset.prompt.unknownMode', { mode: row.publishMode });
-const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-');
+const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 const isRowBusy = (_id: string) => operationRunning.value;
+
 const getVisibleCustomActions = (row: PromptListItem): PromptRowAction[] => {
   const actions: PromptRowAction[] = [];
-  if (canCopy.value) actions.push({ key: 'copy', label: t('common.copy'), icon: CopyDocument });
-  if (canPreview.value)
+  if (canPreview.value) {
     actions.push({ key: 'preview', label: t('asset.editorDialog.preview'), icon: View });
-  if (canView.value)
-    actions.push({ key: 'versions', label: t('asset.prompt.actionVersionHistory'), icon: Clock });
+  }
+  if (canView.value) {
+    actions.push({
+      key: 'versions',
+      label: t('asset.prompt.actionVersionHistory'),
+      icon: Clock,
+    });
+  }
+  if (canEdit.value && row.actions.editable) {
+    actions.push({ key: 'edit', label: t('common.edit'), icon: Edit });
+  }
   if (canPublish.value && row.actions.publishable) {
     actions.push({
       key: 'publish',
@@ -450,13 +499,27 @@ const getVisibleCustomActions = (row: PromptListItem): PromptRowAction[] => {
       icon: CircleClose,
     });
   }
-  if (canDelete.value && row.actions.removable) {
-    actions.push({ key: 'delete', label: t('common.delete'), icon: Delete, danger: true });
+  if (canView.value) {
+    actions.push({
+      key: 'view',
+      label: t('common.view'),
+      icon: View,
+      overflow: canPreview.value || (canEdit.value && row.actions.editable),
+    });
+  }
+  if (canCopy.value) {
+    actions.push({
+      key: 'copy',
+      label: t('asset.prompt.actionCopyTemplate'),
+      icon: CopyDocument,
+      overflow: true,
+    });
   }
   return actions;
 };
+
 const handleRowAction = (action: string, row: PromptListItem) =>
-  handleMoreAction(action as MoreAction, row);
+  handleMoreAction(action as RowCustomAction, row);
 
 const handleSearch = () => {
   void search({
@@ -471,11 +534,6 @@ const handleSearch = () => {
 const handleReset = () => {
   searchForm.value = createInitialQuery();
   void reset();
-};
-
-const handlePageChange = (nextPage: PaginationChange) => {
-  page.value = { ...page.value, ...nextPage };
-  void load();
 };
 
 const openEditor = (mode: CrudMode, promptId?: string) => {
@@ -565,6 +623,7 @@ const openCopy = (row: PromptListItem) => {
     promptName: t('asset.prompt.copyNameSuffix', { name: row.promptName }),
     promptCode: `${row.promptCode}_copy`,
   };
+  markCopyClean();
   copyVisible.value = true;
 };
 
@@ -574,6 +633,7 @@ const normalizeCopyCode = () => {
 
 const resetCopy = () => {
   copyForm.value = createCopyForm();
+  markCopyClean();
   copySourceId.value = '';
   copySourceName.value = '';
   copyFormRef.value?.clearValidate();
@@ -593,6 +653,7 @@ const submitCopy = async () => {
       promptCode: copyForm.value.promptCode,
     });
     const copiedPromptId = response.data.data.id;
+    markCopyClean();
     copyVisible.value = false;
     resetCopy();
     ElMessage.success(t('asset.prompt.copySuccess'));
@@ -637,13 +698,14 @@ const deletePrompt = async (promptId: string) => {
   }
 };
 
-const handleMoreAction = (command: MoreAction, row: PromptListItem) => {
-  if (command === 'copy') openCopy(row);
-  else if (command === 'preview') void openPreview(row.id);
+const handleMoreAction = (command: RowCustomAction, row: PromptListItem) => {
+  if (command === 'preview') void openPreview(row.id);
   else if (command === 'versions') openVersions(row.id);
+  else if (command === 'edit') openEdit(row.id);
+  else if (command === 'view') openView(row.id);
+  else if (command === 'copy') openCopy(row);
   else if (command === 'publish') void openAction('publish', row.id);
   else if (command === 'disable') void openAction('disable', row.id);
-  else if (command === 'delete') void deletePrompt(row.id);
 };
 
 const handleEditorSaved = async (_mutation: PromptMutation) => {
@@ -682,6 +744,12 @@ onMounted(() => {
 <style scoped lang="scss">
 .prompt-management-page {
   min-width: 0;
+}
+
+.prompt-name-link {
+  max-width: 100%;
+  justify-content: flex-start;
+  padding-inline: 0;
 }
 
 .prompt-empty {

@@ -1,6 +1,9 @@
 export default {
   base: {
     region: {
+      pageTitle: 'Administrative Regions',
+      pageDescription:
+        'Maintain multi-level administrative region trees with partial node refresh and cascade preview.',
       addChild: 'Add Sub-region',
       debug: 'Cascade Preview',
       reloadTree: 'Reload region tree',
@@ -29,6 +32,9 @@ export default {
       cityPlaceholder: 'Please select city',
       district: 'District',
       districtPlaceholder: 'Please select district',
+      debugResultTitle: 'Current Selection',
+      debugSelectedCode: 'Region Code',
+      debugSelectedPath: 'Full Path',
       mode: {
         idle: 'Pending',
         loading: 'Loading',

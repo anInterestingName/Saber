@@ -1,6 +1,9 @@
+import type { StockDisplayMode } from '@/api/commerce/selfService';
+
 export type CommerceSettingsSection =
   | 'general-sales'
   | 'general-policy'
+  | 'general-stock'
   | 'payment-providers'
   | 'payment-routing'
   | 'payment-pricing'
@@ -20,6 +23,7 @@ export interface CommerceSettingsPermissions {
 export type CommerceSettingsIconName =
   | 'shield-check'
   | 'document'
+  | 'box'
   | 'credit-card'
   | 'sort'
   | 'coin'
@@ -59,6 +63,9 @@ export interface CommerceSettingsHealthSnapshot {
   policyLoaded: boolean;
   policyCustomized: boolean;
   policyVersion: string;
+  stockLoaded: boolean;
+  stockDisplayMode: StockDisplayMode;
+  lowStockThreshold: number;
   paymentLoaded: boolean;
   checkoutEnabled: boolean;
   merchantCount: number;
@@ -85,6 +92,13 @@ const GENERAL_ITEMS: readonly CommerceSettingsNavItem[] = [
     labelKey: 'commerce.settings.sections.generalPolicy.label',
     shortDescKey: 'commerce.settings.sections.generalPolicy.shortDesc',
     iconName: 'document',
+  },
+  {
+    section: 'general-stock',
+    group: 'general',
+    labelKey: 'commerce.settings.sections.generalStock.label',
+    shortDescKey: 'commerce.settings.sections.generalStock.shortDesc',
+    iconName: 'box',
   },
 ];
 
@@ -126,6 +140,7 @@ const PAYMENT_ITEMS: readonly CommerceSettingsNavItem[] = [
 const SECTION_TO_PAYMENT_TAB: Record<CommerceSettingsSection, PaymentTabKey> = {
   'general-sales': 'providers',
   'general-policy': 'providers',
+  'general-stock': 'providers',
   'payment-providers': 'providers',
   'payment-routing': 'routing',
   'payment-pricing': 'pricing',
@@ -196,7 +211,13 @@ export const getSectionGroup = (
   section: CommerceSettingsSection | null
 ): CommerceSettingsGroupId | null => {
   if (!section) return null;
-  if (section === 'general-sales' || section === 'general-policy') return 'general';
+  if (
+    section === 'general-sales' ||
+    section === 'general-policy' ||
+    section === 'general-stock'
+  ) {
+    return 'general';
+  }
   return 'payment';
 };
 

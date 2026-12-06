@@ -1,5 +1,10 @@
 <template>
-  <page-container layout="workspace" :title="t('monitor.errorLogTitle')" :show-breadcrumb="false">
+  <page-container
+    layout="workspace"
+    :title="t('monitor.errorLogTitle')"
+    :description="t('monitor.errorLogDesc')"
+    :show-breadcrumb="false"
+  >
     <system-log kind="error" />
   </page-container>
 </template>

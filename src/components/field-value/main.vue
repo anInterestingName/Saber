@@ -5,7 +5,7 @@
       `field-value--span-${span}`,
       {
         'field-value--multiline': multiline,
-        'field-value--masked': masked,
+        'field-value--masked': isMasked,
         'field-value--mono': mono,
       },
     ]"
@@ -21,11 +21,30 @@
       </el-tooltip>
       <span v-else-if="!$slots.default" class="field-value__text">{{ displayValue }}</span>
       <div v-else class="field-value__slot">
-        <slot :value="value" :display-value="displayValue" />
+        <slot :value="value" :display-value="displayValue" :masked="isMasked" :revealed="revealed" />
       </div>
+      <el-tooltip
+        v-if="masked && hasValue && !$slots.default"
+        :content="revealed ? t('common.fieldValue.hide') : t('common.fieldValue.reveal')"
+        placement="top"
+      >
+        <el-button
+          class="field-value__action"
+          type="primary"
+          link
+          :icon="revealed ? Hide : View"
+          :aria-label="
+            revealed
+              ? t('common.fieldValue.hideAria', { label })
+              : t('common.fieldValue.revealAria', { label })
+          "
+          :aria-pressed="revealed"
+          @click="toggleReveal"
+        />
+      </el-tooltip>
       <el-tooltip v-if="copyable && hasValue" :content="t('common.fieldValue.copy')" placement="top">
         <el-button
-          class="field-value__copy"
+          class="field-value__copy field-value__action"
           type="primary"
           link
           :icon="CopyDocument"
@@ -38,10 +57,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CopyDocument } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
+import { CopyDocument, Hide, View } from '@element-plus/icons-vue';
+import { copyWithToast } from '@/utils/clipboard';
 
 type FieldValuePrimitive = string | number | boolean | null | undefined;
 
@@ -51,6 +70,7 @@ interface FieldValueProps {
   emptyText?: string;
   copyable?: boolean;
   masked?: boolean;
+  maskMode?: 'partial' | 'full';
   mono?: boolean;
   multiline?: boolean;
   truncate?: boolean;
@@ -59,9 +79,10 @@ interface FieldValueProps {
 
 const props = withDefaults(defineProps<FieldValueProps>(), {
   value: undefined,
-  emptyText: '-',
+  emptyText: '—',
   copyable: false,
   masked: false,
+  maskMode: 'partial',
   mono: false,
   multiline: false,
   truncate: false,
@@ -69,36 +90,40 @@ const props = withDefaults(defineProps<FieldValueProps>(), {
 });
 
 const { t } = useI18n();
+const revealed = ref(false);
+
+watch(
+  () => [props.value, props.masked] as const,
+  () => {
+    revealed.value = false;
+  }
+);
+
 const hasValue = computed(
   () => props.value !== undefined && props.value !== null && props.value !== ''
 );
-const displayValue = computed(() => (hasValue.value ? String(props.value) : props.emptyText));
 
-const writeClipboard = async (value: string) => {
-  if (navigator.clipboard && window.isSecureContext) {
-    await navigator.clipboard.writeText(value);
-    return;
-  }
-
-  const textarea = document.createElement('textarea');
-  textarea.value = value;
-  textarea.style.position = 'fixed';
-  textarea.style.opacity = '0';
-  document.body.appendChild(textarea);
-  textarea.select();
-  const copied = document.execCommand('copy');
-  textarea.remove();
-  if (!copied) throw new Error('copy failed');
+const maskText = (raw: string) => {
+  if (props.maskMode === 'full' || raw.length <= 8) return '••••••';
+  if (raw.length <= 12) return `${raw.slice(0, 2)}••••••${raw.slice(-2)}`;
+  return `${raw.slice(0, 4)}••••••${raw.slice(-4)}`;
 };
 
-const copyValue = async () => {
+const isMasked = computed(() => Boolean(props.masked && hasValue.value && !revealed.value));
+
+const displayValue = computed(() => {
+  if (!hasValue.value) return props.emptyText;
+  const raw = String(props.value);
+  return isMasked.value ? maskText(raw) : raw;
+});
+
+const toggleReveal = () => {
+  revealed.value = !revealed.value;
+};
+
+const copyValue = () => {
   if (!hasValue.value) return;
-  try {
-    await writeClipboard(String(props.value));
-    ElMessage.success(t('common.fieldValue.copied'));
-  } catch {
-    ElMessage.error(t('common.fieldValue.copyFailed'));
-  }
+  void copyWithToast(String(props.value));
 };
 </script>
 
@@ -171,11 +196,12 @@ const copyValue = async () => {
   letter-spacing: 0;
 }
 
-.field-value__copy {
+.field-value__action {
   flex: 0 0 auto;
   width: 24px;
   height: 24px;
   min-height: 24px;
+  margin-left: 0;
   padding: 0;
   border-radius: var(--saber-radius-xs);
 }

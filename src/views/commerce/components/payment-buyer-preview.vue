@@ -34,206 +34,34 @@
       :class="{ 'payment-buyer-preview__stage--mobile': previewTerminal === 'MOBILE' }"
     >
       <div class="payment-buyer-preview__viewport">
-        <div class="payment-buyer-preview__section">
-          <div class="payment-buyer-preview__section-head">
-            <span class="payment-buyer-preview__section-title">
-              {{ t('commerce.recharge.selectAmountTitle') }}
-            </span>
-            <span v-if="baseRateText" class="payment-buyer-preview__rate saber-mono">
-              {{ baseRateText }}
-            </span>
-          </div>
+        <recharge-offer-picker
+          :packages="enabledPackages"
+          :package-bonuses="packageBonuses"
+          :custom-policy="customPolicy"
+          :selected-key="pickerSelectedKey"
+          :custom-yuan="customYuan"
+          :custom-quote="customQuote"
+          :custom-range-label="customRangeLabel"
+          :custom-input-placeholder="customInputPlaceholder"
+          :custom-bonus-headline="customBonusMessage"
+          :base-rate-text="baseRateText"
+          :quick-amounts="quickAmounts"
+          :columns="2"
+          :compact-mobile="previewTerminal === 'MOBILE'"
+          input-size="default"
+          :empty-text="t('commerce.payment.preview.noOffers')"
+          @select-offer="handleSelectOffer"
+          @update:custom-yuan="value => (customYuan = value)"
+          @apply-quick-amount="applyQuickAmount"
+        />
 
-          <div v-if="!hasOffers" class="payment-buyer-preview__empty">
-            {{ t('commerce.payment.preview.noOffers') }}
-          </div>
-
-          <div
-            v-else
-            class="payment-buyer-preview__offers"
-            :class="{ 'payment-buyer-preview__offers--mobile': previewTerminal === 'MOBILE' }"
-          >
-            <button
-              v-for="pkg in enabledPackages"
-              :key="pkg.id"
-              type="button"
-              class="payment-buyer-preview__offer-card"
-              :class="{
-                'payment-buyer-preview__offer-card--selected':
-                  selectionMode === 'PACKAGE' && selectedPackageId === pkg.id,
-              }"
-              @click="selectPackage(pkg.id)"
-            >
-              <span v-if="pkg.badge" class="payment-buyer-preview__offer-badge">
-                {{ pkg.badge }}
-              </span>
-              <span class="payment-buyer-preview__offer-name">{{ pkg.name }}</span>
-              <span class="payment-buyer-preview__offer-points saber-mono">
-                <strong>{{ formatPoints(pkg.points) }}</strong>
-                <small>{{ t('commerce.common.pointsUnit') }}</small>
-              </span>
-              <span class="payment-buyer-preview__offer-footer">
-                <span class="payment-buyer-preview__offer-price saber-mono">
-                  {{ formatRechargeMoney(pkg.amount_fen) }}
-                </span>
-                <span
-                  v-if="packageBonusText(pkg)"
-                  class="payment-buyer-preview__offer-bonus saber-mono"
-                >
-                  {{ packageBonusText(pkg) }}
-                </span>
-              </span>
-            </button>
-
-            <button
-              v-if="customEnabled"
-              type="button"
-              class="payment-buyer-preview__offer-card payment-buyer-preview__offer-card--custom"
-              :class="{
-                'payment-buyer-preview__offer-card--selected': selectionMode === 'CUSTOM',
-              }"
-              @click="selectCustom"
-            >
-              <span class="payment-buyer-preview__offer-badge">
-                {{ t('commerce.recharge.customBadge') }}
-              </span>
-              <span class="payment-buyer-preview__offer-name">
-                {{ t('commerce.recharge.customCardTitle') }}
-              </span>
-              <span class="payment-buyer-preview__custom-desc">
-                {{ t('commerce.recharge.customCardDesc') }}
-              </span>
-              <span
-                v-if="customRangeLabel"
-                class="payment-buyer-preview__offer-price saber-mono"
-              >
-                {{ customRangeLabel }}
-              </span>
-            </button>
-          </div>
-
-          <div
-            v-if="customEnabled && selectionMode === 'CUSTOM'"
-            class="payment-buyer-preview__custom-panel"
-          >
-            <div class="payment-buyer-preview__custom-head">
-              <label class="payment-buyer-preview__custom-label">
-                {{ t('commerce.recharge.customInputLabel') }}
-              </label>
-              <span v-if="customPolicy?.integer_yuan_only" class="payment-buyer-preview__tag-hint">
-                {{ t('commerce.recharge.customIntegerHint') }}
-              </span>
-            </div>
-
-            <el-input
-              v-model="customYuan"
-              :placeholder="customInputPlaceholder"
-              inputmode="decimal"
-              clearable
-            >
-              <template #prefix>¥</template>
-            </el-input>
-
-            <div v-if="quickAmounts.length" class="payment-buyer-preview__quick-row">
-              <span class="payment-buyer-preview__quick-label">
-                {{ t('commerce.recharge.customQuickLabel') }}
-              </span>
-              <div class="payment-buyer-preview__quick-pills">
-                <button
-                  v-for="fen in quickAmounts"
-                  :key="fen"
-                  type="button"
-                  class="payment-buyer-preview__quick-pill saber-mono"
-                  :class="{
-                    'payment-buyer-preview__quick-pill--active':
-                      customAmountFen === fen,
-                  }"
-                  @click="applyQuickAmount(fen)"
-                >
-                  ¥{{ fenToYuanInput(fen) }}
-                </button>
-              </div>
-            </div>
-
-            <div
-              v-if="customQuote.valid"
-              class="payment-buyer-preview__quote"
-              :class="{ 'payment-buyer-preview__quote--bonus': customQuote.bonusPoints !== '0' }"
-            >
-              <div class="payment-buyer-preview__quote-main">
-                <span>{{ t('commerce.recharge.quoteTotalLabel') }}</span>
-                <strong class="saber-mono">
-                  {{ formatPoints(customQuote.totalPoints) }} {{ t('commerce.common.pointsUnit') }}
-                </strong>
-              </div>
-              <div
-                v-if="customQuote.bonusPoints !== '0'"
-                class="payment-buyer-preview__quote-bonus"
-              >
-                {{ customBonusMessage }}
-              </div>
-              <div
-                v-if="customQuote.bonusPoints !== '0'"
-                class="payment-buyer-preview__quote-breakdown saber-mono"
-              >
-                {{
-                  t('commerce.recharge.quoteBreakdown', {
-                    base: formatPoints(customQuote.basePoints),
-                    bonus: formatPoints(customQuote.bonusPoints),
-                    total: formatPoints(customQuote.totalPoints),
-                  })
-                }}
-              </div>
-            </div>
-            <div v-else-if="customQuote.errorKey" class="payment-buyer-preview__quote-error">
-              {{ t(customQuote.errorKey) }}
-            </div>
-          </div>
-        </div>
-
-        <div class="payment-buyer-preview__section">
-          <div class="payment-buyer-preview__section-head">
-            <span class="payment-buyer-preview__section-title">
-              {{ t('commerce.recharge.selectMethodTitle') }}
-            </span>
-          </div>
-
-          <div v-if="!availableMethods.length" class="payment-buyer-preview__empty">
-            {{ t('commerce.payment.preview.noMethods') }}
-          </div>
-
-          <div v-else class="payment-buyer-preview__methods">
-            <button
-              v-for="item in availableMethods"
-              :key="item.method"
-              type="button"
-              class="payment-buyer-preview__method-item"
-              :class="{
-                'payment-buyer-preview__method-item--selected': selectedMethod === item.method,
-              }"
-              @click="selectedMethod = item.method"
-            >
-              <payment-brand-icon :channel="item.method" size="sm" />
-              <span class="payment-buyer-preview__method-body">
-                <span class="payment-buyer-preview__method-name">
-                  {{ t(`commerce.payment.channelName.${item.method}`) }}
-                </span>
-                <span class="payment-buyer-preview__method-delivery">
-                  {{ t(item.delivery.labelKey) }}
-                </span>
-              </span>
-              <span
-                class="payment-buyer-preview__method-check"
-                :class="{
-                  'payment-buyer-preview__method-check--active': selectedMethod === item.method,
-                }"
-                aria-hidden="true"
-              >
-                <el-icon v-if="selectedMethod === item.method"><Check /></el-icon>
-              </span>
-            </button>
-          </div>
-        </div>
+        <recharge-method-picker
+          v-model="selectedMethod"
+          :methods="methodPickerOptions"
+          layout="stack"
+          icon-size="sm"
+          :empty-text="t('commerce.payment.preview.noMethods')"
+        />
 
         <footer class="payment-buyer-preview__footer">
           <div class="payment-buyer-preview__summary">
@@ -264,7 +92,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Check, Iphone, Monitor } from '@element-plus/icons-vue';
+import { Iphone, Monitor } from '@element-plus/icons-vue';
 import type {
   PaymentMerchant,
   PaymentMethod,
@@ -279,10 +107,12 @@ import {
   formatRechargeMoney,
   getTerminalDeliveryInfo,
   yuanTextToFen,
+  type PackageBonusSummary,
   type TerminalDeliverySummary,
 } from '../rechargePresentation';
 import { formatPoints } from '../selfServicePresentation';
-import PaymentBrandIcon from './payment-brand-icon.vue';
+import RechargeMethodPicker, { type RechargeMethodOption } from './recharge-method-picker.vue';
+import RechargeOfferPicker from './recharge-offer-picker.vue';
 
 interface PreviewMethodItem {
   method: PaymentMethod;
@@ -327,8 +157,6 @@ const enabledPackages = computed<RechargePackage[]>(() =>
     )
 );
 
-const hasOffers = computed(() => enabledPackages.value.length > 0 || customEnabled.value);
-
 const baseRateText = computed(() => {
   const rate = customPolicy.value?.points_per_yuan;
   if (!rate || !/^[1-9][0-9]*$/.test(rate)) return '';
@@ -357,8 +185,6 @@ const customInputPlaceholder = computed(() => {
   });
 });
 
-const customAmountFen = computed(() => yuanTextToFen(customYuan.value) ?? '');
-
 const customQuote = computed(() => {
   const trimmed = customYuan.value.trim();
   const amountInput = trimmed ? (yuanTextToFen(trimmed) ?? 'invalid') : '';
@@ -380,11 +206,16 @@ const customBonusMessage = computed(() => {
   });
 });
 
-const packageBonusText = (pkg: RechargePackage) => {
-  const summary = calculatePackageBonus(pkg, pointsPerYuan.value);
-  if (summary.bonusPoints === '0') return '';
-  return t('commerce.recharge.packageBonusTag', { points: formatPoints(summary.bonusPoints) });
-};
+const packageBonuses = computed<Record<string, PackageBonusSummary>>(() => {
+  const result: Record<string, PackageBonusSummary> = {};
+  for (const pkg of enabledPackages.value) {
+    const summary = calculatePackageBonus(pkg, pointsPerYuan.value);
+    if (summary.bonusPoints !== '0') {
+      result[pkg.id] = summary;
+    }
+  }
+  return result;
+});
 
 const availableMethods = computed<PreviewMethodItem[]>(() => {
   const merchantsById = new Map(
@@ -405,6 +236,17 @@ const availableMethods = computed<PreviewMethodItem[]>(() => {
   }
   return items;
 });
+
+const methodPickerOptions = computed<RechargeMethodOption[]>(() =>
+  availableMethods.value.map(item => ({
+    method: item.method,
+    deliveryKey: item.delivery.labelKey,
+  }))
+);
+
+const pickerSelectedKey = computed(() =>
+  selectionMode.value === 'CUSTOM' ? 'CUSTOM' : selectedPackageId.value
+);
 
 const ensureDefaultCustomYuan = () => {
   if (customYuan.value.trim()) return;
@@ -457,6 +299,14 @@ const selectCustom = () => {
   if (!customEnabled.value) return;
   selectionMode.value = 'CUSTOM';
   ensureDefaultCustomYuan();
+};
+
+const handleSelectOffer = (key: string) => {
+  if (key === 'CUSTOM') {
+    selectCustom();
+    return;
+  }
+  selectPackage(key);
 };
 
 const applyQuickAmount = (fen: string) => {
@@ -568,348 +418,6 @@ const previewCtaText = computed(() =>
   max-width: 360px;
 }
 
-.payment-buyer-preview__section {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-3);
-  min-width: 0;
-}
-
-.payment-buyer-preview__section-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-}
-
-.payment-buyer-preview__section-title {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-}
-
-.payment-buyer-preview__rate {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.payment-buyer-preview__empty {
-  padding: var(--saber-space-4);
-  border: 1px dashed var(--saber-border-strong);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface-muted);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  text-align: center;
-}
-
-.payment-buyer-preview__offers {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--saber-space-3);
-}
-
-.payment-buyer-preview__offers--mobile {
-  grid-template-columns: minmax(0, 1fr);
-}
-
-.payment-buyer-preview__offer-card {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--saber-space-1);
-  min-width: 0;
-  padding: var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface);
-  color: var(--saber-text-primary);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--saber-motion-fast),
-    box-shadow var(--saber-motion-fast),
-    background-color var(--saber-motion-fast);
-
-  &:hover {
-    border-color: var(--el-color-primary-light-5);
-  }
-}
-
-.payment-buyer-preview__offer-card--custom {
-  border-style: dashed;
-}
-
-.payment-buyer-preview__offer-card--selected {
-  border-style: solid;
-  border-color: var(--el-color-primary);
-  background: var(--saber-pay-selected-bg);
-  box-shadow: var(--saber-pay-selected-shadow);
-}
-
-.payment-buyer-preview__offer-badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--saber-space-2);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 500;
-  line-height: var(--saber-line-height-relaxed);
-}
-
-.payment-buyer-preview__offer-name {
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 500;
-}
-
-.payment-buyer-preview__offer-points {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--saber-space-1);
-  color: var(--saber-text-primary);
-
-  strong {
-    font-size: var(--saber-font-size-xl);
-    font-weight: 700;
-    line-height: var(--saber-line-height-tight);
-  }
-
-  small {
-    color: var(--saber-text-tertiary);
-    font-size: var(--saber-font-size-xs);
-    font-weight: 400;
-  }
-}
-
-.payment-buyer-preview__custom-desc {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
-  line-height: var(--saber-line-height-normal);
-}
-
-.payment-buyer-preview__offer-footer {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  gap: var(--saber-space-1);
-  margin-top: var(--saber-space-1);
-}
-
-.payment-buyer-preview__offer-price {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-}
-
-.payment-buyer-preview__offer-bonus {
-  padding: 0 var(--saber-space-1);
-  border-radius: var(--saber-radius-xs);
-  background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 500;
-}
-
-.payment-buyer-preview__custom-panel {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-}
-
-.payment-buyer-preview__custom-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-}
-
-.payment-buyer-preview__custom-label {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 600;
-}
-
-.payment-buyer-preview__tag-hint {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.payment-buyer-preview__quick-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-}
-
-.payment-buyer-preview__quick-label {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.payment-buyer-preview__quick-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--saber-space-1);
-}
-
-.payment-buyer-preview__quick-pill {
-  padding: var(--saber-space-1) var(--saber-space-2);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  cursor: pointer;
-  transition:
-    border-color var(--saber-motion-fast),
-    background-color var(--saber-motion-fast),
-    color var(--saber-motion-fast);
-
-  &:hover {
-    border-color: var(--el-color-primary);
-    color: var(--el-color-primary);
-  }
-}
-
-.payment-buyer-preview__quick-pill--active {
-  border-color: var(--el-color-primary);
-  background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
-  font-weight: 600;
-}
-
-.payment-buyer-preview__quote {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-1);
-  padding: var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface);
-}
-
-.payment-buyer-preview__quote--bonus {
-  border-color: var(--el-color-success-light-5);
-  background: var(--saber-pay-success-soft);
-}
-
-.payment-buyer-preview__quote-main {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-
-  strong {
-    color: var(--saber-text-primary);
-    font-size: var(--saber-font-size-base);
-    font-weight: 700;
-  }
-}
-
-.payment-buyer-preview__quote-bonus {
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 500;
-}
-
-.payment-buyer-preview__quote-breakdown {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.payment-buyer-preview__quote-error {
-  color: var(--el-color-danger);
-  font-size: var(--saber-font-size-xs);
-}
-
-.payment-buyer-preview__methods {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-2);
-}
-
-.payment-buyer-preview__method-item {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-3);
-  width: 100%;
-  min-width: 0;
-  padding: var(--saber-space-2) var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface);
-  color: var(--saber-text-primary);
-  text-align: left;
-  cursor: pointer;
-  transition:
-    border-color var(--saber-motion-fast),
-    background-color var(--saber-motion-fast);
-
-  &:hover {
-    border-color: var(--el-color-primary-light-5);
-  }
-}
-
-.payment-buyer-preview__method-item--selected {
-  border-color: var(--el-color-primary);
-  background: var(--saber-accent-soft);
-}
-
-.payment-buyer-preview__method-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1 1 auto;
-  min-width: 0;
-}
-
-.payment-buyer-preview__method-name {
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-  line-height: var(--saber-line-height-tight);
-}
-
-.payment-buyer-preview__method-delivery {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.payment-buyer-preview__method-check {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  flex-shrink: 0;
-  border: 1px solid var(--saber-border-strong);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface);
-  color: var(--saber-text-on-accent);
-  font-size: var(--saber-font-size-xs);
-}
-
-.payment-buyer-preview__method-check--active {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary);
-}
-
 .payment-buyer-preview__footer {
   display: flex;
   flex-direction: column;
@@ -948,10 +456,6 @@ const previewCtaText = computed(() =>
 
   .payment-buyer-preview__stage {
     padding: var(--saber-space-3);
-  }
-
-  .payment-buyer-preview__offers {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

@@ -310,13 +310,22 @@ watch(
 }
 
 .category-tree-panel__node-ops {
-  display: none;
+  display: inline-flex;
   flex: 0 0 auto;
   align-items: center;
+  opacity: 0;
+  transition: opacity var(--el-transition-duration-fast);
 }
 
-.category-tree-panel__node:hover .category-tree-panel__node-ops {
-  display: inline-flex;
+.category-tree-panel__node:hover .category-tree-panel__node-ops,
+.category-tree-panel__node:focus-within .category-tree-panel__node-ops {
+  opacity: 1;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .category-tree-panel__node-ops {
+    opacity: 1;
+  }
 }
 
 .category-tree-panel__count {

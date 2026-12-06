@@ -1,7 +1,17 @@
 export default {
   report: {
     title: '部门月报',
+    description: '设计并预览租户月度部门用户统计 HTML 报表模板，支持异步同步状态恢复。',
     reportName: '报表名称',
+    reportNamePlaceholder: '请输入报表名称',
+    stateReady: '已同步',
+    stateSyncPending: '同步中',
+    stateDeletePending: '待删除',
+    sessionRemaining: '会话有效至 {time}（剩余 {countdown}）；过期后请重新打开设计。',
+    sessionExpired: '当前设计会话已过期，请关闭后重新打开。',
+    previewDraft: '预览草稿',
+    draftPreviewTitle: '模板草稿本地预览（示例数据）',
+    draftPreviewHint: '基于示例部门数据在沙箱中实时预览排版，实际统计数据以保存后服务端月度预览为准。',
     createReport: '新增月报模板',
     name: '名称',
     revision: '版本',

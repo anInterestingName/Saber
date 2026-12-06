@@ -11,8 +11,31 @@
         </div>
       </div>
     </div>
+    <div v-if="$slots.selection || selectedCount > 0" class="list-panel__selection">
+      <slot name="selection" :count="selectedCount" :clear="handleClearSelection">
+        <span class="list-panel__selection-text">
+          {{ t('common.listPanel.selectedCount', { count: selectedCount }) }}
+        </span>
+        <el-button type="primary" link @click="handleClearSelection">
+          {{ t('common.listPanel.clearSelection') }}
+        </el-button>
+      </slot>
+    </div>
     <div class="list-panel__content">
-      <slot />
+      <slot v-if="!failed" />
+      <slot v-else name="failed" :retry="handleRetry">
+        <el-result
+          status="error"
+          :title="errorText || t('common.loadFailed')"
+          :sub-title="t('common.loadFailedHint')"
+        >
+          <template #extra>
+            <el-button type="primary" :disabled="loading" @click="handleRetry">
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
+      </slot>
     </div>
     <div v-if="$slots.footer" class="list-panel__footer">
       <slot name="footer" />
@@ -21,14 +44,37 @@
 </template>
 
 <script setup lang="ts">
+import { useI18n } from 'vue-i18n';
+
 interface ListPanelProps {
-  title: string;
+  title?: string;
   compact?: boolean;
+  selectedCount?: number;
+  failed?: boolean;
+  loading?: boolean;
+  errorText?: string;
 }
 
-withDefaults(defineProps<ListPanelProps>(), {
+const props = withDefaults(defineProps<ListPanelProps>(), {
+  title: undefined,
   compact: false,
+  selectedCount: 0,
+  failed: false,
+  loading: false,
+  errorText: undefined,
 });
+
+const emit = defineEmits<{
+  'clear-selection': [];
+  retry: [];
+}>();
+
+const { t } = useI18n();
+
+const handleClearSelection = () => emit('clear-selection');
+const handleRetry = () => {
+  if (!props.loading) emit('retry');
+};
 </script>
 
 <style scoped lang="scss">
@@ -87,6 +133,29 @@ withDefaults(defineProps<ListPanelProps>(), {
   :deep(.el-button + .el-button) {
     margin-left: 0;
   }
+}
+
+.list-panel__toolbar {
+  margin-left: auto;
+}
+
+.list-panel__selection {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+  margin-bottom: var(--saber-space-3);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--saber-settings-accent-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-accent-soft);
+}
+
+.list-panel__selection-text {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-variant-numeric: tabular-nums;
 }
 
 .list-panel__content {

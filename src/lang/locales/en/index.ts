@@ -15,7 +15,6 @@ import route from './route';
 import system from './system';
 import tool from './tool';
 import user from './user';
-import util from './util';
 import vpn from './vpn';
 import wel from './wel';
 
@@ -38,7 +37,6 @@ const en: MessageSchema = {
   ...asset,
   ...report,
   ...tool,
-  ...util,
 };
 
 export default en;

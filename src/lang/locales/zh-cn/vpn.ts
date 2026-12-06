@@ -137,7 +137,7 @@ export default {
       pageDesc: '统一管理各节点面板下的 VPN 账户配额、有效期、已有账户导入与操作记录。',
       viewDenied: '无 VPN 账户查看权限',
       listTitle: '账户列表',
-      kpiTotal: '当前页托管账户',
+      kpiTotal: '托管账户总数',
       kpiTotalHint: '共 {total} 个账户',
       kpiActive: '正常运行中',
       kpiActiveHint: '状态启用且远端在线',
@@ -505,7 +505,7 @@ export default {
       goToShop: '前往商品兑换',
       quickImportLabel: '快捷导入与客户端连接',
       importFlClash: '导入 FlClash',
-      importClash: '导入 Clash',
+      importClash: '导入 Clash Verge',
       importSingBox: '导入 Sing-box',
       scanQrImport: '扫码订阅',
       importShadowrocket: '导入 Shadowrocket',
@@ -560,6 +560,7 @@ export default {
     settings: {
       title: '服务设置',
       description: '管理当前租户的 VPN 订阅开通、链接获取与账户管理开关，保存后立即生效。',
+      readOnlyBadge: '只读模式',
       groups: {
         subscriptionTitle: '订阅与开通',
         subscriptionDesc: '控制后台手动开通、商城兑换自动开通与订阅链接获取。',

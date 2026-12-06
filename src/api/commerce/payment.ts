@@ -1,7 +1,7 @@
 import request from '@/axios';
 
 export type PaymentMethod = 'ALIPAY' | 'WECHAT';
-export type PaymentChannel = PaymentMethod | 'ALLINPAY' | 'EPAY';
+export type PaymentChannel = PaymentMethod | 'ALLINPAY' | 'EPAY' | 'EPAY_V2';
 export type PaymentPricingMode = 'PACKAGE' | 'CUSTOM';
 export type DiagnosticCheckCode = 'CREDENTIAL' | 'GATEWAY' | 'WEBHOOK' | 'PROTOCOL';
 
@@ -46,6 +46,8 @@ export interface PaymentMerchant {
   wap_enabled: boolean;
   identity_locked: boolean;
   notify_url: string;
+  allow_refund: boolean;
+  allow_user_refund: boolean;
 }
 
 export interface PaymentBinding {
@@ -98,18 +100,26 @@ export type PaymentTerminal = RechargeTerminal;
 export type RechargePaymentState = 'CREATED' | 'UNKNOWN' | 'PENDING' | 'PAID' | 'CLOSED';
 export type RechargeCreditState = 'UNPAID' | 'PENDING' | 'CREDITED' | 'REFUND_HELD' | 'CANCELLED';
 export type RechargeRefundState =
+  | 'PENDING_REVIEW'
+  | 'REJECTED'
+  | 'CANCELLED'
   | 'NEEDS_REVIEW'
   | 'PENDING'
   | 'UNKNOWN'
+  | 'MANUAL_CONFIRM'
   | 'SUCCEEDED'
   | 'RESTORE_PENDING'
   | 'FAILED';
+export type RefundState = RechargeRefundState;
+export type RefundInitiatorType = 'ADMIN' | 'USER';
+export type RefundHoldMode = 'NONE' | 'POINTS' | 'CREDIT_PAUSE';
 
 export interface RechargeOptions {
   enabled: boolean;
   packages: RechargePackage[];
   methods: PaymentMethod[];
   custom_policy: CustomRechargePolicy;
+  promo_enabled: boolean;
 }
 
 export interface CheckoutRechargeInput {
@@ -119,9 +129,23 @@ export interface CheckoutRechargeInput {
   amount_fen?: string;
   policy_revision?: string;
   expected_points?: string;
+  promo_code?: string;
+  expected_amount_fen?: string;
   method: PaymentMethod;
   terminal: RechargeTerminal;
   request_id: string;
+}
+
+export interface UserRefundTicket {
+  id: string;
+  state: RechargeRefundState;
+  reason: string;
+  review_note?: string;
+  revision: string;
+  created_at: string;
+  reviewed_at?: string;
+  refunded_at?: string;
+  cancelled_at?: string;
 }
 
 export interface RechargeOrder {
@@ -140,6 +164,13 @@ export interface RechargeOrder {
   paid_at?: string;
   pricing_mode: PaymentPricingMode;
   bonus_points: string;
+  original_amount_fen: string;
+  discount_amount_fen: string;
+  promo_bonus_points: string;
+  promo_code: string;
+  user_refundable: boolean;
+  user_refund_disabled_reason?: string;
+  user_refund_ticket?: UserRefundTicket;
 }
 
 export interface RechargeCheckout {
@@ -161,6 +192,17 @@ export interface RechargeRefund {
   refunded_at?: string;
   request_id?: string;
   reason?: string;
+  initiator_type: RefundInitiatorType;
+  hold_mode: RefundHoldMode;
+  revision: string;
+  reviewed_by?: string;
+  reviewed_at?: string;
+  review_note?: string;
+  cancelled_at?: string;
+  created_at: string;
+  manual_resolved_by?: string;
+  manual_resolved_at?: string;
+  manual_resolution_note?: string;
 }
 
 export interface AdminRechargeOrder {
@@ -172,6 +214,9 @@ export interface AdminRechargeOrder {
   channel_trade_no?: string;
   credit_failure_code?: string;
   refunds: RechargeRefund[];
+  merchant_allow_refund: boolean;
+  merchant_allow_user_refund: boolean;
+  refund_block_reason?: string;
 }
 
 export interface AdminRechargeQuery {
@@ -184,6 +229,91 @@ export interface RefundRechargeInput {
   recharge_id: string;
   request_id: string;
   reason: string;
+}
+
+export interface ApplyMyRefundInput {
+  recharge_id: string;
+  request_id: string;
+  reason: string;
+}
+
+export interface CancelMyRefundInput {
+  id: string;
+  revision: string;
+}
+
+export interface RefundReviewQuery {
+  state?: RechargeRefundState | '';
+  initiator_type?: RefundInitiatorType | '';
+  buyer_id?: string;
+  merchant_order_no?: string;
+}
+
+export interface RefundReviewRecord {
+  refund: RechargeRefund;
+  recharge: AdminRechargeOrder;
+}
+
+export interface RefundReviewPage extends RechargePage<RefundReviewRecord> {
+  pending_count: string | number;
+  manual_confirm_count: string | number;
+}
+export type RefundReviewList = RefundReviewPage;
+
+export interface RefundReviewAccountSnapshot {
+  account_status: number;
+  available_points: string;
+  required_points: string;
+  held_points: string;
+  shortfall_points: string;
+}
+
+export interface RefundReviewPostPaidOrder {
+  order_id: string;
+  order_no: string;
+  product_name: string;
+  sku_name: string;
+  delivery_type: string;
+  quantity: number;
+  total_points: string;
+  completed_time: string;
+  settlement_status: string;
+  fulfillment_status: string;
+  refundable: boolean;
+  first_viewed_at?: string;
+  viewed_card_count: number;
+  first_downloaded_at?: string;
+  download_count: number;
+  entitlement_status: number;
+}
+
+export interface RefundReviewContext {
+  refund: RechargeRefund;
+  recharge: AdminRechargeOrder;
+  account: RefundReviewAccountSnapshot;
+  post_paid_orders: RefundReviewPostPaidOrder[];
+}
+
+export interface ApproveRefundReviewInput {
+  id: string;
+  revision: string;
+  note?: string;
+}
+
+export interface RejectRefundReviewInput {
+  id: string;
+  revision: string;
+  reason: string;
+}
+
+export type ManualRefundResolutionOutcome = 'CONFIRMED_SUCCEEDED' | 'CONFIRMED_FAILED';
+
+export interface ResolveManualRefundInput {
+  id: string;
+  revision: string;
+  outcome: ManualRefundResolutionOutcome;
+  note: string;
+  channel_refund_no?: string;
 }
 
 export type PaymentDiscrepancyState = 'OPEN' | 'RESOLVED';
@@ -213,9 +343,17 @@ export interface RechargePage<T> {
 
 export type SaveMerchantInput = Omit<
   PaymentMerchant,
-  'id' | 'credential_configured' | 'credential_version' | 'wap_enabled' | 'identity_locked'
+  | 'id'
+  | 'credential_configured'
+  | 'credential_version'
+  | 'wap_enabled'
+  | 'identity_locked'
+  | 'allow_refund'
+  | 'allow_user_refund'
 > & {
   id?: string;
+  allow_refund?: boolean;
+  allow_user_refund?: boolean;
   credential_fields?: PaymentCredentialFields;
 };
 export interface DeleteMerchantInput {
@@ -308,6 +446,15 @@ export const getMyRecharges = async (current: number, size: number) =>
     })
   ).data.data;
 
+export const cancelMyRecharge = async (rechargeId: string) =>
+  (
+    await request.post<{ data: RechargeOrder }>(
+      `${buyer}/cancel`,
+      { recharge_id: rechargeId },
+      quiet
+    )
+  ).data.data;
+
 export const getAdminRecharges = async (current: number, size: number, query: AdminRechargeQuery) =>
   (
     await request.get<{ data: RechargePage<AdminRechargeOrder> }>(`${base}/recharge/list`, {
@@ -324,6 +471,47 @@ export const getAdminRecharge = async (id: string) =>
 
 export const refundRecharge = async (data: RefundRechargeInput) =>
   (await request.post<{ data: RechargeRefund }>(`${base}/recharge/refund`, data, quiet)).data.data;
+
+export const applyMyRefund = async (data: ApplyMyRefundInput) =>
+  (
+    await request.post<{ data: UserRefundTicket }>(`${buyer}/refund`, data, {
+      ...quiet,
+      headers: data.request_id ? { 'Idempotency-Key': data.request_id } : undefined,
+    })
+  ).data.data;
+
+export const cancelMyRefund = async (data: CancelMyRefundInput) =>
+  (await request.post<{ data: UserRefundTicket }>(`${buyer}/refund/cancel`, data, quiet)).data.data;
+
+export const listRefundReviews = async (
+  current: number,
+  size: number,
+  query: RefundReviewQuery = {}
+) =>
+  (
+    await request.get<{ data: RefundReviewPage }>(`${base}/refund/review/list`, {
+      params: { current, size, ...query },
+    })
+  ).data.data;
+
+export const getRefundReviewContext = async (id: string) =>
+  (
+    await request.get<{ data: RefundReviewContext }>(`${base}/refund/review/detail`, {
+      params: { id },
+    })
+  ).data.data;
+
+export const approveRefundReview = async (data: ApproveRefundReviewInput) =>
+  (await request.post<{ data: RechargeRefund }>(`${base}/refund/review/approve`, data, quiet)).data
+    .data;
+
+export const rejectRefundReview = async (data: RejectRefundReviewInput) =>
+  (await request.post<{ data: RechargeRefund }>(`${base}/refund/review/reject`, data, quiet)).data
+    .data;
+
+export const resolveManualRefund = async (data: ResolveManualRefundInput) =>
+  (await request.post<{ data: RechargeRefund }>(`${base}/refund/manual-resolve`, data, quiet)).data
+    .data;
 
 export const getPaymentDiscrepancies = async (
   current: number,

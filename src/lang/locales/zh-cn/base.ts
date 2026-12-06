@@ -1,6 +1,8 @@
 export default {
   base: {
     region: {
+      pageTitle: '行政区划',
+      pageDescription: '维护省市区多级行政区划树结构，支持局部节点刷新与级联编码联调。',
       addChild: '新增子区划',
       debug: '级联预览',
       reloadTree: '重新加载区划树',
@@ -29,6 +31,9 @@ export default {
       cityPlaceholder: '请选择地市',
       district: '区县',
       districtPlaceholder: '请选择区县',
+      debugResultTitle: '当前级联选择结果',
+      debugSelectedCode: '区划编码',
+      debugSelectedPath: '完整路径',
       mode: {
         idle: '待选择',
         loading: '加载中',

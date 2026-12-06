@@ -49,7 +49,7 @@
       <el-table-column prop="sort" :label="t('commerce.common.sort')" min-width="100" />
       <el-table-column :label="t('common.status')" min-width="100">
         <template #default="{ row }">
-          <commerce-status-tag
+          <status-tag
             :type="row.status === 1 ? 'success' : 'info'"
             :label="row.status === 1 ? t('common.enabled') : t('common.disabled')"
           />
@@ -88,10 +88,10 @@ import { getCategories, removeCategory, type Category } from '@/api/commerce/cat
 import ListPanel from '@/components/list-panel/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useCommerceAction, useConfirmedAction } from '../adminSupport';
 import { buildCategoryTree, filterCategoryTree, type CategoryTreeNode } from '../categoryTree';
 import CategoryFormDialog from './category-form-dialog.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
 
 const props = withDefaults(
   defineProps<{

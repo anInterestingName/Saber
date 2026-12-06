@@ -2,11 +2,7 @@
   <aside class="buyer-preview">
     <div class="buyer-preview__head">
       <span class="buyer-preview__title">{{ t('commerce.product.previewPanelTitle') }}</span>
-      <el-radio-group v-model="activeView" size="small">
-        <el-radio-button value="card">{{ t('commerce.product.previewTabCard') }}</el-radio-button>
-        <el-radio-button value="modal">{{ t('commerce.product.previewTabModal') }}</el-radio-button>
-        <el-radio-button value="use">{{ t('commerce.product.previewTabUse') }}</el-radio-button>
-      </el-radio-group>
+      <el-segmented v-model="activeView" :options="viewOptions" size="small" />
     </div>
 
     <div v-if="hasMultiSkus" class="preview-sku-bar">
@@ -39,19 +35,12 @@
       <div v-if="activeView === 'card'" class="preview-card">
         <div class="preview-card__top">
           <div class="preview-card__identity">
-            <div class="preview-icon" :class="`preview-icon--${deliveryTone}`">
-              <img
-                v-if="safeCoverUrl"
-                :src="safeCoverUrl"
-                :alt="displayName"
-                class="preview-icon__img"
-              />
-              <el-icon v-else :size="18">
-                <Ticket v-if="deliveryType === 'CARD'" />
-                <Connection v-else-if="deliveryType === 'SERVICE'" />
-                <Document v-else />
-              </el-icon>
-            </div>
+            <product-cover-thumb
+              :cover-url="coverUrl"
+              :delivery-type="deliveryType"
+              :alt="displayName"
+              size="sm"
+            />
             <div class="preview-card__meta">
               <span class="preview-card__delivery">
                 {{ deliveryTypeMeta(deliveryType).label }}
@@ -93,46 +82,18 @@
 
       <div v-else-if="activeView === 'modal'" class="preview-modal">
         <div class="preview-modal__banner">
-          <div class="preview-icon" :class="`preview-icon--${deliveryTone}`">
-            <img
-              v-if="safeCoverUrl"
-              :src="safeCoverUrl"
-              :alt="displayName"
-              class="preview-icon__img"
-            />
-            <el-icon v-else :size="18">
-              <Ticket v-if="deliveryType === 'CARD'" />
-              <Connection v-else-if="deliveryType === 'SERVICE'" />
-              <Document v-else />
-            </el-icon>
-          </div>
+          <product-cover-thumb
+            :cover-url="coverUrl"
+            :delivery-type="deliveryType"
+            :alt="displayName"
+            size="sm"
+          />
           <div class="preview-modal__banner-body">
-            <div class="preview-modal__title">{{ displayName }}</div>
+            <div class="preview-modal__title">{{ modalDisplayTitle }}</div>
             <div class="preview-modal__meta">
               {{ displayCategory }} · {{ deliveryTypeMeta(deliveryType).label }}
             </div>
           </div>
-        </div>
-
-        <div v-if="hasMultiSkus" class="preview-modal__sku-pills">
-          <button
-            v-for="sku in skus"
-            :key="sku.key"
-            type="button"
-            class="preview-sku-pill"
-            :class="{
-              'is-active': sku.key === activeSku?.key,
-              'is-disabled': sku.status === 2,
-            }"
-            @click="selectSku(sku.key)"
-          >
-            <span class="preview-sku-pill__name">{{
-              sku.name || t('commerce.product.defaultSkuNamePlaceholder')
-            }}</span>
-            <span v-if="sku.pointsPrice" class="preview-sku-pill__price saber-mono">
-              {{ formatPoints(sku.pointsPrice) }}
-            </span>
-          </button>
         </div>
 
         <el-tabs v-model="modalTab" class="preview-modal__tabs">
@@ -167,7 +128,12 @@
         </el-tabs>
 
         <div class="preview-modal__summary">
-          <span class="saber-mono">{{ formattedPrice }} {{ t('commerce.common.pointsUnit') }}</span>
+          <div class="preview-modal__price-group">
+            <span class="saber-mono">{{ formattedPrice }} {{ t('commerce.common.pointsUnit') }}</span>
+            <el-tag :type="shelfStatusTag.type" size="small" effect="plain">
+              {{ shelfStatusTag.label }}
+            </el-tag>
+          </div>
           <el-button type="primary" size="small">
             {{ t('commerce.shop.proceedToConfirm', { points: formattedPrice }) }}
           </el-button>
@@ -273,13 +239,10 @@ import {
   Check,
   CircleCheckFilled,
   CircleCloseFilled,
-  Connection,
-  Document,
-  Ticket,
   WarningFilled,
 } from '@element-plus/icons-vue';
 import type { EntitlementVersion } from '@/api/commerce/fulfillment';
-import type { NoticeMode } from '@/api/commerce/selfService';
+import type { NoticeMode, StockDisplayMode } from '@/api/commerce/selfService';
 import type { WorkbenchReadinessResult } from '../catalogPresentation';
 import {
   composeEffectiveNotice,
@@ -288,7 +251,12 @@ import {
   resolveDirectRedeemUrl,
 } from '../cardUsagePresentation';
 import { entitlementItems } from '../entitlementPresentation';
-import { deliveryTypeMeta, formatPoints, resolveSafeCoverUrl } from '../selfServicePresentation';
+import {
+  deliveryTypeMeta,
+  formatCardStockTagByPolicy,
+  formatPoints,
+} from '../selfServicePresentation';
+import ProductCoverThumb from './product-cover-thumb.vue';
 
 interface BuyerPreviewSku {
   key: string;
@@ -322,11 +290,18 @@ const props = defineProps<{
   fileName?: string;
   skus?: BuyerPreviewSku[];
   readiness?: WorkbenchReadinessResult;
+  stockDisplayMode?: StockDisplayMode;
+  lowStockThreshold?: number;
 }>();
 
 const { t } = useI18n();
 
 const activeView = ref<'card' | 'modal' | 'use'>('card');
+const viewOptions = computed(() => [
+  { label: t('commerce.product.previewTabCard'), value: 'card' },
+  { label: t('commerce.product.previewTabModal'), value: 'modal' },
+  { label: t('commerce.product.previewTabUse'), value: 'use' },
+]);
 const modalTab = ref<'detail' | 'guide' | 'notice'>('detail');
 const selectedSkuKey = ref('');
 
@@ -375,14 +350,15 @@ const activeFileName = computed(() =>
   activeSku.value ? activeSku.value.fileName : props.fileName
 );
 
-const deliveryTone = computed(() =>
-  props.deliveryType === 'CARD' ? 'card' : props.deliveryType === 'SERVICE' ? 'service' : 'file'
-);
 const displayName = computed(() => props.name.trim() || t('commerce.product.previewSampleName'));
+const modalDisplayTitle = computed(() =>
+  hasMultiSkus.value && activeSku.value?.name
+    ? `${displayName.value} · ${activeSku.value.name}`
+    : displayName.value
+);
 const displayCategory = computed(
   () => props.categoryName.trim() || t('commerce.product.previewCategoryFallback')
 );
-const safeCoverUrl = computed(() => resolveSafeCoverUrl(props.coverUrl));
 const formattedPrice = computed(() =>
   activePointsPrice.value.trim() ? formatPoints(activePointsPrice.value.trim()) : '0'
 );
@@ -419,12 +395,7 @@ const shelfStatusTag = computed(() => {
       ? BigInt(Math.max(0, Math.trunc(rawIncoming)))
       : 0n;
     const total = existing + incoming;
-    return total > 0n
-      ? {
-          label: t('commerce.shop.stockRemaining', { count: formatPoints(total.toString()) }),
-          type: 'success' as const,
-        }
-      : { label: t('commerce.shop.stockZero'), type: 'danger' as const };
+    return formatCardStockTagByPolicy(total, props.stockDisplayMode, props.lowStockThreshold);
   }
   if (props.deliveryType === 'SERVICE') {
     return { label: t('commerce.shop.serviceConfiguredTag'), type: 'primary' as const };
@@ -492,8 +463,7 @@ defineExpose({
   color: var(--saber-text-secondary);
 }
 
-.preview-sku-bar__pills,
-.preview-modal__sku-pills {
+.preview-sku-bar__pills {
   display: flex;
   flex-wrap: wrap;
   gap: var(--saber-space-1);
@@ -567,40 +537,6 @@ defineExpose({
   align-items: center;
   gap: var(--saber-space-2);
   min-width: 0;
-}
-
-.preview-icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--saber-control-height);
-  height: var(--saber-control-height);
-  flex-shrink: 0;
-  overflow: hidden;
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-}
-
-.preview-icon--card {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-}
-
-.preview-icon--service {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-
-.preview-icon--file {
-  color: var(--el-color-info);
-  background: var(--el-color-info-light-9);
-}
-
-.preview-icon__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 
 .preview-card__meta {
@@ -736,6 +672,13 @@ defineExpose({
   padding-top: var(--saber-space-2);
   border-top: 1px solid var(--saber-border);
   font-weight: 600;
+}
+
+.preview-modal__price-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .preview-use__banner {

@@ -1,15 +1,15 @@
 <template>
-  <page-container layout="workspace">
+  <page-container
+    layout="workspace"
+    :title="t('authority.apiScope.title')"
+    :description="t('authority.apiScope.description')"
+    :show-breadcrumb="false"
+  >
     <div class="scope-page">
-      <scope-menu-browser
-        :title="t('authority.apiScope.title')"
-        :can-configure="canConfigure"
-        @configure="openDrawer"
-      />
+      <scope-menu-browser :can-configure="canConfigure" @configure="openDrawer" />
 
       <detail-drawer
         v-model="drawerVisible"
-        class="scope-drawer"
         :title="
           t('authority.apiScope.drawerTitle', {
             name: activeMenu?.name || t('authority.apiScope.defaultMenuName'),
@@ -46,7 +46,15 @@
             </el-col>
           </search-panel>
 
-          <list-panel :title="t('authority.apiScope.listTitle')" compact>
+          <list-panel
+            :title="t('authority.apiScope.listTitle')"
+            compact
+            :selected-count="selectedRows.length"
+            :failed="listFailed"
+            :loading="loading"
+            @clear-selection="clearTableSelection"
+            @retry="refreshList"
+          >
             <template #actions>
               <el-button
                 v-if="canConfigure"
@@ -63,7 +71,7 @@
                 plain
                 :icon="Delete"
                 :loading="deleting"
-                :disabled="loading"
+                :disabled="loading || deleting || selectedRows.length === 0"
                 @click="handleBatchDelete"
               >
                 {{ t('common.delete') }}
@@ -100,15 +108,25 @@
               <el-table-column
                 prop="resourceCode"
                 :label="t('authority.apiScope.resourceCode')"
-                min-width="150"
-                show-overflow-tooltip
-              />
+                min-width="170"
+              >
+                <template #default="{ row }">
+                  <copy-chip
+                    :value="row.resourceCode"
+                    :label="t('authority.apiScope.resourceCode')"
+                  />
+                </template>
+              </el-table-column>
               <el-table-column
                 prop="scopePath"
                 :label="t('authority.apiScope.scopePath')"
                 min-width="220"
                 show-overflow-tooltip
-              />
+              >
+                <template #default="{ row }">
+                  <span class="saber-mono">{{ row.scopePath || '—' }}</span>
+                </template>
+              </el-table-column>
               <el-table-column :label="t('authority.apiScope.scopeType')" min-width="130">
                 <template #default="{ row }">
                   <dict-tag code="api_scope_type" :value="row.scopeType" value-type="number" />
@@ -140,11 +158,15 @@
                 :page-size="page.pageSize"
                 :total="page.total"
                 :disabled="loading || deleting"
-                @change="handlePaginationChange"
+                @change="handlePageChange"
               />
             </template>
           </list-panel>
         </div>
+
+        <template #footer="{ close }">
+          <el-button :disabled="drawerLocked" @click="close">{{ t('common.close') }}</el-button>
+        </template>
       </detail-drawer>
 
       <form-dialog
@@ -153,51 +175,83 @@
         :entity-name="t('authority.apiScope.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
+        :failed="detailFailed"
+        :dirty="formDirty"
+        :can-edit="canConfigure"
         :confirm-disabled="formUnavailable"
         size="md"
         destroy-on-close
+        @edit="switchToEdit"
+        @retry="retryLoadDetail"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
       >
-        <el-alert
-          v-if="detailFailed || dictionaryFailed"
-          class="scope-form__alert"
-          type="error"
-          :closable="false"
-          show-icon
+        <detail-section
+          v-if="mode === 'view'"
+          :title="t('authority.apiScope.basicInfo')"
+          variant="bordered"
+          :columns="2"
+          :divided="false"
         >
-          <template #title>
-            {{
-              detailFailed
-                ? t('authority.apiScope.detailLoadFailed')
-                : t('authority.apiScope.dictLoadFailed')
-            }}
-          </template>
-        </el-alert>
-        <el-form
-          ref="formRef"
-          :model="form"
-          :rules="formRules"
-          :disabled="mode === 'view' || detailLoading || detailFailed"
-          label-width="auto"
-        >
-          <el-row :gutter="24">
-            <el-col :xs="24" :sm="12">
+          <field-value :label="t('authority.apiScope.scopeName')" :value="form.scopeName" />
+          <field-value
+            :label="t('authority.apiScope.resourceCode')"
+            :value="form.resourceCode"
+            mono
+            copyable
+          />
+          <field-value
+            :label="t('authority.apiScope.scopePath')"
+            :value="form.scopePath"
+            mono
+            copyable
+            span="full"
+          />
+          <field-value :label="t('authority.apiScope.scopeType')" :value="form.scopeType">
+            <dict-tag code="api_scope_type" :value="form.scopeType" value-type="number" />
+          </field-value>
+          <field-value
+            :label="t('authority.apiScope.remark')"
+            :value="form.remark"
+            multiline
+            span="full"
+          />
+        </detail-section>
+
+        <template v-else>
+          <el-alert
+            v-if="dictionaryFailed"
+            class="scope-form__alert"
+            type="error"
+            :closable="false"
+            show-icon
+            :title="t('authority.apiScope.dictLoadFailed')"
+          />
+          <el-form ref="formRef" :model="form" :rules="formRules" label-width="auto">
+            <form-section :columns="2" :divided="false">
               <el-form-item :label="t('authority.apiScope.scopeName')" prop="scopeName">
                 <el-input v-model="form.scopeName" maxlength="255" show-word-limit />
               </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
               <el-form-item :label="t('authority.apiScope.resourceCode')" prop="resourceCode">
-                <el-input v-model="form.resourceCode" maxlength="255" show-word-limit />
+                <el-input
+                  v-model="form.resourceCode"
+                  class="saber-mono"
+                  maxlength="255"
+                  show-word-limit
+                />
               </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('authority.apiScope.scopePath')" prop="scopePath">
-                <el-input v-model="form.scopePath" maxlength="255" show-word-limit />
+              <el-form-item
+                class="scope-form-span-full"
+                :label="t('authority.apiScope.scopePath')"
+                prop="scopePath"
+              >
+                <el-input
+                  v-model="form.scopePath"
+                  class="saber-mono"
+                  maxlength="255"
+                  show-word-limit
+                />
               </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
               <el-form-item :label="t('authority.apiScope.scopeType')" prop="scopeType">
                 <dict-select
                   :model-value="form.scopeType"
@@ -209,9 +263,11 @@
                   @load-success="dictionaryFailed = false"
                 />
               </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('authority.apiScope.remark')" prop="remark">
+              <el-form-item
+                class="scope-form-span-full"
+                :label="t('authority.apiScope.remark')"
+                prop="remark"
+              >
                 <el-input
                   v-model="form.remark"
                   type="textarea"
@@ -220,9 +276,9 @@
                   show-word-limit
                 />
               </el-form-item>
-            </el-col>
-          </el-row>
-        </el-form>
+            </form-section>
+          </el-form>
+        </template>
       </form-dialog>
     </div>
   </page-container>
@@ -240,10 +296,15 @@ import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import { useUserStore } from '@/store/user';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
@@ -254,9 +315,8 @@ import {
   removeApiScope,
   updateApiScope,
 } from '@/api/system/scope';
-import { validData } from '@/utils/util';
+import { hasActionPermission } from '@/utils/permission';
 import type { CrudMode } from '@/types/crud';
-import type { PaginationChange } from '@/types/list';
 import type { DictionaryValue } from '@/types/option';
 
 interface ScopeMenuEntity {
@@ -294,13 +354,16 @@ const createInitialForm = (menu?: ScopeMenuEntity): ApiScopeForm => ({
 });
 
 const { t } = useI18n();
-const { permission } = storeToRefs(useUserStore());
-const canConfigure = computed(() => validData(permission.value.api_scope_setting, false));
+const { permission, isAdmin } = storeToRefs(useUserStore());
+const canConfigure = computed(() =>
+  hasActionPermission(permission.value, 'api_scope_setting', isAdmin.value)
+);
 const activeMenu = ref<ScopeMenuEntity>();
 const drawerVisible = ref(false);
 const searchForm = ref<ScopeQuery>(createInitialQuery());
 const mode = ref<CrudMode>('add');
 const form = ref<ApiScopeForm>(createInitialForm());
+const editingScopeId = ref('');
 const dialogVisible = ref(false);
 const submitting = ref(false);
 const deleting = ref(false);
@@ -308,6 +371,10 @@ const dictionaryFailed = ref(false);
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 let menuContextVersion = 0;
+
+const { dirty: formDirty, markClean } = useFormDirty(form, {
+  enabled: () => dialogVisible.value && mode.value !== 'view',
+});
 
 const formRules = computed<FormRules>(() => ({
   scopeName: [
@@ -342,9 +409,19 @@ const listState = usePagedList<ApiScopeEntity, ScopeQuery, ApiScopeListResponse>
   resolveResponse: response => response.data.data,
   createInitialQuery,
 });
-const { data, query, page, loading, load, search, reset, refresh, changePage, changeSize } =
-  listState;
-const selection = useTableSelection<ApiScopeEntity>();
+const {
+  data,
+  query,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange,
+} = listState;
+const selection = useTableSelection<ApiScopeEntity>(undefined, tableRef);
 const { selectedRows, ids, handleSelectionChange, clearSelection } = selection;
 const detail = useRemoteDetail<ApiScopeEntity, string>(async id => {
   const response = await getApiScopeDetail<ApiScopeEntity>(id);
@@ -358,7 +435,6 @@ const formUnavailable = computed(
 
 const clearTableSelection = () => {
   clearSelection();
-  tableRef.value?.clearSelection();
 };
 watch(data, clearTableSelection, { flush: 'post' });
 
@@ -367,14 +443,17 @@ const resetListState = () => {
   query.value = createInitialQuery();
   page.value.currentPage = 1;
   page.value.total = 0;
+  listFailed.value = false;
   searchForm.value = createInitialQuery();
   clearTableSelection();
 };
 
 const resetDialogState = () => {
   detail.clear();
+  editingScopeId.value = '';
   dictionaryFailed.value = false;
   form.value = createInitialForm();
+  markClean();
   formRef.value?.clearValidate();
 };
 
@@ -402,28 +481,22 @@ const handleReset = () => {
   void reset();
 };
 const refreshList = () => void refresh();
-const handlePaginationChange = ({ currentPage, pageSize }: PaginationChange) => {
-  if (pageSize !== page.value.pageSize) void changeSize(pageSize);
-  else void changePage(currentPage);
-};
 
 const openAdd = () => {
   if (!canConfigure.value || !activeMenu.value || drawerLocked.value) return;
   resetDialogState();
   mode.value = 'add';
   form.value = createInitialForm(activeMenu.value);
+  markClean();
   dialogVisible.value = true;
-  nextTick(() => formRef.value?.clearValidate());
+  void nextTick(() => formRef.value?.clearValidate());
 };
 
-const openDetail = async (row: ApiScopeEntity, dialogMode: 'edit' | 'view') => {
-  if (!canConfigure.value || !activeMenu.value || drawerLocked.value) return;
-  resetDialogState();
-  mode.value = dialogMode;
-  dialogVisible.value = true;
+const loadDetailById = async (id: string) => {
+  if (!activeMenu.value) return;
   const contextVersion = menuContextVersion;
   const menuId = activeMenu.value.id;
-  const entity = await detail.load(row.id);
+  const entity = await detail.load(id);
   if (!entity || contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) return;
   if (entity.menuId && String(entity.menuId) !== menuId) {
     detail.data.value = null;
@@ -434,8 +507,29 @@ const openDetail = async (row: ApiScopeEntity, dialogMode: 'edit' | 'view') => {
     ...entity,
     scopeType: entity.scopeType === undefined ? undefined : Number(entity.scopeType),
   };
+  markClean();
   await nextTick();
   formRef.value?.clearValidate();
+};
+
+const openDetail = async (row: ApiScopeEntity, dialogMode: 'edit' | 'view') => {
+  if (!canConfigure.value || !activeMenu.value || drawerLocked.value) return;
+  resetDialogState();
+  editingScopeId.value = row.id;
+  mode.value = dialogMode;
+  dialogVisible.value = true;
+  await loadDetailById(row.id);
+};
+
+const retryLoadDetail = () => {
+  if (editingScopeId.value) void loadDetailById(editingScopeId.value);
+};
+
+const switchToEdit = () => {
+  if (!canConfigure.value || detailFailed.value) return;
+  mode.value = 'edit';
+  markClean();
+  void nextTick(() => formRef.value?.clearValidate());
 };
 
 const handleDialogCancel = () => resetDialogState();
@@ -473,6 +567,7 @@ const handleSubmit = async () => {
     const submitScope = mode.value === 'add' ? addApiScope : updateApiScope;
     await submitScope(payload);
     if (contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) return;
+    markClean();
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
@@ -533,6 +628,10 @@ const handleBatchDelete = () => {
 
 .scope-form__alert {
   margin-bottom: var(--saber-space-4);
+}
+
+.scope-form-span-full {
+  grid-column: 1 / -1;
 }
 
 :deep(.el-select) {

@@ -30,8 +30,9 @@
     </div>
 
     <template v-if="settings">
-      <!-- 4 步可交互上线开通向导 -->
+      <!-- 4 步可交互上线开通向导（聚焦渠道 Hub 引导，子面板不在正文中重复铺开） -->
       <section
+        v-if="currentTab === 'providers'"
         class="launch-wizard"
         :class="{
           'launch-wizard--ready': allReady,
@@ -55,7 +56,7 @@
               v-if="hideTabs"
               class="launch-wizard__enc-pill launch-wizard__enc-pill--ok"
             >
-              <span class="payment-tabs__enc-dot payment-tabs__enc-dot--ok" />
+              <span class="launch-wizard__enc-dot launch-wizard__enc-dot--ok" />
               <span>{{ t('commerce.payment.webhooks.encryptionReady') }}</span>
             </span>
           </div>
@@ -107,11 +108,11 @@
                     "
                   >
                     <span
-                      class="payment-tabs__enc-dot"
+                      class="launch-wizard__enc-dot"
                       :class="
                         settings.encryption_ready
-                          ? 'payment-tabs__enc-dot--ok'
-                          : 'payment-tabs__enc-dot--warn'
+                          ? 'launch-wizard__enc-dot--ok'
+                          : 'launch-wizard__enc-dot--warn'
                       "
                     />
                     <span>
@@ -184,57 +185,10 @@
         </template>
       </section>
 
-      <!-- 四域页签导航栏 -->
-      <div v-if="!hideTabs" class="payment-tabs">
-        <nav class="payment-tabs__nav" role="tablist" :aria-label="t('commerce.payment.title')">
-          <button
-            v-for="item in tabItems"
-            :key="item.key"
-            type="button"
-            role="tab"
-            :aria-selected="currentTab === item.key"
-            class="payment-tabs__tab"
-            :class="{ 'payment-tabs__tab--active': currentTab === item.key }"
-            @click="selectTab(item.key)"
-          >
-            <span class="payment-tabs__label">{{ item.label }}</span>
-            <span
-              class="payment-tabs__badge saber-mono"
-              :class="{
-                'payment-tabs__badge--warn': item.warn,
-                'payment-tabs__badge--active': !item.warn && currentTab === item.key,
-              }"
-            >
-              {{ item.badge }}
-            </span>
-          </button>
-        </nav>
-
-        <div class="payment-tabs__meta">
-          <span
-            class="payment-tabs__enc-dot"
-            :class="
-              settings.encryption_ready
-                ? 'payment-tabs__enc-dot--ok'
-                : 'payment-tabs__enc-dot--warn'
-            "
-          />
-          <span class="payment-tabs__enc-text">
-            {{
-              t(
-                settings.encryption_ready
-                  ? 'commerce.payment.webhooks.encryptionReady'
-                  : 'commerce.payment.webhooks.encryptionMissing'
-              )
-            }}
-          </span>
-        </div>
-      </div>
-
-      <!-- 四域工作区内容 -->
+      <!-- 四域工作区内容（使用 v-show 保活子面板草稿并汇总脏状态） -->
       <div class="payment-configuration__workspace" role="tabpanel">
         <payment-provider-hub
-          v-if="currentTab === 'providers'"
+          v-show="currentTab === 'providers'"
           :settings="settings"
           :can-edit="canEdit"
           :busy="busy"
@@ -251,7 +205,7 @@
         />
 
         <payment-routing-panel
-          v-else-if="currentTab === 'routing'"
+          v-show="currentTab === 'routing'"
           :settings="settings"
           :can-edit="canEdit"
           :busy="busy"
@@ -259,10 +213,11 @@
           @saved="handleBindingSaved"
           @conflict="handleConflict"
           @navigate-providers="selectTab('providers')"
+          @update:dirty="val => (routingDirty = val)"
         />
 
         <payment-pricing-panel
-          v-else-if="currentTab === 'pricing'"
+          v-show="currentTab === 'pricing'"
           :settings="settings"
           :can-edit="canEdit"
           :busy="busy"
@@ -270,16 +225,18 @@
           @saved-policy="handlePolicySaved"
           @saved-package="handlePackageSaved"
           @conflict="handleConflict"
+          @update:dirty="val => (pricingDirty = val)"
         />
 
         <payment-webhooks-panel
-          v-else
+          v-show="currentTab === 'webhooks'"
           :settings="settings"
           :can-edit="canEdit"
           :busy="busy"
           :reload-required="reloadRequired"
           @saved-addresses="handleAddressesSaved"
           @conflict="handleConflict"
+          @update:dirty="val => (webhooksDirty = val)"
         />
       </div>
     </template>
@@ -322,7 +279,7 @@
       destroy-on-close
       @close="handleDiagnosticClosed"
     >
-      <template v-if="diagnosticMerchant" #header-status>
+      <template v-if="diagnosticMerchant" #status>
         <div class="diagnostic-modal__merchant-pill">
           <payment-brand-icon :channel="diagnosticMerchant.channel" size="sm" />
           <span>{{ diagnosticMerchant.name }}</span>
@@ -406,8 +363,8 @@
         </template>
       </div>
 
-      <template #footer="{ cancel }">
-        <el-button :disabled="diagnosticLoading" @click="cancel">
+      <template #footer="{ close }">
+        <el-button :disabled="diagnosticLoading" @click="close">
           {{ t('common.close') }}
         </el-button>
         <el-button
@@ -481,6 +438,9 @@ export interface PaymentHeaderState {
   wizardTotalCount?: number;
   webhookReady?: boolean;
   encryptionReady?: boolean;
+  routingDirty?: boolean;
+  pricingDirty?: boolean;
+  webhooksDirty?: boolean;
 }
 
 type WizardStepId = 'ENCRYPTION' | 'NOTIFY_ORIGIN' | 'PAYMENT_METHOD' | 'RECHARGE_PACKAGE';
@@ -490,13 +450,6 @@ interface WizardStepItem {
   done: boolean;
   title: string;
   desc: string;
-}
-
-interface PaymentTabItem {
-  key: PaymentTabKey;
-  label: string;
-  badge: string;
-  warn?: boolean;
 }
 
 const DIAGNOSTIC_ORDER: DiagnosticCheckCode[] = ['CREDENTIAL', 'GATEWAY', 'WEBHOOK', 'PROTOCOL'];
@@ -549,6 +502,9 @@ const togglingMerchantId = ref('');
 const deletingMerchantId = ref('');
 const wizardCollapsed = ref(false);
 const wizardInitialized = ref(false);
+const routingDirty = ref(false);
+const pricingDirty = ref(false);
+const webhooksDirty = ref(false);
 
 // 商户抽屉状态
 const merchantDrawerOpen = ref(false);
@@ -671,39 +627,6 @@ const webhookReady = computed(() =>
   Boolean(settings.value?.encryption_ready && !readinessIssues.value.includes('NOTIFY_ORIGIN'))
 );
 
-const tabItems = computed<PaymentTabItem[]>(() => {
-  const current = settings.value;
-  if (!current) return [];
-
-  return [
-    {
-      key: 'providers',
-      label: t('commerce.payment.tabs.providers'),
-      badge: String(current.merchants.length),
-    },
-    {
-      key: 'routing',
-      label: t('commerce.payment.tabs.routing'),
-      badge: `${activeMethodsCount.value}/2`,
-      warn: activeMethodsCount.value === 0,
-    },
-    {
-      key: 'pricing',
-      label: t('commerce.payment.tabs.pricing'),
-      badge: `${activePackagesCount.value}${customRechargeEnabled.value ? '+' : ''}`,
-      warn: activePackagesCount.value === 0 && !customRechargeEnabled.value,
-    },
-    {
-      key: 'webhooks',
-      label: t('commerce.payment.tabs.webhooks'),
-      badge: t(
-        webhookReady.value ? 'commerce.payment.wizard.doneTag' : 'commerce.payment.wizard.pendingTag'
-      ),
-      warn: !webhookReady.value,
-    },
-  ];
-});
-
 const diagnosticChecks = computed<DiagnosticCheck[]>(() => {
   const checks = diagnosticResult.value?.checks ?? [];
   return [...checks].sort(
@@ -733,6 +656,9 @@ const headerState = computed<PaymentHeaderState>(() => ({
   wizardTotalCount: wizardSteps.value.length,
   webhookReady: webhookReady.value,
   encryptionReady: settings.value?.encryption_ready === true,
+  routingDirty: routingDirty.value,
+  pricingDirty: pricingDirty.value,
+  webhooksDirty: webhooksDirty.value,
 }));
 
 const updateRow = <T, K extends keyof T>(rows: T[], field: K, value: T) => {
@@ -861,6 +787,8 @@ const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnable
   }
   togglingMerchantId.value = merchant.id;
   try {
+    const allowRefund = Boolean(merchant.allow_refund);
+    const allowUserRefund = allowRefund && Boolean(merchant.allow_user_refund);
     const saved = await savePaymentMerchant({
       id: merchant.id,
       channel: merchant.channel,
@@ -870,6 +798,8 @@ const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnable
       notify_url: merchant.notify_url ?? '',
       name: merchant.name,
       enabled: nextEnabled,
+      allow_refund: allowRefund,
+      allow_user_refund: allowUserRefund,
       revision: merchant.revision,
     });
     if (!isSessionCurrent(generation)) return;
@@ -1015,6 +945,8 @@ onMounted(load);
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/pay-tokens';
+
 .payment-configuration {
   display: flex;
   flex-direction: column;
@@ -1214,95 +1146,19 @@ onMounted(load);
   color: var(--saber-text-secondary);
 }
 
-.payment-tabs {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-4);
-  border-bottom: 1px solid var(--saber-border);
-  min-width: 0;
-}
-
-.payment-tabs__nav {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-1);
-  overflow-x: auto;
-  white-space: nowrap;
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.payment-tabs__tab {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  padding: var(--saber-space-3) var(--saber-space-3);
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 500;
-  cursor: pointer;
-  flex-shrink: 0;
-  transition:
-    color var(--saber-motion-fast),
-    border-color var(--saber-motion-fast);
-
-  &:hover {
-    color: var(--saber-text-primary);
-  }
-
-  &:focus-visible {
-    outline: none;
-    box-shadow: var(--saber-focus-ring);
-    border-radius: var(--saber-radius-xs);
-  }
-}
-
-.payment-tabs__tab--active {
-  border-bottom-color: var(--el-color-primary);
-  color: var(--el-color-primary);
-  font-weight: 600;
-}
-
-.payment-tabs__badge {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--saber-space-2);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface-subtle);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  line-height: var(--saber-line-height-normal);
-}
-
-.payment-tabs__badge--active {
-  background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
-}
-
-.payment-tabs__badge--warn {
-  background: var(--saber-pay-warning-soft);
-  color: var(--el-color-warning);
-}
-
-.payment-tabs__meta {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  padding-bottom: var(--saber-space-2);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  flex-shrink: 0;
-}
-
-.payment-tabs__enc-dot {
+.launch-wizard__enc-dot {
   width: 8px;
   height: 8px;
   border-radius: var(--saber-radius-round);
   flex-shrink: 0;
+}
+
+.launch-wizard__enc-dot--ok {
+  background: var(--el-color-success);
+}
+
+.launch-wizard__enc-dot--warn {
+  background: var(--el-color-warning);
 }
 
 .payment-tabs__enc-dot--ok {

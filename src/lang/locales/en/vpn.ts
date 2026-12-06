@@ -139,7 +139,7 @@ export default {
       pageDesc: 'Manage VPN account quotas, expiry, claiming, and operation reconciliation across panels.',
       viewDenied: 'You do not have permission to view VPN accounts',
       listTitle: 'Accounts',
-      kpiTotal: 'Accounts on Page',
+      kpiTotal: 'Managed Accounts',
       kpiTotalHint: '{total} total accounts',
       kpiActive: 'Active',
       kpiActiveHint: 'Enabled and reachable',
@@ -509,7 +509,7 @@ export default {
       goToShop: 'Go to Points Shop',
       quickImportLabel: 'Quick Import & Client Connect',
       importFlClash: 'Import to FlClash',
-      importClash: 'Import to Clash',
+      importClash: 'Import to Clash Verge',
       importSingBox: 'Import to Sing-box',
       scanQrImport: 'Scan QR Code',
       importShadowrocket: 'Import to Shadowrocket',
@@ -566,6 +566,7 @@ export default {
       title: 'Service Settings',
       description:
         'Manage runtime switches for VPN subscription setup, link access, and account operations for the current tenant. Changes take effect immediately.',
+      readOnlyBadge: 'Read-only',
       groups: {
         subscriptionTitle: 'Subscriptions & Provisioning',
         subscriptionDesc:

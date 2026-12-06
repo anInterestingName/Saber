@@ -1,5 +1,10 @@
 <template>
-  <page-container layout="workspace">
+  <page-container
+    layout="workspace"
+    :title="t('system.tag.title')"
+    :description="t('system.tag.description')"
+    :show-breadcrumb="false"
+  >
     <div class="tag-management-page">
       <search-panel
         :model="searchForm"
@@ -39,10 +44,9 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('system.tag.listTitle')">
-        <template #actions>
+      <list-panel>
+        <template v-if="canCategoryAdd" #actions>
           <el-button
-            v-if="canCategoryAdd"
             type="primary"
             :icon="Plus"
             :disabled="Boolean(categoryActionId)"
@@ -71,14 +75,14 @@
             min-width="180"
             show-overflow-tooltip
           />
-          <el-table-column
-            prop="categoryCode"
-            :label="t('system.tag.categoryCode')"
-            min-width="170"
-            show-overflow-tooltip
-          >
+          <el-table-column :label="t('system.tag.categoryCode')" min-width="170">
             <template #default="{ row }">
-              <code>{{ row.categoryCode }}</code>
+              <copy-chip
+                :value="row.categoryCode"
+                :label="t('system.tag.categoryCode')"
+                plain
+                mono
+              />
             </template>
           </el-table-column>
           <el-table-column :label="t('system.tag.selectionRule')" min-width="150">
@@ -92,12 +96,13 @@
                 v-if="canTagView"
                 type="primary"
                 link
+                class="saber-mono"
                 :disabled="Boolean(categoryActionId)"
                 @click="openTagDrawer(row as TagCategoryListItem)"
               >
                 {{ row.tagCount }}
               </el-button>
-              <span v-else>{{ row.tagCount }}</span>
+              <span v-else class="saber-mono">{{ row.tagCount }}</span>
             </template>
           </el-table-column>
           <el-table-column prop="sort" :label="t('system.tag.sort')" min-width="90" />
@@ -113,13 +118,19 @@
                 :inactive-text="t('system.tag.switchOff')"
                 @change="value => handleStatusChange(row as TagCategoryListItem, Boolean(value))"
               />
-              <el-tag v-else :type="row.status === 1 ? 'success' : 'info'">
-                {{ row.statusName || (row.status === 1 ? t('common.enabled') : t('common.disabled')) }}
-              </el-tag>
+              <status-tag
+                v-else
+                :tone="row.status === 1 ? 'success' : 'neutral'"
+                :label="
+                  row.statusName || (row.status === 1 ? t('common.enabled') : t('common.disabled'))
+                "
+              />
             </template>
           </el-table-column>
           <el-table-column prop="updateTime" :label="t('system.tag.updateTime')" min-width="170">
-            <template #default="{ row }">{{ formatTime(row.updateTime) }}</template>
+            <template #default="{ row }">
+              <span class="saber-mono">{{ formatTime(row.updateTime) }}</span>
+            </template>
           </el-table-column>
           <el-table-column
             v-if="hasAnyCategoryRowAction"
@@ -133,6 +144,12 @@
                 :show-view="canCategoryView"
                 :show-edit="canCategoryEdit"
                 :show-delete="canCategoryDelete"
+                :delete-disabled="row.tagCount > 0"
+                :delete-disabled-reason="
+                  row.tagCount > 0
+                    ? t('system.tag.deleteDisabledHasTags', { count: row.tagCount })
+                    : undefined
+                "
                 :actions="
                   canTagView
                     ? [{ key: 'manage-tags', label: t('system.tag.manageTags'), icon: CollectionTag }]
@@ -203,9 +220,12 @@ import { storeToRefs } from 'pinia';
 import { CollectionTag, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import dayjs from 'dayjs';
+import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import TagCategoryDialog from './components/tag-category-dialog.vue';
 import TagTreeDrawer from './components/tag-tree-drawer.vue';
@@ -283,7 +303,7 @@ const { data, page, loading, load, search, reset, refresh } = usePagedList<
   createInitialQuery,
 });
 
-const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-');
+const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '—');
 const getSelectionRule = (row: TagCategoryListItem) =>
   row.selectionMode === 1
     ? t('system.tag.singleSelect')

@@ -11,24 +11,12 @@
   >
     <div class="shop-card__top">
       <div class="shop-card__identity">
-        <div
-          class="shop-card__icon"
-          :class="`shop-card__icon--${deliveryIconTone}`"
-          aria-hidden="true"
-        >
-          <img
-            v-if="safeCoverUrl && !coverLoadFailed"
-            :src="safeCoverUrl"
-            :alt="displayTitle"
-            class="shop-card__icon-img"
-            @error="coverLoadFailed = true"
-          />
-          <el-icon v-else :size="20">
-            <Ticket v-if="isCard" />
-            <Connection v-else-if="isService" />
-            <Document v-else />
-          </el-icon>
-        </div>
+        <product-cover-thumb
+          :cover-url="product.cover_url"
+          :delivery-type="product.delivery_type"
+          :alt="displayTitle"
+          size="md"
+        />
 
         <div class="shop-card__meta">
           <span class="shop-card__delivery">
@@ -55,6 +43,15 @@
       <h3 class="shop-card__title">{{ displayTitle }}</h3>
       <p v-if="product.description" class="shop-card__desc">{{ product.description }}</p>
     </header>
+
+    <div class="shop-card__policy">
+      <status-tag
+        :type="product.refundable ? 'success' : 'warning'"
+        :label="
+          t(product.refundable ? 'commerce.shop.refundableTag' : 'commerce.shop.nonRefundableTag')
+        "
+      />
+    </div>
 
     <div v-if="visibleHighlights.length" class="shop-card__highlights">
       <span
@@ -106,21 +103,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Connection, Document, Ticket } from '@element-plus/icons-vue';
 import type { Account, Product, Sku, VpnPurchasePreview } from '@/api/commerce/selfService';
+import StatusTag from '@/components/status-tag/main.vue';
 import { entitlementItems } from '../entitlementPresentation';
 import {
   deliveryTypeMeta,
+  formatCardStockTag,
   formatEpoch,
   formatPoints,
+  isCardSkuInStock,
   pointsShortfall,
   purchaseActionText,
   purchaseReasonText,
   remainingPoints,
-  resolveSafeCoverUrl,
 } from '../selfServicePresentation';
+import ProductCoverThumb from './product-cover-thumb.vue';
 
 interface SpecRow {
   label: string;
@@ -145,25 +144,12 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
-const coverLoadFailed = ref(false);
-const safeCoverUrl = computed(() => resolveSafeCoverUrl(props.product.cover_url));
-
-watch(safeCoverUrl, () => {
-  coverLoadFailed.value = false;
-});
-
 const isCard = computed(() => props.product.delivery_type === 'CARD');
 const isService = computed(() => props.product.delivery_type === 'SERVICE');
 const isFile = computed(() => props.product.delivery_type === 'FILE');
 
-const deliveryIconTone = computed(() => {
-  if (isCard.value) return 'card';
-  if (isService.value) return 'service';
-  return 'file';
-});
-
 const isSkuSelectable = (sku: Sku) => {
-  if (isCard.value) return (Number(sku.available_stock) || 0) > 0;
+  if (isCard.value) return isCardSkuInStock(sku);
   if (isService.value) return sku.redeemable !== false;
   return true;
 };
@@ -188,10 +174,7 @@ const statusTagMeta = computed(() => {
   const sku = props.sku;
   if (!sku) return null;
   if (isCard.value) {
-    const stock = Number(sku.available_stock) || 0;
-    if (stock <= 0) return { label: t('commerce.shop.stockZero'), type: 'danger' as const };
-    if (stock <= 5) return { label: t('commerce.shop.stockLow', { count: stock }), type: 'warning' as const };
-    return { label: t('commerce.shop.stockRemaining', { count: stock }), type: 'success' as const };
+    return formatCardStockTag(sku);
   }
   if (isService.value) {
     if (!sku.redeemable || props.quote?.reason) {
@@ -250,7 +233,7 @@ const ctaMeta = computed(() => {
   if (!sku) {
     return { label: t('commerce.shop.viewDetails'), disabled: false, plain: true };
   }
-  if (isCard.value && (Number(sku.available_stock) || 0) <= 0) {
+  if (isCard.value && !isCardSkuInStock(sku)) {
     return { label: t('commerce.shop.soldOutTag'), disabled: true, plain: false };
   }
   if (isService.value && (!sku.redeemable || Boolean(props.quote?.reason))) {
@@ -336,44 +319,6 @@ const handlePrimaryAction = () => {
   min-width: 0;
 }
 
-.shop-card__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--saber-control-height-large);
-  height: var(--saber-control-height-large);
-  flex-shrink: 0;
-  overflow: hidden;
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-}
-
-.shop-card__icon--card {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-7);
-}
-
-.shop-card__icon--service {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
-}
-
-.shop-card__icon--file {
-  color: var(--el-color-info);
-  background: var(--el-color-info-light-9);
-  border-color: var(--el-color-info-light-7);
-}
-
-.shop-card__icon-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-}
-
 .shop-card__meta {
   display: flex;
   flex-wrap: wrap;
@@ -426,6 +371,13 @@ const handlePrimaryAction = () => {
 .shop-card__highlights {
   display: flex;
   flex-wrap: wrap;
+  gap: var(--saber-space-1);
+}
+
+.shop-card__policy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--saber-space-1);
 }
 

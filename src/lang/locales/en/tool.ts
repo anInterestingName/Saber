@@ -2,6 +2,10 @@ export default {
   tool: {
     code: {
       title: 'Code Generator Configurations',
+      description:
+        'Configure backend and frontend code generation models, data sources, and output paths.',
+      basicSection: 'Module & Table',
+      pathSection: 'Output Paths & Modes',
       datasource: 'Data Source',
       datasourcePlaceholder: 'Please select a data source',
       codeName: 'Module Name',
@@ -25,6 +29,7 @@ export default {
       webPath: 'Frontend Output Path',
       webPathPlaceholder: 'Please enter frontend output path',
       generate: 'Generate Code',
+      generateSelected: 'Generate ({count})',
       entityName: 'Code Config',
       detailLoadFailed: 'Failed to load code configuration details',
       retry: 'Retry',
@@ -43,12 +48,15 @@ export default {
     },
     datasource: {
       title: 'Data Sources',
+      description:
+        'Manage code generator and dynamic data source connections with preset or custom JDBC drivers.',
+      basicSection: 'Connection Details',
       entityName: 'Data Source',
       detailLoadFailed: 'Failed to load data source details',
       name: 'Name',
       namePlaceholder: 'Please enter data source name',
       driverClass: 'Driver Class',
-      driverClassPlaceholder: 'Please select driver class',
+      driverClassPlaceholder: 'Select or enter driver class',
       username: 'Username',
       usernamePlaceholder: 'Please enter username',
       password: 'Password',

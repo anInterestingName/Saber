@@ -4,61 +4,70 @@
     :mode="internalMode"
     :entity-name="t('system.tag.tagEntityName')"
     :loading="detailLoading"
+    :failed="loadFailed"
     :submitting="submitting"
     :confirm-disabled="loadFailed || !treeReady || !canSaveCurrentMode"
+    :dirty="isDirty"
+    :can-edit="canEdit"
     size="sm"
     destroy-on-close
+    @edit="handleViewEdit"
     @confirm="handleSubmit"
     @cancel="resetDialog"
+    @close="resetDialog"
+    @retry="loadDetail"
   >
-    <el-result
-      v-if="loadFailed"
-      icon="error"
-      :title="t('system.tag.tagLoadFailedTitle')"
-      :sub-title="t('system.tag.detailLoadFailedHint')"
-    >
-      <template #extra>
-        <el-button type="primary" :disabled="!localTagId" @click="loadDetail">
-          {{ t('common.reload') }}
-        </el-button>
-      </template>
-    </el-result>
+    <template #failed="{ retry }">
+      <el-result
+        status="error"
+        :title="t('system.tag.tagLoadFailedTitle')"
+        :sub-title="t('system.tag.detailLoadFailedHint')"
+      >
+        <template #extra>
+          <el-button type="primary" :disabled="!localTagId || detailLoading" @click="retry">
+            {{ t('common.reload') }}
+          </el-button>
+        </template>
+      </el-result>
+    </template>
 
-    <template v-else-if="internalMode === 'view'">
-      <el-descriptions v-if="detailData" :column="2" border>
-        <el-descriptions-item :label="t('system.tag.tagName')">{{
-          detailData.tagName
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.tagCode')">
-          <code>{{ detailData.tagCode }}</code>
-        </el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.belongsToCategory')">{{
-          categoryName
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.parentTag')">{{
-          parentName
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.depth')">{{
-          t('system.tag.depthValue', { depth: detailData.depth })
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.sort')">{{
-          detailData.sort
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('common.status')">
-          <el-tag :type="detailData.status === 1 ? 'success' : 'info'">
-            {{
+    <template v-if="internalMode === 'view'">
+      <detail-section v-if="detailData" :title="t('system.common.basicInfo')" :columns="2">
+        <field-value :label="t('system.tag.tagName')" :value="detailData.tagName" />
+        <field-value
+          :label="t('system.tag.tagCode')"
+          :value="detailData.tagCode"
+          mono
+          copyable
+        />
+        <field-value :label="t('system.tag.belongsToCategory')" :value="categoryName" />
+        <field-value :label="t('system.tag.parentTag')" :value="parentName" />
+        <field-value
+          :label="t('system.tag.depth')"
+          :value="t('system.tag.depthValue', { depth: detailData.depth })"
+        />
+        <field-value :label="t('system.tag.sort')" :value="detailData.sort" mono />
+        <field-value :label="t('common.status')" :value="detailData.status">
+          <status-tag
+            :tone="detailData.status === 1 ? 'success' : 'neutral'"
+            :label="
               detailData.statusName ||
               (detailData.status === 1 ? t('common.enabled') : t('common.disabled'))
-            }}
-          </el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.updateTime')">{{
-          formatTime(detailData.updateTime)
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.remark')" :span="2">{{
-          detailData.remark || '-'
-        }}</el-descriptions-item>
-      </el-descriptions>
+            "
+          />
+        </field-value>
+        <field-value
+          :label="t('system.tag.updateTime')"
+          :value="formatTime(detailData.updateTime)"
+          mono
+        />
+        <field-value
+          :label="t('system.tag.remark')"
+          :value="detailData.remark"
+          span="full"
+          multiline
+        />
+      </detail-section>
     </template>
 
     <el-form
@@ -94,50 +103,52 @@
         </template>
       </el-alert>
 
-      <el-form-item :label="t('system.tag.belongsToCategory')">
-        <el-input :model-value="`${categoryName} (${categoryCode})`" disabled />
-      </el-form-item>
-      <el-form-item :label="t('system.tag.tagName')" prop="tagName">
-        <el-input
-          v-model="form.tagName"
-          maxlength="100"
-          :placeholder="t('system.tag.tagNamePlaceholder')"
-        />
-      </el-form-item>
-      <el-form-item :label="t('system.tag.tagCode')" prop="tagCode">
-        <el-input
-          v-model="form.tagCode"
-          :disabled="internalMode !== 'add'"
-          maxlength="64"
-          :placeholder="t('system.tag.codeInputPlaceholder')"
-          @blur="normalizeCode"
-        />
-      </el-form-item>
-      <el-form-item :label="t('system.tag.parentTag')" prop="parentId">
-        <el-tree-select
-          v-model="form.parentId"
-          :data="parentOptions"
-          node-key="value"
-          check-strictly
-          filterable
-          default-expand-all
-          :render-after-expand="false"
-          :placeholder="t('system.tag.parentTagPlaceholder')"
-        />
-      </el-form-item>
-      <el-form-item :label="t('system.tag.sort')" prop="sort">
-        <el-input-number v-model="form.sort" :min="0" :precision="0" controls-position="right" />
-      </el-form-item>
-      <el-form-item :label="t('system.tag.remark')" prop="remark">
-        <el-input
-          v-model="form.remark"
-          type="textarea"
-          :rows="4"
-          maxlength="500"
-          show-word-limit
-          :placeholder="t('system.tag.tagRemarkPlaceholder')"
-        />
-      </el-form-item>
+      <form-section :title="t('system.common.basicInfo')" :columns="1">
+        <el-form-item :label="t('system.tag.belongsToCategory')">
+          <el-input :model-value="`${categoryName} (${categoryCode})`" disabled />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.tagName')" prop="tagName">
+          <el-input
+            v-model="form.tagName"
+            maxlength="100"
+            :placeholder="t('system.tag.tagNamePlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.tagCode')" prop="tagCode">
+          <el-input
+            v-model="form.tagCode"
+            :disabled="internalMode !== 'add'"
+            maxlength="64"
+            :placeholder="t('system.tag.codeInputPlaceholder')"
+            @blur="normalizeCode"
+          />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.parentTag')" prop="parentId">
+          <el-tree-select
+            v-model="form.parentId"
+            :data="parentOptions"
+            node-key="value"
+            check-strictly
+            filterable
+            default-expand-all
+            :render-after-expand="false"
+            :placeholder="t('system.tag.parentTagPlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.sort')" prop="sort">
+          <el-input-number v-model="form.sort" :min="0" :precision="0" controls-position="right" />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.remark')" prop="remark">
+          <el-input
+            v-model="form.remark"
+            type="textarea"
+            :rows="4"
+            maxlength="500"
+            show-word-limit
+            :placeholder="t('system.tag.tagRemarkPlaceholder')"
+          />
+        </el-form-item>
+      </form-section>
     </el-form>
   </form-dialog>
 </template>
@@ -148,7 +159,12 @@ import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { BladeBusinessError } from '@/axios';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import {
   createTag,
@@ -239,6 +255,15 @@ const detail = useRemoteDetail<TagDetail, string>(async id => {
   return response.data.data;
 });
 const { data: detailData, loading: detailLoading, failed: loadFailed } = detail;
+
+const { dirty: isDirty, markClean } = useFormDirty(form, {
+  enabled: () =>
+    props.modelValue &&
+    internalMode.value !== 'view' &&
+    !detailLoading.value &&
+    !loadFailed.value,
+});
+
 const parentName = computed(() => {
   if (!detailData.value || detailData.value.parentId === '0') return t('system.tag.topTag');
   return (
@@ -264,12 +289,12 @@ const formRules = computed<FormRules>(() => ({
   sort: [{ required: true, message: t('system.tag.sortRequired'), trigger: 'change' }],
 }));
 
-const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-');
+const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : undefined);
 const normalizeCode = () => {
   form.value.tagCode = form.value.tagCode.trim().toLowerCase();
 };
 const applyDetail = (value: TagDetail) => {
-  form.value = {
+  const next: TagForm = {
     id: value.id,
     parentId: value.parentId || '0',
     tagCode: value.tagCode,
@@ -278,6 +303,8 @@ const applyDetail = (value: TagDetail) => {
     remark: value.remark ?? '',
     lockVersion: value.lockVersion,
   };
+  form.value = next;
+  markClean(next);
 };
 
 const loadDetail = async () => {
@@ -288,11 +315,22 @@ const loadDetail = async () => {
   await nextTick(() => formRef.value?.clearValidate());
 };
 
+const handleViewEdit = async () => {
+  if (!props.canEdit || !localTagId.value) return;
+  await loadDetail();
+  if (loadFailed.value || !props.modelValue) return;
+  internalMode.value = 'edit';
+  markClean(form.value);
+  await nextTick(() => formRef.value?.clearValidate());
+};
+
 const prepareDialog = () => {
   resetDialog();
   internalMode.value = props.mode;
   localTagId.value = props.tagId ?? '';
-  form.value = createInitialForm();
+  const initial = createInitialForm();
+  form.value = initial;
+  markClean(initial);
   if (internalMode.value !== 'add') void loadDetail();
   else void nextTick(() => formRef.value?.clearValidate());
 };
@@ -335,6 +373,7 @@ const handleSubmit = async () => {
         lockVersion: form.value.lockVersion,
       });
     }
+    markClean(form.value);
     ElMessage.success(t('common.saveSuccess'));
     emit('saved');
     visible.value = false;
@@ -347,7 +386,9 @@ const handleSubmit = async () => {
 
 function resetDialog() {
   detail.clear();
-  form.value = createInitialForm();
+  const initial = createInitialForm();
+  form.value = initial;
+  markClean(initial);
   internalMode.value = 'add';
   localTagId.value = '';
   submitting.value = false;

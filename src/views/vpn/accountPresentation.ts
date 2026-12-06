@@ -1,7 +1,8 @@
 import dayjs from 'dayjs';
-import { ElMessage, type TagProps } from 'element-plus';
 import type { AccountSnapshot, VpnAccount } from '@/api/vpn/accounts';
 import { messages, t } from '@/lang';
+import type { StatusTone } from '@/types/primitives';
+import { copyWithToast } from '@/utils/clipboard';
 import { formatBytes } from '@/utils/formatBytes';
 
 export { formatBytes };
@@ -63,27 +64,10 @@ export const expiryCountdown = (expiresAt?: number | null): ExpiryCountdown | un
 
 export const copyToClipboard = async (value: string) => {
   if (!value) return;
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(value);
-    } else {
-      const textarea = document.createElement('textarea');
-      textarea.value = value;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const copied = document.execCommand('copy');
-      textarea.remove();
-      if (!copied) throw new Error('copy failed');
-    }
-    ElMessage.success(t('vpn.common.copied'));
-  } catch {
-    ElMessage.error(t('vpn.common.copyFailed'));
-  }
+  await copyWithToast(value, t('vpn.common.copied'), t('vpn.common.copyFailed'));
 };
 
-const accountStatusTones: Record<AccountSnapshot['status'], TagProps['type']> = {
+const accountStatusTones: Record<AccountSnapshot['status'], StatusTone> = {
   active: 'success',
   disabled: 'info',
   limited: 'warning',
@@ -97,7 +81,7 @@ export const statusText = (state: VpnAccount['remoteState'], snapshot?: AccountS
   return (snapshot && accountStatusLabel(snapshot.status)) || '—';
 };
 
-export const statusTone = (state: VpnAccount['remoteState'], snapshot?: AccountSnapshot) => {
+export const statusTone = (state: VpnAccount['remoteState'], snapshot?: AccountSnapshot): StatusTone => {
   if (state !== 'available') return 'warning';
   return (snapshot && accountStatusTones[snapshot.status]) || 'info';
 };

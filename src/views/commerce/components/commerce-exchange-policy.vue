@@ -233,7 +233,7 @@ import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { Document } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
-import { getShopPolicy, saveShopPolicy } from '@/api/commerce/settings';
+import { getShopPolicy, saveShopPolicy, type ShopPolicy } from '@/api/commerce/settings';
 import { useUserStore } from '@/store/user';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
@@ -266,6 +266,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   'update:summary': [summary: ExchangePolicySummary];
+  saved: [policy: ShopPolicy];
 }>();
 
 const { t } = useI18n();
@@ -403,6 +404,12 @@ const submitPolicy = async () => {
     ElMessage.success(
       t('commerce.settings.policy.savedWithVersionToast', { version: lockVersion.value })
     );
+    const latestPolicy: ShopPolicy = {
+      ...(res ?? ({} as ShopPolicy)),
+      default_exchange_notice: savedNotice.value,
+      lock_version: lockVersion.value,
+    };
+    emit('saved', latestPolicy);
   } catch (error) {
     if (!isSessionContextCurrent(sessionSnap)) return;
     if (versionConflict(error)) {
@@ -415,6 +422,22 @@ const submitPolicy = async () => {
   } finally {
     policySaving.value = false;
   }
+};
+
+const syncPolicySnapshot = (policy?: Partial<ShopPolicy> | null) => {
+  if (!policy || policyDirty.value || policySaving.value) return;
+  loadSeq += 1;
+  policyLoading.value = false;
+  if (typeof policy.default_exchange_notice === 'string') {
+    savedNotice.value = policy.default_exchange_notice;
+    draftNotice.value = savedNotice.value;
+  }
+  if (typeof policy.lock_version === 'string' && policy.lock_version !== '') {
+    lockVersion.value = policy.lock_version;
+  }
+  policyLoaded.value = true;
+  policyConflict.value = false;
+  policyLoadError.value = false;
 };
 
 watch(
@@ -444,6 +467,7 @@ defineExpose({
   loadPolicy,
   submitPolicy,
   resetPolicyDraft,
+  syncPolicySnapshot,
   appendTemplate,
   clearDraft,
   draftNotice,

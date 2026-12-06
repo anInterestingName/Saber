@@ -22,6 +22,12 @@
         d="M12 3.2L4.2 7.5v9L12 20.8l7.8-4.3v-9L12 3.2zm0 2.1l5.4 3-5.4 3-5.4-3 5.4-3zm-5.9 4.6l5 2.8v5.7l-5-2.8V9.9zm11.8 0v5.7l-5 2.8v-5.7l5-2.8z"
       />
     </svg>
+    <svg v-else-if="channel === 'EPAY_V2'" class="payment-brand-icon__svg" viewBox="0 0 24 24">
+      <path
+        fill="currentColor"
+        d="M12 2.5L4.5 5.8v5.8c0 4.9 3.2 9.2 7.5 10.4 4.3-1.2 7.5-5.5 7.5-10.4V5.8L12 2.5zm0 2.2l5.5 2.4v4.5c0 3.7-2.3 7.1-5.5 8.2-3.2-1.1-5.5-4.5-5.5-8.2V7.1L12 4.7zm-3.2 4.1l3.2 6.8 3.2-6.8h-2l-1.2 2.9-1.2-2.9h-2z"
+      />
+    </svg>
     <svg v-else class="payment-brand-icon__svg" viewBox="0 0 24 24">
       <path
         fill="currentColor"
@@ -44,6 +50,8 @@ withDefaults(
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/pay-tokens';
+
 .payment-brand-icon {
   display: inline-flex;
   align-items: center;
@@ -85,7 +93,8 @@ withDefaults(
   color: var(--saber-pay-wechat);
 }
 
-.payment-brand-icon--epay {
+.payment-brand-icon--epay,
+.payment-brand-icon--epay_v2 {
   background: var(--saber-pay-epay-soft);
   color: var(--saber-pay-epay);
 }

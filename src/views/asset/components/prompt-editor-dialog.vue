@@ -1,7 +1,6 @@
 <template>
   <app-dialog
     v-model="visible"
-    class="prompt-editor-dialog"
     size="lg"
     destroy-on-close
     :title="dialogTitle"
@@ -13,161 +12,161 @@
     @close="resetDialog"
   >
     <div class="prompt-editor-dialog__body">
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="formRules"
-        :disabled="readonly"
-        label-width="auto"
-        status-icon
-      >
-        <section class="prompt-editor-section">
-          <div class="prompt-editor-section__heading">
-            <h3>{{ t('asset.editorDialog.basicInfo') }}</h3>
-          </div>
-          <el-row :gutter="16">
-            <el-col :xs="24" :md="12">
-              <el-form-item :label="t('asset.editorDialog.name')" prop="promptName">
-                <el-input
-                  v-model="form.promptName"
-                  maxlength="100"
-                  :placeholder="t('asset.editorDialog.namePlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :md="12">
-              <el-form-item :label="t('asset.editorDialog.code')" prop="promptCode">
-                <el-input
-                  v-model="form.promptCode"
-                  :disabled="readonly || internalMode !== 'add'"
-                  maxlength="64"
-                  :placeholder="t('asset.editorDialog.codePlaceholder')"
-                  @blur="normalizeCode"
-                />
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-row :gutter="16">
-            <el-col :xs="24" :md="12">
-              <el-form-item :label="t('asset.editorDialog.type')" prop="promptType">
-                <el-select
-                  v-model="form.promptType"
-                  :placeholder="t('asset.editorDialog.typePlaceholder')"
-                >
-                  <el-option
-                    v-for="option in promptTypeOptions"
-                    :key="option.value"
-                    :label="option.label"
-                    :value="option.value"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :md="12">
-              <el-form-item :label="t('asset.editorDialog.publishMode')" prop="publishMode">
-                <el-select
-                  v-model="form.publishMode"
-                  :placeholder="t('asset.editorDialog.publishModePlaceholder')"
-                >
-                  <el-option
-                    v-for="option in promptPublishModeOptions"
-                    :key="option.value"
-                    :label="option.label"
-                    :value="option.value"
-                    :disabled="option.value === 2 && !canUseAutoPublish"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-alert
-            v-if="form.publishMode === 2 && !readonly"
-            class="prompt-editor-auto-alert"
-            :title="t('asset.editorDialog.autoPublishAlert')"
-            type="warning"
-            :closable="false"
-            show-icon
+      <template v-if="readonly">
+        <detail-section
+          :title="t('asset.editorDialog.basicInfo')"
+          variant="bordered"
+          :columns="2"
+          :divided="false"
+        >
+          <field-value :label="t('asset.editorDialog.name')" :value="form.promptName" />
+          <field-value
+            :label="t('asset.editorDialog.code')"
+            :value="form.promptCode"
+            mono
+            copyable
           />
-          <el-form-item
-            v-if="form.publishMode === 2 || (readonly && currentVersionNo)"
-            :label="t('asset.editorDialog.changeNote')"
-            :prop="readonly ? undefined : 'changeNote'"
+          <field-value :label="t('asset.editorDialog.type')" :value="resolvedTypeLabel" />
+          <field-value
+            :label="t('asset.editorDialog.publishMode')"
+            :value="resolvedPublishModeLabel"
+          />
+          <field-value :label="t('asset.editorDialog.status')" :value="statusLabel">
+            <status-tag :tone="statusTone" :label="statusLabel" />
+          </field-value>
+          <field-value
+            :label="t('asset.editorDialog.currentVersion')"
+            :value="currentVersionNo ? `V${currentVersionNo}` : undefined"
+            mono
+          />
+          <field-value
+            :label="t('asset.editorDialog.draftRevision')"
+            :value="draftRevision"
+            mono
+            copyable
+          />
+          <field-value
+            :label="t('asset.editorDialog.draftChanges')"
+            :value="
+              draftDirty ? t('asset.editorDialog.draftDirty') : t('asset.editorDialog.draftClean')
+            "
           >
-            <el-input
-              v-model="form.changeNote"
-              type="textarea"
-              :rows="3"
-              maxlength="500"
-              :show-word-limit="!readonly"
-              :placeholder="
-                readonly
-                  ? t('asset.editorDialog.changeNoteEmptyReadonly')
-                  : t('asset.editorDialog.changeNotePlaceholder')
+            <status-tag
+              :tone="draftDirty ? 'warning' : 'success'"
+              :label="
+                draftDirty ? t('asset.editorDialog.draftDirty') : t('asset.editorDialog.draftClean')
               "
             />
-          </el-form-item>
-          <el-descriptions v-if="internalMode !== 'add'" :column="4" border>
-            <el-descriptions-item :label="t('asset.editorDialog.status')">
-              <el-tag :type="statusType">{{ statusLabel }}</el-tag>
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('asset.editorDialog.currentVersion')">
-              {{ currentVersionNo ? `V${currentVersionNo}` : '-' }}
-            </el-descriptions-item>
-            <el-descriptions-item :label="t('asset.editorDialog.draftRevision')">{{
-              draftRevision || '-'
-            }}</el-descriptions-item>
-            <el-descriptions-item :label="t('asset.editorDialog.draftChanges')">
-              {{
-                draftDirty ? t('asset.editorDialog.draftDirty') : t('asset.editorDialog.draftClean')
-              }}
-            </el-descriptions-item>
-          </el-descriptions>
-        </section>
+          </field-value>
+          <field-value
+            v-if="currentVersionNo || form.changeNote"
+            :label="t('asset.editorDialog.changeNote')"
+            :value="form.changeNote"
+            :empty-text="t('asset.editorDialog.changeNoteEmptyReadonly')"
+            multiline
+            span="full"
+          />
+        </detail-section>
 
-        <section class="prompt-editor-section">
-          <div class="prompt-editor-section__heading">
-            <h3>{{ t('asset.editorDialog.contentTitle') }}</h3>
-            <p>
-              {{ t('asset.editorDialog.contentRulePrefix')
-              }}<code v-pre>{{ variableName }}</code>{{ t('asset.editorDialog.contentRuleSuffix') }}
-            </p>
+        <detail-section
+          :title="t('asset.editorDialog.contentTitle')"
+          variant="bordered"
+          :columns="1"
+        >
+          <field-value
+            :label="t('asset.editorDialog.fixedInstruction')"
+            :value="form.fixedInstruction"
+            multiline
+            mono
+            copyable
+            span="full"
+          />
+          <field-value
+            :label="t('asset.editorDialog.userTemplate')"
+            :value="form.userTemplate"
+            multiline
+            mono
+            copyable
+            span="full"
+          />
+        </detail-section>
+
+        <section class="prompt-editor-readonly-vars">
+          <header class="prompt-editor-readonly-vars__header">
+            <h3>{{ t('asset.editorDialog.variablesTitle') }}</h3>
+          </header>
+          <el-empty
+            v-if="form.variables.length === 0"
+            :description="t('asset.editorDialog.variablesEmpty')"
+            :image-size="64"
+          />
+          <div v-else class="prompt-editor-readonly-vars__list">
+            <detail-section
+              v-for="(variable, index) in form.variables"
+              :key="`${variable.name}-${index}`"
+              variant="bordered"
+              :columns="2"
+              :divided="index > 0"
+            >
+              <template #title>
+                <div class="prompt-editor-var-head">
+                  <span>{{ t('asset.versionDrawer.variableIndex', { index: index + 1 }) }}</span>
+                  <div class="prompt-editor-var-head__tags">
+                    <status-tag
+                      tone="neutral"
+                      :dot="false"
+                      :label="getVariableTypeLabel(variable.type)"
+                    />
+                    <status-tag
+                      :tone="variable.required ? 'danger' : 'neutral'"
+                      :label="
+                        variable.required
+                          ? t('asset.editorDialog.requiredYes')
+                          : t('asset.editorDialog.requiredNo')
+                      "
+                    />
+                  </div>
+                </div>
+              </template>
+              <field-value
+                :label="t('asset.variableEditor.nameLabel')"
+                :value="variable.name"
+                mono
+                copyable
+              />
+              <field-value
+                :label="t('asset.variableEditor.displayNameLabel')"
+                :value="variable.displayName"
+              />
+              <field-value
+                :label="t('asset.variableEditor.maxLengthLabel')"
+                :value="variable.maxLength"
+                mono
+              />
+              <field-value
+                :label="t('asset.variableEditor.defaultValueLabel')"
+                :value="formatVariableValue(variable.defaultValue)"
+                mono
+                multiline
+              />
+              <field-value
+                :label="t('asset.variableEditor.exampleValueLabel')"
+                :value="formatVariableValue(variable.exampleValue)"
+                mono
+                multiline
+              />
+              <field-value
+                :label="t('asset.variableEditor.descriptionLabel')"
+                :value="variable.description"
+                multiline
+                span="full"
+              />
+            </detail-section>
           </div>
-          <el-form-item :label="t('asset.editorDialog.fixedInstruction')" prop="fixedInstruction">
-            <el-input
-              v-model="form.fixedInstruction"
-              type="textarea"
-              :rows="8"
-              maxlength="32768"
-              show-word-limit
-              :placeholder="t('asset.editorDialog.fixedInstructionPlaceholder')"
-            />
-          </el-form-item>
-          <el-form-item :label="t('asset.editorDialog.userTemplate')" prop="userTemplate">
-            <el-input
-              v-model="form.userTemplate"
-              type="textarea"
-              :rows="8"
-              maxlength="32768"
-              show-word-limit
-              :placeholder="t('asset.editorDialog.userTemplatePlaceholder')"
-            />
-          </el-form-item>
         </section>
 
-        <section class="prompt-editor-section">
-          <el-form-item class="prompt-editor-variables-item" label-width="0">
-            <prompt-variable-editor
-              v-model="form.variables"
-              :disabled="readonly"
-              :issues="warnings"
-            />
-          </el-form-item>
-        </section>
-
-        <section v-if="warnings.length" class="prompt-editor-section">
-          <div class="prompt-editor-section__heading">
-            <h3>{{ t('asset.editorDialog.serverWarnings') }}</h3>
-          </div>
+        <section v-if="warnings.length" class="prompt-editor-readonly-warnings">
+          <h3>{{ t('asset.editorDialog.serverWarnings') }}</h3>
           <div class="prompt-editor-warnings">
             <el-alert
               v-for="(warning, index) in warnings"
@@ -179,6 +178,220 @@
             />
           </div>
         </section>
+      </template>
+
+      <el-form
+        v-else
+        ref="formRef"
+        :model="form"
+        :rules="formRules"
+        label-width="auto"
+        status-icon
+      >
+        <form-section
+          :title="t('asset.editorDialog.basicInfo')"
+          :columns="2"
+          :divided="false"
+        >
+          <el-form-item :label="t('asset.editorDialog.name')" prop="promptName">
+            <el-input
+              v-model="form.promptName"
+              maxlength="100"
+              :placeholder="t('asset.editorDialog.namePlaceholder')"
+            />
+          </el-form-item>
+          <el-form-item :label="t('asset.editorDialog.code')" prop="promptCode">
+            <el-input
+              v-model="form.promptCode"
+              :disabled="internalMode !== 'add'"
+              maxlength="64"
+              :placeholder="t('asset.editorDialog.codePlaceholder')"
+              @blur="normalizeCode"
+            />
+          </el-form-item>
+          <el-form-item :label="t('asset.editorDialog.type')" prop="promptType">
+            <el-select
+              v-model="form.promptType"
+              :placeholder="t('asset.editorDialog.typePlaceholder')"
+            >
+              <el-option
+                v-for="option in promptTypeOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item :label="t('asset.editorDialog.publishMode')" prop="publishMode">
+            <el-select
+              v-model="form.publishMode"
+              :placeholder="t('asset.editorDialog.publishModePlaceholder')"
+            >
+              <el-option
+                v-for="option in promptPublishModeOptions"
+                :key="option.value"
+                :label="option.label"
+                :value="option.value"
+                :disabled="option.value === 2 && !canUseAutoPublish"
+              />
+            </el-select>
+          </el-form-item>
+
+          <el-alert
+            v-if="form.publishMode === 2"
+            class="prompt-editor-span-full"
+            :title="t('asset.editorDialog.autoPublishAlert')"
+            type="warning"
+            :closable="false"
+            show-icon
+          />
+
+          <el-form-item
+            v-if="form.publishMode === 2"
+            class="prompt-editor-span-full"
+            :label="t('asset.editorDialog.changeNote')"
+            prop="changeNote"
+          >
+            <el-input
+              v-model="form.changeNote"
+              type="textarea"
+              :rows="3"
+              maxlength="500"
+              show-word-limit
+              :placeholder="t('asset.editorDialog.changeNotePlaceholder')"
+            />
+          </el-form-item>
+
+          <detail-section
+            v-if="internalMode !== 'add'"
+            class="prompt-editor-span-full"
+            variant="bordered"
+            :columns="2"
+            :divided="false"
+          >
+            <field-value :label="t('asset.editorDialog.status')" :value="statusLabel">
+              <status-tag :tone="statusTone" :label="statusLabel" />
+            </field-value>
+            <field-value
+              :label="t('asset.editorDialog.currentVersion')"
+              :value="currentVersionNo ? `V${currentVersionNo}` : undefined"
+              mono
+            />
+            <field-value
+              :label="t('asset.editorDialog.draftRevision')"
+              :value="draftRevision"
+              mono
+              copyable
+            />
+            <field-value
+              :label="t('asset.editorDialog.draftChanges')"
+              :value="
+                draftDirty
+                  ? t('asset.editorDialog.draftDirty')
+                  : t('asset.editorDialog.draftClean')
+              "
+            >
+              <status-tag
+                :tone="draftDirty ? 'warning' : 'success'"
+                :label="
+                  draftDirty
+                    ? t('asset.editorDialog.draftDirty')
+                    : t('asset.editorDialog.draftClean')
+                "
+              />
+            </field-value>
+          </detail-section>
+        </form-section>
+
+        <form-section :title="t('asset.editorDialog.contentTitle')" :columns="1">
+          <p class="prompt-editor-content-rule">
+            {{ t('asset.editorDialog.contentRulePrefix')
+            }}<code class="saber-mono" v-pre>{{ variableName }}</code
+            >{{ t('asset.editorDialog.contentRuleSuffix') }}
+          </p>
+
+          <div class="prompt-editor-chips-bar">
+            <div class="prompt-editor-chips-bar__meta">
+              <strong>{{ t('asset.editorDialog.variableChipsLabel') }}</strong>
+              <span>{{ t('asset.editorDialog.variableChipsHint') }}</span>
+              <status-tag
+                tone="info"
+                :dot="false"
+                :label="
+                  activeTemplateField === 'fixedInstruction'
+                    ? t('asset.editorDialog.targetFixedInstruction')
+                    : t('asset.editorDialog.targetUserTemplate')
+                "
+              />
+            </div>
+            <div v-if="namedVariables.length" class="prompt-editor-chips-bar__list">
+              <el-button
+                v-for="(variable, index) in namedVariables"
+                :key="`${variable.name}-${index}`"
+                size="small"
+                plain
+                class="saber-mono"
+                @mousedown.prevent
+                @click="insertVariableToken(variable.name)"
+              >
+                {{ formatPlaceholder(variable.name) }}
+              </el-button>
+            </div>
+            <p v-else class="prompt-editor-chips-bar__empty">
+              {{ t('asset.editorDialog.variableChipsEmpty') }}
+            </p>
+          </div>
+
+          <el-form-item :label="t('asset.editorDialog.fixedInstruction')" prop="fixedInstruction">
+            <el-input
+              ref="fixedInputRef"
+              v-model="form.fixedInstruction"
+              class="saber-mono"
+              type="textarea"
+              :rows="8"
+              maxlength="32768"
+              show-word-limit
+              :placeholder="t('asset.editorDialog.fixedInstructionPlaceholder')"
+              @focus="activeTemplateField = 'fixedInstruction'"
+            />
+          </el-form-item>
+          <el-form-item :label="t('asset.editorDialog.userTemplate')" prop="userTemplate">
+            <el-input
+              ref="userTemplateInputRef"
+              v-model="form.userTemplate"
+              class="saber-mono"
+              type="textarea"
+              :rows="8"
+              maxlength="32768"
+              show-word-limit
+              :placeholder="t('asset.editorDialog.userTemplatePlaceholder')"
+              @focus="activeTemplateField = 'userTemplate'"
+            />
+          </el-form-item>
+        </form-section>
+
+        <form-section :columns="1">
+          <el-form-item class="prompt-editor-variables-item" label-width="0">
+            <prompt-variable-editor v-model="form.variables" :issues="warnings" />
+          </el-form-item>
+        </form-section>
+
+        <form-section
+          v-if="warnings.length"
+          :title="t('asset.editorDialog.serverWarnings')"
+          :columns="1"
+        >
+          <div class="prompt-editor-warnings">
+            <el-alert
+              v-for="(warning, index) in warnings"
+              :key="index"
+              :title="formatIssue(warning)"
+              type="warning"
+              :closable="false"
+              show-icon
+            />
+          </div>
+        </form-section>
 
         <el-alert
           v-if="conflictSummary"
@@ -200,9 +413,9 @@
       </el-form>
     </div>
 
-    <template #footer="{ cancel }">
+    <template #footer="{ close }">
       <div class="prompt-editor-dialog__footer">
-        <el-button :disabled="saving" @click="cancel">
+        <el-button :disabled="saving" @click="close">
           {{ readonly ? t('common.close') : t('common.cancel') }}
         </el-button>
         <el-button
@@ -212,6 +425,15 @@
           @click="previewVisible = true"
         >
           {{ t('asset.editorDialog.preview') }}
+        </el-button>
+        <el-button
+          v-if="readonly && canSwitchToEdit && !loadFailed"
+          type="primary"
+          :icon="Edit"
+          :disabled="loading"
+          @click="switchToEdit"
+        >
+          {{ t('common.edit') }}
         </el-button>
         <el-button
           v-if="!readonly && canSaveCurrentMode && !loadFailed"
@@ -233,11 +455,17 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { DocumentChecked, View } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, type FormRules } from 'element-plus';
+import { DocumentChecked, Edit, View } from '@element-plus/icons-vue';
+import { ElForm, ElInput, ElMessage, type FormRules } from 'element-plus';
 import PromptVariableEditor from './prompt-variable-editor.vue';
 import PromptPreviewDrawer from './prompt-preview-drawer.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
+import type { StatusTone } from '@/types/primitives';
 import { BladeBusinessError } from '@/axios';
 import {
   createPrompt,
@@ -249,9 +477,13 @@ import {
   type PromptDraftPayload,
   type PromptMutation,
   type PromptValidationIssue,
+  type PromptValue,
+  type PromptVariableType,
 } from '@/api/ai/prompt';
 import type { CrudMode } from '@/types/crud';
 import { normalizePromptVariable } from '../promptVariable';
+
+type TemplateField = 'fixedInstruction' | 'userTemplate';
 
 interface PromptEditorDialogProps {
   modelValue: boolean;
@@ -289,14 +521,16 @@ const createInitialForm = (): PromptDraftPayload => ({
 
 const { t } = useI18n();
 const form = ref<PromptDraftPayload>(createInitialForm());
-const initialFormSnapshot = ref(JSON.stringify(form.value));
 const internalMode = ref<CrudMode>('add');
 const localPromptId = ref('');
 const lockVersion = ref('');
 const draftRevision = ref('');
 const draftDirty = ref(false);
+const detailEditable = ref(false);
 const status = ref(0);
 const statusName = ref('');
+const promptTypeName = ref('');
+const publishModeName = ref('');
 const currentVersionNo = ref<number>();
 const warnings = ref<PromptValidationIssue[]>([]);
 const conflictSummary = ref<PromptDetail | null>(null);
@@ -304,7 +538,10 @@ const loading = ref(false);
 const loadFailed = ref(false);
 const saving = ref(false);
 const previewVisible = ref(false);
+const activeTemplateField = ref<TemplateField>('userTemplate');
 const formRef = ref<InstanceType<typeof ElForm>>();
+const fixedInputRef = ref<InstanceType<typeof ElInput>>();
+const userTemplateInputRef = ref<InstanceType<typeof ElInput>>();
 let latestDetailRequest = 0;
 let latestConflictRequest = 0;
 
@@ -313,10 +550,13 @@ const visible = computed({
   set: value => emit('update:modelValue', value),
 });
 const readonly = computed(() => internalMode.value === 'view');
+
+const { dirty: formDirty, markClean } = useFormDirty(form, {
+  enabled: () => !readonly.value,
+});
+
 const canUseAutoPublish = computed(() => props.canPublish || readonly.value);
-const formDirty = computed(
-  () => !readonly.value && JSON.stringify(form.value) !== initialFormSnapshot.value
-);
+const canSwitchToEdit = computed(() => props.canEdit && detailEditable.value);
 const canSaveCurrentMode = computed(() => {
   const canSave = internalMode.value === 'add' ? props.canCreate : props.canEdit;
   return canSave && (form.value.publishMode !== 2 || props.canPublish);
@@ -340,10 +580,10 @@ const previewSnapshot = computed<PromptDraftPayload | null>(() =>
         variables: form.value.variables.map(variable => ({ ...variable })),
       }
 );
-const statusType = computed(() => {
+const statusTone = computed<StatusTone>(() => {
   if (status.value === 1) return 'success';
   if (status.value === 2) return 'danger';
-  return 'info';
+  return 'neutral';
 });
 const statusLabel = computed(() => {
   if (statusName.value) return statusName.value;
@@ -352,6 +592,52 @@ const statusLabel = computed(() => {
   if (status.value === 2) return t('asset.promptStatus.disabled');
   return t('asset.promptStatus.unknown', { status: status.value });
 });
+const resolvedTypeLabel = computed(
+  () =>
+    promptTypeName.value ||
+    promptTypeOptions.find(option => option.value === form.value.promptType)?.label ||
+    form.value.promptType
+);
+const resolvedPublishModeLabel = computed(
+  () =>
+    publishModeName.value ||
+    promptPublishModeOptions.find(option => option.value === form.value.publishMode)?.label ||
+    t('asset.prompt.unknownMode', { mode: form.value.publishMode })
+);
+const namedVariables = computed(() =>
+  form.value.variables.filter(variable => Boolean(variable.name.trim()))
+);
+
+const getVariableTypeLabel = (type: PromptVariableType) => t(`asset.variableTypes.${type}`);
+const formatVariableValue = (value: PromptValue) => {
+  if (value === null || value === undefined || value === '') return undefined;
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  return String(value);
+};
+const formatPlaceholder = (name: string) => `{{ ${name.trim()} }}`;
+
+const insertVariableToken = async (name: string) => {
+  const token = formatPlaceholder(name);
+  const field = activeTemplateField.value;
+  const inputInstance = field === 'fixedInstruction' ? fixedInputRef.value : userTemplateInputRef.value;
+  const textarea = inputInstance?.textarea;
+  const current = form.value[field] ?? '';
+
+  if (!textarea) {
+    form.value[field] = current ? `${current}${token}` : token;
+    ElMessage.success(t('asset.editorDialog.insertedPlaceholder', { token }));
+    return;
+  }
+
+  const start = textarea.selectionStart ?? current.length;
+  const end = textarea.selectionEnd ?? start;
+  form.value[field] = `${current.slice(0, start)}${token}${current.slice(end)}`;
+  await nextTick();
+  textarea.focus();
+  const caret = start + token.length;
+  textarea.setSelectionRange(caret, caret);
+  ElMessage.success(t('asset.editorDialog.insertedPlaceholder', { token }));
+};
 
 const validateContent = (_rule: object, _value: string, callback: (error?: Error) => void) => {
   if (!form.value.fixedInstruction?.trim() && !form.value.userTemplate?.trim()) {
@@ -438,8 +724,11 @@ const applyDetailMetadata = (detail: PromptDetail) => {
   lockVersion.value = detail.lockVersion;
   draftRevision.value = detail.draftRevision;
   draftDirty.value = detail.draftDirty;
+  detailEditable.value = Boolean(detail.actions?.editable);
   status.value = detail.status;
   statusName.value = detail.statusName ?? '';
+  promptTypeName.value = detail.promptTypeName ?? '';
+  publishModeName.value = detail.publishModeName ?? '';
   currentVersionNo.value = detail.currentVersionNo;
   warnings.value = detail.warnings ?? [];
 };
@@ -455,8 +744,16 @@ const applyDetail = (detail: PromptDetail) => {
     variables: (detail.variables ?? []).map(normalizePromptVariable),
     changeNote: readonly.value ? detail.currentVersion?.changeNote ?? '' : '',
   };
-  initialFormSnapshot.value = JSON.stringify(form.value);
   applyDetailMetadata(detail);
+  markClean();
+};
+
+const switchToEdit = async () => {
+  if (!canSwitchToEdit.value) return;
+  internalMode.value = 'edit';
+  form.value.changeNote = '';
+  markClean();
+  await nextTick(() => formRef.value?.clearValidate());
 };
 
 const loadDetail = async () => {
@@ -472,6 +769,7 @@ const loadDetail = async () => {
   } catch {
     if (request === latestDetailRequest) {
       form.value = createInitialForm();
+      markClean();
       warnings.value = [];
       loadFailed.value = true;
     }
@@ -554,6 +852,7 @@ const saveDraft = async () => {
     warnings.value = mutation.warnings ?? [];
     internalMode.value = 'edit';
     draftDirty.value = mutation.publishMode !== 2;
+    markClean();
     ElMessage.success(
       mutation.publishMode === 2 && mutation.versionNo
         ? t('asset.editorDialog.saveAndPublishSuccess', { version: mutation.versionNo })
@@ -581,14 +880,17 @@ function resetDialog() {
   latestDetailRequest += 1;
   latestConflictRequest += 1;
   form.value = createInitialForm();
-  initialFormSnapshot.value = JSON.stringify(form.value);
+  markClean();
   internalMode.value = 'add';
   localPromptId.value = '';
   lockVersion.value = '';
   draftRevision.value = '';
   draftDirty.value = false;
+  detailEditable.value = false;
   status.value = 0;
   statusName.value = '';
+  promptTypeName.value = '';
+  publishModeName.value = '';
   currentVersionNo.value = undefined;
   warnings.value = [];
   conflictSummary.value = null;
@@ -596,15 +898,12 @@ function resetDialog() {
   loadFailed.value = false;
   saving.value = false;
   previewVisible.value = false;
+  activeTemplateField.value = 'userTemplate';
   formRef.value?.clearValidate();
 }
 </script>
 
-<style lang="scss">
-.prompt-editor-dialog {
-  background: var(--saber-surface-elevated);
-}
-
+<style scoped lang="scss">
 .prompt-editor-dialog__body {
   min-height: 260px;
 }
@@ -615,54 +914,110 @@ function resetDialog() {
   align-items: center;
   justify-content: flex-end;
   gap: var(--saber-space-2);
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 
-.prompt-editor-dialog__footer .el-button + .el-button {
-  margin-left: 0;
+.prompt-editor-span-full {
+  grid-column: 1 / -1;
 }
 
-.prompt-editor-section + .prompt-editor-section {
-  padding-top: var(--saber-space-6);
-  border-top: 1px solid var(--saber-border);
-  margin-top: var(--saber-space-6);
+.prompt-editor-dialog__body :deep(.el-select) {
+  width: 100%;
 }
 
-.prompt-editor-section__heading {
-  margin-bottom: var(--saber-space-4);
-}
-
-.prompt-editor-section__heading h3,
-.prompt-editor-section__heading p {
+.prompt-editor-content-rule {
   margin: 0;
-  letter-spacing: 0;
-}
-
-.prompt-editor-section__heading h3 {
-  color: var(--saber-text-primary);
-  font-size: 15px;
-  line-height: 24px;
-}
-
-.prompt-editor-section__heading p {
   color: var(--saber-text-secondary);
-  font-size: 13px;
-  line-height: 20px;
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
+}
+
+.prompt-editor-chips-bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.prompt-editor-chips-bar__meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+
+  strong {
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-sm);
+  }
+
+  span {
+    color: var(--saber-text-secondary);
+  }
+}
+
+.prompt-editor-chips-bar__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
+}
+
+.prompt-editor-chips-bar__empty {
+  margin: 0;
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
 }
 
 .prompt-editor-variables-item {
   margin-bottom: 0;
 }
 
-.prompt-editor-section .el-select {
-  width: 100%;
+.prompt-editor-readonly-vars,
+.prompt-editor-readonly-warnings {
+  margin-top: var(--saber-section-gap, var(--saber-space-6));
+  padding-top: var(--saber-section-gap, var(--saber-space-6));
+  border-top: 1px solid var(--saber-border);
 }
 
-.prompt-editor-auto-alert {
-  margin-bottom: var(--saber-space-4);
+.prompt-editor-readonly-vars__header h3,
+.prompt-editor-readonly-warnings h3 {
+  margin: 0 0 var(--saber-space-4);
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
 }
 
-.prompt-editor-variables-item > .el-form-item__content {
-  display: block;
+.prompt-editor-readonly-vars__list {
+  display: flex;
+  flex-direction: column;
+}
+
+.prompt-editor-var-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+}
+
+.prompt-editor-var-head__tags {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .prompt-editor-warnings {

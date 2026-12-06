@@ -44,8 +44,8 @@
               <el-tag size="small" effect="plain" class="saber-mono">
                 {{ versionLabel(featured) }}
               </el-tag>
-              <vpn-status-tag
-                :type="tones[featured.state]"
+              <status-tag
+                :tone="tones[featured.state]"
                 :label="t(`vpn.subscription.states.${featured.state}`)"
               />
             </div>
@@ -206,7 +206,7 @@
       </el-empty>
 
       <list-panel
-        v-if="history.length || page.total > 1"
+        v-if="history.length || historyTotal > 0"
         :title="t('vpn.subscription.historyTitle')"
       >
         <ul class="subscription-history">
@@ -217,8 +217,8 @@
                 <el-tag size="small" effect="plain" class="saber-mono">
                   {{ versionLabel(row) }}
                 </el-tag>
-                <vpn-status-tag
-                  :type="tones[row.state]"
+                <status-tag
+                  :tone="tones[row.state]"
                   :label="t(`vpn.subscription.states.${row.state}`)"
                 />
               </div>
@@ -250,12 +250,12 @@
           </li>
         </ul>
 
-        <template v-if="page.total > 1" #footer>
+        <template v-if="historyTotal > 0" #footer>
           <list-pagination
             v-model:current-page="page.currentPage"
             v-model:page-size="page.pageSize"
             :page-sizes="[10, 20, 50]"
-            :total="page.total"
+            :total="historyTotal"
             @change="subscriptions.load"
           />
         </template>
@@ -343,7 +343,7 @@
             </el-button>
           </div>
           <div class="link-qr-wrap">
-            <vpn-qr-code :value="link" :label="t('vpn.subscription.tabQr')" />
+            <qr-code :value="link" :label="t('vpn.subscription.tabQr')" />
             <p class="subscription-note">{{ t('vpn.subscription.qrHint') }}</p>
             <div class="link-qr-ios">
               <span class="subscription-note">{{ t('vpn.subscription.iosQuickImportLabel') }}</span>
@@ -354,9 +354,13 @@
           </div>
         </template>
       </div>
-      <template #footer="{ cancel }">
-        <el-button @click="cancel">{{ t('common.close') }}</el-button>
-        <el-button v-if="link && manualCopy && linkViewMode === 'url'" @click="selectLink">
+      <template #footer="{ close }">
+        <el-button @click="close">{{ t('common.close') }}</el-button>
+        <el-button
+          v-if="link && manualCopy && linkViewMode === 'url'"
+          type="primary"
+          @click="selectLink"
+        >
           {{ t('vpn.subscription.selectLink') }}
         </el-button>
         <el-button v-else-if="link" type="primary" :loading="copying" @click="copyLink">
@@ -374,8 +378,8 @@
       @update:model-value="value => !value && (failure = undefined)"
     >
       <el-alert v-if="failure" type="error" :title="failure.reason" :closable="false" show-icon />
-      <template #footer="{ cancel }">
-        <el-button @click="cancel">{{ t('common.close') }}</el-button>
+      <template #footer="{ close }">
+        <el-button @click="close">{{ t('common.close') }}</el-button>
       </template>
     </app-dialog>
   </page-container>
@@ -410,8 +414,12 @@ import FieldValue from '@/components/field-value/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
+import QrCode from '@/components/qr-code/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
+import type { StatusTone } from '@/types/primitives';
+import { copyText } from '@/utils/clipboard';
 import { useCommerceAction } from '@/views/commerce/adminSupport';
 import {
   dateText,
@@ -420,8 +428,6 @@ import {
   formatQuota,
   usagePercent,
 } from './accountPresentation';
-import VpnQrCode from './components/vpn-qr-code.vue';
-import VpnStatusTag from './components/vpn-status-tag.vue';
 import VpnTrafficMeter from './components/vpn-traffic-meter.vue';
 import {
   buildClientImportUrls,
@@ -440,7 +446,7 @@ const supportedClients = [
   { name: 'Shadowrocket', mode: 'qr' as const },
   { name: 'v2rayN', mode: 'url' as const },
 ];
-const tones: Record<VpnSubscription['state'], TagProps['type']> = {
+const tones: Record<VpnSubscription['state'], StatusTone> = {
   processing: 'info',
   scheduled: 'info',
   uncertain: 'warning',
@@ -524,6 +530,18 @@ const subscriptions = usePagedList({
 });
 const { data: rows, page, loading } = subscriptions;
 const history = computed(() => rows.value.filter(row => row.id !== featured.value?.id));
+const historyTotal = computed(() => {
+  if (!featured.value || page.value.total <= 0) return page.value.total;
+  const adjusted = Math.max(0, page.value.total - 1);
+  if (
+    rows.value.some(row => row.id === featured.value?.id) &&
+    page.value.total > page.value.pageSize &&
+    adjusted % page.value.pageSize === 0
+  ) {
+    return page.value.total;
+  }
+  return adjusted;
+});
 const subscriptionsForLink = computed(() =>
   featured.value ? [featured.value, ...history.value] : history.value
 );
@@ -635,7 +653,7 @@ const loadLink = async () => {
     if (readingLink !== controller) return;
     link.value = result.data.data.url;
     if (!link.value) linkError.value = t('vpn.subscription.errors.linkUnavailable');
-    manualCopy.value = typeof navigator.clipboard?.writeText !== 'function';
+    manualCopy.value = false;
   } catch (error) {
     if (readingLink === controller) {
       const businessError = error instanceof BladeBusinessError ? error : undefined;
@@ -670,18 +688,20 @@ const copyLink = async () => {
   const controller = readingLink;
   copying.value = true;
   try {
-    await navigator.clipboard.writeText(link.value);
+    const ok = await copyText(link.value);
     if (readingLink !== controller) return;
-    clearLink();
-    ElMessage.success(t('vpn.subscription.linkCopied'));
-  } catch {
-    if (readingLink !== controller) return;
-    copying.value = false;
-    linkViewMode.value = 'url';
-    manualCopy.value = true;
-    await nextTick();
-    if (readingLink === controller) selectLink();
+    if (ok) {
+      manualCopy.value = false;
+      ElMessage.success(t('vpn.subscription.linkCopied'));
+      return;
+    }
+  } finally {
+    if (readingLink === controller) copying.value = false;
   }
+  linkViewMode.value = 'url';
+  manualCopy.value = true;
+  await nextTick();
+  if (readingLink === controller) selectLink();
 };
 
 const showFailure = (row: VpnSubscription) => {

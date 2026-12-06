@@ -1,8 +1,14 @@
-import request from '@/axios';
+import request, { BladeBusinessError } from '@/axios';
 import type { BladeResponse } from '@/types/option';
 import type { TokenResult } from '@/types/auth';
 
-export const emailLoginEnabled = import.meta.env.VITE_EMAIL_LOGIN_ENABLED === 'true';
+export const MAIL_UNAVAILABLE_CODE = 48401;
+
+/** 仅当构建环境变量显式声明为 `'false'` 时强制禁用前端邮箱能力；未设置或为 `'true'` 时跟随后端实时探测。 */
+export const isEmailLoginAllowedByEnv = (value?: string) => value !== 'false';
+export const emailLoginEnabled = isEmailLoginAllowedByEnv(import.meta.env.VITE_EMAIL_LOGIN_ENABLED);
+export const isMailUnavailableError = (error?: object) =>
+  error instanceof BladeBusinessError && error.code === MAIL_UNAVAILABLE_CODE;
 export const getEmailConfig = () =>
   request<BladeResponse<{ enabled: boolean; passwordEmailRequired: boolean }>>({
     url: '/blade-auth/email/config',
@@ -19,7 +25,7 @@ export const sendPasswordResetCode = (
     url: '/blade-auth/password/reset/send',
     method: 'post',
     data,
-    meta: { isToken: false, skipUnauthorized: true, anonymousTenantId: tenantId },
+    meta: { isToken: false, skipUnauthorized: true, anonymousTenantId: tenantId, silentError: true },
   });
 
 export const confirmPasswordReset = (
@@ -30,7 +36,7 @@ export const confirmPasswordReset = (
     url: '/blade-auth/password/reset/confirm',
     method: 'post',
     data,
-    meta: { isToken: false, skipUnauthorized: true, anonymousTenantId: tenantId },
+    meta: { isToken: false, skipUnauthorized: true, anonymousTenantId: tenantId, silentError: true },
   });
 
 export interface EmailSendPayload {

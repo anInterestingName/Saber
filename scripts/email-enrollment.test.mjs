@@ -126,6 +126,7 @@ const makeForm = (response, options = {}, overrides = {}, localStorage = memoryS
       {
         defineProps: () => props,
         withDefaults: value => value,
+        defineExpose() {},
         defineEmits:
           () =>
           (event, ...args) =>

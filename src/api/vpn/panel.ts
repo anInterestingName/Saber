@@ -29,6 +29,22 @@ export interface VpnPanel {
   probe?: PanelStatus;
 }
 
+export interface PanelStatusCounts {
+  all: number;
+  connected: number;
+  alert: number;
+  disabled: number;
+}
+
+export interface PanelPageResult extends PageResult<VpnPanel> {
+  statusCounts?: PanelStatusCounts;
+}
+
+export interface PanelListQuery {
+  keyword?: string;
+  status?: string;
+}
+
 export interface PanelForm {
   id?: string;
   revision?: string;
@@ -43,10 +59,20 @@ export interface PanelForm {
 
 const base = '/blade-vpn/panel';
 
-export const listPanels = (current: number, size: number, signal: AbortSignal) =>
-  request<BladeResponse<PageResult<VpnPanel>>>({
+export const listPanels = (
+  current: number,
+  size: number,
+  signal: AbortSignal,
+  query?: PanelListQuery
+) =>
+  request<BladeResponse<PanelPageResult>>({
     url: `${base}/list`,
-    params: { current, size },
+    params: {
+      current,
+      size,
+      ...(query?.keyword?.trim() ? { keyword: query.keyword.trim() } : {}),
+      ...(query?.status && query.status !== 'all' ? { status: query.status } : {}),
+    },
     signal,
     meta: { silentError: true },
   });

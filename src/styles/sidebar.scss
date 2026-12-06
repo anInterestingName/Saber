@@ -461,6 +461,7 @@
   }
 
   .nav-user-actions__tool {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -482,6 +483,11 @@
 
     i {
       font-size: 16px;
+    }
+
+    .el-badge__content.is-fixed {
+      top: 2px;
+      right: 2px;
     }
   }
 
@@ -517,22 +523,100 @@
 }
 
 .saber-shell--collapsed .nav-user-actions--sidebar {
+  flex-direction: column;
+  align-items: center;
   justify-content: center;
-  padding: var(--saber-space-2);
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-2) var(--saber-space-1);
 
-  .nav-user-actions__tools,
   .nav-user-actions__name,
   .nav-user-actions__arrow {
     display: none;
   }
 
+  .nav-user-actions__tools {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--saber-space-1);
+    width: 100%;
+  }
+
+  .nav-user-actions__tool {
+    width: 32px;
+    height: 32px;
+  }
+
   .nav-user-actions__identity {
+    order: 1;
     flex: 0 0 auto;
+    margin-top: var(--saber-space-1);
   }
 
   .nav-user-actions__account {
     justify-content: center;
+    width: 32px;
+    height: 32px;
     padding: 0;
+  }
+}
+
+@media screen and (max-width: vars.$breakpoint_md) {
+  .saber-layout--horizontal > .saber-sidebar {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 1024;
+    flex: 0 0 auto;
+    flex-direction: column;
+    align-items: stretch;
+    width: vars.$sidebar_width;
+    height: 100%;
+    border-right: 1px solid var(--saber-border);
+    border-bottom: 0;
+    background-color: var(--saber-sidebar-bg);
+
+    > .saber-logo {
+      flex: 0 0 vars.$top_height;
+      width: 100%;
+      height: vars.$top_height;
+      padding: 0 var(--saber-space-3);
+      background-color: var(--saber-sidebar-bg);
+      border-bottom: 1px solid var(--saber-border);
+    }
+
+    .saber-menu-shell {
+      flex-direction: column;
+      width: 100%;
+    }
+
+    .saber-menu {
+      flex: 1 1 auto;
+      width: 100%;
+      height: auto;
+      background-color: var(--saber-sidebar-bg);
+    }
+
+    .saber-menu-track {
+      display: block;
+      width: 100%;
+      height: auto;
+      min-height: 100%;
+      padding: 0;
+    }
+
+    .el-scrollbar__wrap {
+      overflow-x: hidden;
+      overflow-y: auto;
+    }
+
+    .el-scrollbar__view {
+      height: auto;
+    }
+
+    .el-menu-item.is-active::before {
+      display: block;
+    }
   }
 }
 

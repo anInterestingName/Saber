@@ -49,9 +49,9 @@
         <section v-if="canViewAssets" class="workspace-card">
           <header class="workspace-card__header">
             <span class="workspace-card__label">{{ t('wel.workspace.pointsTitle') }}</span>
-            <commerce-status-tag
+            <status-tag
               v-if="!assetLoading && assetAccount"
-              :type="assetStatusTone"
+              :tone="assetStatusTone"
               :label="assetStatusText"
             />
           </header>
@@ -83,9 +83,9 @@
         <section v-if="canViewSubscriptions" class="workspace-card">
           <header class="workspace-card__header">
             <span class="workspace-card__label">{{ t('wel.workspace.subscriptionTitle') }}</span>
-            <vpn-status-tag
+            <status-tag
               v-if="!subscriptionLoading && activeSubscription"
-              :type="subscriptionTones[activeSubscription.state]"
+              :tone="subscriptionTones[activeSubscription.state]"
               :label="t(`vpn.subscription.states.${activeSubscription.state}`)"
             />
           </header>
@@ -171,7 +171,73 @@
         </section>
       </div>
 
-      <div v-if="canViewOrders || notices.length" class="workspace-panels">
+      <div class="workspace-panels">
+        <!-- 我的待办与消息（个人定向通知，独立于公共公告） -->
+        <section class="workspace-panel workspace-panel--inbox">
+          <header class="workspace-panel__header">
+            <div class="workspace-panel__title-group">
+              <h3 class="workspace-panel__title">{{ t('wel.workspace.inbox.title') }}</h3>
+              <el-tag v-if="inboxOpenCount > 0" size="small" type="warning" effect="light">
+                {{ t('wel.workspace.inbox.pendingBadge', { count: inboxOpenCount }) }}
+              </el-tag>
+              <el-tag v-if="inboxUnreadCount > 0" size="small" type="primary" effect="plain">
+                {{ t('wel.workspace.inbox.unreadBadge', { count: inboxUnreadCount }) }}
+              </el-tag>
+            </div>
+            <el-button link type="primary" @click="openInboxCenter">
+              {{ t('wel.workspace.inbox.openCenter') }}
+            </el-button>
+          </header>
+
+          <el-skeleton v-if="inboxLoading" :rows="3" animated />
+          <div v-else-if="inboxItems.length" class="workspace-list">
+            <component
+              :is="resolveInboxTarget(item) ? 'button' : 'div'"
+              v-for="item in inboxItems"
+              :key="item.id"
+              :type="resolveInboxTarget(item) ? 'button' : undefined"
+              class="workspace-list__item"
+              :class="{
+                'workspace-list__item--static': !resolveInboxTarget(item),
+                'workspace-list__item--unread': !item.is_read,
+              }"
+              @click="resolveInboxTarget(item) ? openInboxItem(item) : undefined"
+            >
+              <div class="workspace-list__main">
+                <div class="workspace-list__title-row">
+                  <span v-if="!item.is_read" class="workspace-list__dot" aria-hidden="true" />
+                  <strong class="workspace-list__title">{{ item.title }}</strong>
+                </div>
+                <span v-if="item.summary" class="workspace-list__sub">
+                  {{ item.summary }}
+                </span>
+                <span
+                  v-if="item.action_status === 'HANDLED' || item.handle_result || item.handled_by_name"
+                  class="workspace-list__sub"
+                >
+                  {{ formatInboxResolved(item.handled_by_name, item.handle_result) }}
+                </span>
+                <span class="workspace-list__sub saber-mono">
+                  {{ formatDateTime(item.create_time) }}
+                </span>
+              </div>
+              <div class="workspace-list__aside">
+                <el-tag size="small" :type="inboxStatusTagType(item.action_status)" effect="light">
+                  {{ inboxStatusLabel(item.action_status) }}
+                </el-tag>
+                <span v-if="resolveInboxTarget(item)" class="workspace-list__action">
+                  {{
+                    item.action_status === 'OPEN'
+                      ? t('wel.workspace.inbox.goToHandle')
+                      : t('wel.workspace.inbox.viewResult')
+                  }}
+                </span>
+              </div>
+            </component>
+          </div>
+          <el-empty v-else :description="t('wel.workspace.inbox.empty')" :image-size="72" />
+        </section>
+
         <!-- 最近订单 -->
         <section v-if="canViewOrders" class="workspace-panel">
           <header class="workspace-panel__header">
@@ -188,7 +254,7 @@
               :key="order.id"
               type="button"
               class="workspace-list__item"
-              @click="goTo('/commerce/my-orders')"
+              @click="goTo('/commerce/my-orders', { orderId: order.id })"
             >
               <div class="workspace-list__main">
                 <strong class="workspace-list__title">
@@ -202,8 +268,8 @@
                 <span class="workspace-list__points saber-mono">
                   {{ formatPoints(order.total_points) }} {{ t('commerce.common.pointsUnit') }}
                 </span>
-                <commerce-status-tag
-                  :type="orderFulfillmentMeta(order, true).tagType"
+                <status-tag
+                  :tone="orderFulfillmentMeta(order, true).tagType"
                   :label="orderFulfillmentMeta(order, true).label"
                 />
               </div>
@@ -226,17 +292,30 @@
           </header>
 
           <div class="workspace-list">
-            <div v-for="notice in notices" :key="notice.id" class="workspace-list__item workspace-list__item--static">
+            <component
+              :is="canViewNoticePage ? 'button' : 'div'"
+              v-for="notice in notices"
+              :key="notice.id"
+              :type="canViewNoticePage ? 'button' : undefined"
+              class="workspace-list__item"
+              :class="{ 'workspace-list__item--static': !canViewNoticePage }"
+              @click="canViewNoticePage ? goTo('/desk/notice') : undefined"
+            >
               <div class="workspace-list__main">
                 <strong class="workspace-list__title">{{ notice.title }}</strong>
                 <span class="workspace-list__sub saber-mono">
                   {{ notice.releaseTime || notice.createTime || '—' }}
                 </span>
               </div>
-              <el-tag size="small" type="info" effect="plain">
-                {{ t('wel.workspace.noticeTag') }}
-              </el-tag>
-            </div>
+              <div class="workspace-list__aside">
+                <el-tag size="small" type="info" effect="plain">
+                  {{ t('wel.workspace.noticeTag') }}
+                </el-tag>
+                <span v-if="canViewNoticePage" class="workspace-list__action">
+                  {{ t('wel.workspace.inbox.viewResult') }}
+                </span>
+              </div>
+            </component>
           </div>
         </section>
       </div>
@@ -246,27 +325,34 @@
 
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
+import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRouter, type RouteLocationRaw } from 'vue-router';
 import { Connection, Grid, Refresh, ShoppingBag, User } from '@element-plus/icons-vue';
 import type { TagProps } from 'element-plus';
 import { getMyAsset, getOrders, type Account, type Order } from '@/api/commerce/selfService';
+import {
+  listMyInbox,
+  type InboxActionStatus,
+  type InboxItem,
+} from '@/api/desk/inbox';
 import { getList as getNoticeList, type NoticeRecord } from '@/api/desk/notice';
 import { listMySubscriptions, type VpnSubscription } from '@/api/vpn/subscriptions';
 import PageContainer from '@/components/page-container/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { isElementMenuIcon } from '@/router/menu';
+import { useInboxStore } from '@/store/inbox';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
+import type { StatusTone } from '@/types/primitives';
 import { validateNull } from '@/utils/validate';
 import { useCommerceAction } from '@/views/commerce/adminSupport';
-import CommerceStatusTag from '@/views/commerce/components/commerce-status-tag.vue';
 import {
   formatDateTime,
   formatPoints,
   orderFulfillmentMeta,
 } from '@/views/commerce/selfServicePresentation';
 import { dateText, expiryCountdown } from '@/views/vpn/accountPresentation';
-import VpnStatusTag from '@/views/vpn/components/vpn-status-tag.vue';
 import VpnTrafficMeter from '@/views/vpn/components/vpn-traffic-meter.vue';
 
 defineOptions({ name: 'wel' });
@@ -279,9 +365,11 @@ interface QuickLinkEntry {
   iconClass?: string;
 }
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 const router = useRouter();
 const userStore = useUserStore();
+const inboxStore = useInboxStore();
+const { unreadCount: inboxUnreadCount, openCount: inboxOpenCount } = storeToRefs(inboxStore);
 
 const canViewShop = useCommerceAction('shop:view');
 const canViewAssets = useCommerceAction('me:assets');
@@ -334,7 +422,7 @@ const quickLinksAll = computed<QuickLinkEntry[]>(() => {
 
 const quickLinks = computed(() => quickLinksAll.value.slice(0, 6));
 
-const subscriptionTones: Record<VpnSubscription['state'], TagProps['type']> = {
+const subscriptionTones: Record<VpnSubscription['state'], StatusTone> = {
   processing: 'info',
   scheduled: 'info',
   uncertain: 'warning',
@@ -357,8 +445,85 @@ const activeSubscription = ref<VpnSubscription | null>(null);
 const ordersLoading = ref(false);
 const recentOrders = ref<Order[]>([]);
 
+const inboxLoading = ref(false);
+const inboxItems = ref<InboxItem[]>([]);
+
 const notices = ref<NoticeRecord[]>([]);
 let activeAbort: AbortController | undefined;
+
+const mergeInboxPreview = (openList: InboxItem[], allList: InboxItem[]): InboxItem[] => {
+  const merged: InboxItem[] = [];
+  const seenIds = new Set<string>();
+  const pushUnique = (item: InboxItem) => {
+    if (seenIds.has(item.id) || merged.length >= 5) return;
+    seenIds.add(item.id);
+    merged.push(item);
+  };
+  openList.forEach(pushUnique);
+  allList.forEach(pushUnique);
+  return merged;
+};
+
+const resolveInboxTarget = (item: InboxItem): RouteLocationRaw | null => {
+  const raw = (item.action_url || '').trim();
+  if (raw.startsWith('/') && !raw.startsWith('//')) {
+    if (item.event_type === 'PAYMENT_REFUND_PENDING') {
+      const parsed = new URL(raw, 'http://localhost');
+      if (parsed.pathname === '/commerce/orders') {
+        const query: Record<string, string> = {};
+        parsed.searchParams.forEach((value, key) => {
+          query[key] = value;
+        });
+        if (!query.tab) query.tab = 'refund-review';
+        if (!query.refund_id && item.biz_id) query.refund_id = item.biz_id;
+        return { path: parsed.pathname, query };
+      }
+    }
+    return raw;
+  }
+  if (!raw && item.event_type === 'PAYMENT_REFUND_PENDING' && item.biz_id) {
+    return {
+      path: '/commerce/orders',
+      query: { tab: 'refund-review', refund_id: item.biz_id },
+    };
+  }
+  return null;
+};
+
+const inboxStatusLabel = (status: InboxActionStatus) => {
+  const key = `desk.inbox.actionStatus.${status}`;
+  return te(key) ? t(key) : status;
+};
+
+const inboxStatusTagType = (status: InboxActionStatus): TagProps['type'] => {
+  if (status === 'OPEN') return 'warning';
+  if (status === 'HANDLED') return 'success';
+  return 'info';
+};
+
+const formatInboxResolved = (name?: string, result?: string) => {
+  const resultKey = result ? `desk.inbox.handleResult.${result}` : '';
+  const resultLabel =
+    resultKey && te(resultKey) ? t(resultKey) : result || t('desk.inbox.actionStatus.HANDLED');
+  if (name && name.trim()) {
+    return t('desk.inbox.handledBySummary', { name: name.trim(), result: resultLabel });
+  }
+  return t('desk.inbox.handledGenericSummary', { result: resultLabel });
+};
+
+const openInboxCenter = () => {
+  window.dispatchEvent(new CustomEvent('saber:open-inbox'));
+};
+
+const openInboxItem = (item: InboxItem) => {
+  const target = resolveInboxTarget(item);
+  if (!item.is_read && item.id) {
+    item.is_read = true;
+    void inboxStore.markRead(item.id).catch(() => undefined);
+  }
+  if (!target) return;
+  void router.push(target);
+};
 
 const assetStatusText = computed(() => {
   if (!assetAccount.value?.id) return t('commerce.myAssets.statusUnopened');
@@ -367,7 +532,7 @@ const assetStatusText = computed(() => {
     : t('commerce.myAssets.statusFrozen');
 });
 
-const assetStatusTone = computed<TagProps['type']>(() => {
+const assetStatusTone = computed<StatusTone>(() => {
   if (!assetAccount.value?.id) return 'info';
   return assetAccount.value.status === 1 ? 'success' : 'danger';
 });
@@ -463,6 +628,24 @@ const loadWorkspace = async () => {
     recentOrders.value = [];
   }
 
+  inboxLoading.value = true;
+  tasks.push(
+    Promise.allSettled([
+      inboxStore.fetchSummary(true),
+      listMyInbox(1, 5, { action_status: 'OPEN' }, true),
+      listMyInbox(1, 5, {}, true),
+    ])
+      .then(([, openRes, allRes]) => {
+        if (isStale()) return;
+        const openRecords = openRes.status === 'fulfilled' ? openRes.value.records ?? [] : [];
+        const allRecords = allRes.status === 'fulfilled' ? allRes.value.records ?? [] : [];
+        inboxItems.value = mergeInboxPreview(openRecords, allRecords);
+      })
+      .finally(() => {
+        if (!isStale()) inboxLoading.value = false;
+      })
+  );
+
   tasks.push(
     getNoticeList(1, 5, {}, true)
       .then(res => {
@@ -491,7 +674,57 @@ watch(
   { immediate: true }
 );
 
+const unsubInboxMessage = inboxStore.onMessage(item => {
+  const next = inboxItems.value.filter(
+    existing =>
+      existing.id !== item.id &&
+      !(
+        existing.event_type === item.event_type &&
+        existing.biz_type === item.biz_type &&
+        existing.biz_id === item.biz_id
+      )
+  );
+  const combined = [item, ...next];
+  combined.sort((a, b) => {
+    const aOpen = a.action_status === 'OPEN' ? 0 : 1;
+    const bOpen = b.action_status === 'OPEN' ? 0 : 1;
+    return aOpen - bOpen;
+  });
+  inboxItems.value = combined.slice(0, 5);
+});
+
+const unsubInboxResolved = inboxStore.onResolved(resolved => {
+  const resolvedAt = resolved.handled_at || new Date().toISOString();
+  const updated = inboxItems.value.map(item => {
+    if (item.action_status !== 'OPEN') return item;
+    const matchesIds =
+      Array.isArray(resolved.item_ids) &&
+      resolved.item_ids.length > 0 &&
+      resolved.item_ids.includes(item.id);
+    const matchesBiz = item.biz_type === resolved.biz_type && item.biz_id === resolved.biz_id;
+    if (!matchesIds && !matchesBiz) return item;
+    return {
+      ...item,
+      action_status: 'HANDLED' as const,
+      is_read: true,
+      read_time: item.read_time || resolvedAt,
+      handled_by: resolved.handled_by || item.handled_by,
+      handled_by_name: resolved.handled_by_name ?? item.handled_by_name,
+      handled_at: resolved.handled_at || item.handled_at || resolvedAt,
+      handle_result: resolved.handle_result ?? item.handle_result,
+    };
+  });
+  updated.sort((a, b) => {
+    const aOpen = a.action_status === 'OPEN' ? 0 : 1;
+    const bOpen = b.action_status === 'OPEN' ? 0 : 1;
+    return aOpen - bOpen;
+  });
+  inboxItems.value = updated;
+});
+
 onScopeDispose(() => {
+  unsubInboxMessage();
+  unsubInboxResolved();
   activeAbort?.abort();
 });
 </script>
@@ -703,6 +936,14 @@ onScopeDispose(() => {
   font-weight: 600;
 }
 
+.workspace-panel__title-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
 .workspace-list {
   display: grid;
   gap: var(--saber-space-2);
@@ -730,6 +971,32 @@ onScopeDispose(() => {
   &--static {
     cursor: default;
   }
+
+  &--unread {
+    border-color: var(--el-color-primary-light-5);
+    background: var(--saber-accent-soft);
+  }
+}
+
+.workspace-list__title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
+.workspace-list__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: var(--saber-radius-round);
+  background: var(--el-color-primary);
+}
+
+.workspace-list__action {
+  color: var(--el-color-primary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
 }
 
 .workspace-list__main {
@@ -773,6 +1040,17 @@ onScopeDispose(() => {
 
   .quick-links-grid {
     grid-template-columns: 1fr;
+  }
+
+  .workspace-list__item {
+    flex-wrap: wrap;
+  }
+
+  .workspace-list__aside {
+    width: 100%;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
   }
 }
 </style>

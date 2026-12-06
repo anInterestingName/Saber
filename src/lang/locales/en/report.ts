@@ -1,7 +1,19 @@
 export default {
   report: {
     title: 'Department Monthly Reports',
+    description:
+      'Design and preview tenant monthly department user HTML report templates with sync state recovery.',
     reportName: 'Report Name',
+    reportNamePlaceholder: 'Enter report name',
+    stateReady: 'Ready',
+    stateSyncPending: 'Sync Pending',
+    stateDeletePending: 'Delete Pending',
+    sessionRemaining: 'Session valid until {time} ({countdown} left); reopen designer if expired.',
+    sessionExpired: 'Design session has expired. Please close and reopen the designer.',
+    previewDraft: 'Preview Draft',
+    draftPreviewTitle: 'Local Draft Preview (Sample Data)',
+    draftPreviewHint:
+      'Sandboxed layout preview using sample department rows. Actual statistics come from server preview after saving.',
     createReport: 'Add Monthly Report',
     name: 'Name',
     revision: 'Revision',

@@ -1,17 +1,35 @@
 <template>
   <div class="row-actions">
-    <el-button
-      v-for="action in inlineActions"
-      :key="action.id"
-      :type="action.danger ? 'danger' : 'primary'"
-      link
-      :icon="showIcon ? action.icon : undefined"
-      :loading="action.loading"
-      :disabled="disabled || action.disabled"
-      @click="action.handler()"
-    >
-      {{ action.label }}
-    </el-button>
+    <template v-for="action in inlineActions" :key="action.id">
+      <el-tooltip
+        v-if="isActionDisabled(action) && action.disabledReason"
+        :content="action.disabledReason"
+        placement="top"
+      >
+        <span class="row-actions__tooltip-wrap">
+          <el-button
+            :type="action.danger ? 'danger' : 'primary'"
+            link
+            :icon="showIcon ? action.icon : undefined"
+            :loading="action.loading"
+            disabled
+          >
+            {{ action.label }}
+          </el-button>
+        </span>
+      </el-tooltip>
+      <el-button
+        v-else
+        :type="action.danger ? 'danger' : 'primary'"
+        link
+        :icon="showIcon ? action.icon : undefined"
+        :loading="action.loading"
+        :disabled="isActionDisabled(action)"
+        @click="action.handler()"
+      >
+        {{ action.label }}
+      </el-button>
+    </template>
     <el-dropdown v-if="overflowActions.length" trigger="click" :disabled="disabled">
       <el-button type="primary" link :disabled="disabled">
         {{ t('common.more') }}<el-icon class="row-actions__more-icon"><ArrowDown /></el-icon>
@@ -25,11 +43,29 @@
               action.divided ||
               (Boolean(action.danger) && index > 0 && !overflowActions[index - 1]?.danger)
             "
-            :icon="action.icon"
-            :disabled="disabled || action.disabled"
+            :icon="action.loading ? Loading : action.icon"
+            :disabled="isActionDisabled(action) || Boolean(action.loading)"
             @click="action.handler()"
           >
-            <span :class="{ 'row-actions__danger': action.danger }">{{ action.label }}</span>
+            <el-tooltip
+              v-if="isActionDisabled(action) && action.disabledReason"
+              :content="action.disabledReason"
+              placement="left"
+            >
+              <span
+                class="row-actions__dropdown-label"
+                :class="{ 'row-actions__danger': action.danger }"
+              >
+                {{ action.label }}
+              </span>
+            </el-tooltip>
+            <span
+              v-else
+              class="row-actions__dropdown-label"
+              :class="{ 'row-actions__danger': action.danger }"
+            >
+              {{ action.label }}
+            </span>
           </el-dropdown-item>
         </el-dropdown-menu>
       </template>
@@ -40,16 +76,18 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ArrowDown, Delete, Edit, View } from '@element-plus/icons-vue';
+import { ArrowDown, Delete, Edit, Loading, View } from '@element-plus/icons-vue';
 
-interface RowActionItem {
+export interface RowActionItem {
   key: string;
   label: string;
   icon?: Component;
   danger?: boolean;
   divided?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   loading?: boolean;
+  overflow?: boolean;
 }
 
 interface ResolvedAction {
@@ -59,7 +97,9 @@ interface ResolvedAction {
   danger?: boolean;
   divided?: boolean;
   disabled?: boolean;
+  disabledReason?: string;
   loading?: boolean;
+  overflow?: boolean;
   handler: () => void;
 }
 
@@ -67,8 +107,18 @@ interface RowActionsProps {
   showView?: boolean;
   showEdit?: boolean;
   showDelete?: boolean;
+  viewDisabled?: boolean;
+  viewDisabledReason?: string;
+  viewLoading?: boolean;
+  editDisabled?: boolean;
+  editDisabledReason?: string;
+  editLoading?: boolean;
+  deleteDisabled?: boolean;
+  deleteDisabledReason?: string;
+  deleteLoading?: boolean;
   actions?: RowActionItem[];
   maxInline?: number;
+  strictMaxInline?: boolean;
   showIcon?: boolean;
   disabled?: boolean;
 }
@@ -77,8 +127,18 @@ const props = withDefaults(defineProps<RowActionsProps>(), {
   showView: false,
   showEdit: false,
   showDelete: false,
+  viewDisabled: false,
+  viewDisabledReason: undefined,
+  viewLoading: false,
+  editDisabled: false,
+  editDisabledReason: undefined,
+  editLoading: false,
+  deleteDisabled: false,
+  deleteDisabledReason: undefined,
+  deleteLoading: false,
   actions: () => [],
   maxInline: 2,
+  strictMaxInline: false,
   showIcon: false,
   disabled: false,
 });
@@ -92,6 +152,8 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 
+const isActionDisabled = (action: ResolvedAction) => Boolean(props.disabled || action.disabled);
+
 const allActions = computed<ResolvedAction[]>(() => {
   const safeCustom: ResolvedAction[] = [];
   const dangerCustom: ResolvedAction[] = [];
@@ -104,7 +166,9 @@ const allActions = computed<ResolvedAction[]>(() => {
       danger: item.danger,
       divided: item.divided,
       disabled: item.disabled,
+      disabledReason: item.disabledReason,
       loading: item.loading,
+      overflow: item.overflow,
       handler: () => emit('action', item.key),
     };
     if (item.danger) dangerCustom.push(resolved);
@@ -112,10 +176,26 @@ const allActions = computed<ResolvedAction[]>(() => {
   }
 
   const viewAction: ResolvedAction | null = props.showView
-    ? { id: 'builtin:view', label: t('common.view'), icon: View, handler: () => emit('view') }
+    ? {
+        id: 'builtin:view',
+        label: t('common.view'),
+        icon: View,
+        disabled: props.viewDisabled,
+        disabledReason: props.viewDisabledReason,
+        loading: props.viewLoading,
+        handler: () => emit('view'),
+      }
     : null;
   const editAction: ResolvedAction | null = props.showEdit
-    ? { id: 'builtin:edit', label: t('common.edit'), icon: Edit, handler: () => emit('edit') }
+    ? {
+        id: 'builtin:edit',
+        label: t('common.edit'),
+        icon: Edit,
+        disabled: props.editDisabled,
+        disabledReason: props.editDisabledReason,
+        loading: props.editLoading,
+        handler: () => emit('edit'),
+      }
     : null;
   const deleteAction: ResolvedAction | null = props.showDelete
     ? {
@@ -123,28 +203,47 @@ const allActions = computed<ResolvedAction[]>(() => {
         label: t('common.delete'),
         icon: Delete,
         danger: true,
+        disabled: props.deleteDisabled,
+        disabledReason: props.deleteDisabledReason,
+        loading: props.deleteLoading,
         handler: () => emit('delete'),
       }
     : null;
 
   const list: ResolvedAction[] = [];
-  if (safeCustom.length > 0) {
-    if (editAction) list.push(editAction);
-    list.push(...safeCustom);
-    if (viewAction) list.push(viewAction);
-  } else {
-    if (viewAction) list.push(viewAction);
-    if (editAction) list.push(editAction);
-  }
-  list.push(...dangerCustom);
+  if (viewAction) list.push(viewAction);
+  if (editAction) list.push(editAction);
+  list.push(...safeCustom, ...dangerCustom);
   if (deleteAction) list.push(deleteAction);
 
   return list;
 });
 
 const inlineCapacity = computed(() => Math.max(props.maxInline, 0));
-const inlineActions = computed(() => allActions.value.slice(0, inlineCapacity.value));
-const overflowActions = computed(() => allActions.value.slice(inlineCapacity.value));
+const splitActions = computed(() => {
+  const forcedOverflow = allActions.value.filter(action => action.overflow);
+  const candidates = allActions.value.filter(action => !action.overflow);
+  if (inlineCapacity.value === 0) {
+    return {
+      inline: [] as ResolvedAction[],
+      overflow: allActions.value,
+    };
+  }
+  const effectiveInlineCount =
+    !props.strictMaxInline &&
+    forcedOverflow.length === 0 &&
+    candidates.length === inlineCapacity.value + 1
+      ? inlineCapacity.value + 1
+      : inlineCapacity.value;
+
+  return {
+    inline: candidates.slice(0, effectiveInlineCount),
+    overflow: [...candidates.slice(effectiveInlineCount), ...forcedOverflow],
+  };
+});
+
+const inlineActions = computed(() => splitActions.value.inline);
+const overflowActions = computed(() => splitActions.value.overflow);
 </script>
 
 <style scoped lang="scss">
@@ -164,6 +263,12 @@ const overflowActions = computed(() => allActions.value.slice(inlineCapacity.val
     margin-left: 0;
     padding: var(--saber-space-1);
   }
+}
+
+.row-actions__tooltip-wrap,
+.row-actions__dropdown-label {
+  display: inline-flex;
+  align-items: center;
 }
 
 .row-actions__more-icon {

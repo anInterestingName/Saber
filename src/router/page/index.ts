@@ -31,7 +31,8 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/404',
-    component: () => import(/* webpackChunkName: "page" */ '@/components/error-page/404.vue'),
+    component: () => import(/* webpackChunkName: "page" */ '@/components/error-page/main.vue'),
+    props: { code: '404' },
     name: '404',
     meta: {
       keepAlive: true,
@@ -41,7 +42,8 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/403',
-    component: () => import(/* webpackChunkName: "page" */ '@/components/error-page/403.vue'),
+    component: () => import(/* webpackChunkName: "page" */ '@/components/error-page/main.vue'),
+    props: { code: '403' },
     name: '403',
     meta: {
       keepAlive: true,
@@ -51,7 +53,8 @@ const routes: RouteRecordRaw[] = [
   },
   {
     path: '/500',
-    component: () => import(/* webpackChunkName: "page" */ '@/components/error-page/500.vue'),
+    component: () => import(/* webpackChunkName: "page" */ '@/components/error-page/main.vue'),
+    props: { code: '500' },
     name: '500',
     meta: {
       keepAlive: true,

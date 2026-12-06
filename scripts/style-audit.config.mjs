@@ -27,6 +27,9 @@ export const ruleLevels = {
   UI012: 'error',
   UI013: 'error',
   UI014: 'error',
+  UI015: 'error',
+  UI016: 'error',
+  UI017: 'error',
 };
 
 export const ruleNames = {
@@ -44,10 +47,12 @@ export const ruleNames = {
   UI012: 'unscoped-global',
   UI013: 'raw-font-family',
   UI014: 'overlay-token-override',
+  UI015: 'direct-descriptions',
+  UI016: 'direct-basic-container',
+  UI017: 'direct-pagination',
 };
 
 export const pageLayouts = {
-  'src/views/test.vue': 'content',
   'src/views/asset/prompt.vue': 'content',
   'src/views/authority/apiscope.vue': 'workspace',
   'src/views/authority/datascope.vue': 'workspace',
@@ -59,6 +64,7 @@ export const pageLayouts = {
   'src/views/commerce/my-orders.vue': 'content',
   'src/views/commerce/orders.vue': 'workspace',
   'src/views/commerce/points.vue': 'workspace',
+  'src/views/commerce/promo-codes.vue': 'workspace',
   'src/views/commerce/reconciliation.vue': 'workspace',
   'src/views/commerce/settings.vue': 'content',
   'src/views/commerce/shop.vue': 'content',
@@ -72,6 +78,7 @@ export const pageLayouts = {
   'src/views/system/client.vue': 'workspace',
   'src/views/system/dept.vue': 'workspace',
   'src/views/system/dict.vue': 'workspace',
+  'src/views/system/mail.vue': 'content',
   'src/views/system/menu.vue': 'workspace',
   'src/views/system/param.vue': 'workspace',
   'src/views/system/post.vue': 'workspace',
@@ -79,37 +86,19 @@ export const pageLayouts = {
   'src/views/system/tenant.vue': 'workspace',
   'src/views/system/topmenu.vue': 'workspace',
   'src/views/system/user.vue': 'workspace',
-  'src/views/tool/code.vue': 'immersive',
+  'src/views/tool/code.vue': 'workspace',
   'src/views/tool/datasource.vue': 'workspace',
   'src/views/user/info.vue': 'content',
-  'src/views/util/data.vue': 'content',
-  'src/views/util/form.vue': 'content',
-  'src/views/util/logs.vue': 'content',
-  'src/views/util/permission.vue': 'content',
-  'src/views/util/store.vue': 'content',
-  'src/views/util/table.vue': 'content',
-  'src/views/util/tags.vue': 'content',
-  'src/views/util/test.vue': 'content',
   'src/views/vpn/accounts.vue': 'workspace',
   'src/views/vpn/my-subscriptions.vue': 'content',
   'src/views/vpn/panel.vue': 'workspace',
   'src/views/vpn/plans.vue': 'workspace',
   'src/views/vpn/settings.vue': 'content',
-  'src/views/wel/dashboard.vue': 'content',
   'src/views/wel/index.vue': 'content',
 };
 
 // 模块内嵌子组件（由所属路由页承载 PageContainer，不单独声明页面布局）
-export const routePageExceptions = [
-  'src/views/vpn/account-management.vue',
-  'src/views/vpn/account-records.vue',
-  'src/views/vpn/account-workspace.vue',
-  'src/views/vpn/panel-editor.vue',
-  'src/views/vpn/PanelPlanBindings.vue',
-  'src/views/vpn/subscription-grant.vue',
-  'src/views/vpn/vpn-option-select.vue',
-  'src/views/vpn/vpn-quota-input.vue',
-];
+export const routePageExceptions = [];
 
 export const exceptions = [
   ...createExceptions(
@@ -176,22 +165,6 @@ export const exceptions = [
     '提示词变量编辑器需要收敛折叠面板公开结构的间距和边界。',
     'prompt'
   ),
-  ...createExceptions(
-    'UI007',
-    'src/views/monitor/log/api.vue',
-    ['.el-descriptions__label'],
-    'third-party-adapter',
-    '日志详情固定描述标签宽度以保持扫描对齐。',
-    'monitor-log'
-  ),
-  ...createExceptions(
-    'UI007',
-    'src/views/monitor/log/error.vue',
-    ['.el-descriptions__label'],
-    'third-party-adapter',
-    '日志详情固定描述标签宽度以保持扫描对齐。',
-    'monitor-log'
-  ),
   ...[
     [
       'src/components/detail-drawer/main.vue',
@@ -204,11 +177,6 @@ export const exceptions = [
       'search',
     ],
     [
-      'src/page/index/top/top-search.vue',
-      '历史全局搜索样式需要覆盖输入建议项默认 padding。',
-      'navigation',
-    ],
-    [
       'src/styles/element-plus.scss',
       'Element Plus 全局兼容层需要覆盖组件库默认优先级。',
       'global-style',
@@ -218,16 +186,10 @@ export const exceptions = [
     ['src/styles/tags.scss', '标签栏工具定位需要覆盖历史内联定位。', 'navigation'],
     ['src/styles/top.scss', '顶部导航需要覆盖 Element Plus 横向菜单默认颜色和边界。', 'navigation'],
     [
-      'src/views/asset/components/prompt-editor-dialog.vue',
-      '变量编辑区域需要覆盖 Element Plus 表单项默认缩进。',
-      'prompt',
-    ],
-    [
       'src/views/desk/components/notice-editor.vue',
       '富文本编辑器高度需要覆盖第三方内联样式。',
       'notice-editor',
     ],
-    ['src/views/wel/index.vue', '欢迎页历史分隔线间距需要覆盖组件默认值。', 'welcome'],
   ].map(([path, reason, owner]) => ({
     rule: 'UI008',
     path,
@@ -245,18 +207,20 @@ export const exceptions = [
     'website'
   ),
   ...createValueExceptions(
-    'src/styles/login.scss',
-    ['#6847db', '#5638c4', '#8e73ef', '#9c86f1'],
+    'src/views/commerce/styles/pay-tokens.scss',
+    [
+      '#1677ff',
+      '#07c160',
+      '#6366f1',
+      '#e1251b',
+      '#4096ff',
+      '#2bd47d',
+      '#818cf8',
+      '#f87171',
+    ],
     'data-color',
-    '登录品牌强调色独立于用户可配置的应用主色，并分别提供浅深主题值。',
-    'authentication'
-  ),
-  ...createValueExceptions(
-    'src/page/index/setting.vue',
-    ['#f5f5f5', '#ffffff', '#e5e7eb', '#0f1115', '#171a21', '#1d2028', '#242832'],
-    'theme-preview',
-    '主题缩略图需要固定展示目标浅色和深色表面层级。',
-    'layout-setting'
+    '支付渠道品牌识别色独立于应用主色并区分浅深主题。',
+    'commerce'
   ),
   ...createValueExceptions(
     'src/styles/normalize.scss',
@@ -292,43 +256,6 @@ export const exceptions = [
     '主色选项与动态色阶混合目标需要保留可验证的固定颜色。',
     'theme'
   ),
-  ...createValueExceptions(
-    'src/views/wel/dashboard.vue',
-    [
-      '#d56259',
-      '#419ce7',
-      '#56b69b',
-      '#d44858',
-      '#3a1f7e',
-      '#422829',
-      '#613cbd',
-      '#da542e',
-      '#2e8aef',
-      '#3d17b8',
-      '#e31462',
-      '#d9532d',
-      '#b72147',
-      '#18794e',
-      '#0c56bf',
-      '#0098a9',
-      '#209bdf',
-      '#603bbc',
-      '#009bad',
-      '#d74e2a',
-    ],
-    'data-color',
-    '欢迎页演示磁贴使用数据分类色，不参与应用表面主题。',
-    'welcome'
-  ),
-  {
-    rule: 'UI011',
-    path: 'src/page/index/setting.vue',
-    scope: 'template',
-    match: '320px',
-    category: 'special-overlay',
-    reason: '界面设置抽屉保持窄工具面板宽度。',
-    owner: 'layout-setting',
-  },
   ...createExceptions(
     'UI013',
     'src/styles/iconfont.scss',

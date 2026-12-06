@@ -41,23 +41,20 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('system.dict.listTitle')">
-        <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
+      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+        <template v-if="canAdd" #actions>
+          <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
-          </el-button>
-          <el-button
-            v-if="canDelete"
-            type="danger"
-            plain
-            :icon="Delete"
-            :loading="deleting"
-            @click="handleBatchDelete"
-          >
-            {{ t('common.delete') }}
           </el-button>
         </template>
         <template #tools>
+          <el-button
+            :icon="isAllExpanded ? Fold : Expand"
+            :disabled="loading || !data.length"
+            @click="toggleExpandAll"
+          >
+            {{ isAllExpanded ? t('system.common.collapseAll') : t('system.common.expandAll') }}
+          </el-button>
           <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
               circle
@@ -67,6 +64,45 @@
               @click="refresh"
             />
           </el-tooltip>
+        </template>
+        <template v-if="canDelete" #selection>
+          <div class="tree-selection-bar">
+            <div class="tree-selection-bar__meta">
+              <template v-if="selectedRows.length > 0">
+                <span class="tree-selection-bar__count saber-mono">
+                  {{ t('system.common.selectedCount', { count: selectedRows.length }) }}
+                </span>
+                <el-button type="primary" link @click="clearTableSelection">
+                  {{ t('common.listPanel.clearSelection') }}
+                </el-button>
+              </template>
+              <span v-else class="tree-selection-bar__hint">
+                {{ t('system.common.noSelectionHint') }}
+              </span>
+            </div>
+            <el-tooltip
+              v-if="selectedRows.length === 0"
+              :content="t('system.common.selectAtLeastOne')"
+              placement="top"
+            >
+              <span class="tree-selection-bar__tooltip-wrap">
+                <el-button size="small" type="danger" plain :icon="Delete" disabled>
+                  {{ t('system.common.batchDelete') }}
+                </el-button>
+              </span>
+            </el-tooltip>
+            <el-button
+              v-else
+              size="small"
+              type="danger"
+              plain
+              :icon="Delete"
+              :loading="deleting"
+              @click="handleBatchDelete"
+            >
+              {{ t('system.common.batchDelete') }}
+            </el-button>
+          </div>
         </template>
 
         <el-table
@@ -81,30 +117,45 @@
         >
           <el-table-column type="selection" width="48" />
           <el-table-column type="index" label="#" width="60" align="center" />
-          <el-table-column
-            prop="code"
-            :label="t('system.dict.code')"
-            min-width="180"
-            show-overflow-tooltip
-          />
+          <el-table-column :label="t('system.dict.code')" min-width="180">
+            <template #default="{ row }">
+              <copy-chip :value="row.code" :label="t('system.dict.code')" plain mono />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('system.dict.nodeType')" min-width="110">
+            <template #default="{ row }">
+              <status-tag
+                :tone="isRootNode(row.parentId) ? 'info' : 'neutral'"
+                :label="
+                  isRootNode(row.parentId)
+                    ? t('system.dict.typeCategory')
+                    : t('system.dict.typeItem')
+                "
+              />
+            </template>
+          </el-table-column>
           <el-table-column
             prop="dictValue"
             :label="t('system.dict.dictValue')"
-            min-width="180"
+            min-width="170"
             show-overflow-tooltip
           />
           <el-table-column
             prop="dictValueEn"
             :label="t('system.dict.dictValueEn')"
-            min-width="180"
+            min-width="170"
             show-overflow-tooltip
           />
-          <el-table-column prop="dictKey" :label="t('system.dict.dictKey')" min-width="120" />
-          <el-table-column prop="sort" :label="t('system.dict.sort')" min-width="110" />
+          <el-table-column :label="t('system.dict.dictKey')" min-width="110">
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.dictKey ?? '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column prop="sort" :label="t('system.dict.sort')" min-width="96" />
           <el-table-column
             prop="remark"
             :label="t('system.dict.remark')"
-            min-width="180"
+            min-width="170"
             show-overflow-tooltip
           />
           <el-table-column :label="t('common.actions')" fixed="right" width="195" align="center">
@@ -133,103 +184,132 @@
         :entity-name="t('system.dict.entityName')"
         :submitting="submitting"
         :loading="formLoading"
-        :confirm-disabled="dialogLoadFailed"
+        :failed="dialogLoadFailed"
         :dirty="dirty"
         :can-edit="canEdit"
         destroy-on-close
         @edit="handleViewEdit"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
+        @retry="retryDialogLoad"
       >
-        <el-alert
-          v-if="dialogLoadFailed"
-          class="dialog-error-alert"
-          type="error"
-          :closable="false"
-          show-icon
-        >
-          <template #title>
-            <div class="dialog-error-alert__content">
-              <span>{{ detailErrorMessage || t('system.dict.loadFailed') }}</span>
-              <el-button type="primary" link :disabled="formLoading" @click="retryDialogLoad">
+        <template #failed="{ retry }">
+          <el-result
+            status="error"
+            :title="detailErrorMessage || t('system.dict.loadFailed')"
+            :sub-title="t('system.common.loadFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :disabled="formLoading" @click="retry">
                 {{ t('common.reload') }}
               </el-button>
-            </div>
-          </template>
-        </el-alert>
+            </template>
+          </el-result>
+        </template>
+
+        <detail-section v-if="mode === 'view'" :title="t('system.common.basicInfo')" :columns="2">
+          <field-value :label="t('system.dict.nodeType')" :value="form.parentId">
+            <status-tag
+              :tone="!hasParentSelected ? 'info' : 'neutral'"
+              :label="
+                !hasParentSelected ? t('system.dict.typeCategory') : t('system.dict.typeItem')
+              "
+            />
+          </field-value>
+          <field-value :label="t('system.dict.code')" :value="form.code" mono copyable />
+          <field-value :label="t('system.dict.dictValue')" :value="form.dictValue" />
+          <field-value :label="t('system.dict.dictValueEn')" :value="form.dictValueEn" />
+          <field-value :label="t('system.dict.parentDict')" :value="parentDictLabel" />
+          <field-value :label="t('system.dict.dictKey')" :value="form.dictKey" mono copyable />
+          <field-value :label="t('system.dict.sort')" :value="form.sort" mono />
+          <field-value
+            :label="t('system.dict.remark')"
+            :value="form.remark"
+            span="full"
+            multiline
+          />
+        </detail-section>
+
         <el-form
+          v-else
           ref="formRef"
           :model="form"
           :rules="formRules"
-          :disabled="mode === 'view' || formLoading || dialogLoadFailed"
+          :disabled="formLoading || dialogLoadFailed"
           label-width="auto"
         >
-          <el-form-item :label="t('system.dict.code')" prop="code">
-            <el-input
-              v-model="form.code"
-              :disabled="Boolean(parentContext)"
-              maxlength="100"
-              :placeholder="t('system.dict.codePlaceholder')"
-            />
-          </el-form-item>
-          <el-form-item :label="t('system.dict.dictValue')" prop="dictValue">
-            <el-input
-              v-model="form.dictValue"
-              maxlength="100"
-              :placeholder="t('system.dict.dictValuePlaceholder')"
-            />
-          </el-form-item>
-          <el-form-item :label="t('system.dict.dictValueEn')" prop="dictValueEn">
-            <el-input
-              v-model="form.dictValueEn"
-              maxlength="255"
-              :placeholder="t('system.dict.dictValueEnPlaceholder')"
-            />
-          </el-form-item>
-          <el-form-item :label="t('system.dict.parentDict')" prop="parentId">
-            <el-tree-select
-              v-model="form.parentId"
-              :data="parentOptions"
-              :props="parentTreeProps"
-              node-key="id"
-              check-strictly
-              clearable
-              filterable
-              :disabled="Boolean(parentContext)"
-              :placeholder="t('system.dict.parentPlaceholder')"
-              @change="handleParentChange"
-            />
-          </el-form-item>
-          <el-row :gutter="24">
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.dict.dictKey')" prop="dictKey">
-                <el-input
-                  v-model="form.dictKey"
-                  maxlength="100"
-                  :placeholder="
-                    hasParentSelected
-                      ? t('system.dict.dictKeyChildPlaceholder')
-                      : t('system.dict.dictKeyRootPlaceholder')
-                  "
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.dict.sort')" prop="sort">
-                <el-input-number v-model="form.sort" :min="0" controls-position="right" />
-              </el-form-item>
-            </el-col>
-          </el-row>
-          <el-form-item :label="t('system.dict.remark')" prop="remark">
-            <el-input
-              v-model="form.remark"
-              type="textarea"
-              :rows="4"
-              maxlength="500"
-              show-word-limit
-              :placeholder="t('system.dict.remarkPlaceholder')"
-            />
-          </el-form-item>
+          <el-alert
+            v-if="!hasParentSelected"
+            class="dict-dialog__hint"
+            type="info"
+            :closable="false"
+            show-icon
+            :title="t('system.dict.dictKeyRootHint')"
+          />
+          <form-section :title="t('system.common.basicInfo')" :columns="2">
+            <el-form-item :label="t('system.dict.code')" prop="code">
+              <el-input
+                v-model="form.code"
+                :disabled="Boolean(parentContext)"
+                maxlength="100"
+                :placeholder="t('system.dict.codePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.dict.parentDict')" prop="parentId">
+              <el-tree-select
+                v-model="form.parentId"
+                :data="parentOptions"
+                :props="parentTreeProps"
+                node-key="id"
+                check-strictly
+                clearable
+                filterable
+                :disabled="Boolean(parentContext)"
+                :placeholder="t('system.dict.parentPlaceholder')"
+                @change="handleParentChange"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.dict.dictValue')" prop="dictValue">
+              <el-input
+                v-model="form.dictValue"
+                maxlength="100"
+                :placeholder="t('system.dict.dictValuePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.dict.dictValueEn')" prop="dictValueEn">
+              <el-input
+                v-model="form.dictValueEn"
+                maxlength="255"
+                :placeholder="t('system.dict.dictValueEnPlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.dict.dictKey')" prop="dictKey">
+              <el-input
+                v-model="form.dictKey"
+                maxlength="100"
+                :placeholder="
+                  hasParentSelected
+                    ? t('system.dict.dictKeyChildPlaceholder')
+                    : t('system.dict.dictKeyRootPlaceholder')
+                "
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.dict.sort')" prop="sort">
+              <el-input-number v-model="form.sort" :min="0" controls-position="right" />
+            </el-form-item>
+          </form-section>
+          <form-section :divided="false" :columns="1">
+            <el-form-item :label="t('system.dict.remark')" prop="remark">
+              <el-input
+                v-model="form.remark"
+                type="textarea"
+                :rows="4"
+                maxlength="500"
+                show-word-limit
+                :placeholder="t('system.dict.remarkPlaceholder')"
+              />
+            </el-form-item>
+          </form-section>
         </el-form>
       </form-dialog>
     </div>
@@ -239,14 +319,20 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
+import { Delete, Expand, Fold, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useTableSelection } from '@/composables/useTableSelection';
@@ -268,6 +354,7 @@ type DictEntity = DictRecord;
 type DictForm = Partial<Omit<DictEntity, 'children'>>;
 type DictListResponse = Awaited<ReturnType<typeof getList<DictEntity>>>;
 
+const isRootNode = (parentId?: string) => !parentId || parentId === '0';
 const normalizeParentId = (parentId?: string) =>
   parentId && parentId !== '0' ? String(parentId) : undefined;
 
@@ -301,8 +388,6 @@ const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
 const deleting = ref(false);
-const dirty = ref(false);
-const initialFormSnapshot = ref('');
 const loadedRecordSnapshot = ref('');
 const detailTarget = ref<{ id: string; code?: string }>();
 const detailErrorMessage = ref('');
@@ -334,12 +419,22 @@ const formRules = computed<FormRules>(() => ({
   sort: [{ required: true, message: t('system.dict.sortPlaceholder'), trigger: 'change' }],
 }));
 
-const { data, loading, expandedRowKeys, load, search, reset, refresh, handleExpandChange } =
-  useTreeList<DictEntity, DictQuery, DictListResponse>({
-    fetcher: query => getList<DictEntity>(query),
-    resolveResponse: response => response.data.data,
-    createInitialQuery,
-  });
+const {
+  data,
+  loading,
+  expandedRowKeys,
+  isAllExpanded,
+  load,
+  search,
+  reset,
+  refresh,
+  handleExpandChange,
+  toggleExpandAll,
+} = useTreeList<DictEntity, DictQuery, DictListResponse>({
+  fetcher: query => getList<DictEntity>(query),
+  resolveResponse: response => response.data.data,
+  createInitialQuery,
+});
 
 const { selectedRows, ids, handleSelectionChange, clearSelection } =
   useTableSelection<DictEntity>();
@@ -379,6 +474,30 @@ const formLoading = computed(() => detailLoading.value || parentOptionsLoading.v
 const dialogLoadFailed = computed(() => detailFailed.value || parentOptionsFailed.value);
 const tableExpandedRowKeys = computed(() => expandedRowKeys.value.map(String));
 
+const { dirty, markClean } = useFormDirty(form, {
+  enabled: () =>
+    dialogVisible.value && mode.value !== 'view' && !formLoading.value && !dialogLoadFailed.value,
+});
+
+const findNodeById = (rows: DictRecord[], id?: string): DictRecord | undefined => {
+  if (!id) return undefined;
+  for (const row of rows) {
+    if (row.id === id) return row;
+    if (row.children?.length) {
+      const found = findNodeById(row.children, id);
+      if (found) return found;
+    }
+  }
+  return undefined;
+};
+
+const parentDictLabel = computed(() => {
+  const pid = normalizeParentId(form.value.parentId);
+  if (!pid) return undefined;
+  const source = parentOptions.value.length > 0 ? parentOptions.value : data.value;
+  return findNodeById(source, pid)?.dictValue ?? pid;
+});
+
 const currentAndDescendantIds = computed(() => {
   const keys = new Set<string>();
   const targetId = form.value.id;
@@ -414,29 +533,6 @@ const clearTableSelection = () => {
 };
 
 watch(data, clearTableSelection, { flush: 'post' });
-watch(
-  form,
-  value => {
-    dirty.value =
-      dialogVisible.value &&
-      mode.value !== 'view' &&
-      !dialogLoadFailed.value &&
-      JSON.stringify(value) !== initialFormSnapshot.value;
-  },
-  { deep: true }
-);
-
-const findNodeById = (rows: DictRecord[], id?: string): DictRecord | undefined => {
-  if (!id) return undefined;
-  for (const row of rows) {
-    if (row.id === id) return row;
-    if (row.children?.length) {
-      const found = findNodeById(row.children, id);
-      if (found) return found;
-    }
-  }
-  return undefined;
-};
 
 const handleParentChange = (nextParentId?: string) => {
   if (!nextParentId) {
@@ -478,14 +574,15 @@ const resetDialogState = () => {
   detailTarget.value = undefined;
   detailErrorMessage.value = '';
   parentContext.value = undefined;
-  dirty.value = false;
-  initialFormSnapshot.value = '';
   loadedRecordSnapshot.value = '';
+  const initial = createInitialForm();
+  form.value = initial;
+  markClean(initial);
   formRef.value?.clearValidate();
 };
 
 const applyDetailEntity = (entity: DictRecord) => {
-  form.value = {
+  const detailForm: DictForm = {
     id: entity.id,
     code: entity.code,
     dictValue: entity.dictValue,
@@ -495,9 +592,9 @@ const applyDetailEntity = (entity: DictRecord) => {
     sort: entity.sort,
     remark: entity.remark ?? '',
   };
-  initialFormSnapshot.value = JSON.stringify(form.value);
+  form.value = detailForm;
   loadedRecordSnapshot.value = serializeSnapshot(entity);
-  dirty.value = false;
+  markClean(detailForm);
 };
 
 const loadDialogData = async (target?: { id: string; code?: string }) => {
@@ -511,7 +608,9 @@ const loadDialogData = async (target?: { id: string; code?: string }) => {
   if (entity && !parentOptionsFailed.value) {
     applyDetailEntity(entity);
   } else {
-    form.value = createInitialForm();
+    const initial = createInitialForm();
+    form.value = initial;
+    markClean(initial);
   }
   await nextTick();
   formRef.value?.clearValidate();
@@ -525,8 +624,6 @@ const openAdd = () => {
   if (!canAdd.value || deleting.value) return;
   resetDialogState();
   mode.value = 'add';
-  form.value = createInitialForm();
-  initialFormSnapshot.value = JSON.stringify(form.value);
   dialogVisible.value = true;
   void loadDialogData();
   nextTick(() => formRef.value?.clearValidate());
@@ -537,13 +634,14 @@ const openChild = (row: DictEntity) => {
   resetDialogState();
   mode.value = 'add';
   parentContext.value = { parentId: row.id, code: row.code ?? '' };
-  form.value = {
+  const initial: DictForm = {
     ...createInitialForm(),
     parentId: row.id,
     code: row.code ?? '',
     dictKey: '',
   };
-  initialFormSnapshot.value = JSON.stringify(form.value);
+  form.value = initial;
+  markClean(initial);
   dialogVisible.value = true;
   void loadDialogData();
   nextTick(() => formRef.value?.clearValidate());
@@ -555,8 +653,6 @@ const openDetail = async (row: DictEntity, dialogMode: 'edit' | 'view') => {
   const target = { id: row.id, code: row.code };
   detailTarget.value = target;
   mode.value = dialogMode;
-  form.value = createInitialForm();
-  initialFormSnapshot.value = JSON.stringify(form.value);
   dialogVisible.value = true;
   await loadDialogData(target);
 };
@@ -566,8 +662,7 @@ const handleViewEdit = async () => {
   await loadDialogData(detailTarget.value);
   if (dialogLoadFailed.value || !dialogVisible.value) return;
   mode.value = 'edit';
-  initialFormSnapshot.value = JSON.stringify(form.value);
-  dirty.value = false;
+  markClean(form.value);
   nextTick(() => formRef.value?.clearValidate());
 };
 
@@ -625,7 +720,7 @@ const handleSubmit = async () => {
     if (mode.value === 'add') await add(payload);
     else await update(payload, previousCode);
 
-    dirty.value = false;
+    markClean(form.value);
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
@@ -638,11 +733,14 @@ const handleSubmit = async () => {
   }
 };
 
-const confirmDelete = async (deleteIds: string) => {
+const confirmDelete = async (deleteIds: string, targetName?: string) => {
   if (!canDelete.value || deleting.value || submitting.value || !deleteIds) return;
   deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('system.common.confirmDelete'), {
+    const message = targetName
+      ? t('system.common.confirmDeleteTreeNode', { name: targetName })
+      : t('system.common.confirmBatchDeleteTree', { count: selectedRows.value.length });
+    await ElMessageBox.confirm(message, {
       confirmButtonText: t('common.confirm'),
       cancelButtonText: t('common.cancel'),
       type: 'warning',
@@ -659,7 +757,7 @@ const confirmDelete = async (deleteIds: string) => {
   }
 };
 
-const handleRowDelete = (row: DictEntity) => void confirmDelete(row.id);
+const handleRowDelete = (row: DictEntity) => void confirmDelete(row.id, row.dictValue || row.code);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
     ElMessage.warning(t('system.common.selectAtLeastOne'));
@@ -676,15 +774,39 @@ onMounted(() => void load());
   min-width: 0;
 }
 
-.dialog-error-alert {
+.dict-dialog__hint {
   margin-bottom: var(--saber-space-4);
 }
 
-.dialog-error-alert__content {
+.tree-selection-bar {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--saber-space-3);
+  width: 100%;
+}
+
+.tree-selection-bar__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.tree-selection-bar__count {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.tree-selection-bar__hint {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+}
+
+.tree-selection-bar__tooltip-wrap {
+  display: inline-flex;
 }
 
 :deep(.el-input-number),
