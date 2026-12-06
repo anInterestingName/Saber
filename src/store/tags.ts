@@ -6,6 +6,7 @@ import { getStore, removeStore, setStore } from '@/utils/store';
 
 export interface TagItem {
   name?: string;
+  componentName?: string;
   path: string;
   fullPath: string;
   params?: RouteParamsRaw;
@@ -16,6 +17,18 @@ export interface TagItem {
 interface TagInput extends Omit<TagItem, 'name'> {
   name?: string | ((query?: LocationQueryRaw) => string);
 }
+
+const normalizeKeepAliveName = (tag: TagItem): string => {
+  const componentName = tag.componentName?.trim();
+  if (componentName && !componentName.includes('/') && !componentName.includes('?')) {
+    return componentName;
+  }
+  const rawName = tag.name?.split(',')[0]?.trim();
+  if (rawName && !rawName.includes('/') && !rawName.includes('?')) {
+    return rawName;
+  }
+  return '';
+};
 
 const isTagItem = (
   value: object | string | number | boolean | null | undefined
@@ -44,8 +57,19 @@ export const useTagsStore = defineStore('tags', {
     tagList: getStoredTagList(),
   }),
   getters: {
-    keepAliveNames: state =>
-      state.tagList.filter(tag => tag.meta?.keepAlive).map(tag => tag.fullPath),
+    keepAliveNames: state => {
+      const names: string[] = [];
+      const seen = new Set<string>();
+      for (const tag of state.tagList) {
+        if (!tag.meta?.keepAlive) continue;
+        const name = normalizeKeepAliveName(tag);
+        if (name && !seen.has(name)) {
+          seen.add(name);
+          names.push(name);
+        }
+      }
+      return names;
+    },
   },
   actions: {
     addTag(input: TagInput) {

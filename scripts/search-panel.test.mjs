@@ -171,6 +171,7 @@ const createHarness = ({ rowWidth, fieldsConfig, toggleWidth = 76 }) => {
     disconnect() {}
   }
 
+  const windowListeners = new Map();
   const windowStub = {
     getComputedStyle: el => ({
       display: el._display,
@@ -180,8 +181,13 @@ const createHarness = ({ rowWidth, fieldsConfig, toggleWidth = 76 }) => {
       columnGap: el._columnGap,
       gap: el._gap,
     }),
-    addEventListener() {},
-    removeEventListener() {},
+    addEventListener(type, fn) {
+      if (!windowListeners.has(type)) windowListeners.set(type, new Set());
+      windowListeners.get(type).add(fn);
+    },
+    removeEventListener(type, fn) {
+      windowListeners.get(type)?.delete(fn);
+    },
   };
 
   const dependencies = {
@@ -249,10 +255,16 @@ const createHarness = ({ rowWidth, fieldsConfig, toggleWidth = 76 }) => {
     actionsEl,
     fields,
     toggleBtn,
+    windowListeners,
     mount,
     unmount,
     flush,
     getMeasureCount: () => measureCount,
+    getFrameCount: () => frameQueue.size,
+    getObserversActive: () => Boolean(resizeCallback || mutationCallback),
+    triggerMountedHooks: () => {
+      for (const fn of mountedHooks) fn();
+    },
     triggerResize: async () => {
       resizeCallback?.();
       await flush();
@@ -385,4 +397,19 @@ test('隐藏容器 rowWidth 为 0 时保护现有状态，仅内部表单控件�
   await harness.triggerMutation([{ type: 'attributes', target: nestedInput }]);
   assert.equal(harness.getMeasureCount(), countBefore);
   harness.unmount();
+});
+
+test('WO-11 M21: 同 tick 卸载时不泄漏 window.resize 监听或未取消的 rAF', async () => {
+  const harness = createHarness({
+    rowWidth: 1120,
+    fieldsConfig: [{ width: 280 }, { width: 280 }],
+  });
+
+  harness.triggerMountedHooks();
+  harness.unmount();
+  await harness.flush();
+
+  assert.equal(harness.windowListeners.get('resize')?.size ?? 0, 0);
+  assert.equal(harness.getObserversActive(), false);
+  assert.equal(harness.getFrameCount(), 0);
 });

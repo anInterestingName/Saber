@@ -325,3 +325,50 @@ test('Shared primitives (StatusTag, CopyChip, StatusTabs, MetricStrip, QrCode, S
   listState.handleRetry();
   assert.deepEqual(listEvents, ['clear-selection', 'retry']);
 });
+
+test('WO-11 L6c: TreeCheckPanel 并发 syncCheckedKeys 使用 syncSeq 守卫，旧同步不会提前清锁或覆盖新选择', async () => {
+  const { component } = loadSfc('src/components/tree-check-panel/main.vue', {
+    'element-plus': { ElTree: {} },
+  });
+
+  const setCalls = [];
+  const emitted = [];
+  const state = component.setup(
+    {
+      modelValue: ['a'],
+      linked: false,
+      data: [
+        { id: 'a', title: 'A' },
+        { id: 'b', title: 'B' },
+      ],
+      nodeKey: 'id',
+      props: { label: 'title', children: 'children' },
+    },
+    { emit: (evt, val) => emitted.push([evt, val]), expose() {} }
+  );
+
+  let checkedKeys = ['a'];
+  state.treeRef.value = {
+    setCheckedKeys: keys => {
+      setCalls.push(keys);
+      checkedKeys = keys;
+    },
+    getCheckedKeys: () => checkedKeys,
+  };
+
+  // 立即并发触发两次同步：第一次仅推进到首拍 nextTick，第二次接管同步序号
+  const p1 = state.syncCheckedKeys(['a']);
+  const p2 = state.syncCheckedKeys(['b']);
+  await vue.nextTick();
+  // p1 被跳过且在 p2 未结束前 syncing 仍为 true，树事件不应触发回写
+  state.handleCheck();
+  assert.equal(emitted.length, 0);
+  assert.equal(state.syncing.value, true);
+
+  await Promise.all([p1, p2]);
+  assert.equal(state.syncing.value, false);
+  assert.deepEqual(setCalls, [['b']]);
+
+  state.handleCheck();
+  assert.deepEqual(emitted, [['update:modelValue', ['b']]]);
+});

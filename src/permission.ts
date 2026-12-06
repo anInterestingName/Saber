@@ -86,8 +86,17 @@ export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
     if (failure) return;
     if (to.meta.isTab !== false && getToken() && to.matched.length) {
       const name = to.query.name ?? to.name;
+      const matched = to.matched[to.matched.length - 1];
+      const matchedComp = matched?.components?.default as
+        | { name?: string; __name?: string }
+        | undefined;
+      const componentName = matchedComp?.name || matchedComp?.__name;
       tagsStore.addTag({
         name: Array.isArray(name) ? name.join(',') : name == null ? undefined : String(name),
+        componentName:
+          componentName && !componentName.includes('/') && !componentName.includes('?')
+            ? componentName
+            : undefined,
         path: to.path,
         fullPath: to.fullPath,
         params: to.params,

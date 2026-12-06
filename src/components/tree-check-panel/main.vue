@@ -126,6 +126,7 @@ const disabledField = computed(() => props.props?.disabled || 'disabled');
 const treeRef = ref<InstanceType<typeof ElTree>>();
 const filterText = ref('');
 const syncing = ref(false);
+let syncSeq = 0;
 const treeProps = computed(() => ({
   children: childrenField.value,
   label: labelField.value,
@@ -205,11 +206,16 @@ watch(filterText, value => {
 });
 
 const syncCheckedKeys = async (keys: TreeKey[]) => {
+  const seq = ++syncSeq;
   syncing.value = true;
-  await nextTick();
-  treeRef.value?.setCheckedKeys(keys, false);
-  await nextTick();
-  syncing.value = false;
+  try {
+    await nextTick();
+    if (seq !== syncSeq) return;
+    treeRef.value?.setCheckedKeys(keys, false);
+    await nextTick();
+  } finally {
+    if (seq === syncSeq) syncing.value = false;
+  }
 };
 
 watch(

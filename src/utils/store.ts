@@ -47,16 +47,19 @@ export const setStore = (params: StoreParams = {}) => {
  */
 
 export const getStore = (params: StoreParams = {}) => {
-  let {
-    name,
-    debug
-  } = params;
-  name = keyName + name
+  const { debug, type } = params;
+  const name = keyName + params.name;
   // 原实现用同一个 obj 先后承载原始串与解析结果，类型上无法兼容，拆为 raw / obj 两个变量，取值链路不变
-  let raw,
-    content;
-  raw = window.sessionStorage.getItem(name);
-  if (validateNull(raw)) raw = window.localStorage.getItem(name);
+  let raw: string | null = null;
+  let content: StoreContent | undefined;
+  if (type === 'session') {
+    raw = window.sessionStorage.getItem(name);
+  } else if (type === 'local') {
+    raw = window.localStorage.getItem(name);
+  } else {
+    raw = window.sessionStorage.getItem(name);
+    if (validateNull(raw)) raw = window.localStorage.getItem(name);
+  }
   if (validateNull(raw)) return;
   let obj: StoreRecord;
   try {
@@ -96,37 +99,27 @@ export const removeStore = (params: StoreParams = {}) => {
 }
 
 /**
- * 获取全部localStorage
+ * 获取全部localStorage / sessionStorage
  */
 export const getAllStore = (params: StoreParams = {}) => {
-  const list = [];
-  const {
-    type
-  } = params;
-  if (type) {
-    for (let i = 0; i < window.sessionStorage.length; i++) {
-      list.push({
-        name: window.sessionStorage.key(i),
-        content: getStore({
-          name: window.sessionStorage.key(i),
-          type: 'session'
-        })
-      })
-    }
-  } else {
-    for (let i = 0; i < window.localStorage.length; i++) {
-      list.push({
-        name: window.localStorage.key(i),
-        content: getStore({
-          name: window.localStorage.key(i),
-        })
-      })
-
-    }
+  const list: Array<{ name: string; content: StoreContent | StoreRecord | undefined }> = [];
+  const { type } = params;
+  const storage = type ? window.sessionStorage : window.localStorage;
+  const storeType = type ? 'session' : 'local';
+  for (let i = 0; i < storage.length; i++) {
+    const rawKey = storage.key(i);
+    if (!rawKey || !rawKey.startsWith(keyName)) continue;
+    const name = rawKey.slice(keyName.length);
+    list.push({
+      name,
+      content: getStore({
+        name,
+        type: storeType,
+      }),
+    });
   }
   return list;
-
-}
+};
 
 /**
  * 清空全部localStorage

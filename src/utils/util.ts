@@ -98,25 +98,28 @@ export const fullscreenToggle = () => {
     reqFullScreen();
   }
 };
+const FULLSCREEN_EVENTS = [
+  'fullscreenchange',
+  'mozfullscreenchange',
+  'webkitfullscreenchange',
+  'msfullscreenchange',
+] as const;
+
 /**
- * esc监听全屏
+ * esc监听全屏，返回卸载清理函数
  */
-export const listenFullscreen = callback => {
-  function listen() {
+export const listenFullscreen = (callback: () => void): (() => void) => {
+  const handleFullscreenChange = () => {
     callback();
-  }
-  document.addEventListener('fullscreenchange', function () {
-    listen();
+  };
+  FULLSCREEN_EVENTS.forEach(event => {
+    document.addEventListener(event, handleFullscreenChange);
   });
-  document.addEventListener('mozfullscreenchange', function () {
-    listen();
-  });
-  document.addEventListener('webkitfullscreenchange', function () {
-    listen();
-  });
-  document.addEventListener('msfullscreenchange', function () {
-    listen();
-  });
+  return () => {
+    FULLSCREEN_EVENTS.forEach(event => {
+      document.removeEventListener(event, handleFullscreenChange);
+    });
+  };
 };
 /**
  * 浏览器判断是否全屏

@@ -115,6 +115,7 @@ const resolvedHiddenActiveCount = computed(
 let resizeObserver: ResizeObserver | undefined;
 let mutationObserver: MutationObserver | undefined;
 let animationFrameId: number | undefined;
+let unmounted = false;
 
 const parsePx = (value: string) => {
   const parsed = Number.parseFloat(value);
@@ -275,10 +276,12 @@ const measureCapacity = () => {
 };
 
 const scheduleMeasure = () => {
+  if (unmounted) return;
   if (animationFrameId !== undefined) cancelAnimationFrame(animationFrameId);
 
   animationFrameId = requestAnimationFrame(() => {
     animationFrameId = undefined;
+    if (unmounted) return;
     measureCapacity();
   });
 };
@@ -291,6 +294,7 @@ const toggleExpanded = () => {
 
 onMounted(() => {
   void nextTick(() => {
+    if (unmounted) return;
     scheduleMeasure();
 
     if (contentRef.value) {
@@ -335,10 +339,14 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  unmounted = true;
   resizeObserver?.disconnect();
   mutationObserver?.disconnect();
   window.removeEventListener('resize', scheduleMeasure);
-  if (animationFrameId !== undefined) cancelAnimationFrame(animationFrameId);
+  if (animationFrameId !== undefined) {
+    cancelAnimationFrame(animationFrameId);
+    animationFrameId = undefined;
+  }
 });
 
 defineExpose({

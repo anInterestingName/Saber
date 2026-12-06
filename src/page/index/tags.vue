@@ -420,6 +420,7 @@ onBeforeUnmount(() => {
   window.removeEventListener('mousedown', handleOutsideMousedown);
   window.removeEventListener('keydown', handleContextKeydown);
   clearRefreshTimers();
+  commonStore.setRefresh(true);
 });
 </script>
 

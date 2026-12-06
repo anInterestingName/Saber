@@ -246,7 +246,7 @@ export const useUserStore = defineStore('user', {
     setUserInfo(user: UserInfo | null) {
       this.userInfo = user;
       if (user) setStore({ name: 'userInfo', content: user, type: 'session' });
-      else removeStore({ name: 'userInfo' });
+      else removeStore({ name: 'userInfo', type: 'session' });
     },
     setRoles(roles: string[]) {
       this.roles = Array.isArray(roles) ? roles : [];
