@@ -202,6 +202,7 @@ const mountSfc = (filename, modules = {}, options = {}) => {
       defineExpose: value => {
         exposedValues.push(value);
       },
+      ...(options.globals ?? {}),
     }
   );
   const state = component.setup(options.props ?? {}, {
@@ -1554,4 +1555,285 @@ test('WO-01 H1/M3/H3/H5 回归：默认方式按持久化绑定校验、48302 �
   await h5Orders.state.handleSceneTabChange('RECHARGE');
   assert.equal(h5Queries.at(-1).order_scene, 'RECHARGE');
   assert.equal(h5Queries.at(-1).direct_purchase_state, '');
+});
+
+test('WO-10 M17: product-preview-dialog 与 product.vue 透传全字段预览属性并绑定租户默认须知', async () => {
+  const dialogSrc = read('src/views/commerce/components/product-preview-dialog.vue');
+  const dialogTpl =
+    parse(dialogSrc, { filename: 'src/views/commerce/components/product-preview-dialog.vue' })
+      .descriptor.template?.content ?? '';
+  assert.equal(dialogTpl.includes(':refundable='), true);
+  assert.equal(dialogTpl.includes(':skus='), true);
+  assert.equal(dialogTpl.includes(':usage-button-text='), true);
+  assert.equal(dialogTpl.includes(':card-format='), true);
+  assert.equal(dialogTpl.includes(':default-notice="defaultNotice'), true);
+  assert.equal(dialogTpl.includes('detail.product.effective_exchange_notice'), false);
+
+  const mountedDialog = mountSfc(
+    'src/views/commerce/components/product-preview-dialog.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+    },
+    {
+      props: {
+        visible: true,
+        loading: false,
+        failed: false,
+        detail: {
+          product: {
+            id: 'p1',
+            name: '商品A',
+            category_id: 'c1',
+            delivery_type: 'CARD',
+            description: 'desc',
+            refundable: true,
+            usage_button_text: '去使用',
+            card_format: { mode: 'structured', delimiter: '|', fields: [] },
+            effective_exchange_notice: '已合并须知-不应作为默认须知传入',
+          },
+          skus: [
+            {
+              id: 's1',
+              code: 'S1',
+              name: '月卡',
+              points_price: '1200',
+              sale_revision: '1',
+              usage_button_text: 'SKU按钮',
+              card_format_mode: 'custom',
+            },
+          ],
+        },
+        skuId: 's1',
+        categoryPaths: new Map([['c1', '分类1']]),
+        defaultNotice: '租户默认须知',
+      },
+    }
+  );
+  assert.equal(mountedDialog.state.previewSkus.value.length, 1);
+  assert.equal(mountedDialog.state.previewSkus.value[0].usageButtonText, 'SKU按钮');
+  assert.equal(mountedDialog.state.previewSkus.value[0].cardFormatMode, 'custom');
+
+  const productMounted = mountSfc(
+    'src/views/commerce/components/product.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      'vue-router': { useRoute: () => ({ query: {} }), useRouter: () => ({ replace: async () => {} }) },
+      '@/store/user': {
+        useUserStore: () => ({
+          tenantId: '000000',
+          permission: { 'commerce:settings:view': true, 'commerce:catalog:view': true },
+        }),
+      },
+      '@/api/commerce/catalog': {
+        getCategories: async () => [],
+        getProducts: async () => ({ records: [], total: 0 }),
+        getProduct: async () => ({
+          product: { id: 'p1', name: '商品A', delivery_type: 'CARD', refundable: true },
+          skus: [{ id: 's1', name: '标准', points_price: '500', status: 1 }],
+        }),
+      },
+      '@/api/commerce/settings': {
+        getShopPolicy: async () => ({
+          default_exchange_notice: '租户后台默认须知',
+          stock_display_mode: 'exact',
+          low_stock_threshold: 5,
+        }),
+      },
+    },
+    { runMounted: false }
+  );
+  await productMounted.state.loadBuyerPreviewDetail('p1');
+  assert.equal(productMounted.state.previewDefaultNotice.value, '租户后台默认须知');
+});
+
+test('WO-10 M18 & L5: shop.vue cancelDirectPurchaseIntent 校验会话与显式报错，open() 区分下架与网络重试态', async () => {
+  class TestBladeBusinessError extends Error {
+    constructor(code, message) {
+      super(message);
+      this.code = code;
+    }
+  }
+  let sessionCurrent = true;
+  let activeTenant = '000000';
+  let cancelHandler = async () => ({ intent_state: 'CLOSED' });
+  let productHandler = async id => ({
+    product: { id, name: '卡密商品', delivery_type: 'CARD' },
+    skus: [{ id: 'sku-1', name: '默认', points_price: '100', sale_revision: '1', available_stock: '5' }],
+  });
+  let confirmResult = true;
+  const warnings = [];
+  const errors = [];
+  const replacedQueries = [];
+  const userStore = vue.reactive({
+    tenantId: activeTenant,
+    userInfo: { userId: 'u-1' },
+    permission: {
+      'commerce:shop:redeem': true,
+      'commerce:me:assets': true,
+      'commerce:me:delivery': true,
+    },
+  });
+
+  const shop = mountSfc(
+    'src/views/commerce/shop.vue',
+    {
+      '@/axios': { BladeBusinessError: TestBladeBusinessError },
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      'vue-router': {
+        useRoute: () => ({ query: { product: 'p-1' } }),
+        useRouter: () => ({
+          push: async () => {},
+          replace: async arg => replacedQueries.push(arg.query),
+        }),
+      },
+      'element-plus': {
+        ElMessage: {
+          success() {},
+          info() {},
+          warning: msg => warnings.push(msg),
+          error: msg => errors.push(msg),
+        },
+        ElMessageBox: {
+          confirm: async () => {
+            if (!confirmResult) throw new Error('cancelled');
+            return true;
+          },
+        },
+      },
+      '@/store/user': { useUserStore: () => userStore },
+      '@/utils/session': {
+        getAuthSession: () => ({ generation: 'gen-1' }),
+        isSessionCurrent: () => sessionCurrent,
+      },
+      '@/api/commerce/selfService': {
+        getShopCategories: async () => ({ records: [] }),
+        getShopProducts: async () => ({ records: [], total: 0 }),
+        getShopProduct: async id => productHandler(id),
+        getBuyerShopPolicy: async () => ({ default_exchange_notice: '', lock_version: '0' }),
+        getMyAsset: async () => ({ id: 'a1', available: '500', status: 1 }),
+        getVpnPurchasePreview: async () => ({}),
+      },
+      '@/api/commerce/payment': {
+        getDirectPayOptions: async () => ({
+          enabled: true,
+          methods: [{ method: 'WECHAT', enabled: true }],
+          min_amount_fen: '1',
+          max_amount_fen: '100000000',
+          points_per_yuan: '100',
+          balance_pay_enabled: true,
+          combo_pay_enabled: false,
+          default_method: 'AUTO',
+        }),
+        cancelMyDirectPurchase: async id => cancelHandler(id),
+      },
+    },
+    { runMounted: false }
+  );
+
+  // L5: 5xx/网络异常保留弹窗与 detailFailed 重试态，不清空 URL 参数
+  productHandler = async () => {
+    throw new Error('503 Service Unavailable');
+  };
+  await shop.state.open('p-network', undefined, true);
+  assert.equal(shop.state.visible.value, true);
+  assert.equal(shop.state.detailFailed.value, true);
+  assert.equal(warnings.length, 0);
+  assert.equal(replacedQueries.at(-1).product, 'p-network');
+
+  // L5: 48203（不存在/下架）才关窗、提示下架并清理 URL 参数
+  productHandler = async () => {
+    throw new TestBladeBusinessError(48203, '商品不存在或已下架');
+  };
+  await shop.state.open('p-missing', undefined, true);
+  assert.equal(shop.state.visible.value, false);
+  assert.equal(warnings.at(-1), t('commerce.shop.sharedProductUnavailable'));
+  assert.equal(replacedQueries.at(-1).product, undefined);
+
+  // M18: 非 48236/48205 失败显式报错，不再静默吞错
+  cancelHandler = async () => {
+    throw new TestBladeBusinessError(500, '网关超时，请稍后再试');
+  };
+  await shop.state.cancelDirectPurchaseIntent({ id: 'intent-1' });
+  assert.equal(errors.at(-1), '网关超时，请稍后再试');
+
+  // M18: 确认后会话代际失效则放弃后续请求与状态变更
+  let cancelCalls = 0;
+  cancelHandler = async () => {
+    cancelCalls += 1;
+    return { intent_state: 'CLOSED' };
+  };
+  const errCountBefore = errors.length;
+  sessionCurrent = false;
+  await shop.state.cancelDirectPurchaseIntent({ id: 'intent-2' });
+  assert.equal(cancelCalls, 0);
+  assert.equal(errors.length, errCountBefore);
+});
+
+test('WO-10 L4: product-editor-drawer 使用 CSS.escape(focusSkuId) 与局部容错，不污染 loadFailed', async () => {
+  const escapedCalls = [];
+  let capturedSelector = '';
+  const drawer = mountSfc(
+    'src/views/commerce/components/product-editor-drawer.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      '@/store/user': {
+        useUserStore: () => ({
+          tenantId: '000000',
+          permission: { 'commerce:settings:view': true, 'commerce:shop:view': true },
+        }),
+      },
+      '@/api/commerce/catalog': {
+        getProduct: async id => ({
+          product: {
+            id,
+            lock_version: '1',
+            category_id: 'c1',
+            code: 'P1',
+            name: '商品',
+            delivery_type: 'CARD',
+          },
+          skus: [{ id: 'sku-1', lock_version: '1', code: 'S1', name: '默认', points_price: '100', status: 1 }],
+        }),
+      },
+      '@/api/commerce/settings': {
+        getShopPolicy: async () => ({ default_exchange_notice: '默认须知' }),
+      },
+      '@/api/resource/file': { uploadFile: async () => ({}) },
+      '@/api/resource/management': {
+        getAttachList: async () => ({ data: { data: { records: [] } } }),
+      },
+    },
+    {
+      props: {
+        modelValue: true,
+        productId: 'p1',
+        categories: [{ id: 'c1', name: '分类' }],
+        canEdit: true,
+        canPublish: true,
+        canDelete: true,
+        canBind: true,
+        canImport: true,
+        focusSkuId: 'bad"]sku',
+      },
+      globals: {
+        document: {},
+        CSS: {
+          escape: val => {
+            escapedCalls.push(val);
+            return val.replace(/["\\\]]/g, '\\$&');
+          },
+        },
+      },
+    }
+  );
+  drawer.state.skusSectionRef.value = {
+    querySelector: selector => {
+      capturedSelector = selector;
+      throw new SyntaxError('mock querySelector error');
+    },
+  };
+  await drawer.state.loadEditorData();
+  assert.deepEqual(escapedCalls, ['bad"]sku']);
+  assert.equal(capturedSelector, '[data-sku-id="bad\\"\\]sku"]');
+  assert.equal(drawer.state.loadFailed.value, false);
 });

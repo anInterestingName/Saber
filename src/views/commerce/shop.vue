@@ -338,7 +338,7 @@
       @update:settlement-choice="handleSettlementChoiceChange"
       @update:use-balance="handleUseBalanceChange"
       @select-sku="handleModalSelectSku"
-      @retry="loadDetail(productId)"
+      @retry="retryDetail"
       @close="closeQuote"
       @confirm="confirm"
       @retry-pending="retryPending"
@@ -405,6 +405,7 @@ import {
   type Category,
   type OrderDetail,
   type Product,
+  type ProductDetail,
   type Redemption,
   type ShopSortOption,
   type Sku,
@@ -443,6 +444,7 @@ import {
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
+import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction } from './adminSupport';
 import type { PaginationChange } from '@/types/list';
 
@@ -936,13 +938,29 @@ const reload = () => {
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
 
+let detailRequestSeq = 0;
+let unavailableDetailSeq = 0;
+const isProductUnavailableError = (error: unknown): boolean =>
+  error instanceof BladeBusinessError &&
+  (error.code === 404 || error.code === 48203 || error.code === 48207);
+
 const {
   data: detail,
   loading: detailLoading,
   failed: detailFailed,
   load: loadDetail,
   clear: clearDetail,
-} = useRemoteDetail(getShopProduct);
+} = useRemoteDetail(async (id: string) => {
+  const seq = ++detailRequestSeq;
+  try {
+    return await getShopProduct(id);
+  } catch (error) {
+    if (seq === detailRequestSeq && isProductUnavailableError(error)) {
+      unavailableDetailSeq = seq;
+    }
+    throw error;
+  }
+});
 const isCard = computed(() => detail.value?.product.delivery_type === 'CARD');
 const isService = computed(() => detail.value?.product.delivery_type === 'SERVICE');
 
@@ -1099,6 +1117,27 @@ watch(quantity, () => {
   redeemError.value = '';
 });
 
+const applyLoadedDetail = (
+  loaded: ProductDetail | null,
+  preferredSkuId?: string,
+  syncUrl = false
+) => {
+  if (!loaded || !loaded.product?.id) return;
+  const candidate =
+    (preferredSkuId && loaded.skus.find(sku => sku.id === preferredSkuId)) ||
+    loaded.skus.find(sku => isCardSkuSelectable(loaded.product, sku)) ||
+    loaded.skus[0];
+  if (candidate) {
+    void selectSku(candidate.id);
+    if (syncUrl && loaded.skus.length > 1) {
+      syncProductQuery(loaded.product.id, candidate.id);
+    }
+  }
+  if (directPending.value?.productId === loaded.product.id && directPending.value.intentId) {
+    void resumeDirectIntentById(directPending.value.intentId);
+  }
+};
+
 const open = async (id: string, preferredSkuId?: string, syncUrl = true) => {
   productId.value = id;
   selected.value = null;
@@ -1113,30 +1152,31 @@ const open = async (id: string, preferredSkuId?: string, syncUrl = true) => {
   if (syncUrl) {
     syncProductQuery(id, preferredSkuId);
   }
+  const seqAtOpen = detailRequestSeq + 1;
   const [loaded] = await Promise.all([loadDetail(id), optionsPromise]);
   if (productId.value !== id) return loaded;
   if (!loaded || !loaded.product?.id) {
-    if (syncUrl) {
+    const confirmedUnavailable =
+      (loaded && !loaded.product?.id) || unavailableDetailSeq === seqAtOpen;
+    if (syncUrl && confirmedUnavailable) {
       ElMessage.warning(t('commerce.shop.sharedProductUnavailable'));
       visible.value = false;
       syncProductQuery();
     }
     return loaded;
   }
-  const candidate =
-    (preferredSkuId && loaded.skus.find(sku => sku.id === preferredSkuId)) ||
-    loaded.skus.find(sku => isCardSkuSelectable(loaded.product, sku)) ||
-    loaded.skus[0];
-  if (candidate) {
-    void selectSku(candidate.id);
-    if (syncUrl && loaded.skus.length > 1) {
-      syncProductQuery(id, candidate.id);
-    }
-  }
-  if (directPending.value?.productId === id && directPending.value.intentId) {
-    void resumeDirectIntentById(directPending.value.intentId);
-  }
+  applyLoadedDetail(loaded, preferredSkuId, syncUrl);
   return loaded;
+};
+
+const retryDetail = async () => {
+  const id = productId.value;
+  if (!id) return;
+  const rawSku = route?.query?.sku;
+  const preferredSkuId = typeof rawSku === 'string' ? rawSku.trim() : undefined;
+  const [loaded] = await Promise.all([loadDetail(id), loadDirectPayOptions()]);
+  if (productId.value !== id) return;
+  applyLoadedDetail(loaded, preferredSkuId, false);
 };
 
 const closeQuote = () => {
@@ -1510,6 +1550,9 @@ const openDirectCashier = () => {
 
 const cancelDirectPurchaseIntent = async (intent: DirectPurchase) => {
   const key = directStorageKey.value;
+  const generation = getAuthSession()?.generation;
+  const isContextStale = () =>
+    (generation ? !isSessionCurrent(generation) : false) || directStorageKey.value !== key;
   if (!key || directCancelling.value || submitting.value) return;
   try {
     await ElMessageBox.confirm(
@@ -1520,10 +1563,11 @@ const cancelDirectPurchaseIntent = async (intent: DirectPurchase) => {
   } catch {
     return;
   }
+  if (isContextStale()) return;
   directCancelling.value = true;
   try {
     const updated = await cancelMyDirectPurchase(intent.id);
-    if (directStorageKey.value !== key) return;
+    if (isContextStale()) return;
     if (updated.intent_state === 'CLOSED') {
       stopDirectTimers();
       completeDirectAttempt(key);
@@ -1535,9 +1579,16 @@ const cancelDirectPurchaseIntent = async (intent: DirectPurchase) => {
       await refreshDirectStatus(false);
     }
   } catch (error) {
+    if ((error instanceof Error && error.name === 'StaleSessionError') || isContextStale()) {
+      return;
+    }
     if (error instanceof BladeBusinessError && (error.code === 48236 || error.code === 48205)) {
       ElMessage.info(t('commerce.directPay.checkout.cancelAlreadyPaid'));
       await refreshDirectStatus(false);
+    } else {
+      const message =
+        error instanceof BladeBusinessError ? error.message : t('errors.http.requestFailed');
+      ElMessage.error(message || t('errors.http.requestFailed'));
     }
   } finally {
     directCancelling.value = false;

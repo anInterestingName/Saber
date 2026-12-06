@@ -40,7 +40,7 @@
         type="info"
         :closable="true"
         show-icon
-        @close="dismissedRevision = realtime.revision"
+        @close="dismissedRevision = realtime.noticeRevision"
       >
         <template #default>
           <el-button type="primary" link :icon="Refresh" @click="handleRefreshFromBanner">
@@ -379,6 +379,7 @@ interface NoticeForm {
 }
 
 type NoticeListResponse = Awaited<ReturnType<typeof getList>>;
+type NoticeListFetchResult = { response: NoticeListResponse; revAtFetch: number };
 
 const createInitialQuery = (): NoticeQuery => ({});
 const createInitialForm = (): NoticeForm => ({
@@ -404,7 +405,7 @@ const toListItem = (entity: NoticeEntity): NoticeListItem => {
 const { t } = useI18n();
 const searchForm = ref<NoticeQuery>(createInitialQuery());
 const realtime = useNoticeRealtimeStore();
-const dismissedRevision = ref(1);
+const dismissedRevision = ref(realtime.noticeRevision);
 const form = ref<NoticeForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
@@ -442,7 +443,7 @@ const realtimeTone = computed<StatusTone>(() => {
   return 'info';
 });
 
-const showUpdatedBanner = computed(() => realtime.revision > dismissedRevision.value);
+const showUpdatedBanner = computed(() => realtime.noticeRevision > dismissedRevision.value);
 
 const formRules = computed<FormRules>(() => ({
   title: [{ required: true, message: t('desk.notice.titleRequired'), trigger: 'blur' }],
@@ -462,12 +463,19 @@ const {
   reset,
   refresh,
   handlePageChange,
-} = usePagedList<NoticeListItem, NoticeQuery, NoticeListResponse>({
-  fetcher: (current, size, query) => getList(current, size, query),
-  resolveResponse: response => ({
-    records: response.data.data.records.map((item: NoticeEntity) => toListItem(item)),
-    total: response.data.data.total,
-  }),
+} = usePagedList<NoticeListItem, NoticeQuery, NoticeListFetchResult>({
+  fetcher: async (current, size, query) => {
+    const revAtFetch = realtime.noticeRevision;
+    const response = await getList(current, size, query);
+    return { response, revAtFetch };
+  },
+  resolveResponse: ({ response, revAtFetch }) => {
+    dismissedRevision.value = Math.max(dismissedRevision.value, revAtFetch);
+    return {
+      records: response.data.data.records.map((item: NoticeEntity) => toListItem(item)),
+      total: response.data.data.total,
+    };
+  },
   createInitialQuery,
 });
 
@@ -557,7 +565,7 @@ const clearTableSelection = () => {
 watch(data, clearTableSelection, { flush: 'post' });
 
 const handleRefreshFromBanner = async () => {
-  dismissedRevision.value = realtime.revision;
+  dismissedRevision.value = realtime.noticeRevision;
   await refresh();
 };
 

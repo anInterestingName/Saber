@@ -33,23 +33,29 @@
         :category-name="
           categoryPaths.get(detail.product.category_id) || detail.product.category_id
         "
-        :delivery-type="detail.product.delivery_type"
+        :delivery-type="(detail.product.delivery_type as 'CARD' | 'FILE' | 'SERVICE')"
         :cover-url="detail.product.cover_url || ''"
         :points-price="activeSku?.points_price || detail.product.min_points_price || ''"
         :description="detail.product.description || ''"
         :highlights="detail.product.highlights || []"
         :usage-guide="detail.product.usage_guide || ''"
+        :usage-button-text="detail.product.usage_button_text || ''"
         :redeem-url="detail.product.redeem_url || ''"
         :notice-mode="detail.product.notice_mode || 'default'"
         :exchange-notice="detail.product.exchange_notice || ''"
-        :default-notice="detail.product.effective_exchange_notice || ''"
+        :default-notice="defaultNotice || ''"
+        :refundable="Boolean(detail.product.refundable)"
+        :card-format="detail.product.card_format"
         :initial-cards-count="0"
         :existing-stock="activeSku?.available_stock"
         :entitlement-version="activeSku?.entitlement_version"
         :provider-code="activeSku?.provider_code"
         :file-name="activeSku?.product_asset_name"
+        :skus="previewSkus"
+        :active-sku-key="skuId"
         :stock-display-mode="stockDisplayMode"
         :low-stock-threshold="lowStockThreshold"
+        @select-sku="val => emit('update:skuId', val)"
       />
     </div>
     <template #footer="{ close }">
@@ -59,6 +65,7 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Product, Sku } from '@/api/commerce/catalog';
 import type { StockDisplayMode } from '@/api/commerce/selfService';
@@ -66,7 +73,7 @@ import AppDialog from '@/components/app-dialog/main.vue';
 import { formatBalanceMoney } from '../selfServicePresentation';
 import ProductBuyerPreview from './product-buyer-preview.vue';
 
-defineProps<{
+const props = defineProps<{
   visible: boolean;
   loading: boolean;
   failed: boolean;
@@ -74,9 +81,37 @@ defineProps<{
   skuId: string;
   activeSku?: Sku;
   categoryPaths: Map<string, string>;
+  defaultNotice?: string;
   stockDisplayMode?: StockDisplayMode;
   lowStockThreshold?: number;
 }>();
+
+const previewSkus = computed(() =>
+  (props.detail?.skus ?? []).map(sku => ({
+    key: sku.id,
+    name: sku.name,
+    pointsPrice: sku.points_price,
+    status: sku.status,
+    existingStock: sku.available_stock,
+    initialCardsCount: 0,
+    entitlementVersion: sku.entitlement_version,
+    providerCode: sku.provider_code,
+    fileName: sku.product_asset_name,
+    usageButtonText: sku.usage_button_text,
+    redeemUrl: sku.redeem_url,
+    usageGuideMode: sku.usage_guide_mode,
+    usageGuide: sku.usage_guide,
+    noticeMode: sku.notice_mode,
+    exchangeNotice: sku.exchange_notice,
+    cardFormatMode: sku.card_format_mode,
+    cardFormat: sku.card_format,
+    effectiveUsageButtonText: sku.effective_usage_button_text,
+    effectiveRedeemUrl: sku.effective_redeem_url,
+    effectiveUsageGuide: sku.effective_usage_guide,
+    effectiveExchangeNotice: sku.effective_exchange_notice,
+    effectiveCardFormat: sku.effective_card_format,
+  }))
+);
 
 const emit = defineEmits<{
   'update:visible': [value: boolean];

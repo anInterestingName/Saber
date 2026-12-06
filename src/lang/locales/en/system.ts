@@ -364,6 +364,7 @@ export default {
       grantFailedHint: 'Failed to load menu tree or linked menus. Reload to continue.',
       sortSaveFailed: 'Failed to update sort order',
       grantSaved: 'Linked menus saved!',
+      navRefreshFailed: 'Failed to sync top navigation. Please refresh manually.',
     },
     user: {
       account: 'Account',

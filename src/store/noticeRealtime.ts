@@ -22,6 +22,7 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
   const enabled = ref(import.meta.env.VITE_APP_NOTICE_SSE !== 'false');
   const status = ref<ConnectionStatus>('off');
   const revision = ref(0);
+  const noticeRevision = ref(0);
   const latest = ref<PublishedNotice | null>(null);
   const label = computed(() => t(`common.noticeRealtime.${status.value}`));
   let controller: AbortController | undefined;
@@ -87,6 +88,7 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
           }
           if (frame.event === 'resync') {
             ++revision.value;
+            ++noticeRevision.value;
             void useInboxStore().fetchSummary(true);
             return;
           }
@@ -150,6 +152,7 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
             recordFrameId();
             latest.value = item;
             ++revision.value;
+            ++noticeRevision.value;
           } catch {
             /* 无效帧丢弃，不渲染原始内容 */
           }
@@ -216,5 +219,16 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
     latest.value = null;
     seen.clear();
   };
-  return { enabled, status, label, revision, latest, start, stop, retry, setEnabled };
+  return {
+    enabled,
+    status,
+    label,
+    revision,
+    noticeRevision,
+    latest,
+    start,
+    stop,
+    retry,
+    setEnabled,
+  };
 });

@@ -377,6 +377,7 @@
     :detail="previewDetail"
     :active-sku="previewActiveSku"
     :category-paths="categoryPaths"
+    :default-notice="previewDefaultNotice"
     :stock-display-mode="previewStockDisplayMode"
     :low-stock-threshold="previewLowStockThreshold"
     @retry="reloadBuyerPreview"
@@ -1399,6 +1400,7 @@ const previewFailed = ref(false);
 const previewProductId = ref('');
 const previewSkuId = ref('');
 const previewDetail = ref<{ product: Product; skus: Sku[] } | null>(null);
+const previewDefaultNotice = ref('');
 const previewStockDisplayMode = ref<StockDisplayMode>(DEFAULT_STOCK_DISPLAY_MODE);
 const previewLowStockThreshold = ref<number>(DEFAULT_LOW_STOCK_THRESHOLD);
 let previewRequestSeq = 0;
@@ -1415,6 +1417,7 @@ const loadBuyerPreviewPolicy = async () => {
   const generation = getAuthSession()?.generation;
   const scope = productScopeVersion;
   if (!canViewSettings.value && !canViewShop.value) {
+    previewDefaultNotice.value = '';
     previewStockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
     previewLowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
     return;
@@ -1428,6 +1431,9 @@ const loadBuyerPreviewPolicy = async () => {
     ) {
       return;
     }
+    previewDefaultNotice.value = policy?.default_exchange_notice?.trim()
+      ? policy.default_exchange_notice
+      : policy?.effective_exchange_notice ?? '';
     previewStockDisplayMode.value = normalizeStockDisplayMode(policy?.stock_display_mode);
     previewLowStockThreshold.value = normalizeLowStockThreshold(policy?.low_stock_threshold);
   } catch {
@@ -1438,6 +1444,7 @@ const loadBuyerPreviewPolicy = async () => {
     ) {
       return;
     }
+    previewDefaultNotice.value = '';
     previewStockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
     previewLowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
   }
@@ -1498,6 +1505,7 @@ const resetBuyerPreview = () => {
   previewFailed.value = false;
   previewProductId.value = '';
   previewSkuId.value = '';
+  previewDefaultNotice.value = '';
   previewDetail.value = null;
   previewStockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
   previewLowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;

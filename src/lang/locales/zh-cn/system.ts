@@ -346,6 +346,7 @@ export default {
       grantFailedHint: '菜单树或已关联菜单加载失败，请重新加载',
       sortSaveFailed: '排序保存失败，已恢复原值',
       grantSaved: '关联菜单已保存',
+      navRefreshFailed: '顶部导航同步失败，请稍后手动刷新',
     },
     user: {
       account: '登录账号',

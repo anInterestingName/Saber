@@ -470,16 +470,19 @@ const clearTableSelection = () => {
 watch(data, clearTableSelection, { flush: 'post' });
 
 const syncTopNavigation = async (deletedIds: string[] = []) => {
-  await userStore.GetTopMenu();
-  if (deletedIds.length && deletedIds.includes(userStore.activeTopMenuId)) {
-    await userStore.GetMenu('');
-    router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);
-  } else if (userStore.activeTopMenuId) {
-    // 当前正在激活某分组，刷新该分组菜单交集
-    const activeId = userStore.activeTopMenuId;
-    userStore.activeTopMenuId = '__reload__';
-    await userStore.GetMenu(activeId);
-    router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);
+  try {
+    await userStore.GetTopMenu();
+    if (deletedIds.length && deletedIds.includes(userStore.activeTopMenuId)) {
+      await userStore.GetMenu('', { force: true });
+      router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);
+    } else if (userStore.activeTopMenuId) {
+      // 当前正在激活某分组，刷新该分组菜单交集
+      const activeId = userStore.activeTopMenuId;
+      await userStore.GetMenu(activeId, { force: true });
+      router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);
+    }
+  } catch {
+    ElMessage.warning(t('system.topmenu.navRefreshFailed'));
   }
 };
 
@@ -556,8 +559,8 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    await syncTopNavigation();
     ElMessage.success(t('system.common.operationSuccess'));
+    await syncTopNavigation();
   } catch {
     // Axios 已处理错误提示，保留当前输入供重试。
   } finally {
@@ -585,8 +588,8 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    await syncTopNavigation(idArray);
     ElMessage.success(t('system.common.operationSuccess'));
+    await syncTopNavigation(idArray);
   } catch {
     // 用户取消或接口失败时保持当前列表状态。
   } finally {
@@ -617,8 +620,8 @@ const commitSortChange = async (row: TopMenuRecord, nextSort: number) => {
     const latest = (await getDetail(row.id)).data.data;
     await update({ ...latest, sort: nextSort });
     await refresh();
-    await syncTopNavigation();
     ElMessage.success(t('system.topmenu.sortUpdated'));
+    await syncTopNavigation();
   } catch {
     ElMessage.warning(t('system.topmenu.sortSaveFailed'));
   } finally {
@@ -708,8 +711,8 @@ const submitGrant = async () => {
     grantVisible.value = false;
     clearGrant();
     await refresh();
-    await syncTopNavigation();
     ElMessage.success(t('system.topmenu.grantSaved'));
+    await syncTopNavigation();
   } catch {
     // 配置失败时保留勾选状态供重试。
   } finally {

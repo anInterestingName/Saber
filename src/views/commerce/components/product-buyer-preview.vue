@@ -420,9 +420,14 @@ const props = defineProps<{
   providerCode?: string;
   fileName?: string;
   skus?: BuyerPreviewSku[];
+  activeSkuKey?: string;
   readiness?: WorkbenchReadinessResult;
   stockDisplayMode?: StockDisplayMode;
   lowStockThreshold?: number;
+}>();
+
+const emit = defineEmits<{
+  'select-sku': [key: string];
 }>();
 
 const { t } = useI18n();
@@ -445,10 +450,14 @@ const sampleModeOptions = computed(() => [
 ]);
 
 watch(
-  () => props.skus,
-  list => {
+  () => [props.skus, props.activeSkuKey] as const,
+  ([list, activeKey]) => {
     if (!list || list.length === 0) {
       selectedSkuKey.value = '';
+      return;
+    }
+    if (activeKey && list.some(item => item.key === activeKey)) {
+      selectedSkuKey.value = activeKey;
       return;
     }
     if (list.some(item => item.key === selectedSkuKey.value)) {
@@ -462,6 +471,7 @@ watch(
 
 const selectSku = (key: string) => {
   selectedSkuKey.value = key;
+  emit('select-sku', key);
 };
 
 const hasMultiSkus = computed(() => (props.skus?.length ?? 0) > 1);

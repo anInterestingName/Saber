@@ -1485,6 +1485,22 @@ const loadPlatformPolicy = async () => {
 
 let loadRequestSeq = 0;
 
+const scrollToFocusedSku = () => {
+  if (!props.focusSkuId || typeof document === 'undefined') return;
+  try {
+    const escapedId =
+      typeof CSS !== 'undefined' && typeof CSS.escape === 'function'
+        ? CSS.escape(props.focusSkuId)
+        : props.focusSkuId.replace(/["\\]/g, '\\$&');
+    const focusedEl = skusSectionRef.value?.querySelector<HTMLElement>(
+      `[data-sku-id="${escapedId}"]`
+    );
+    focusedEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+  } catch {
+    /* DOM 定位异常不影响编辑数据与草稿状态 */
+  }
+};
+
 const loadEditorData = async () => {
   const seq = ++loadRequestSeq;
   resetDraft();
@@ -1501,12 +1517,7 @@ const loadEditorData = async () => {
     startAnchorObserver();
     if (props.initialFocus === 'skus' || props.initialAction === 'add-sku' || props.focusSkuId) {
       scrollToSection('skus');
-      if (props.focusSkuId && typeof document !== 'undefined') {
-        const focusedEl = skusSectionRef.value?.querySelector<HTMLElement>(
-          `[data-sku-id="${props.focusSkuId}"]`
-        );
-        focusedEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-      }
+      scrollToFocusedSku();
     }
     return;
   }
@@ -1592,12 +1603,7 @@ const loadEditorData = async () => {
     startAnchorObserver();
     if (props.initialFocus === 'skus' || props.initialAction === 'add-sku' || props.focusSkuId) {
       scrollToSection('skus');
-      if (props.focusSkuId && typeof document !== 'undefined') {
-        const focusedEl = skusSectionRef.value?.querySelector<HTMLElement>(
-          `[data-sku-id="${props.focusSkuId}"]`
-        );
-        focusedEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
-      }
+      scrollToFocusedSku();
     }
   } catch {
     if (seq !== loadRequestSeq) return;

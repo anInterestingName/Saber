@@ -505,6 +505,7 @@ const loadDialogData = async (targetId?: string) => {
   if (entity && !parentOptionsFailed.value) {
     const detailForm = { ...entity };
     delete detailForm.children;
+    if (detailForm.parentId === '0') detailForm.parentId = undefined;
     form.value = detailForm;
     markClean(detailForm);
   }
