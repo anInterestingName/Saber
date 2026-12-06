@@ -525,6 +525,18 @@ const clearPreview = () => {
   previewRow.value = undefined;
 };
 
+const isPdfSignature = async (blob: Blob) => {
+  if (blob.size < 5) return false;
+  const header = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
+  return (
+    header[0] === 0x25 &&
+    header[1] === 0x50 &&
+    header[2] === 0x44 &&
+    header[3] === 0x46 &&
+    header[4] === 0x2d
+  );
+};
+
 const loadPreviewBlob = async (row: Attachment) => {
   const seq = ++previewSequence;
   revokePreviewUrl();
@@ -537,7 +549,17 @@ const loadPreviewBlob = async (row: Attachment) => {
       previewFailed.value = true;
       return;
     }
-    previewUrl.value = URL.createObjectURL(blob);
+    let previewBlob = blob;
+    if (getPreviewKind(row) === 'pdf') {
+      const validPdf = await isPdfSignature(blob);
+      if (seq !== previewSequence || !previewVisible.value) return;
+      if (!validPdf) {
+        previewFailed.value = true;
+        return;
+      }
+      previewBlob = new Blob([blob], { type: 'application/pdf' });
+    }
+    previewUrl.value = URL.createObjectURL(previewBlob);
   } catch {
     if (seq === previewSequence) previewFailed.value = true;
   } finally {
