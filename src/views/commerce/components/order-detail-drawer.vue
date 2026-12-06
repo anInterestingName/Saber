@@ -171,6 +171,39 @@
             {{ t('commerce.orders.openCardUseDialog') }}
           </el-button>
         </div>
+
+        <div class="snapshot-card-format">
+          <detail-section :columns="2" variant="plain">
+            <field-value
+              :label="t('commerce.cardUsage.orderSnapshotFormatLabel')"
+              :value="snapshotCardFormatSummary"
+              mono
+            />
+            <field-value
+              :label="t('commerce.product.usageButtonText')"
+              :value="snapshotUsageButtonText"
+            />
+          </detail-section>
+          <div v-if="snapshotStructuredFields.length > 0" class="snapshot-card-format__tags">
+            <el-tag
+              v-for="(field, idx) in snapshotStructuredFields"
+              :key="idx"
+              size="small"
+              :type="field.required ? 'primary' : 'info'"
+              effect="plain"
+            >
+              {{ field.label }} ·
+              {{
+                field.required
+                  ? t('commerce.cardFormat.fieldRequiredTag')
+                  : t('commerce.cardFormat.fieldOptionalTag')
+              }}
+              <template v-if="field.sensitive">
+                · {{ t('commerce.cardFormat.fieldSensitiveTag') }}
+              </template>
+            </el-tag>
+          </div>
+        </div>
       </section>
 
       <section v-else-if="detail.item.delivery_type === 'FILE'" class="delivery-section">
@@ -416,6 +449,8 @@ import {
 } from '../selfServicePresentation';
 import {
   cardUsageProgressMeta,
+  formatCardFormatSummary,
+  normalizeCardFormat,
   parseNoticeLines,
   parseUsageSteps,
   resolveDirectRedeemUrl,
@@ -488,6 +523,16 @@ const snapshotDirectRedeemUrl = computed(() =>
     : ''
 );
 const snapshotNoticeLines = computed(() => parseNoticeLines(detail.value?.item.exchange_notice));
+const snapshotCardFormat = computed(() => normalizeCardFormat(detail.value?.item.card_format));
+const snapshotCardFormatSummary = computed(() =>
+  formatCardFormatSummary(snapshotCardFormat.value)
+);
+const snapshotStructuredFields = computed(() =>
+  snapshotCardFormat.value.mode === 'structured' ? snapshotCardFormat.value.fields ?? [] : []
+);
+const snapshotUsageButtonText = computed(
+  () => detail.value?.item.usage_button_text?.trim() || t('commerce.cardUsage.copyOnly')
+);
 const showReconcileAction = computed(() => {
   if (props.personal || !props.canReconcile || !detail.value?.account_id) return false;
   const status = detail.value.order.fulfillment_status;
@@ -1001,5 +1046,20 @@ watch(
   color: var(--el-color-primary);
   font-size: var(--saber-font-size-xs);
   word-break: break-all;
+}
+
+.snapshot-card-format {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.snapshot-card-format__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-1);
 }
 </style>

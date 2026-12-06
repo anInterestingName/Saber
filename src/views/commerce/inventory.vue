@@ -11,8 +11,8 @@
       </el-button>
       <el-button
         :icon="Refresh"
-        :loading="cardLoading || batchLoading"
-        @click="tab === 'cards' ? refreshCards() : refreshBatches()"
+        :loading="activeLoading"
+        @click="refreshActiveTab"
       >
         {{ t('common.refresh') }}
       </el-button>
@@ -22,66 +22,305 @@
       <el-tabs v-model="tab">
         <el-tab-pane name="cards" :label="t('commerce.inventory.cardsTab')" />
         <el-tab-pane name="batches" :label="t('commerce.inventory.batchesTab')" />
+        <el-tab-pane name="skus" :label="t('commerce.inventory.skusTab')" />
       </el-tabs>
     </template>
 
     <el-result v-if="!canView" icon="warning" :title="t('commerce.inventory.noPermission')" />
     <template v-else>
+      <metric-strip
+        v-if="tab === 'skus'"
+        :items="skuKpiItems"
+        :interactive="false"
+        :columns="4"
+      />
+
       <search-panel
         :model="filters"
-        :loading="cardLoading || batchLoading"
+        :loading="activeLoading"
         @search="search"
         @reset="reset"
       >
         <el-col :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.skuId')">
-            <el-input v-model.trim="filters.sku_id" maxlength="19" clearable />
-          </el-form-item>
-        </el-col>
-        <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.batchId')">
-            <el-input v-model.trim="filters.batch_id" maxlength="19" clearable />
-          </el-form-item>
-        </el-col>
-        <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.stockStatus')">
-            <el-select v-model="filters.status">
-              <el-option :label="t('commerce.common.all')" :value="0" />
+          <el-form-item :label="t('commerce.inventory.filterProduct')">
+            <el-select
+              v-model="filters.product_id"
+              filterable
+              clearable
+              :value-on-clear="''"
+              :placeholder="t('commerce.inventory.allProducts')"
+              :loading="skuOptionsLoading"
+              @change="handleProductFilterChange"
+            >
               <el-option
-                v-for="(label, status) in states"
-                :key="status"
-                :label="label"
-                :value="Number(status)"
+                v-for="prod in productFilterOptions"
+                :key="prod.product_id"
+                :value="prod.product_id"
+                :label="prod.product_code ? `${prod.product_name} (${prod.product_code})` : prod.product_name"
               />
             </el-select>
           </el-form-item>
         </el-col>
+
+        <el-col v-if="tab !== 'skus'" :xs="24" :sm="8">
+          <el-form-item :label="t('commerce.inventory.filterSku')">
+            <el-select
+              v-model="filters.sku_id"
+              filterable
+              clearable
+              :value-on-clear="''"
+              :placeholder="t('commerce.inventory.allSkus')"
+              :loading="skuOptionsLoading"
+              @change="handleSkuFilterChange"
+            >
+              <el-option-group
+                v-for="group in groupedSkuFilterOptions"
+                :key="group.product_id"
+                :label="group.product_code ? `${group.product_name} (${group.product_code})` : group.product_name"
+              >
+                <el-option
+                  v-for="opt in group.options"
+                  :key="opt.sku_id"
+                  :value="opt.sku_id"
+                  :label="`${opt.sku_name} (${opt.sku_code})`"
+                >
+                  <div class="filter-sku-option">
+                    <span class="filter-sku-option__name">{{ opt.sku_name }} ({{ opt.sku_code }})</span>
+                    <span class="filter-sku-option__stock saber-mono">
+                      {{ t('commerce.inventory.skuStockCount', { count: formatPoints(opt.available_count) }) }}
+                    </span>
+                  </div>
+                </el-option>
+              </el-option-group>
+            </el-select>
+          </el-form-item>
+        </el-col>
+
+        <el-col v-if="tab === 'skus'" :xs="24" :sm="8">
+          <el-form-item :label="t('commerce.inventory.onlyAlertSkus')">
+            <el-switch v-model="onlyAlertSkus" />
+          </el-form-item>
+        </el-col>
+
+        <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
+          <el-form-item :label="t('commerce.inventory.filterBatch')">
+            <el-select
+              v-model="filters.batch_id"
+              filterable
+              clearable
+              :value-on-clear="''"
+              :placeholder="t('commerce.inventory.allBatches')"
+              :loading="batchOptionsLoading"
+            >
+              <el-option
+                v-for="batch in batchFilterOptions"
+                :key="batch.id"
+                :value="batch.id"
+                :label="batch.source_name ? `${batch.source_name} (${shortenSnowflakeId(batch.id)})` : batch.id"
+              />
+            </el-select>
+          </el-form-item>
+        </el-col>
+
+        <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
+          <el-form-item :label="t('commerce.inventory.filterOrderNo')">
+            <el-input
+              v-model.trim="filters.order_no"
+              maxlength="64"
+              clearable
+              :placeholder="t('commerce.inventory.filterOrderNoPlaceholder')"
+            />
+          </el-form-item>
+        </el-col>
+
+        <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
+          <el-form-item :label="t('commerce.inventory.filterTimeRange')">
+            <el-date-picker
+              v-model="dates"
+              type="datetimerange"
+              :start-placeholder="t('commerce.common.startTime')"
+              :end-placeholder="t('commerce.common.endTime')"
+              class="inventory-date-range"
+            />
+          </el-form-item>
+        </el-col>
       </search-panel>
 
-      <list-panel title="">
+      <list-panel
+        title=""
+        :selected-count="tab === 'cards' && canEdit ? selectedRows.length : 0"
+        @clear-selection="clearCardSelection()"
+      >
+        <template v-if="tab === 'cards' && canEdit && selectedRows.length > 0" #selection>
+          <div class="batch-selection-bar">
+            <div class="batch-selection-bar__info">
+              <span class="batch-selection-bar__count saber-mono">
+                {{ t('commerce.inventory.selectedCount', { count: selectedRows.length }) }}
+              </span>
+              <span class="batch-selection-bar__hint">
+                {{ t('commerce.inventory.batchLimitHint') }}
+              </span>
+            </div>
+            <div class="batch-selection-bar__actions">
+              <el-button
+                size="small"
+                :disabled="busy || selectedAvailableIds.length === 0"
+                @click="runBatchDisable"
+              >
+                {{ t('commerce.inventory.batchDisable') }}
+              </el-button>
+              <el-button
+                size="small"
+                :disabled="busy || selectedDisabledIds.length === 0"
+                @click="runBatchEnable"
+              >
+                {{ t('commerce.inventory.batchEnable') }}
+              </el-button>
+              <el-button
+                size="small"
+                type="primary"
+                plain
+                :disabled="busy || selectedUnsoldIds.length === 0"
+                @click="openTransferForSelection"
+              >
+                {{ t('commerce.inventory.batchTransfer') }}
+              </el-button>
+              <el-button
+                size="small"
+                type="danger"
+                plain
+                :disabled="busy || selectedUnsoldIds.length === 0"
+                @click="runBatchDelete"
+              >
+                {{ t('commerce.inventory.batchDelete') }}
+              </el-button>
+              <el-button size="small" link @click="clearCardSelection()">
+                {{ t('commerce.inventory.batchClearSelection') }}
+              </el-button>
+            </div>
+          </div>
+        </template>
+
         <template v-if="tab === 'cards'">
-          <el-table v-loading="cardLoading" :data="cards" row-key="id">
-            <el-table-column :label="t('commerce.inventory.cardId')" min-width="180">
+          <div class="cards-toolbar-head">
+            <status-tabs
+              :model-value="String(filters.status)"
+              :items="cardStatusTabItems"
+              :disabled="cardLoading || lookupActive"
+              @update:model-value="handleStatusTabChange"
+            />
+          </div>
+
+          <section class="lookup-panel">
+            <div class="lookup-panel__head">
+              <span class="lookup-panel__title">{{ t('commerce.inventory.lookupSectionTitle') }}</span>
+              <span class="lookup-panel__hint">{{ t('commerce.inventory.lookupSecurityHint') }}</span>
+            </div>
+            <div class="lookup-panel__controls">
+              <el-input
+                v-model="lookupText"
+                class="lookup-panel__input"
+                autocomplete="off"
+                spellcheck="false"
+                clearable
+                :placeholder="t('commerce.inventory.lookupPlaceholder')"
+                @keyup.enter="runLookup"
+                @clear="clearLookup"
+              />
+              <el-button
+                type="primary"
+                plain
+                :icon="Search"
+                :loading="lookupLoading"
+                @click="runLookup"
+              >
+                {{ t('commerce.inventory.lookupAction') }}
+              </el-button>
+              <el-button v-if="lookupActive || lookupText" @click="clearLookup">
+                {{ t('commerce.inventory.lookupClear') }}
+              </el-button>
+            </div>
+            <el-alert
+              v-if="lookupActive"
+              :type="lookupResults.length > 0 ? 'success' : 'info'"
+              :title="
+                lookupResults.length > 0
+                  ? t('commerce.inventory.lookupMatchBadge', { count: lookupResults.length })
+                  : t('commerce.inventory.lookupEmptyResult')
+              "
+              :closable="false"
+              show-icon
+            />
+          </section>
+
+          <el-table
+            ref="cardTableRef"
+            v-loading="cardLoading || lookupLoading"
+            :data="displayedCards"
+            row-key="id"
+            :row-class-name="cardRowClassName"
+            @selection-change="handleCardSelectionChange"
+          >
+            <el-table-column
+              v-if="canEdit"
+              type="selection"
+              width="46"
+              :selectable="isCardSelectable"
+            />
+
+            <el-table-column :label="t('commerce.inventory.cardId')" min-width="175">
               <template #default="{ row }">
                 <copy-chip :value="row.id" size="small" truncate />
               </template>
             </el-table-column>
-            <el-table-column :label="t('commerce.inventory.skuId')" min-width="180">
+
+            <el-table-column :label="t('commerce.inventory.colProduct')" min-width="210">
               <template #default="{ row }">
-                <copy-chip :value="row.sku_id" size="small" truncate />
+                <div v-if="row.product_name || row.sku_name" class="inventory-entity-cell">
+                  <span class="inventory-entity-cell__primary">{{ row.product_name || '—' }}</span>
+                  <div class="inventory-entity-cell__sub">
+                    <el-button
+                      link
+                      type="primary"
+                      size="small"
+                      @click="lockSkuFilter(row as CardSummary)"
+                    >
+                      {{ row.sku_name || shortenSnowflakeId(row.sku_id) }}
+                    </el-button>
+                    <span v-if="row.sku_code" class="inventory-code-chip saber-mono">
+                      {{ row.sku_code }}
+                    </span>
+                  </div>
+                </div>
+                <copy-chip v-else :value="row.sku_id" size="small" truncate />
               </template>
             </el-table-column>
-            <el-table-column :label="t('commerce.inventory.batchId')" min-width="180">
+
+            <el-table-column :label="t('commerce.inventory.filterBatch')" min-width="185">
               <template #default="{ row }">
-                <copy-chip :value="row.batch_id" size="small" truncate />
+                <div class="inventory-entity-cell">
+                  <el-button
+                    v-if="row.batch_source_name"
+                    link
+                    type="primary"
+                    size="small"
+                    class="inventory-batch-link"
+                    @click="lockBatchFilter(row as CardSummary)"
+                  >
+                    {{ row.batch_source_name }}
+                  </el-button>
+                  <copy-chip :value="row.batch_id" size="small" truncate />
+                </div>
               </template>
             </el-table-column>
-            <el-table-column :label="t('commerce.inventory.cardCode')" min-width="100">
+
+            <el-table-column :label="t('commerce.inventory.cardCode')" min-width="96">
               <template #default>
                 <span class="saber-mono">******</span>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.status')" min-width="115">
+
+            <el-table-column :label="t('common.status')" min-width="105">
               <template #default="{ row }">
                 <status-tag
                   :type="stateTones[row.status] ?? 'info'"
@@ -89,71 +328,257 @@
                 />
               </template>
             </el-table-column>
+
+            <el-table-column :label="t('commerce.inventory.colOrderNo')" min-width="190">
+              <template #default="{ row }">
+                <div v-if="row.order_no" class="inventory-order-cell">
+                  <el-button
+                    v-if="row.order_id && canViewOrder"
+                    link
+                    type="primary"
+                    class="saber-mono"
+                    @click="openOrderDrawer(row.order_id)"
+                  >
+                    {{ row.order_no }}
+                  </el-button>
+                  <copy-chip v-else :value="row.order_no" size="small" />
+                </div>
+                <span v-else class="inventory-muted">—</span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('commerce.inventory.colCreateTime')" min-width="185">
+              <template #default="{ row }">
+                <div class="inventory-time-cell">
+                  <span class="saber-mono inventory-time">{{ formatDateTime(row.create_time) }}</span>
+                  <span v-if="row.sold_time" class="saber-mono inventory-time">
+                    {{ t('commerce.inventory.colSoldTime') }}: {{ formatDateTime(row.sold_time) }}
+                  </span>
+                </div>
+              </template>
+            </el-table-column>
+
             <el-table-column
-              v-if="canEdit"
+              v-if="canEdit || canViewOrder"
               :label="t('common.actions')"
-              width="130"
+              width="165"
               fixed="right"
               align="center"
             >
               <template #default="{ row }">
-                <el-button
-                  v-if="row.status === 1 || row.status === 3"
-                  link
-                  type="primary"
+                <row-actions
+                  :show-edit="false"
+                  :show-delete="false"
+                  :max-inline="2"
                   :disabled="busy"
-                  @click="toggle(row as CardSummary)"
-                >
-                  {{
-                    row.status === 1
-                      ? t('commerce.inventory.disableCard')
-                      : t('commerce.inventory.enableCard')
-                  }}
-                </el-button>
+                  :actions="cardRowActions(row as CardSummary)"
+                  @action="key => handleCardRowAction(key, row as CardSummary)"
+                />
               </template>
             </el-table-column>
+
             <template #empty>
-              <el-empty :description="t('commerce.inventory.emptyCards')" />
+              <el-empty
+                :description="
+                  lookupActive
+                    ? t('commerce.inventory.lookupEmptyResult')
+                    : t('commerce.inventory.emptyCards')
+                "
+              />
             </template>
           </el-table>
         </template>
 
-        <template v-else>
+        <template v-else-if="tab === 'batches'">
           <el-table v-loading="batchLoading" :data="batches" row-key="id">
-            <el-table-column :label="t('commerce.inventory.batchId')" min-width="185">
+            <el-table-column :label="t('commerce.inventory.batchId')" min-width="175">
               <template #default="{ row }">
                 <copy-chip :value="row.id" size="small" truncate />
               </template>
             </el-table-column>
-            <el-table-column :label="t('commerce.inventory.skuId')" min-width="185">
+
+            <el-table-column :label="t('commerce.inventory.colSourceName')" min-width="175">
               <template #default="{ row }">
-                <copy-chip :value="row.sku_id" size="small" truncate />
+                <span>{{ row.source_name || '—' }}</span>
               </template>
             </el-table-column>
-            <el-table-column :label="t('commerce.inventory.importedCount')" min-width="130">
+
+            <el-table-column :label="t('commerce.inventory.colProduct')" min-width="210">
               <template #default="{ row }">
-                <span class="saber-mono">{{ formatPoints(row.card_count) }}</span>
+                <div v-if="row.product_name || row.sku_name" class="inventory-entity-cell">
+                  <span class="inventory-entity-cell__primary">{{ row.product_name || '—' }}</span>
+                  <div class="inventory-entity-cell__sub">
+                    <span>{{ row.sku_name || shortenSnowflakeId(row.sku_id) }}</span>
+                    <span v-if="row.sku_code" class="inventory-code-chip saber-mono">
+                      {{ row.sku_code }}
+                    </span>
+                  </div>
+                </div>
+                <copy-chip v-else :value="row.sku_id" size="small" truncate />
               </template>
             </el-table-column>
-            <el-table-column :label="t('commerce.inventory.importedAt')" min-width="185">
+
+            <el-table-column :label="t('commerce.inventory.colBatchProgress')" min-width="250">
+              <template #default="{ row }">
+                <div class="batch-progress-cell">
+                  <div class="batch-progress-cell__counts saber-mono">
+                    <span>{{ formatPoints(row.card_count) }}</span>
+                    <span class="batch-progress-cell__sep">·</span>
+                    <span class="batch-progress-cell__avail">
+                      {{ t('commerce.inventory.colAvailableCount') }} {{ formatPoints(row.available_count ?? 0) }}
+                    </span>
+                    <span class="batch-progress-cell__sold">
+                      {{ t('commerce.inventory.colSoldCount') }} {{ formatPoints(row.sold_count ?? 0) }}
+                    </span>
+                    <span class="batch-progress-cell__disabled">
+                      {{ t('commerce.inventory.colDisabledCount') }} {{ formatPoints(row.disabled_count ?? 0) }}
+                    </span>
+                  </div>
+                  <div v-if="row.card_count > 0" class="batch-progress-bar">
+                    <span
+                      class="batch-progress-bar__seg batch-progress-bar__seg--avail"
+                      :style="{ width: batchPercent(row.available_count ?? 0, row.card_count) }"
+                    />
+                    <span
+                      class="batch-progress-bar__seg batch-progress-bar__seg--sold"
+                      :style="{ width: batchPercent(row.sold_count ?? 0, row.card_count) }"
+                    />
+                    <span
+                      class="batch-progress-bar__seg batch-progress-bar__seg--disabled"
+                      :style="{ width: batchPercent(row.disabled_count ?? 0, row.card_count) }"
+                    />
+                  </div>
+                </div>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('commerce.inventory.importedAt')" min-width="175">
               <template #default="{ row }">
                 <span class="saber-mono inventory-time">{{ formatDateTime(row.create_time) }}</span>
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.actions')" width="130" fixed="right" align="center">
+
+            <el-table-column :label="t('common.actions')" width="190" fixed="right" align="center">
               <template #default="{ row }">
-                <el-button link type="primary" @click="showBatch(row as BatchSummary)">
-                  {{ t('commerce.inventory.viewStock') }}
-                </el-button>
+                <row-actions
+                  :show-edit="false"
+                  :show-delete="false"
+                  :max-inline="2"
+                  :disabled="busy"
+                  :actions="batchRowActions(row as BatchSummary)"
+                  @action="key => handleBatchRowAction(key, row as BatchSummary)"
+                />
               </template>
             </el-table-column>
+
             <template #empty>
               <el-empty :description="t('commerce.inventory.emptyBatches')" />
             </template>
           </el-table>
         </template>
 
-        <template #footer>
+        <template v-else>
+          <el-table v-loading="skuOptionsLoading" :data="filteredSkuTableRows" row-key="sku_id">
+            <el-table-column :label="t('commerce.inventory.colProduct')" min-width="235">
+              <template #default="{ row }">
+                <div class="inventory-entity-cell">
+                  <div class="inventory-entity-cell__head">
+                    <span class="inventory-entity-cell__primary">{{ row.product_name }}</span>
+                    <span v-if="row.product_code" class="inventory-code-chip saber-mono">
+                      {{ row.product_code }}
+                    </span>
+                  </div>
+                  <div class="inventory-entity-cell__sub">
+                    <span>{{ row.sku_name }}</span>
+                    <span v-if="row.sku_code" class="inventory-code-chip saber-mono">
+                      {{ row.sku_code }}
+                    </span>
+                    <el-tag v-if="row.sku_status !== 1" size="small" type="warning" effect="light">
+                      {{ t('commerce.inventory.skuDisabledTag') }}
+                    </el-tag>
+                  </div>
+                  <copy-chip :value="row.sku_id" size="small" truncate />
+                </div>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('commerce.inventory.colDeliveryFormat')" min-width="240">
+              <template #default="{ row }">
+                <div class="sku-delivery-cell">
+                  <div class="sku-delivery-cell__badges">
+                    <el-tag
+                      :type="row.effective_card_format?.mode === 'structured' ? 'primary' : 'info'"
+                      size="small"
+                      effect="light"
+                    >
+                      {{
+                        row.effective_card_format?.mode === 'structured'
+                          ? t('commerce.product.structuredFormatBadge', {
+                              count: row.effective_card_format.fields?.length ?? 0,
+                            })
+                          : t('commerce.product.plainFormatBadge')
+                      }}
+                    </el-tag>
+                    <el-tag
+                      v-if="row.has_custom_delivery || row.has_custom_format"
+                      size="small"
+                      type="success"
+                      effect="plain"
+                    >
+                      {{ t('commerce.product.customUrlBadge') }}
+                    </el-tag>
+                  </div>
+                  <span class="sku-delivery-cell__format saber-mono">
+                    {{ formatCardFormatSummary(row.effective_card_format) }}
+                  </span>
+                  <span v-if="row.effective_redeem_url" class="sku-delivery-cell__url saber-mono">
+                    {{ row.effective_redeem_url }}
+                  </span>
+                </div>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('commerce.inventory.colAvailableCount')" min-width="110">
+              <template #default="{ row }">
+                <status-tag
+                  :type="skuAvailableTone(row as InventorySkuOption)"
+                  :label="formatPoints(row.available_count)"
+                />
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('commerce.inventory.colSoldCount')" min-width="95">
+              <template #default="{ row }">
+                <span class="saber-mono">{{ formatPoints(row.sold_count) }}</span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('commerce.inventory.colDisabledCount')" min-width="95">
+              <template #default="{ row }">
+                <span class="saber-mono">{{ formatPoints(row.disabled_count) }}</span>
+              </template>
+            </el-table-column>
+
+            <el-table-column :label="t('common.actions')" width="210" fixed="right" align="center">
+              <template #default="{ row }">
+                <row-actions
+                  :show-edit="false"
+                  :show-delete="false"
+                  :max-inline="2"
+                  :disabled="busy"
+                  :actions="skuRowActions(row as InventorySkuOption)"
+                  @action="key => handleSkuRowAction(key, row as InventorySkuOption)"
+                />
+              </template>
+            </el-table-column>
+
+            <template #empty>
+              <el-empty :description="t('commerce.inventory.skuOptionsEmpty')" />
+            </template>
+          </el-table>
+        </template>
+
+        <template v-if="tab !== 'skus' && !(tab === 'cards' && lookupActive)" #footer>
           <list-pagination
             v-if="tab === 'cards'"
             v-model:current-page="cardPage.currentPage"
@@ -179,49 +604,207 @@
       @update:uncertain="val => (uncertain = val)"
       @imported="handleImported"
     />
+
+    <inventory-transfer-dialog
+      v-model="transferVisible"
+      :card-ids="transferCardIds"
+      :source-sku-ids="transferSourceSkuIds"
+      :sku-options="skuOptions"
+      @transferred="handleTransferred"
+    />
+
+    <order-detail-drawer
+      v-model="orderDrawerVisible"
+      :personal="false"
+      :order-id="activeOrderId"
+      :can-deliver="false"
+      :can-view-subscriptions="false"
+      :can-reconcile="canReconcile"
+      @refreshed="refreshCards"
+    />
   </page-container>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute } from 'vue-router';
-import { Refresh } from '@element-plus/icons-vue';
-import { ElMessage, type TagProps } from 'element-plus';
+import { useRoute, useRouter } from 'vue-router';
+import { Refresh, Search } from '@element-plus/icons-vue';
+import { ElMessage, type TableInstance, type TagProps } from 'element-plus';
 import {
+  batchDeleteCards,
+  batchOperateCardsByScope,
+  batchSetCardStatus,
   getCardBatches,
   getCards,
+  getInventorySkuOptions,
+  lookupCardByContent,
   setCardStatus,
   type BatchSummary,
+  type CardStatusCounts,
   type CardSummary,
+  type InventorySkuOption,
+  type InventorySkuOptionsResult,
 } from '@/api/commerce/inventory';
 import CopyChip from '@/components/copy-chip/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
+import MetricStrip from '@/components/metric-strip/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
+import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTabs from '@/components/status-tabs/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
+import { useTableSelection } from '@/composables/useTableSelection';
+import { useUserStore } from '@/store/user';
+import type { MetricStripItem, StatusTabItem } from '@/types/primitives';
 import { positiveInt64 } from './adminInput';
 import { useCommerceAction, useConfirmedAction } from './adminSupport';
+import { formatCardFormatSummary } from './cardUsagePresentation';
 import CardImportDialog from './components/card-import-dialog.vue';
-import { formatDateTime, formatPoints } from './selfServicePresentation';
+import InventoryTransferDialog from './components/inventory-transfer-dialog.vue';
+import OrderDetailDrawer from './components/order-detail-drawer.vue';
+import { formatDateTime, formatPoints, shortenSnowflakeId } from './selfServicePresentation';
+
+type InventoryTab = 'cards' | 'batches' | 'skus';
+
+const MAX_BATCH_SELECTION = 200;
 
 const { t } = useI18n();
 const route = typeof useRoute === 'function' ? useRoute() : undefined;
+const router = typeof useRouter === 'function' ? useRouter() : undefined;
+const user = useUserStore();
+
 const canView = useCommerceAction('inventory:view');
 const canEdit = useCommerceAction('inventory:edit');
 const canImport = useCommerceAction('inventory:import');
+const canEditCatalog = useCommerceAction('catalog:edit');
+const canViewOrder = useCommerceAction('order:view');
+const canReconcile = useCommerceAction('reconcile:view');
 const { busy, run } = useConfirmedAction();
+
 const states = computed<Record<number, string>>(() => ({
   1: t('commerce.inventory.stateAvailable'),
   2: t('commerce.inventory.stateSold'),
   3: t('commerce.inventory.stateDisabled'),
 }));
 const stateTones: Record<number, TagProps['type']> = { 1: 'success', 2: 'info', 3: 'warning' };
-const initialQuery = () => ({ sku_id: '', batch_id: '', status: 0 });
+
+const initialQuery = () => ({
+  product_id: '',
+  sku_id: '',
+  batch_id: '',
+  status: 0,
+  order_no: '',
+});
 const filters = ref(initialQuery());
-const tab = ref('cards');
+const dates = ref<[Date, Date] | null>(null);
+const onlyAlertSkus = ref(false);
+const tab = ref<InventoryTab>('cards');
+
+const statusCounts = ref<CardStatusCounts>();
+const skuOptionsResult = ref<InventorySkuOptionsResult | null>(null);
+const skuOptionsLoading = ref(false);
+const batchOptions = ref<BatchSummary[]>([]);
+const batchOptionsLoading = ref(false);
+let skuOptionsSeq = 0;
+let batchOptionsSeq = 0;
+
+const skuOptions = computed(() => skuOptionsResult.value?.records ?? []);
+
+const productFilterOptions = computed(() => {
+  const seen = new Map<
+    string,
+    { product_id: string; product_name: string; product_code: string }
+  >();
+  for (const item of skuOptions.value) {
+    if (!seen.has(item.product_id)) {
+      seen.set(item.product_id, {
+        product_id: item.product_id,
+        product_name: item.product_name,
+        product_code: item.product_code,
+      });
+    }
+  }
+  return Array.from(seen.values());
+});
+
+const groupedSkuFilterOptions = computed(() => {
+  const targetProductId = filters.value.product_id;
+  const map = new Map<
+    string,
+    { product_id: string; product_name: string; product_code: string; options: InventorySkuOption[] }
+  >();
+  for (const item of skuOptions.value) {
+    if (targetProductId && item.product_id !== targetProductId) continue;
+    let group = map.get(item.product_id);
+    if (!group) {
+      group = {
+        product_id: item.product_id,
+        product_name: item.product_name,
+        product_code: item.product_code,
+        options: [],
+      };
+      map.set(item.product_id, group);
+    }
+    group.options.push(item);
+  }
+  return Array.from(map.values());
+});
+
+const batchFilterOptions = computed(() => {
+  const list = [...batchOptions.value];
+  const currentId = filters.value.batch_id;
+  if (currentId && !list.some(item => item.id === currentId)) {
+    list.unshift({
+      id: currentId,
+      sku_id: filters.value.sku_id || '',
+      source_name: '',
+      card_count: 0,
+      create_time: '',
+    });
+  }
+  return list;
+});
+
+const loadSkuOptions = async () => {
+  if (!canView.value || typeof getInventorySkuOptions !== 'function') return;
+  const seq = ++skuOptionsSeq;
+  skuOptionsLoading.value = true;
+  try {
+    const result = await getInventorySkuOptions();
+    if (seq !== skuOptionsSeq) return;
+    skuOptionsResult.value = result;
+    if (filters.value.sku_id && !filters.value.product_id) {
+      const matched = result.records.find(item => item.sku_id === filters.value.sku_id);
+      if (matched) filters.value.product_id = matched.product_id;
+    }
+  } catch {
+    // 统一错误提示由 Axios 处理，工作台保持现有选项
+  } finally {
+    if (seq === skuOptionsSeq) skuOptionsLoading.value = false;
+  }
+};
+
+const loadBatchOptions = async () => {
+  if (!canView.value || typeof getCardBatches !== 'function') return;
+  const seq = ++batchOptionsSeq;
+  batchOptionsLoading.value = true;
+  try {
+    const res = await getCardBatches(1, 100, {
+      product_id: filters.value.product_id || undefined,
+      sku_id: filters.value.sku_id || undefined,
+    });
+    if (seq !== batchOptionsSeq) return;
+    batchOptions.value = res?.records ?? [];
+  } catch {
+    if (seq === batchOptionsSeq) batchOptions.value = [];
+  } finally {
+    if (seq === batchOptionsSeq) batchOptionsLoading.value = false;
+  }
+};
+
 const {
   data: cards,
   page: cardPage,
@@ -229,10 +812,20 @@ const {
   search: searchCards,
   refresh: refreshCards,
 } = usePagedList({
-  createInitialQuery: initialQuery,
+  createInitialQuery: () => ({
+    ...initialQuery(),
+    from_time: '',
+    to_time: '',
+  }),
   fetcher: getCards,
-  resolveResponse: result => result,
+  resolveResponse: result => {
+    if (result?.status_counts) {
+      statusCounts.value = result.status_counts;
+    }
+    return result;
+  },
 });
+
 const {
   data: batches,
   page: batchPage,
@@ -240,70 +833,930 @@ const {
   search: searchBatches,
   refresh: refreshBatches,
 } = usePagedList({
-  createInitialQuery: () => ({ sku_id: '' }),
+  createInitialQuery: () => ({ product_id: '', sku_id: '' }),
   fetcher: getCardBatches,
   resolveResponse: result => result,
 });
+
+const activeLoading = computed(() => {
+  if (tab.value === 'cards') return cardLoading.value || lookupLoading.value;
+  if (tab.value === 'batches') return batchLoading.value;
+  return skuOptionsLoading.value;
+});
+
+const cardStatusTabItems = computed<StatusTabItem[]>(() => [
+  {
+    name: '0',
+    label: t('commerce.inventory.tabAll'),
+    count: statusCounts.value?.all,
+    tone: 'info',
+  },
+  {
+    name: '1',
+    label: t('commerce.inventory.tabAvailable'),
+    count: statusCounts.value?.available,
+    tone: 'success',
+    dot: true,
+  },
+  {
+    name: '2',
+    label: t('commerce.inventory.tabSold'),
+    count: statusCounts.value?.sold,
+    tone: 'info',
+    dot: true,
+  },
+  {
+    name: '3',
+    label: t('commerce.inventory.tabDisabled'),
+    count: statusCounts.value?.disabled,
+    tone: 'warning',
+    dot: true,
+  },
+]);
+
+const lowStockThreshold = computed(() => skuOptionsResult.value?.low_stock_threshold ?? 5);
+
+const skuSummary = computed(() => {
+  const result = skuOptionsResult.value;
+  const rows = result?.records ?? [];
+  const totalSkus = result?.total_skus ?? rows.length;
+  const totalAvailable =
+    result?.total_available ?? rows.reduce((sum, item) => sum + (item.available_count || 0), 0);
+  const totalSold =
+    result?.total_sold ?? rows.reduce((sum, item) => sum + (item.sold_count || 0), 0);
+  const totalDisabled =
+    result?.total_disabled ?? rows.reduce((sum, item) => sum + (item.disabled_count || 0), 0);
+  const zeroStockSkus =
+    result?.zero_stock_skus ?? rows.filter(item => (item.available_count || 0) === 0).length;
+  const lowStockSkus =
+    result?.low_stock_skus ??
+    rows.filter(
+      item =>
+        (item.available_count || 0) > 0 && (item.available_count || 0) <= lowStockThreshold.value
+    ).length;
+  return {
+    totalSkus,
+    totalAvailable,
+    totalSold,
+    totalDisabled,
+    zeroStockSkus,
+    lowStockSkus,
+  };
+});
+
+const skuKpiItems = computed<MetricStripItem[]>(() => [
+  {
+    key: 'skus',
+    label: t('commerce.inventory.kpiTotalSkus'),
+    value: formatPoints(skuSummary.value.totalSkus),
+    hint: `${t('commerce.inventory.kpiZeroStockSkus')}: ${skuSummary.value.zeroStockSkus} · ${t('commerce.inventory.kpiLowStockSkus')}: ${skuSummary.value.lowStockSkus}`,
+  },
+  {
+    key: 'available',
+    label: t('commerce.inventory.kpiTotalAvailable'),
+    value: formatPoints(skuSummary.value.totalAvailable),
+    tone: 'success',
+  },
+  {
+    key: 'sold',
+    label: t('commerce.inventory.kpiTotalSold'),
+    value: formatPoints(skuSummary.value.totalSold),
+    tone: 'info',
+  },
+  {
+    key: 'disabled',
+    label: t('commerce.inventory.kpiTotalDisabled'),
+    value: formatPoints(skuSummary.value.totalDisabled),
+    tone: 'warning',
+  },
+]);
+
+const filteredSkuTableRows = computed(() => {
+  const prodId = filters.value.product_id;
+  return skuOptions.value.filter(item => {
+    if (prodId && item.product_id !== prodId) return false;
+    if (onlyAlertSkus.value) {
+      const avail = item.available_count || 0;
+      return avail === 0 || avail <= lowStockThreshold.value;
+    }
+    return true;
+  });
+});
+
+const skuAvailableTone = (row: InventorySkuOption): TagProps['type'] => {
+  if (row.stock_status === 'OUT_OF_STOCK' || (row.available_count || 0) <= 0) return 'danger';
+  if (row.stock_status === 'LOW' || (row.available_count || 0) <= lowStockThreshold.value)
+    return 'warning';
+  return 'success';
+};
+
+const syncRouteQuery = () => {
+  if (!router || typeof router.replace !== 'function') return;
+  const nextQuery: Record<string, string> = {};
+  if (tab.value !== 'cards') nextQuery.tab = tab.value;
+  if (filters.value.product_id) nextQuery.product_id = filters.value.product_id;
+  if (filters.value.sku_id) nextQuery.sku_id = filters.value.sku_id;
+  if (filters.value.batch_id) nextQuery.batch_id = filters.value.batch_id;
+  void router.replace({ query: nextQuery });
+};
+
+const cardTableRef = ref<TableInstance>();
+const {
+  selectedRows,
+  handleSelectionChange,
+  clearSelection: clearCardSelection,
+} = useTableSelection<CardSummary>(row => row.id, cardTableRef);
+
+const selectedIdSet = computed(() => new Set(selectedRows.value.map(row => row.id)));
+const selectedAvailableIds = computed(() =>
+  selectedRows.value.filter(row => row.status === 1).map(row => row.id)
+);
+const selectedDisabledIds = computed(() =>
+  selectedRows.value.filter(row => row.status === 3).map(row => row.id)
+);
+const selectedUnsoldIds = computed(() =>
+  selectedRows.value.filter(row => row.status !== 2).map(row => row.id)
+);
+
+const isCardSelectable = (row: CardSummary) =>
+  row.status !== 2 &&
+  (selectedIdSet.value.has(row.id) || selectedRows.value.length < MAX_BATCH_SELECTION);
+
+const handleCardSelectionChange = (rows: CardSummary[]) => {
+  const unsold = rows.filter(row => row.status !== 2);
+  if (unsold.length > MAX_BATCH_SELECTION) {
+    ElMessage.warning(t('commerce.inventory.batchLimitHint'));
+    handleSelectionChange(unsold.slice(0, MAX_BATCH_SELECTION));
+    return;
+  }
+  handleSelectionChange(unsold);
+};
+
+// 盲索引反查状态（严禁写入 URL 或持久化）
+const lookupText = ref('');
+const lookupLoading = ref(false);
+const lookupActive = ref(false);
+const lookupResults = ref<CardSummary[]>([]);
+let lookupSeq = 0;
+
+const displayedCards = computed(() => (lookupActive.value ? lookupResults.value : cards.value));
+
+const cardRowClassName = ({ row }: { row: CardSummary }) =>
+  lookupActive.value && row.id ? 'inventory-row-lookup-hit' : '';
+
+const runLookup = async () => {
+  if (!canView.value || lookupLoading.value) return;
+  const content = lookupText.value.trim();
+  if (!content) {
+    ElMessage.warning(t('commerce.inventory.lookupInputRequired'));
+    return;
+  }
+  if (typeof lookupCardByContent !== 'function') return;
+  const seq = ++lookupSeq;
+  lookupLoading.value = true;
+  clearCardSelection();
+  try {
+    const res = await lookupCardByContent({
+      card_content: content,
+      product_id: filters.value.product_id || undefined,
+      sku_id: filters.value.sku_id || undefined,
+    });
+    if (seq !== lookupSeq) return;
+    lookupResults.value = res?.records ?? [];
+    lookupActive.value = true;
+  } catch {
+    // 异常由 Axios 统一提示
+  } finally {
+    if (seq === lookupSeq) lookupLoading.value = false;
+  }
+};
+
+const clearLookup = () => {
+  lookupSeq += 1;
+  lookupText.value = '';
+  lookupActive.value = false;
+  lookupResults.value = [];
+  clearCardSelection();
+};
+
+const buildCardSearchParams = () => ({
+  ...filters.value,
+  from_time: dates.value?.[0]?.toISOString() ?? '',
+  to_time: dates.value?.[1]?.toISOString() ?? '',
+});
+
 const search = () => {
   if (!canView.value) return;
-  const { sku_id, batch_id } = filters.value;
+  const { product_id, sku_id, batch_id } = filters.value;
   if (
+    (product_id && !positiveInt64(product_id)) ||
     (sku_id && !positiveInt64(sku_id)) ||
     (tab.value === 'cards' && batch_id && !positiveInt64(batch_id))
   ) {
     ElMessage.warning(t('commerce.inventory.invalidFilterId'));
     return;
   }
-  return tab.value === 'cards' ? searchCards(filters.value) : searchBatches({ sku_id });
+  clearCardSelection();
+  if (tab.value === 'cards') {
+    lookupActive.value = false;
+    lookupResults.value = [];
+    syncRouteQuery();
+    return searchCards(buildCardSearchParams());
+  }
+  if (tab.value === 'batches') {
+    syncRouteQuery();
+    return searchBatches({ product_id, sku_id });
+  }
+  syncRouteQuery();
+  return loadSkuOptions();
 };
+
 const reset = () => {
   filters.value = initialQuery();
+  dates.value = null;
+  onlyAlertSkus.value = false;
+  clearLookup();
+  void loadBatchOptions();
   return search();
 };
-const showBatch = (batch: BatchSummary) => {
-  filters.value = { sku_id: batch.sku_id, batch_id: batch.id, status: 0 };
-  tab.value = 'cards';
+
+const handleProductFilterChange = () => {
+  const prodId = filters.value.product_id;
+  if (prodId && filters.value.sku_id) {
+    const matched = skuOptions.value.find(item => item.sku_id === filters.value.sku_id);
+    if (matched && matched.product_id !== prodId) {
+      filters.value.sku_id = '';
+      filters.value.batch_id = '';
+    }
+  } else if (!prodId) {
+    filters.value.batch_id = '';
+  }
+  void loadBatchOptions();
 };
-watch(tab, search);
+
+const handleSkuFilterChange = () => {
+  const skuId = filters.value.sku_id;
+  if (skuId) {
+    const matched = skuOptions.value.find(item => item.sku_id === skuId);
+    if (matched && filters.value.product_id !== matched.product_id) {
+      filters.value.product_id = matched.product_id;
+    }
+  }
+  filters.value.batch_id = '';
+  void loadBatchOptions();
+};
+
+const handleStatusTabChange = (nextStatus: string) => {
+  filters.value.status = Number(nextStatus) || 0;
+  clearCardSelection();
+  if (tab.value === 'cards') {
+    void searchCards(buildCardSearchParams());
+  }
+};
+
+const lockSkuFilter = (card: CardSummary) => {
+  filters.value.product_id = card.product_id || filters.value.product_id;
+  filters.value.sku_id = card.sku_id;
+  filters.value.batch_id = '';
+  void loadBatchOptions();
+  void search();
+};
+
+const lockBatchFilter = (card: CardSummary) => {
+  filters.value.product_id = card.product_id || filters.value.product_id;
+  filters.value.sku_id = card.sku_id;
+  filters.value.batch_id = card.batch_id;
+  void search();
+};
+
+const showBatch = (batch: BatchSummary) => {
+  filters.value = {
+    product_id: batch.product_id || '',
+    sku_id: batch.sku_id,
+    batch_id: batch.id,
+    status: 0,
+    order_no: '',
+  };
+  dates.value = null;
+  clearLookup();
+  if (tab.value === 'cards') {
+    void search();
+  } else {
+    tab.value = 'cards';
+  }
+};
+
+const refreshActiveTab = () => {
+  if (!canView.value) return;
+  if (tab.value === 'cards') {
+    if (lookupActive.value) return runLookup();
+    return Promise.all([refreshCards(), loadSkuOptions()]);
+  }
+  if (tab.value === 'batches') {
+    return Promise.all([refreshBatches(), loadSkuOptions()]);
+  }
+  return loadSkuOptions();
+};
+
+watch(tab, () => {
+  clearCardSelection();
+  void search();
+});
+
+const refreshAllViews = async () => {
+  await Promise.all([refreshCards(), refreshBatches(), loadSkuOptions(), loadBatchOptions()]);
+  if (lookupActive.value && lookupText.value.trim()) {
+    await runLookup();
+  }
+};
+
 const toggle = (card: CardSummary) => {
   if (!canEdit.value || ![1, 3].includes(card.status)) return;
   const next = card.status === 1 ? 3 : 1;
   return run(
     t(
       next === 3 ? 'commerce.inventory.confirmDisableCard' : 'commerce.inventory.confirmEnableCard',
-      {
-        id: card.id,
-      }
+      { id: card.id }
     ),
     async () => {
       await setCardStatus(card.id, next);
-      await refreshCards();
+      await refreshAllViews();
     }
   );
 };
 
+const deleteSingleCard = (card: CardSummary) => {
+  if (!canEdit.value || card.status === 2) return;
+  return run(t('commerce.inventory.confirmBatchDelete', { count: 1 }), async () => {
+    const res = await batchDeleteCards([card.id]);
+    ElMessage.success(
+      t('commerce.inventory.batchActionResult', {
+        succeeded: res.succeeded_count,
+        skipped: res.skipped_count,
+      })
+    );
+    clearCardSelection();
+    await refreshAllViews();
+  });
+};
+
+const runBatchDisable = () => {
+  const ids = selectedAvailableIds.value;
+  if (!canEdit.value || ids.length === 0) return;
+  return run(t('commerce.inventory.confirmBatchDisable', { count: ids.length }), async () => {
+    const res = await batchSetCardStatus(ids, 3);
+    ElMessage.success(
+      t('commerce.inventory.batchActionResult', {
+        succeeded: res.succeeded_count,
+        skipped: res.skipped_count,
+      })
+    );
+    clearCardSelection();
+    await refreshAllViews();
+  });
+};
+
+const runBatchEnable = () => {
+  const ids = selectedDisabledIds.value;
+  if (!canEdit.value || ids.length === 0) return;
+  return run(t('commerce.inventory.confirmBatchEnable', { count: ids.length }), async () => {
+    const res = await batchSetCardStatus(ids, 1);
+    ElMessage.success(
+      t('commerce.inventory.batchActionResult', {
+        succeeded: res.succeeded_count,
+        skipped: res.skipped_count,
+      })
+    );
+    clearCardSelection();
+    await refreshAllViews();
+  });
+};
+
+const runBatchDelete = () => {
+  const ids = selectedUnsoldIds.value;
+  if (!canEdit.value || ids.length === 0) return;
+  return run(t('commerce.inventory.confirmBatchDelete', { count: ids.length }), async () => {
+    const res = await batchDeleteCards(ids);
+    ElMessage.success(
+      t('commerce.inventory.batchActionResult', {
+        succeeded: res.succeeded_count,
+        skipped: res.skipped_count,
+      })
+    );
+    clearCardSelection();
+    await refreshAllViews();
+  });
+};
+
+// 跨规格转移弹窗
+const transferVisible = ref(false);
+const transferCardIds = ref<string[]>([]);
+const transferSourceSkuIds = ref<string[]>([]);
+
+const openTransferForSelection = () => {
+  if (!canEdit.value || selectedUnsoldIds.value.length === 0) return;
+  const rows = selectedRows.value.filter(row => row.status !== 2);
+  transferCardIds.value = rows.map(row => row.id);
+  transferSourceSkuIds.value = rows.map(row => row.sku_id);
+  transferVisible.value = true;
+};
+
+const openTransferForSingle = (card: CardSummary) => {
+  if (!canEdit.value || card.status === 2) return;
+  transferCardIds.value = [card.id];
+  transferSourceSkuIds.value = [card.sku_id];
+  transferVisible.value = true;
+};
+
+const handleTransferred = async () => {
+  clearCardSelection();
+  await refreshAllViews();
+};
+
+const cardRowActions = (row: CardSummary): RowActionItem[] => {
+  const list: RowActionItem[] = [];
+  if (canEdit.value) {
+    if (row.status === 1) {
+      list.push({ key: 'toggle', label: t('commerce.inventory.disableCard') });
+    } else if (row.status === 3) {
+      list.push({ key: 'toggle', label: t('commerce.inventory.enableCard') });
+    }
+    if (row.status !== 2) {
+      list.push({
+        key: 'transfer',
+        label: t('commerce.inventory.batchTransfer'),
+        overflow: true,
+      });
+      list.push({
+        key: 'delete',
+        label: t('common.delete'),
+        danger: true,
+        overflow: true,
+      });
+    }
+  }
+  if (row.status === 2 && row.order_id && canViewOrder.value) {
+    list.push({
+      key: 'order',
+      label: t('commerce.inventory.viewOrderSnapshot'),
+    });
+  }
+  return list;
+};
+
+const handleCardRowAction = (key: string, row: CardSummary) => {
+  if (key === 'toggle') void toggle(row);
+  else if (key === 'transfer') openTransferForSingle(row);
+  else if (key === 'delete') void deleteSingleCard(row);
+  else if (key === 'order' && row.order_id) openOrderDrawer(row.order_id);
+};
+
+const batchPercent = (part: number, total: number) => {
+  if (!total || total <= 0 || !part || part <= 0) return '0%';
+  return `${Math.min(100, Math.round((part / total) * 100))}%`;
+};
+
+const batchRowActions = (row: BatchSummary): RowActionItem[] => {
+  const list: RowActionItem[] = [
+    { key: 'view', label: t('commerce.inventory.viewStock') },
+  ];
+  if (canEdit.value) {
+    const hasCounts = row.available_count !== undefined && row.disabled_count !== undefined;
+    list.push({
+      key: 'disableAvailable',
+      label: t('commerce.inventory.scopeDisableAvailable'),
+      disabled: hasCounts && (row.available_count ?? 0) === 0,
+      overflow: true,
+    });
+    list.push({
+      key: 'enableDisabled',
+      label: t('commerce.inventory.scopeEnableDisabled'),
+      disabled: hasCounts && (row.disabled_count ?? 0) === 0,
+      overflow: true,
+    });
+    list.push({
+      key: 'deleteUnsold',
+      label: t('commerce.inventory.scopeDeleteUnsold'),
+      danger: true,
+      disabled: hasCounts && (row.available_count ?? 0) + (row.disabled_count ?? 0) === 0,
+      overflow: true,
+    });
+  }
+  return list;
+};
+
+const runScopeOperation = (
+  prompt: string,
+  payload: Parameters<typeof batchOperateCardsByScope>[0]
+) =>
+  run(prompt, async () => {
+    const res = await batchOperateCardsByScope(payload);
+    ElMessage.success(
+      t('commerce.inventory.scopeActionResult', {
+        succeeded: res.succeeded_count,
+        skipped: res.skipped_sold_count || res.skipped_count || 0,
+      })
+    );
+    await refreshAllViews();
+  });
+
+const handleBatchRowAction = (key: string, row: BatchSummary) => {
+  if (key === 'view') {
+    showBatch(row);
+    return;
+  }
+  const batchLabel = row.source_name || row.id;
+  if (key === 'disableAvailable') {
+    void runScopeOperation(
+      t('commerce.inventory.confirmScopeDisableAvailable', { name: batchLabel }),
+      { action: 'disable_available', batch_id: row.id }
+    );
+  } else if (key === 'enableDisabled') {
+    void runScopeOperation(
+      t('commerce.inventory.confirmScopeEnableDisabled', { name: batchLabel }),
+      { action: 'enable_disabled', batch_id: row.id }
+    );
+  } else if (key === 'deleteUnsold') {
+    void runScopeOperation(
+      t('commerce.inventory.confirmScopeDeleteUnsold', { name: batchLabel }),
+      { action: 'delete_unsold', batch_id: row.id }
+    );
+  }
+};
+
+const skuRowActions = (row: InventorySkuOption): RowActionItem[] => {
+  const list: RowActionItem[] = [
+    { key: 'details', label: t('commerce.inventory.viewCardDetails') },
+  ];
+  if (canImport.value) {
+    list.push({ key: 'restock', label: t('commerce.inventory.quickRestockAction') });
+  }
+  if (canEditCatalog.value) {
+    list.push({
+      key: 'edit',
+      label: t('commerce.inventory.editSkuCatalog'),
+      overflow: true,
+    });
+  }
+  if (canEdit.value) {
+    list.push({
+      key: 'deleteDisabled',
+      label: t('commerce.inventory.scopeDeleteDisabled'),
+      danger: true,
+      disabled: (row.disabled_count || 0) <= 0,
+      overflow: true,
+    });
+  }
+  return list;
+};
+
+const handleSkuRowAction = (key: string, row: InventorySkuOption) => {
+  if (key === 'details') {
+    filters.value = {
+      product_id: row.product_id,
+      sku_id: row.sku_id,
+      batch_id: '',
+      status: 0,
+      order_no: '',
+    };
+    dates.value = null;
+    clearLookup();
+    void loadBatchOptions();
+    tab.value = 'cards';
+  } else if (key === 'restock') {
+    importDialogRef.value?.openGlobal(row.sku_id);
+  } else if (key === 'edit' && router && typeof router.push === 'function') {
+    void router.push({
+      path: '/commerce/catalog',
+      query: { editProductId: row.product_id, skuId: row.sku_id },
+    });
+  } else if (key === 'deleteDisabled') {
+    void runScopeOperation(
+      t('commerce.inventory.confirmScopeDeleteDisabled', {
+        name: `${row.product_name} / ${row.sku_name}`,
+      }),
+      { action: 'delete_disabled', sku_id: row.sku_id }
+    );
+  }
+};
+
+// 订单快照抽屉联动
+const orderDrawerVisible = ref(false);
+const activeOrderId = ref('');
+
+const openOrderDrawer = (orderId: string) => {
+  if (!canViewOrder.value || !orderId) return;
+  activeOrderId.value = orderId;
+  orderDrawerVisible.value = true;
+};
+
+// 导入弹窗联动
 const importDialogRef = ref<InstanceType<typeof CardImportDialog>>();
 const uncertain = ref(false);
 const openImport = () => {
   if (!canImport.value) return;
   importDialogRef.value?.openGlobal(filters.value.sku_id);
 };
-const handleImported = () => Promise.all([refreshCards(), refreshBatches()]);
+const handleImported = () =>
+  Promise.all([refreshCards(), refreshBatches(), loadSkuOptions(), loadBatchOptions()]);
+
+watch(
+  () => [user.tenantId, user.userInfo?.userId],
+  () => {
+    clearLookup();
+    clearCardSelection();
+    orderDrawerVisible.value = false;
+    activeOrderId.value = '';
+    transferVisible.value = false;
+    skuOptionsResult.value = null;
+    batchOptions.value = [];
+    statusCounts.value = undefined;
+    filters.value = initialQuery();
+    dates.value = null;
+    onlyAlertSkus.value = false;
+    if (canView.value) {
+      void loadSkuOptions();
+      void loadBatchOptions();
+      void search();
+    }
+  }
+);
 
 onMounted(() => {
-  const rawSkuId = route?.query?.sku_id;
-  const skuId = typeof rawSkuId === 'string' ? rawSkuId.trim() : '';
-  if (skuId && positiveInt64(skuId)) {
-    filters.value.sku_id = skuId;
+  const query = route?.query;
+  const readStr = (val: unknown) => (typeof val === 'string' ? val.trim() : '');
+  const rawSkuId = readStr(query?.sku_id);
+  const rawProductId = readStr(query?.product_id);
+  const rawBatchId = readStr(query?.batch_id);
+  const rawTab = readStr(query?.tab);
+
+  if (rawTab === 'cards' || rawTab === 'batches' || rawTab === 'skus') {
+    tab.value = rawTab;
   }
-  void search();
+  if (rawProductId && positiveInt64(rawProductId)) {
+    filters.value.product_id = rawProductId;
+  }
+  if (rawSkuId && positiveInt64(rawSkuId)) {
+    filters.value.sku_id = rawSkuId;
+  }
+  if (rawBatchId && positiveInt64(rawBatchId)) {
+    filters.value.batch_id = rawBatchId;
+  }
+
+  if (canView.value) {
+    if (tab.value !== 'skus') {
+      void loadSkuOptions();
+    }
+    void loadBatchOptions();
+    void search();
+  }
+});
+
+onUnmounted(() => {
+  lookupText.value = '';
+  lookupResults.value = [];
 });
 </script>
 
 <style scoped>
+.filter-sku-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  min-width: 0;
+}
+
+.filter-sku-option__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filter-sku-option__stock {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  flex-shrink: 0;
+}
+
+.inventory-date-range {
+  width: 100%;
+}
+
+.cards-toolbar-head {
+  margin-bottom: var(--saber-space-3);
+}
+
+.lookup-panel {
+  display: grid;
+  gap: var(--saber-space-2);
+  margin-bottom: var(--saber-space-4);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.lookup-panel__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.lookup-panel__title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.lookup-panel__hint {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.lookup-panel__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.lookup-panel__input {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+
+.batch-selection-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  gap: var(--saber-space-3);
+}
+
+.batch-selection-bar__info {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--saber-space-2);
+}
+
+.batch-selection-bar__count {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.batch-selection-bar__hint {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.batch-selection-bar__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.inventory-entity-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.inventory-entity-cell__head,
+.inventory-entity-cell__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.inventory-entity-cell__primary {
+  color: var(--saber-text-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.inventory-code-chip {
+  padding: 0 var(--saber-space-1);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-xs);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.inventory-batch-link {
+  justify-content: flex-start;
+  padding: 0;
+}
+
+.inventory-order-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.inventory-time-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
 .inventory-time {
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-xs);
+  white-space: nowrap;
+}
+
+.inventory-muted {
+  color: var(--saber-text-tertiary);
+}
+
+.batch-progress-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+}
+
+.batch-progress-cell__counts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+  font-size: var(--saber-font-size-xs);
+}
+
+.batch-progress-cell__sep {
+  color: var(--saber-text-tertiary);
+}
+
+.batch-progress-cell__avail {
+  color: var(--saber-status-success-text);
+}
+
+.batch-progress-cell__sold {
+  color: var(--saber-status-info-text);
+}
+
+.batch-progress-cell__disabled {
+  color: var(--saber-status-warning-text);
+}
+
+.batch-progress-bar {
+  display: flex;
+  width: 100%;
+  height: var(--saber-space-1);
+  overflow: hidden;
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-surface-subtle);
+}
+
+.batch-progress-bar__seg {
+  display: block;
+  height: 100%;
+}
+
+.batch-progress-bar__seg--avail {
+  background: var(--el-color-success);
+}
+
+.batch-progress-bar__seg--sold {
+  background: var(--el-color-info);
+}
+
+.batch-progress-bar__seg--disabled {
+  background: var(--el-color-warning);
+}
+
+.sku-delivery-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.sku-delivery-cell__badges {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.sku-delivery-cell__format {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.sku-delivery-cell__url {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 </style>

@@ -80,6 +80,146 @@
               }}
             </div>
           </el-form-item>
+
+          <div v-if="hasAnySkuDeliveryOverride(skus[0])" class="sku-override-box">
+            <div class="sku-override-box__head">
+              <div>
+                <div class="sku-override-box__title">{{ t('commerce.product.skuDeliveryTitle') }}</div>
+                <div class="field-hint">{{ t('commerce.product.skuDeliveryOverrideHint') }}</div>
+              </div>
+              <div class="sku-override-box__actions">
+                <el-button size="small" plain :disabled="disabled" @click="copyAllFromProduct(0)">
+                  {{ t('commerce.product.copyAllFromProduct') }}
+                </el-button>
+                <el-button size="small" link type="primary" :disabled="disabled" @click="restoreAllInherit(0)">
+                  {{ t('commerce.product.restoreAllInherit') }}
+                </el-button>
+              </div>
+            </div>
+
+            <div class="sku-override-box__grid">
+              <el-form-item
+                :label="t('commerce.product.directRedeemUrlLabel')"
+                prop="skus.0.redeem_url"
+                :rules="skuRedeemUrlRules"
+              >
+                <div class="url-inline-row">
+                  <el-input
+                    v-model.trim="skus[0].redeem_url"
+                    maxlength="500"
+                    :placeholder="productRedeemUrl || t('commerce.product.directRedeemUrlPlaceholder')"
+                  />
+                  <el-button
+                    v-if="testableUrlFor(skus[0])"
+                    tag="a"
+                    :href="testableUrlFor(skus[0])"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    plain
+                  >
+                    {{ t('commerce.product.testOpenUrl') }}
+                  </el-button>
+                </div>
+                <div class="field-hint">
+                  {{ t('commerce.product.effectiveUrlHint', { url: effectiveUrlFor(skus[0]) || '—' }) }}
+                </div>
+              </el-form-item>
+
+              <el-form-item :label="t('commerce.product.usageButtonText')">
+                <el-input
+                  v-model.trim="skus[0].usage_button_text"
+                  maxlength="40"
+                  :placeholder="productUsageButtonText || t('commerce.product.usageButtonTextPlaceholder')"
+                />
+                <div class="field-hint">
+                  {{
+                    t('commerce.product.effectiveButtonHint', {
+                      text: effectiveButtonFor(skus[0]) || t('commerce.cardUsage.copyOnly'),
+                    })
+                  }}
+                </div>
+              </el-form-item>
+            </div>
+
+            <el-form-item :label="t('commerce.product.usageGuide')">
+              <div class="sku-override-stack">
+                <el-segmented
+                  v-model="skus[0].usage_guide_mode"
+                  :options="guideModeOptions"
+                  size="small"
+                  :disabled="disabled"
+                />
+                <el-input
+                  v-if="skus[0].usage_guide_mode === 'custom'"
+                  v-model="skus[0].usage_guide"
+                  type="textarea"
+                  :rows="3"
+                  maxlength="4000"
+                  show-word-limit
+                  :placeholder="t('commerce.product.usageGuideAllPlaceholder')"
+                />
+                <div class="field-hint">
+                  {{
+                    t('commerce.product.effectiveGuideHint', {
+                      count: parseUsageSteps(effectiveGuideFor(skus[0])).length,
+                    })
+                  }}
+                </div>
+              </div>
+            </el-form-item>
+
+            <el-form-item :label="t('commerce.product.noticeModeLabel')">
+              <div class="sku-override-stack">
+                <el-segmented
+                  v-model="skus[0].notice_mode"
+                  :options="noticeModeOptions"
+                  size="small"
+                  :disabled="disabled"
+                />
+                <el-input
+                  v-if="skus[0].notice_mode !== 'inherit'"
+                  v-model="skus[0].exchange_notice"
+                  type="textarea"
+                  :rows="3"
+                  maxlength="2000"
+                  show-word-limit
+                  :placeholder="t('commerce.product.noticeCustomPlaceholder')"
+                />
+                <div class="field-hint">
+                  {{
+                    t('commerce.product.effectiveNoticeHint', {
+                      count: parseNoticeLines(effectiveNoticeFor(skus[0])).length,
+                    })
+                  }}
+                </div>
+              </div>
+            </el-form-item>
+
+            <el-form-item :label="t('commerce.cardFormat.sectionTitle')">
+              <div class="sku-override-stack">
+                <el-segmented
+                  v-model="skus[0].card_format_mode"
+                  :options="formatModeOptions"
+                  size="small"
+                  :disabled="disabled"
+                />
+                <card-format-editor
+                  v-if="skus[0].card_format_mode === 'custom'"
+                  v-model="skus[0].card_format"
+                  :disabled="disabled"
+                  :existing-stock="skus[0].id ? skus[0].available_stock : undefined"
+                  compact
+                />
+                <div class="field-hint">
+                  {{
+                    t('commerce.product.effectiveFormatHint', {
+                      summary: formatCardFormatSummary(effectiveFormatFor(skus[0])),
+                    })
+                  }}
+                </div>
+              </div>
+            </el-form-item>
+          </div>
         </template>
 
         <template v-else-if="deliveryType === 'SERVICE'">
@@ -420,6 +560,152 @@
                 }}
               </div>
             </el-form-item>
+
+            <div class="sku-override-box">
+              <div class="sku-override-box__head">
+                <div>
+                  <div class="sku-override-box__title">{{ t('commerce.product.skuDeliveryTitle') }}</div>
+                  <div class="field-hint">{{ t('commerce.product.skuDeliveryOverrideHint') }}</div>
+                </div>
+                <div class="sku-override-box__actions">
+                  <el-button size="small" plain :disabled="disabled" @click="copyAllFromProduct(index)">
+                    {{ t('commerce.product.copyAllFromProduct') }}
+                  </el-button>
+                  <el-button
+                    size="small"
+                    link
+                    type="primary"
+                    :disabled="disabled || !hasAnySkuDeliveryOverride(sku)"
+                    @click="restoreAllInherit(index)"
+                  >
+                    {{ t('commerce.product.restoreAllInherit') }}
+                  </el-button>
+                </div>
+              </div>
+
+              <div class="sku-override-box__grid">
+                <el-form-item
+                  :label="t('commerce.product.directRedeemUrlLabel')"
+                  :prop="`skus.${index}.redeem_url`"
+                  :rules="skuRedeemUrlRules"
+                >
+                  <div class="url-inline-row">
+                    <el-input
+                      v-model.trim="sku.redeem_url"
+                      maxlength="500"
+                      :placeholder="productRedeemUrl || t('commerce.product.directRedeemUrlPlaceholder')"
+                    />
+                    <el-button
+                      v-if="testableUrlFor(sku)"
+                      tag="a"
+                      :href="testableUrlFor(sku)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      plain
+                    >
+                      {{ t('commerce.product.testOpenUrl') }}
+                    </el-button>
+                  </div>
+                  <div class="field-hint">
+                    {{ t('commerce.product.effectiveUrlHint', { url: effectiveUrlFor(sku) || '—' }) }}
+                  </div>
+                </el-form-item>
+
+                <el-form-item :label="t('commerce.product.usageButtonText')">
+                  <el-input
+                    v-model.trim="sku.usage_button_text"
+                    maxlength="40"
+                    :placeholder="productUsageButtonText || t('commerce.product.usageButtonTextPlaceholder')"
+                  />
+                  <div class="field-hint">
+                    {{
+                      t('commerce.product.effectiveButtonHint', {
+                        text: effectiveButtonFor(sku) || t('commerce.cardUsage.copyOnly'),
+                      })
+                    }}
+                  </div>
+                </el-form-item>
+              </div>
+
+              <el-form-item :label="t('commerce.product.usageGuide')">
+                <div class="sku-override-stack">
+                  <el-segmented
+                    v-model="sku.usage_guide_mode"
+                    :options="guideModeOptions"
+                    size="small"
+                    :disabled="disabled"
+                  />
+                  <el-input
+                    v-if="sku.usage_guide_mode === 'custom'"
+                    v-model="sku.usage_guide"
+                    type="textarea"
+                    :rows="3"
+                    maxlength="4000"
+                    show-word-limit
+                    :placeholder="t('commerce.product.usageGuideAllPlaceholder')"
+                  />
+                  <div class="field-hint">
+                    {{
+                      t('commerce.product.effectiveGuideHint', {
+                        count: parseUsageSteps(effectiveGuideFor(sku)).length,
+                      })
+                    }}
+                  </div>
+                </div>
+              </el-form-item>
+
+              <el-form-item :label="t('commerce.product.noticeModeLabel')">
+                <div class="sku-override-stack">
+                  <el-segmented
+                    v-model="sku.notice_mode"
+                    :options="noticeModeOptions"
+                    size="small"
+                    :disabled="disabled"
+                  />
+                  <el-input
+                    v-if="sku.notice_mode !== 'inherit'"
+                    v-model="sku.exchange_notice"
+                    type="textarea"
+                    :rows="3"
+                    maxlength="2000"
+                    show-word-limit
+                    :placeholder="t('commerce.product.noticeCustomPlaceholder')"
+                  />
+                  <div class="field-hint">
+                    {{
+                      t('commerce.product.effectiveNoticeHint', {
+                        count: parseNoticeLines(effectiveNoticeFor(sku)).length,
+                      })
+                    }}
+                  </div>
+                </div>
+              </el-form-item>
+
+              <el-form-item :label="t('commerce.cardFormat.sectionTitle')">
+                <div class="sku-override-stack">
+                  <el-segmented
+                    v-model="sku.card_format_mode"
+                    :options="formatModeOptions"
+                    size="small"
+                    :disabled="disabled"
+                  />
+                  <card-format-editor
+                    v-if="sku.card_format_mode === 'custom'"
+                    v-model="sku.card_format"
+                    :disabled="disabled"
+                    :existing-stock="sku.id ? sku.available_stock : undefined"
+                    compact
+                  />
+                  <div class="field-hint">
+                    {{
+                      t('commerce.product.effectiveFormatHint', {
+                        summary: formatCardFormatSummary(effectiveFormatFor(sku)),
+                      })
+                    }}
+                  </div>
+                </div>
+              </el-form-item>
+            </div>
           </template>
 
           <template v-else-if="deliveryType === 'SERVICE'">
@@ -658,12 +944,29 @@ import { Delete, Plus, Upload } from '@element-plus/icons-vue';
 import type { EntitlementVersion, FulfillmentProvider } from '@/api/commerce/fulfillment';
 import type { Attachment } from '@/api/resource/management';
 import type { PageResult } from '@/types/list';
+import type {
+  CardFormat,
+  NoticeMode,
+  SkuCardFormatMode,
+  SkuNoticeMode,
+  UsageGuideMode,
+} from '@/api/commerce/selfService';
 import CopyChip from '@/components/copy-chip/main.vue';
 import EntitlementCard from '@/components/entitlement-card/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import { positiveInt64 } from '../adminInput';
+import {
+  composeEffectiveNotice,
+  formatCardFormatSummary,
+  normalizeCardFormat,
+  parseNoticeLines,
+  parseUsageSteps,
+  resolveDirectRedeemUrl,
+  validateCardRedeemUrl,
+} from '../cardUsagePresentation';
 import { entitlementItems } from '../entitlementPresentation';
 import { formatPoints } from '../selfServicePresentation';
+import CardFormatEditor from './card-format-editor.vue';
 
 export interface SkuEditorDraft {
   local_key: string;
@@ -683,6 +986,14 @@ export interface SkuEditorDraft {
   original_asset_id: string;
   original_file_name: string;
   file_name: string;
+  usage_button_text: string;
+  redeem_url: string;
+  usage_guide_mode: UsageGuideMode;
+  usage_guide: string;
+  notice_mode: SkuNoticeMode;
+  exchange_notice: string;
+  card_format_mode: SkuCardFormatMode;
+  card_format: CardFormat;
 }
 
 export interface SkuVersionState {
@@ -713,6 +1024,13 @@ const props = withDefaults(
     attachOptions?: Attachment[];
     attachLoading?: boolean;
     skuFileUploading?: Record<string, boolean>;
+    productUsageButtonText?: string;
+    productRedeemUrl?: string;
+    productUsageGuide?: string;
+    productNoticeMode?: NoticeMode;
+    productExchangeNotice?: string;
+    platformDefaultNotice?: string;
+    productCardFormat?: CardFormat;
   }>(),
   {
     focusSkuId: '',
@@ -723,6 +1041,13 @@ const props = withDefaults(
     attachOptions: () => [],
     attachLoading: false,
     skuFileUploading: () => ({}),
+    productUsageButtonText: '',
+    productRedeemUrl: '',
+    productUsageGuide: '',
+    productNoticeMode: 'default',
+    productExchangeNotice: '',
+    platformDefaultNotice: '',
+    productCardFormat: undefined,
   }
 );
 
@@ -740,6 +1065,97 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const manualAttachOpen = reactive<Record<string, boolean>>({});
+
+const guideModeOptions = computed<Array<{ label: string; value: UsageGuideMode }>>(() => [
+  { value: 'inherit', label: t('commerce.product.inheritMode') },
+  { value: 'custom', label: t('commerce.product.customMode') },
+]);
+
+const noticeModeOptions = computed<Array<{ label: string; value: SkuNoticeMode }>>(() => [
+  { value: 'inherit', label: t('commerce.product.noticeInheritMode') },
+  { value: 'prepend', label: t('commerce.product.noticePrependMode') },
+  { value: 'override', label: t('commerce.product.noticeOverrideMode') },
+]);
+
+const formatModeOptions = computed<Array<{ label: string; value: SkuCardFormatMode }>>(() => [
+  { value: 'inherit', label: t('commerce.product.inheritMode') },
+  { value: 'custom', label: t('commerce.product.customMode') },
+]);
+
+const productEffectiveNotice = computed(() =>
+  composeEffectiveNotice(
+    props.productNoticeMode,
+    props.productExchangeNotice,
+    props.platformDefaultNotice || t('commerce.shop.defaultNoticeFallback')
+  )
+);
+
+const hasAnySkuDeliveryOverride = (sku: SkuEditorDraft): boolean =>
+  Boolean(sku.usage_button_text?.trim()) ||
+  Boolean(sku.redeem_url?.trim()) ||
+  sku.usage_guide_mode === 'custom' ||
+  sku.notice_mode !== 'inherit' ||
+  sku.card_format_mode === 'custom';
+
+const effectiveUrlFor = (sku: SkuEditorDraft): string =>
+  sku.redeem_url?.trim() || props.productRedeemUrl?.trim() || '';
+
+const testableUrlFor = (sku: SkuEditorDraft): string =>
+  resolveDirectRedeemUrl(effectiveUrlFor(sku));
+
+const effectiveButtonFor = (sku: SkuEditorDraft): string =>
+  sku.usage_button_text?.trim() || props.productUsageButtonText?.trim() || '';
+
+const effectiveGuideFor = (sku: SkuEditorDraft): string =>
+  sku.usage_guide_mode === 'custom'
+    ? sku.usage_guide ?? ''
+    : props.productUsageGuide ?? '';
+
+const effectiveNoticeFor = (sku: SkuEditorDraft): string => {
+  if (sku.notice_mode === 'override') {
+    return (sku.exchange_notice ?? '').trim();
+  }
+  if (sku.notice_mode === 'prepend') {
+    return composeEffectiveNotice('prepend', sku.exchange_notice, productEffectiveNotice.value);
+  }
+  return productEffectiveNotice.value;
+};
+
+const effectiveFormatFor = (sku: SkuEditorDraft): CardFormat =>
+  sku.card_format_mode === 'custom'
+    ? normalizeCardFormat(sku.card_format)
+    : normalizeCardFormat(props.productCardFormat);
+
+const copyAllFromProduct = (index: number) => {
+  const target = props.skus[index];
+  if (!target || props.disabled) return;
+  target.usage_button_text = (props.productUsageButtonText ?? '').trim();
+  target.redeem_url = (props.productRedeemUrl ?? '').trim();
+  target.usage_guide_mode = 'custom';
+  target.usage_guide = props.productUsageGuide ?? '';
+  target.notice_mode = 'override';
+  target.exchange_notice =
+    props.productNoticeMode === 'default'
+      ? productEffectiveNotice.value
+      : props.productExchangeNotice ?? '';
+  target.card_format_mode = 'custom';
+  target.card_format = normalizeCardFormat(props.productCardFormat);
+  ElMessage.success(t('commerce.product.copiedFromProductToast'));
+};
+
+const restoreAllInherit = (index: number) => {
+  const target = props.skus[index];
+  if (!target || props.disabled) return;
+  target.usage_button_text = '';
+  target.redeem_url = '';
+  target.usage_guide_mode = 'inherit';
+  target.usage_guide = '';
+  target.notice_mode = 'inherit';
+  target.exchange_notice = '';
+  target.card_format_mode = 'inherit';
+  target.card_format = { mode: 'plain', delimiter: '', fields: [] };
+  ElMessage.success(t('commerce.product.restoredInheritToast'));
+};
 
 const toggleManualAttach = (key: string) => {
   manualAttachOpen[key] = !manualAttachOpen[key];
@@ -800,6 +1216,14 @@ const unlistedVersionFor = (sku: SkuEditorDraft): EntitlementVersion | undefined
 
 const selectedProviderFor = (sku: SkuEditorDraft): FulfillmentProvider | undefined =>
   props.providers?.find(provider => provider.code === sku.provider_code);
+
+const skuRedeemUrlRules = computed(() => [
+  {
+    validator: (_rule: object, value: string) =>
+      props.deliveryType !== 'CARD' || validateCardRedeemUrl(value),
+    message: t('commerce.product.redeemUrlInvalid'),
+  },
+]);
 
 const skuNameRules = computed(() => [
   { required: true, whitespace: true, message: t('commerce.product.nameRequired') },
@@ -1030,10 +1454,66 @@ const fileAttachRules = (sku: SkuEditorDraft) => [
   line-height: var(--saber-line-height-normal);
 }
 
+.sku-override-box {
+  display: grid;
+  gap: var(--saber-space-3);
+  padding-top: var(--saber-space-3);
+  border-top: 1px dashed var(--saber-border-strong);
+}
+
+.sku-override-box__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.sku-override-box__title {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.sku-override-box__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.sku-override-box__actions .el-button + .el-button {
+  margin-left: 0;
+}
+
+.sku-override-box__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--saber-space-3);
+}
+
+.sku-override-stack {
+  display: grid;
+  gap: var(--saber-space-2);
+  width: 100%;
+}
+
+.url-inline-row {
+  display: flex;
+  width: 100%;
+  gap: var(--saber-space-2);
+}
+
+.url-inline-row .el-button {
+  flex-shrink: 0;
+  text-decoration: none;
+}
+
 @media (max-width: 640px) {
   .sku-single-box__grid,
   .sku-edit-card__grid,
-  .sku-delivery-panel__grid {
+  .sku-delivery-panel__grid,
+  .sku-override-box__grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

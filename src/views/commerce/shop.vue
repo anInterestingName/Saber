@@ -306,6 +306,7 @@
       :can-confirm="canConfirm"
       :completed-order="inModalCompletedOrder"
       @update:quantity="val => (quantity = val)"
+      @select-sku="handleModalSelectSku"
       @retry="loadDetail(productId)"
       @close="closeQuote"
       @confirm="confirm"
@@ -872,6 +873,13 @@ const selectSku = (id: string) => {
   quantity.value = 1;
   clearVpnQuote();
   return Promise.all([readBalance(), refreshVpnQuote()]);
+};
+const handleModalSelectSku = (id: string) => {
+  if (!detail.value || Boolean(pending.value) || submitting.value) return;
+  void selectSku(id);
+  if ((detail.value.skus?.length ?? 0) > 1) {
+    syncProductQuery(detail.value.product.id, id);
+  }
 };
 const openFromCard = (id: string, skuId?: string) => open(id, skuId, true);
 const openCheckout = async (product: string, skuId: string) => {

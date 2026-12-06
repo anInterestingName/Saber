@@ -77,6 +77,52 @@
                 })
               }}
             </el-tag>
+            <el-tooltip
+              v-if="effectiveUrlText(sku as Sku)"
+              :content="effectiveUrlText(sku as Sku)"
+              placement="top"
+            >
+              <el-tag
+                size="small"
+                :type="sku.redeem_url?.trim() ? 'primary' : 'info'"
+                effect="plain"
+              >
+                {{
+                  sku.redeem_url?.trim()
+                    ? t('commerce.product.customUrlBadge')
+                    : t('commerce.product.inheritDefaultBadge')
+                }}
+              </el-tag>
+            </el-tooltip>
+            <el-tag v-else size="small" type="info" effect="plain">
+              {{ t('commerce.product.inheritDefaultBadge') }}
+            </el-tag>
+            <el-tooltip
+              v-if="isStructuredFormat(sku as Sku)"
+              :content="formatSummaryText(sku as Sku)"
+              placement="top"
+            >
+              <el-tag size="small" type="success" effect="light">
+                {{
+                  t('commerce.product.structuredFormatBadge', {
+                    count: formatFieldCount(sku as Sku),
+                  })
+                }}
+              </el-tag>
+            </el-tooltip>
+            <el-tag v-else size="small" type="info" effect="plain">
+              {{ t('commerce.product.plainFormatBadge') }}
+            </el-tag>
+            <el-button
+              v-if="canViewInventory"
+              link
+              type="primary"
+              size="small"
+              :disabled="busy"
+              @click="emit('view-inventory', product, sku as Sku)"
+            >
+              {{ t('commerce.product.viewInventoryAction') }}
+            </el-button>
             <el-button
               v-if="canImport"
               link
@@ -192,15 +238,17 @@
 <script setup lang="ts">
 import { useI18n } from 'vue-i18n';
 import type { Product, Sku } from '@/api/commerce/catalog';
+import type { CardFormat } from '@/api/commerce/selfService';
 import CopyChip from '@/components/copy-chip/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import { formatCardFormatSummary } from '../cardUsagePresentation';
 import { DefaultLowStockThreshold } from '../catalogPresentation';
 import { entitlementItems } from '../entitlementPresentation';
 import { formatPoints } from '../selfServicePresentation';
 import ProductInlinePrice from './product-inline-price.vue';
 
-withDefaults(
+const props = withDefaults(
   defineProps<{
     product: Product;
     skus: Sku[];
@@ -209,6 +257,7 @@ withDefaults(
     canEdit: boolean;
     canBind: boolean;
     canImport: boolean;
+    canViewInventory?: boolean;
     busy?: boolean;
     savingPriceSkuIds?: Record<string, boolean>;
     conflictPriceSkuIds?: Record<string, boolean>;
@@ -219,6 +268,7 @@ withDefaults(
   {
     loading: false,
     failed: false,
+    canViewInventory: false,
     busy: false,
     savingPriceSkuIds: () => ({}),
     conflictPriceSkuIds: () => ({}),
@@ -235,12 +285,29 @@ const emit = defineEmits<{
   'edit-sku': [product: Product, sku: Sku];
   'bind-file': [product: Product, sku: Sku];
   restock: [product: Product, sku: Sku];
+  'view-inventory': [product: Product, sku: Sku];
   'save-price': [product: Product, sku: Sku, nextPrice: string];
   'reload-sku': [product: Product, sku: Sku];
   'toggle-status': [product: Product, sku: Sku, enabled: boolean];
 }>();
 
 const { t } = useI18n();
+
+const effectiveUrlText = (sku: Sku): string =>
+  (sku.effective_redeem_url || sku.redeem_url || props.product.redeem_url || '').trim();
+
+const effectiveFormatFor = (sku: Sku): CardFormat | undefined =>
+  sku.effective_card_format ??
+  (sku.card_format_mode === 'custom' ? sku.card_format : props.product.card_format);
+
+const isStructuredFormat = (sku: Sku): boolean => {
+  const fmt = effectiveFormatFor(sku);
+  return fmt?.mode === 'structured' && (fmt.fields?.length ?? 0) > 0;
+};
+
+const formatFieldCount = (sku: Sku): number => effectiveFormatFor(sku)?.fields?.length ?? 0;
+
+const formatSummaryText = (sku: Sku): string => formatCardFormatSummary(effectiveFormatFor(sku));
 
 // 按统一低库存阈值（5）划分卡密库存标签语义色
 const cardStockTagType = (raw?: string): 'success' | 'warning' | 'danger' => {

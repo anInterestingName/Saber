@@ -4,6 +4,14 @@
     :columns="1"
     :divided="false"
   >
+    <el-alert
+      v-if="multiSkuEnabled && deliveryType === 'CARD'"
+      :title="t('commerce.product.spuDefaultNote')"
+      type="info"
+      :closable="false"
+      show-icon
+    />
+
     <el-form-item :label="t('commerce.product.highlightsLabel')">
       <div class="highlights-editor">
         <div class="highlights-editor__input-row">
@@ -132,6 +140,8 @@ const props = defineProps<{
   effectiveDefaultNotice: string;
   quickHighlightPresets: string[];
   readOnly: boolean;
+  multiSkuEnabled?: boolean;
+  deliveryType?: 'CARD' | 'FILE' | 'SERVICE';
 }>();
 
 const emit = defineEmits<{

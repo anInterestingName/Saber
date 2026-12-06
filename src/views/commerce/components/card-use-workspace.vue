@@ -84,6 +84,16 @@
               </div>
 
               <div class="utility-actions">
+                <el-tag
+                  v-if="effectiveCardFormat.mode === 'structured'"
+                  size="small"
+                  type="info"
+                  effect="plain"
+                  class="saber-mono"
+                >
+                  {{ t('commerce.cardUsage.orderSnapshotFormatLabel') }}:
+                  {{ formatCardFormatSummary(effectiveCardFormat) }}
+                </el-tag>
                 <el-button size="small" plain @click="masked = !masked">
                   <el-icon><Hide v-if="!masked" /><View v-else /></el-icon>
                   <span>
@@ -163,16 +173,72 @@
                 </el-button>
               </div>
 
-              <div class="card-unit-item__code saber-mono">
-                {{ masked ? maskCardCode(unit.card_content) : unit.card_content }}
-              </div>
+              <template v-if="parsedUnitFor(unit).structured && parsedUnitFor(unit).entries.length > 0">
+                <div class="card-structured-list">
+                  <div
+                    v-for="entry in parsedUnitFor(unit).entries"
+                    :key="entry.index"
+                    class="card-structured-row"
+                  >
+                    <div class="card-structured-row__head">
+                      <span class="card-structured-row__label">{{ entry.label }}</span>
+                      <el-tag
+                        v-if="entry.sensitive"
+                        size="small"
+                        type="info"
+                        effect="plain"
+                      >
+                        {{ t('commerce.cardUsage.sensitiveFieldTag') }}
+                      </el-tag>
+                    </div>
+                    <div class="card-structured-row__body">
+                      <span class="card-structured-row__value saber-mono">
+                        {{
+                          masked && entry.sensitive
+                            ? t('commerce.cardUsage.maskedPlaceholder')
+                            : entry.value
+                        }}
+                      </span>
+                      <el-button
+                        size="small"
+                        plain
+                        @click="copyFieldEntry(unit, entry)"
+                      >
+                        <el-icon><CopyDocument /></el-icon>
+                        <span>{{ t('commerce.cardUsage.copyFieldAction', { label: entry.label }) }}</span>
+                      </el-button>
+                    </div>
+                  </div>
+                </div>
 
-              <div class="card-unit-item__actions">
-                <el-button type="primary" size="small" @click="copySingleUnit(unit)">
-                  <el-icon><CopyDocument /></el-icon>
-                  <span>{{ t('commerce.cardUsage.copyOnly') }}</span>
-                </el-button>
-              </div>
+                <div class="card-unit-item__actions">
+                  <el-button plain size="small" @click="copySingleUnit(unit, true)">
+                    <el-icon><CopyDocument /></el-icon>
+                    <span>{{ t('commerce.cardUsage.copyFullLine') }}</span>
+                  </el-button>
+                </div>
+              </template>
+
+              <template v-else>
+                <el-alert
+                  v-if="effectiveCardFormat.mode === 'structured'"
+                  type="info"
+                  :closable="false"
+                  show-icon
+                  :title="fallbackNoticeText(parsedUnitFor(unit).fallbackReason)"
+                />
+
+                <div class="card-unit-item__code saber-mono">
+                  {{ masked ? maskCardCode(unit.card_content) : unit.card_content }}
+                </div>
+
+                <div class="card-unit-item__actions">
+                  <el-button type="primary" size="small" @click="copySingleUnit(unit, false)">
+                    <el-icon><CopyDocument /></el-icon>
+                    <span>{{ primaryCopyLabel }}</span>
+                  </el-button>
+                </div>
+              </template>
 
               <div
                 v-if="promptUnitNo === unit.unit_no && !unit.buyer_used_time"
@@ -258,9 +324,15 @@ import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/
 import {
   buildCardExportText,
   cardUsageProgressMeta,
+  formatCardFormatSummary,
   maskCardCode,
+  normalizeCardFormat,
+  parseCardContent,
   parseUsageSteps,
   resolveDirectRedeemUrl,
+  type CardParseFallbackReason,
+  type ParsedCardContent,
+  type ParsedCardEntry,
 } from '../cardUsagePresentation';
 
 type CardStatusFilter = 'ALL' | 'UNUSED' | 'USED';
@@ -297,7 +369,28 @@ let requestToken = 0;
 const targetOrderId = computed(() => props.order?.order.id ?? '');
 const steps = computed(() => parseUsageSteps(props.order?.item.usage_guide));
 const directRedeemUrl = computed(() => resolveDirectRedeemUrl(props.order?.item.redeem_url));
+const effectiveCardFormat = computed(() => normalizeCardFormat(props.order?.item.card_format));
+const primaryCopyLabel = computed(
+  () => props.order?.item.usage_button_text?.trim() || t('commerce.cardUsage.copyOnly')
+);
 const hasGuidePanel = computed(() => steps.value.length > 0 || Boolean(directRedeemUrl.value));
+
+const parsedUnitFor = (unit: DeliveryUnit): ParsedCardContent =>
+  parseCardContent(unit.card_content, effectiveCardFormat.value);
+
+const fallbackNoticeText = (reason?: CardParseFallbackReason): string => {
+  const base = t('commerce.cardUsage.nonStandardFallbackNotice');
+  if (reason === 'TOO_FEW_SEGMENTS') {
+    return `${base}（${t('commerce.cardUsage.fallbackTooFewSegments')}）`;
+  }
+  if (reason === 'TOO_MANY_SEGMENTS') {
+    return `${base}（${t('commerce.cardUsage.fallbackTooManySegments')}）`;
+  }
+  if (reason === 'MISSING_REQUIRED_FIELD') {
+    return `${base}（${t('commerce.cardUsage.fallbackMissingRequired')}）`;
+  }
+  return base;
+};
 
 const currentUsedCount = computed(() => {
   if (deliveryLoaded.value) {
@@ -394,8 +487,21 @@ onBeforeUnmount(() => {
   resetState();
 });
 
-const copySingleUnit = async (unit: DeliveryUnit) => {
-  const ok = await copyWithToast(unit.card_content, t('commerce.orders.cardCopied'));
+const copySingleUnit = async (unit: DeliveryUnit, fullLine = false) => {
+  const toastText = fullLine
+    ? t('commerce.cardUsage.fullLineCopied')
+    : t('commerce.orders.cardCopied');
+  const ok = await copyWithToast(unit.card_content, toastText);
+  if (ok && !unit.buyer_used_time) {
+    promptUnitNo.value = unit.unit_no;
+  }
+};
+
+const copyFieldEntry = async (unit: DeliveryUnit, entry: ParsedCardEntry) => {
+  const ok = await copyWithToast(
+    entry.value,
+    t('commerce.cardUsage.fieldCopied', { label: entry.label })
+  );
   if (ok && !unit.buyer_used_time) {
     promptUnitNo.value = unit.unit_no;
   }
@@ -442,7 +548,12 @@ const copyBatchCards = async () => {
 
 const exportCardsTxt = () => {
   if (units.value.length === 0) return;
-  const content = buildCardExportText(props.order, units.value, steps.value);
+  const content = buildCardExportText(
+    props.order,
+    units.value,
+    steps.value,
+    effectiveCardFormat.value
+  );
   const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -455,7 +566,7 @@ const exportCardsTxt = () => {
   URL.revokeObjectURL(url);
 };
 
-defineExpose({ revealCards, deliveryLoaded });
+defineExpose({ revealCards, deliveryLoaded, masked, effectiveCardFormat, parsedUnitFor });
 </script>
 
 <style scoped>
@@ -601,6 +712,51 @@ defineExpose({ revealCards, deliveryLoaded });
   font-weight: 600;
   word-break: break-all;
   user-select: all;
+}
+
+.card-structured-list {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.card-structured-row {
+  display: grid;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.card-structured-row__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.card-structured-row__label {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-secondary);
+}
+
+.card-structured-row__body {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.card-structured-row__value {
+  flex: 1 1 180px;
+  min-width: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+  word-break: break-all;
 }
 
 .card-unit-item__actions {

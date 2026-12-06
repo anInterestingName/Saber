@@ -3,7 +3,24 @@ import { t } from '@/lang';
 import type { PageResult } from '@/types/list';
 import { commerceRead, commerceWrite, type Versioned } from './admin';
 import type { EntitlementVersion } from './fulfillment';
-import type { NoticeMode } from './selfService';
+import type {
+  CardFormat,
+  CardFormatField,
+  CardFormatMode,
+  NoticeMode,
+  SkuCardFormatMode,
+  SkuNoticeMode,
+  UsageGuideMode,
+} from './selfService';
+
+export type {
+  CardFormat,
+  CardFormatField,
+  CardFormatMode,
+  SkuCardFormatMode,
+  SkuNoticeMode,
+  UsageGuideMode,
+};
 
 export type ProductHealthLevel = 'OK' | 'WARNING' | 'ERROR';
 export type ProductSortBy = '' | 'sort_asc' | 'price_asc' | 'price_desc' | 'stock_asc';
@@ -31,6 +48,7 @@ export interface ProductInput extends Versioned {
   redeem_url?: string;
   usage_guide?: string;
   refundable?: boolean;
+  card_format?: CardFormat;
 }
 
 export interface Product extends ProductInput {
@@ -74,6 +92,14 @@ export interface OneStopSkuInput {
   entitlement_version_id?: string;
   attach_id?: string;
   initial_cards?: string[];
+  usage_button_text?: string;
+  redeem_url?: string;
+  usage_guide_mode?: UsageGuideMode;
+  usage_guide?: string;
+  notice_mode?: SkuNoticeMode;
+  exchange_notice?: string;
+  card_format_mode?: SkuCardFormatMode;
+  card_format?: CardFormat;
 }
 
 export interface OneStopProductInput {
@@ -102,6 +128,7 @@ export interface OneStopProductInput {
   sku_name?: string;
   removed_skus?: Versioned[];
   refundable?: boolean;
+  card_format?: CardFormat;
 }
 
 export interface OneStopProductResult extends Versioned {
@@ -132,6 +159,14 @@ export interface SkuInput extends Versioned {
   sort: number;
   provider_code?: string;
   entitlement_version_id?: string;
+  usage_button_text?: string;
+  redeem_url?: string;
+  usage_guide_mode?: UsageGuideMode;
+  usage_guide?: string;
+  notice_mode?: SkuNoticeMode;
+  exchange_notice?: string;
+  card_format_mode?: SkuCardFormatMode;
+  card_format?: CardFormat;
 }
 
 export interface Sku extends SkuInput {
@@ -141,6 +176,11 @@ export interface Sku extends SkuInput {
   available_stock: string;
   entitlement_version?: EntitlementVersion;
   redeemable?: boolean;
+  effective_usage_button_text?: string;
+  effective_redeem_url?: string;
+  effective_usage_guide?: string;
+  effective_exchange_notice?: string;
+  effective_card_format?: CardFormat;
 }
 
 export interface ProductQuery {
