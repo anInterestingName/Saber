@@ -24,7 +24,7 @@
 
 > 分配需求编号后，立即将“下一个编号”加一。例如分配 `REQ-2026-002` 后，本表更新为 `REQ-2026-003`。
 
-`REQ-2026-014` 已在 `codex/req-2026-014-ai-model-configuration-frontend` 分支分配给模型配置管理，本分支保留该编号，不复用。`REQ-2026-015` 用于 go-blade 首批接入（工单01–06），`REQ-2026-016` 用于第二批接入（工单07–12），`REQ-2026-017`用于本次工单13–23。`REQ-2026-047` 已在 `feat/commerce-card-delivery-v2` 并行分支预留，本分支保留该编号，不复用。
+`REQ-2026-014` 已在 `codex/req-2026-014-ai-model-configuration-frontend` 分支分配给模型配置管理，本分支保留该编号，不复用。`REQ-2026-015` 用于 go-blade 首批接入（工单01–06），`REQ-2026-016` 用于第二批接入（工单07–12），`REQ-2026-017`用于本次工单13–23。`REQ-2026-046` 与 `REQ-2026-047` 已顺序登记并分配。
 
 ## 需求索引
 
@@ -76,6 +76,7 @@
 | [REQ-2026-044](requirements/REQ-2026-044-commerce-stock-display-policy.md) | 商城买家端库存展示模式设置 | Commerce、Gateway、Saber | 0.2 | 开发中 | BE-01~BE-03 与 FE-01~FE-04 全部开发与工程自动化验证完成，待目标环境人工验收 | [需求 0.2](requirements/REQ-2026-044-commerce-stock-display-policy.md) | [数据库 0.2（迁移 000022 已验）](database/DB-REQ-2026-044-commerce-stock-display-policy.md) | [设计 0.2（契约与实现对齐）](design/DESIGN-REQ-2026-044-commerce-stock-display-policy.md)；[测试 0.1（工程自动化通过，10 项手工用例待执行）](test/TEST-REQ-2026-044-commerce-stock-display-policy.md) | Antigravity | 2026-12-06 |
 | [REQ-2026-045](requirements/REQ-2026-045-mail-configuration-and-templates.md) | 邮件服务配置中心与发送格式模板管理 | System、Auth、Gateway、Desk(P2)、Saber | 0.2 | 开发中 | Phase 1（BE-01~BE-06 与 FE-01~FE-05 全部开发与双仓自动化门禁完成，待目标环境人工验收与实库 PG 18 集成联调）；Phase 2（Desk 通知邮件与扩展驱动，P2-BE-01/P2-FE-01 已规划） | [需求 0.2](requirements/REQ-2026-045-mail-configuration-and-templates.md) | [数据库 0.2（迁移 000024 已落盘，待实库 PG 18 集成执行）](database/DB-REQ-2026-045-mail-configuration-and-templates.md) | [设计 0.2（契约与全端实现对齐）](design/DESIGN-REQ-2026-045-mail-configuration-and-templates.md)；[测试 0.1（双仓自动化门禁通过，12 项手工用例待执行）](test/TEST-REQ-2026-045-mail-configuration-and-templates.md) | Antigravity | 2026-12-06 |
 | [REQ-2026-046](requirements/REQ-2026-046-commerce-direct-pay.md) | 商城商品在线直付、组合支付与余额心智统一 | Commerce、System、Desk、VPN、Gateway、Saber | 0.2 | 开发中 | 单期全链路交付（BE-01~BE-07 与 FE-01~FE-06 开发与工程门禁完成，待目标环境人工验收） | [需求 0.2](requirements/REQ-2026-046-commerce-direct-pay.md) | [数据库 0.2（迁移 000026 已实现）](database/DB-REQ-2026-046-commerce-direct-pay.md) | [设计 0.2（双仓实现对齐）](design/DESIGN-REQ-2026-046-commerce-direct-pay.md)；[测试 0.1（工程门禁与单测通过，16 项手工用例待执行）](test/TEST-REQ-2026-046-commerce-direct-pay.md) | Antigravity | 2026-12-06 |
+| [REQ-2026-047](requirements/REQ-2026-047-commerce-card-delivery-v2.md) | 卡密多规格一对一交付、复合卡密格式与库存工作台升级 (Card Delivery v2) | Commerce、Gateway、Saber | 0.2 | 开发中 | `BE-01`~`BE-06` 与 `FE-01`~`FE-06` 全量开发、双仓自动化门禁及 PG 18 集成测试通过，待目标环境人工验收 | [需求 0.2](requirements/REQ-2026-047-commerce-card-delivery-v2.md) | [数据库 0.2（迁移 000027 PG 18 实库已验）](database/DB-REQ-2026-047-commerce-card-delivery-v2.md) | [设计 0.2（契约与全端实现对齐）](design/DESIGN-REQ-2026-047-commerce-card-delivery-v2.md)；[测试 0.1（双仓门禁与 PG 18 集成通过，15 项手工用例待执行）](test/TEST-REQ-2026-047-commerce-card-delivery-v2.md) | Antigravity | 2026-12-06 |
 
 ## 状态说明
 

@@ -100,6 +100,7 @@
                 :can-edit="canEdit"
                 :can-bind="canBind"
                 :can-import="canImport"
+                :can-view-inventory="canViewInventory"
                 :busy="busy || batchBusy || Boolean(restockPreparingId)"
                 :saving-price-sku-ids="skuPriceSaving"
                 :conflict-price-sku-ids="skuPriceConflict"
@@ -114,6 +115,7 @@
                   (product, sku) => openOneStopEdit(product.id, 'skus', undefined, sku.id)
                 "
                 @restock="(product, sku) => handleQuickRestock(product, sku)"
+                @view-inventory="(_product, sku) => openInventoryForSku(sku.id)"
                 @save-price="(product, sku, val) => handleSaveExpandSkuPrice(product, sku, val)"
                 @reload-sku="(product, sku) => handleReloadExpandSku(product, sku)"
                 @toggle-status="
@@ -403,6 +405,7 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import { ElMessage, ElMessageBox, type TableInstance, type TagProps } from 'element-plus';
 import { Grid, Menu } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
@@ -490,11 +493,14 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+const route = useRoute();
+const router = useRouter();
 const canView = useCommerceAction('catalog:view');
 const canEdit = useCommerceAction('catalog:edit');
 const canDelete = useCommerceAction('catalog:delete');
 const canPublish = useCommerceAction('catalog:publish');
 const canImport = useCommerceAction('inventory:import');
+const canViewInventory = useCommerceAction('inventory:view');
 const user = useUserStore();
 const canBind = useCommerceAction('catalog:file');
 const canViewSettings = computed(() => user.permission?.['commerce:settings:view'] === true);
@@ -1149,6 +1155,16 @@ const buildSkuSavePayload = (
     payload.provider_code = providerCode;
     payload.entitlement_version_id = versionId;
   }
+  if (product.delivery_type === 'CARD') {
+    if (sku.usage_button_text !== undefined) payload.usage_button_text = sku.usage_button_text;
+    if (sku.redeem_url !== undefined) payload.redeem_url = sku.redeem_url;
+    if (sku.usage_guide_mode !== undefined) payload.usage_guide_mode = sku.usage_guide_mode;
+    if (sku.usage_guide !== undefined) payload.usage_guide = sku.usage_guide;
+    if (sku.notice_mode !== undefined) payload.notice_mode = sku.notice_mode;
+    if (sku.exchange_notice !== undefined) payload.exchange_notice = sku.exchange_notice;
+    if (sku.card_format_mode !== undefined) payload.card_format_mode = sku.card_format_mode;
+    if (sku.card_format !== undefined) payload.card_format = sku.card_format;
+  }
   return { ok: true, payload };
 };
 
@@ -1503,6 +1519,11 @@ const openOneStopCreate = () => {
   oneStopVisible.value = true;
 };
 
+const openInventoryForSku = (skuId: string) => {
+  if (!canViewInventory.value || !skuId) return;
+  void router.push({ path: '/commerce/inventory', query: { sku_id: skuId } });
+};
+
 const openOneStopEdit = (
   id: string,
   focus: 'basic' | 'skus' = 'basic',
@@ -1716,10 +1737,44 @@ watch(
   }
 );
 
+const clearDeepLinkQuery = () => {
+  if (!route?.query?.editProductId && !route?.query?.skuId) return;
+  if (typeof router.replace !== 'function') return;
+  const nextQuery = { ...(route.query ?? {}) };
+  delete nextQuery.editProductId;
+  delete nextQuery.skuId;
+  void router.replace({ query: nextQuery });
+};
+
+const handleDeepLinkFromRoute = () => {
+  const rawProductId = route?.query?.editProductId;
+  const editProductId = typeof rawProductId === 'string' ? rawProductId.trim() : '';
+  if (!editProductId || !canView.value || batchBusy.value) return;
+  const rawSkuId = route?.query?.skuId;
+  const skuId = typeof rawSkuId === 'string' ? rawSkuId.trim() : '';
+  openOneStopEdit(editProductId, skuId ? 'skus' : 'basic', undefined, skuId);
+};
+
+watch(
+  () => [route?.query?.editProductId, route?.query?.skuId] as const,
+  ([nextProductId]) => {
+    if (typeof nextProductId === 'string' && nextProductId.trim()) {
+      handleDeepLinkFromRoute();
+    }
+  }
+);
+
+watch(oneStopVisible, open => {
+  if (!open) {
+    clearDeepLinkQuery();
+  }
+});
+
 onMounted(() => {
   if (canView.value) {
     void load();
     void loadCategories();
+    handleDeepLinkFromRoute();
   }
 });
 

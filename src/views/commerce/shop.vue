@@ -333,6 +333,7 @@
       @update:quantity="val => (quantity = val)"
       @update:settlement-choice="val => (settlementChoice = val)"
       @update:use-balance="val => (useBalance = val)"
+      @select-sku="handleModalSelectSku"
       @retry="loadDetail(productId)"
       @close="closeQuote"
       @confirm="confirm"
@@ -1150,6 +1151,13 @@ const selectSku = (id: string) => {
   clearVpnQuote();
   syncDefaultSettlement(true);
   return Promise.all([readBalance(), refreshVpnQuote()]);
+};
+const handleModalSelectSku = (id: string) => {
+  if (!detail.value || Boolean(pending.value) || Boolean(directPending.value) || Boolean(directCheckout.value) || submitting.value) return;
+  void selectSku(id);
+  if ((detail.value.skus?.length ?? 0) > 1) {
+    syncProductQuery(detail.value.product.id, id);
+  }
 };
 const openFromCard = (id: string, skuId?: string) => open(id, skuId, true);
 const openCheckout = async (product: string, skuId: string) => {

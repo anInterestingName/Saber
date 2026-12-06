@@ -61,6 +61,15 @@
         <h4 class="preview-card__title">{{ displayName }}</h4>
         <p v-if="description" class="preview-card__desc">{{ description }}</p>
 
+        <div class="preview-card__policy">
+          <status-tag
+            :type="isRefundable ? 'success' : 'warning'"
+            :label="
+              t(isRefundable ? 'commerce.product.refundableTag' : 'commerce.product.nonRefundableTag')
+            "
+          />
+        </div>
+
         <div v-if="highlights.length" class="preview-card__highlights">
           <span
             v-for="(tag, idx) in highlights.slice(0, 3)"
@@ -121,6 +130,18 @@
           </el-tab-pane>
 
           <el-tab-pane name="notice" :label="t('commerce.shop.tabExchangeNotice')">
+            <div class="preview-notice-refund">
+              <status-tag
+                :type="isRefundable ? 'success' : 'warning'"
+                :label="
+                  t(
+                    isRefundable
+                      ? 'commerce.product.refundableTag'
+                      : 'commerce.product.nonRefundableTag'
+                  )
+                "
+              />
+            </div>
             <ul class="preview-notice-list">
               <li v-for="(line, idx) in noticeLines" :key="idx">{{ line }}</li>
             </ul>
@@ -148,13 +169,76 @@
 
         <template v-if="deliveryType === 'CARD'">
           <div class="preview-use__card">
-            <div class="preview-use__code saber-mono">
-              {{ t('commerce.product.previewCardSampleCode') }}
+            <div v-if="effectiveCardFormat.mode === 'structured'" class="preview-use__sim-bar">
+              <span class="preview-use__sim-label">
+                {{ t('commerce.product.previewCardSampleModeLabel') }}
+              </span>
+              <el-segmented v-model="sampleMode" :options="sampleModeOptions" size="small" />
+              <el-button size="small" plain @click="previewMasked = !previewMasked">
+                {{
+                  previewMasked
+                    ? t('commerce.cardUsage.showPlain')
+                    : t('commerce.cardUsage.hideSensitive')
+                }}
+              </el-button>
             </div>
+
+            <div
+              v-if="parsedSampleCard.structured && parsedSampleCard.entries.length > 0"
+              class="preview-structured-fields"
+            >
+              <div
+                v-for="entry in parsedSampleCard.entries"
+                :key="entry.index"
+                class="preview-structured-field"
+              >
+                <div class="preview-structured-field__meta">
+                  <span class="preview-structured-field__label">{{ entry.label }}</span>
+                  <el-tag
+                    v-if="entry.sensitive"
+                    size="small"
+                    type="info"
+                    effect="plain"
+                  >
+                    {{ t('commerce.cardUsage.sensitiveFieldTag') }}
+                  </el-tag>
+                </div>
+                <div class="preview-structured-field__value-row">
+                  <span class="preview-structured-field__val saber-mono">
+                    {{
+                      previewMasked && entry.sensitive
+                        ? t('commerce.cardUsage.maskedPlaceholder')
+                        : entry.value
+                    }}
+                  </span>
+                  <el-button size="small" plain>
+                    {{ t('commerce.cardUsage.copyFieldAction', { label: entry.label }) }}
+                  </el-button>
+                </div>
+              </div>
+            </div>
+
+            <template v-else>
+              <el-alert
+                v-if="effectiveCardFormat.mode === 'structured'"
+                type="info"
+                :closable="false"
+                show-icon
+                :title="t('commerce.cardUsage.nonStandardFallbackNotice')"
+              />
+              <div class="preview-use__code saber-mono">
+                {{ parsedSampleCard.raw }}
+              </div>
+            </template>
+
             <div class="preview-use__actions">
-              <el-button type="primary" size="small">{{
-                t('commerce.cardUsage.copyOnly')
-              }}</el-button>
+              <el-button type="primary" size="small">
+                {{
+                  parsedSampleCard.structured
+                    ? effectiveButtonText || t('commerce.cardUsage.copyFullLine')
+                    : effectiveButtonText || t('commerce.cardUsage.copyOnly')
+                }}
+              </el-button>
               <el-button v-if="safeRedeemUrl" plain size="small">
                 {{ t('commerce.cardUsage.openOfficialSite') }}
               </el-button>
@@ -199,6 +283,27 @@
       </div>
     </div>
 
+    <section v-if="deliveryType === 'CARD'" class="preview-sources">
+      <div class="preview-sources__head">
+        <span class="preview-sources__title">
+          {{ t('commerce.product.previewEffectiveSourcesTitle') }}
+        </span>
+      </div>
+      <div class="preview-sources__list">
+        <div v-for="row in effectiveSourceRows" :key="row.key" class="preview-source-row">
+          <span class="preview-source-row__label">{{ row.label }}</span>
+          <div class="preview-source-row__right">
+            <el-tag :type="row.tagType" size="small" effect="plain">
+              {{ row.sourceLabel }}
+            </el-tag>
+            <span class="preview-source-row__summary saber-mono" :title="row.summary">
+              {{ row.summary }}
+            </span>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section v-if="readiness" class="preview-readiness">
       <div class="preview-readiness__head">
         <span class="preview-readiness__title">{{ t('commerce.product.readinessTitle') }}</span>
@@ -242,10 +347,21 @@ import {
   WarningFilled,
 } from '@element-plus/icons-vue';
 import type { EntitlementVersion } from '@/api/commerce/fulfillment';
-import type { NoticeMode, StockDisplayMode } from '@/api/commerce/selfService';
+import type {
+  CardFormat,
+  NoticeMode,
+  SkuCardFormatMode,
+  SkuNoticeMode,
+  StockDisplayMode,
+  UsageGuideMode,
+} from '@/api/commerce/selfService';
+import StatusTag from '@/components/status-tag/main.vue';
 import type { WorkbenchReadinessResult } from '../catalogPresentation';
 import {
   composeEffectiveNotice,
+  formatCardFormatSummary,
+  normalizeCardFormat,
+  parseCardContent,
   parseNoticeLines,
   parseUsageSteps,
   resolveDirectRedeemUrl,
@@ -268,6 +384,19 @@ interface BuyerPreviewSku {
   entitlementVersion?: EntitlementVersion;
   providerCode?: string;
   fileName?: string;
+  usageButtonText?: string;
+  redeemUrl?: string;
+  usageGuideMode?: UsageGuideMode;
+  usageGuide?: string;
+  noticeMode?: SkuNoticeMode;
+  exchangeNotice?: string;
+  cardFormatMode?: SkuCardFormatMode;
+  cardFormat?: CardFormat;
+  effectiveUsageButtonText?: string;
+  effectiveRedeemUrl?: string;
+  effectiveUsageGuide?: string;
+  effectiveExchangeNotice?: string;
+  effectiveCardFormat?: CardFormat;
 }
 
 const props = defineProps<{
@@ -279,10 +408,13 @@ const props = defineProps<{
   description: string;
   highlights: string[];
   usageGuide: string;
+  usageButtonText?: string;
   redeemUrl: string;
   noticeMode: NoticeMode;
   exchangeNotice: string;
   defaultNotice: string;
+  refundable?: boolean;
+  cardFormat?: CardFormat;
   initialCardsCount: number;
   existingStock?: string;
   entitlementVersion?: EntitlementVersion;
@@ -304,6 +436,14 @@ const viewOptions = computed(() => [
 ]);
 const modalTab = ref<'detail' | 'guide' | 'notice'>('detail');
 const selectedSkuKey = ref('');
+const sampleMode = ref<'full' | 'missing_optional' | 'non_standard'>('full');
+const previewMasked = ref(false);
+
+const sampleModeOptions = computed(() => [
+  { value: 'full', label: t('commerce.product.previewSampleFull') },
+  { value: 'missing_optional', label: t('commerce.product.previewSampleMissingOptional') },
+  { value: 'non_standard', label: t('commerce.product.previewSampleNonStandard') },
+]);
 
 watch(
   () => props.skus,
@@ -362,18 +502,178 @@ const displayCategory = computed(
 const formattedPrice = computed(() =>
   activePointsPrice.value.trim() ? formatPoints(activePointsPrice.value.trim()) : '0'
 );
-const usageSteps = computed(() => parseUsageSteps(props.usageGuide));
+const isRefundable = computed(() => Boolean(props.refundable));
+
+const effectiveButtonText = computed(() => {
+  const sku = activeSku.value;
+  if (sku?.effectiveUsageButtonText !== undefined) {
+    return sku.effectiveUsageButtonText.trim();
+  }
+  return (sku?.usageButtonText ?? '').trim() || (props.usageButtonText ?? '').trim();
+});
+
+const effectiveRedeemUrlRaw = computed(() => {
+  const sku = activeSku.value;
+  if (sku?.effectiveRedeemUrl !== undefined) {
+    return sku.effectiveRedeemUrl.trim();
+  }
+  return (sku?.redeemUrl ?? '').trim() || (props.redeemUrl ?? '').trim();
+});
+
+const effectiveUsageGuideRaw = computed(() => {
+  const sku = activeSku.value;
+  if (sku?.effectiveUsageGuide !== undefined) {
+    return sku.effectiveUsageGuide;
+  }
+  if (sku?.usageGuideMode === 'custom') {
+    return sku.usageGuide ?? '';
+  }
+  return props.usageGuide ?? '';
+});
+
+const usageSteps = computed(() => parseUsageSteps(effectiveUsageGuideRaw.value));
 const safeRedeemUrl = computed(() =>
-  props.deliveryType === 'CARD' ? resolveDirectRedeemUrl(props.redeemUrl) : ''
+  props.deliveryType === 'CARD' ? resolveDirectRedeemUrl(effectiveRedeemUrlRaw.value) : ''
 );
-const effectiveNotice = computed(() =>
+
+const productEffectiveNotice = computed(() =>
   composeEffectiveNotice(
     props.noticeMode,
     props.exchangeNotice,
     props.defaultNotice || t('commerce.shop.defaultNoticeFallback')
   )
 );
+
+const effectiveNotice = computed(() => {
+  const sku = activeSku.value;
+  if (sku?.effectiveExchangeNotice !== undefined && sku.effectiveExchangeNotice.trim() !== '') {
+    return sku.effectiveExchangeNotice;
+  }
+  if (sku?.noticeMode === 'override') {
+    return (sku.exchangeNotice ?? '').trim() || productEffectiveNotice.value;
+  }
+  if (sku?.noticeMode === 'prepend') {
+    return composeEffectiveNotice('prepend', sku.exchangeNotice, productEffectiveNotice.value);
+  }
+  return productEffectiveNotice.value;
+});
 const noticeLines = computed(() => parseNoticeLines(effectiveNotice.value));
+
+const effectiveCardFormat = computed<CardFormat>(() => {
+  const sku = activeSku.value;
+  if (sku?.effectiveCardFormat) {
+    return normalizeCardFormat(sku.effectiveCardFormat);
+  }
+  if (sku?.cardFormatMode === 'custom') {
+    return normalizeCardFormat(sku.cardFormat);
+  }
+  return normalizeCardFormat(props.cardFormat);
+});
+
+const buildSampleSegmentValue = (label: string, idx: number, sensitive: boolean): string => {
+  const clean = label.trim() || `F${idx + 1}`;
+  if (sensitive) return `SEC-${idx + 1}-9X7K`;
+  return `DEMO-${clean}-${idx + 1}`;
+};
+
+const sampleCardRaw = computed(() => {
+  const fmt = effectiveCardFormat.value;
+  if (fmt.mode !== 'structured' || !fmt.delimiter || !fmt.fields?.length) {
+    return t('commerce.product.previewCardSampleCode');
+  }
+  if (sampleMode.value === 'non_standard') {
+    return 'LEGACY_UNSTRUCTURED_CODE_9981';
+  }
+  return fmt.fields
+    .map((field, idx) => {
+      if (sampleMode.value === 'missing_optional' && !field.required) {
+        return '';
+      }
+      return buildSampleSegmentValue(field.label, idx, field.sensitive);
+    })
+    .join(fmt.delimiter);
+});
+
+const parsedSampleCard = computed(() =>
+  parseCardContent(sampleCardRaw.value, effectiveCardFormat.value)
+);
+
+const effectiveSourceRows = computed(() => {
+  const sku = activeSku.value;
+  const urlOverridden = Boolean(sku?.redeemUrl?.trim());
+  const btnOverridden = Boolean(sku?.usageButtonText?.trim());
+  const guideOverridden = sku?.usageGuideMode === 'custom';
+  const formatOverridden = sku?.cardFormatMode === 'custom';
+
+  let noticeSourceLabel =
+    props.noticeMode === 'default'
+      ? t('commerce.product.sourceTenantDefault')
+      : t('commerce.product.sourceProductDefault');
+  let noticeTagType: 'info' | 'primary' | 'warning' | 'success' =
+    props.noticeMode === 'default' ? 'info' : 'primary';
+  if (sku?.noticeMode === 'override') {
+    noticeSourceLabel = t('commerce.product.sourceSkuOverride');
+    noticeTagType = 'success';
+  } else if (sku?.noticeMode === 'prepend') {
+    noticeSourceLabel = t('commerce.product.sourceSkuPrepend');
+    noticeTagType = 'warning';
+  }
+
+  return [
+    {
+      key: 'redeemUrl',
+      label: t('commerce.product.directRedeemUrlLabel'),
+      sourceLabel: urlOverridden
+        ? t('commerce.product.sourceSkuOverride')
+        : t('commerce.product.sourceProductDefault'),
+      tagType: (urlOverridden ? 'success' : 'info') as 'success' | 'info',
+      summary: safeRedeemUrl.value || '—',
+    },
+    {
+      key: 'usageButtonText',
+      label: t('commerce.product.usageButtonText'),
+      sourceLabel: btnOverridden
+        ? t('commerce.product.sourceSkuOverride')
+        : t('commerce.product.sourceProductDefault'),
+      tagType: (btnOverridden ? 'success' : 'info') as 'success' | 'info',
+      summary: effectiveButtonText.value || t('commerce.cardUsage.copyOnly'),
+    },
+    {
+      key: 'usageGuide',
+      label: t('commerce.product.usageGuide'),
+      sourceLabel: guideOverridden
+        ? t('commerce.product.sourceSkuOverride')
+        : t('commerce.product.sourceProductDefault'),
+      tagType: (guideOverridden ? 'success' : 'info') as 'success' | 'info',
+      summary: `${usageSteps.value.length}`,
+    },
+    {
+      key: 'exchangeNotice',
+      label: t('commerce.product.noticeModeLabel'),
+      sourceLabel: noticeSourceLabel,
+      tagType: noticeTagType,
+      summary: `${noticeLines.value.length}`,
+    },
+    {
+      key: 'cardFormat',
+      label: t('commerce.cardFormat.sectionTitle'),
+      sourceLabel: formatOverridden
+        ? t('commerce.product.sourceSkuOverride')
+        : t('commerce.product.sourceProductDefault'),
+      tagType: (formatOverridden ? 'success' : 'info') as 'success' | 'info',
+      summary: formatCardFormatSummary(effectiveCardFormat.value),
+    },
+    {
+      key: 'refundable',
+      label: t('commerce.product.refundableLabel'),
+      sourceLabel: t('commerce.product.sourceProductDefault'),
+      tagType: (isRefundable.value ? 'success' : 'warning') as 'success' | 'warning',
+      summary: t(
+        isRefundable.value ? 'commerce.product.refundableTag' : 'commerce.product.nonRefundableTag'
+      ),
+    },
+  ];
+});
 
 const parseNonNegativeBigInt = (raw?: string | number | null): bigint => {
   if (raw === null || raw === undefined) return 0n;
@@ -805,6 +1105,130 @@ defineExpose({
 .preview-readiness__footer.is-pending {
   background: var(--el-color-warning-light-9);
   color: var(--el-color-warning);
+}
+
+.preview-card__policy,
+.preview-notice-refund {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.preview-notice-refund {
+  margin-bottom: var(--saber-space-2);
+}
+
+.preview-use__sim-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.preview-use__sim-bar .el-button + .el-button {
+  margin-left: 0;
+}
+
+.preview-use__sim-label {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
+.preview-structured-fields {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.preview-structured-field {
+  display: grid;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-2);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-xs);
+  background: var(--saber-surface);
+}
+
+.preview-structured-field__meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.preview-structured-field__label {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-secondary);
+}
+
+.preview-structured-field__value-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.preview-structured-field__val {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-primary);
+  word-break: break-all;
+}
+
+.preview-sources {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+}
+
+.preview-sources__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.preview-sources__title {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.preview-sources__list {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.preview-source-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+}
+
+.preview-source-row__label {
+  color: var(--saber-text-secondary);
+}
+
+.preview-source-row__right {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.preview-source-row__summary {
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--saber-text-tertiary);
 }
 
 @media (max-width: 1024px) {

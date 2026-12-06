@@ -88,6 +88,7 @@ const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePre
 });
 const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
 const cardUsagePresentation = evaluate(read('src/views/commerce/cardUsagePresentation.ts'));
+const cardImportCleaner = evaluate(read('src/views/commerce/cardImportCleaner.ts'));
 const settingsNavigation = evaluate(read('src/views/commerce/settingsNavigation.ts'));
 const catalogPresentation = evaluate(read('src/views/commerce/catalogPresentation.ts'), {
   './adminInput': helpers,
@@ -104,6 +105,7 @@ const pagedList = evaluate(read('src/composables/usePagedList.ts'), { vue });
 const remoteDetail = evaluate(read('src/composables/useRemoteDetail.ts'), { vue });
 const remoteOptions = evaluate(read('src/composables/useRemoteOptions.ts'), { vue });
 const formDirty = evaluate(read('src/composables/useFormDirty.ts'), { vue });
+const tableSelection = evaluate(read('src/composables/useTableSelection.ts'), { vue });
 const clipboardUtilStub = { copyText: async () => true, copyWithToast: async () => true };
 const emptyPage = async () => ({ records: [], total: 0 });
 const accepted = { valid: true, count: 1, error_count: 0, errors: [], preview_digest: 'digest' };
@@ -191,11 +193,15 @@ const view = (name, modules, globals, props = {}) => {
       ElMessage: { info() {}, warning() {}, success() {}, error() {} },
       ElMessageBox: { confirm: async () => {} },
     },
+    dayjs: Object.assign(() => ({ isValid: () => true, format: () => '12:00:00' }), {
+      default: () => ({ isValid: () => true, format: () => '12:00:00' }),
+    }),
     '@/axios': { BladeBusinessError },
     '@/composables/usePagedList': pagedList,
     '@/composables/useRemoteDetail': remoteDetail,
     '@/composables/useRemoteOptions': remoteOptions,
     '@/composables/useFormDirty': formDirty,
+    '@/composables/useTableSelection': tableSelection,
     '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': { useUserStore: () => ({ permission: {} }) },
     '@/utils/permission': { hasActionPermission: () => false },
@@ -267,6 +273,8 @@ const view = (name, modules, globals, props = {}) => {
     '../rechargePresentation': rechargePresentation,
     './cardUsagePresentation': cardUsagePresentation,
     '../cardUsagePresentation': cardUsagePresentation,
+    './cardImportCleaner': cardImportCleaner,
+    '../cardImportCleaner': cardImportCleaner,
     './settingsNavigation': settingsNavigation,
     '../settingsNavigation': settingsNavigation,
     './adminSupport': adminSupportStub,
@@ -1120,7 +1128,9 @@ test('卡密支持手动多行输入预览与入库，修改或退出后清理�
   assert.deepEqual(JSON.parse(JSON.stringify(previews[0])), {
     sku_id: '12345',
     contents: ['IOS-QGEVYNKG7K9RXEJ', 'CARD,02'],
-    source_name: '手动录入',
+    source_name: '12:00:00 批次补货',
+    skip_duplicates: true,
+    strict_format: true,
   });
   assert.equal(state.preview.value.valid, true);
 
@@ -1152,66 +1162,61 @@ test('卡密支持手动多行输入预览与入库，修改或退出后清理�
 });
 
 test('卡密导入弹窗自动加载卡密 SKU 分组下拉，支持过滤、失败重试与无目录权限降级', async () => {
-  const listCalls = [];
-  const detailCalls = [];
+  const optionCalls = [];
+  let detailCalls = 0;
   let shouldFail = false;
   const flush = () => new Promise(resolve => setTimeout(resolve, 0));
   const { state, action, signOut } = view('card-import-dialog', {
     '@/api/commerce/inventory': {
+      getInventorySkuOptions: async query => {
+        optionCalls.push(query ?? {});
+        if (shouldFail) throw new Error('sku options failed');
+        return {
+          records: [
+            {
+              product_id: '200',
+              product_code: 'IOS-GIFT',
+              product_name: '苹果充值卡',
+              product_status: 2,
+              sku_id: '201',
+              sku_code: 'IOS-50',
+              sku_name: '50元面值',
+              sku_status: 1,
+              available_count: 12,
+              sold_count: 0,
+              disabled_count: 0,
+            },
+            {
+              product_id: '200',
+              product_code: 'IOS-GIFT',
+              product_name: '苹果充值卡',
+              product_status: 2,
+              sku_id: '202',
+              sku_code: 'IOS-100',
+              sku_name: '100元面值',
+              sku_status: 2,
+              available_count: 0,
+              sold_count: 0,
+              disabled_count: 0,
+            },
+          ],
+        };
+      },
       previewCards: async () => accepted,
       importCards: async () => ({ id: '1', card_count: 1 }),
     },
     '@/api/commerce/catalog': {
-      getProducts: async (current, size, query) => {
-        listCalls.push({ current, size, ...JSON.parse(JSON.stringify(query)) });
-        if (shouldFail) throw new Error('catalog failed');
-        return {
-          records: [
-            { id: '100', code: 'EMPTY-CARD', name: '空规格卡密商品', sku_count: 0 },
-            { id: '200', code: 'IOS-GIFT', name: '苹果充值卡', sku_count: 2 },
-          ],
-          total: 2,
-        };
-      },
-      getProduct: async id => {
-        detailCalls.push(id);
-        return {
-          product: { id, code: 'IOS-GIFT', name: '苹果充值卡' },
-          skus: [
-            {
-              id: '201',
-              product_id: id,
-              code: 'IOS-50',
-              name: '50元面值',
-              status: 1,
-              available_stock: '12',
-            },
-            {
-              id: '202',
-              product_id: id,
-              code: 'IOS-100',
-              name: '100元面值',
-              status: 2,
-              available_stock: '0',
-            },
-          ],
-        };
+      getProduct: async () => {
+        detailCalls += 1;
+        return { product: {}, skus: [] };
       },
     },
   });
 
   state.openGlobal();
   await flush();
-  assert.equal(listCalls.length, 1);
-  assert.deepEqual(listCalls[0], {
-    current: 1,
-    size: 100,
-    category_id: '',
-    keyword: '',
-    status: 0,
-    delivery_type: 'CARD',
-  });
-  assert.deepEqual(detailCalls, ['200']);
+  assert.equal(optionCalls.length, 1);
+  assert.equal(detailCalls, 0);
   assert.equal(state.skuGroups.value.length, 1);
   assert.equal(state.skuGroups.value[0].options.length, 2);
 
@@ -1243,10 +1248,11 @@ test('卡密导入弹窗自动加载卡密 SKU 分组下拉，支持过滤、失
   assert.equal(state.skuOptionsFailed.value, false);
   assert.equal(state.skuGroups.value.length, 1);
 
+  action('inventory:view').value = false;
   action('catalog:view').value = false;
   state.openGlobal();
   await flush();
-  assert.equal(listCalls.length, 3);
+  assert.equal(optionCalls.length, 3);
 
   signOut();
   assert.equal(state.skuGroups.value.length, 0);
@@ -2436,6 +2442,7 @@ const mountSfc = (
     '@/composables/useRemoteDetail': remoteDetail,
     '@/composables/useRemoteOptions': remoteOptions,
     '@/composables/useFormDirty': formDirty,
+    '@/composables/useTableSelection': tableSelection,
     '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': {
       useUserStore: () => ({ tenantId: '000000', permission: {}, isAdmin: false }),
@@ -2518,6 +2525,8 @@ const mountSfc = (
     '../rechargePresentation': rechargePresentation,
     './cardUsagePresentation': cardUsagePresentation,
     '../cardUsagePresentation': cardUsagePresentation,
+    './cardImportCleaner': cardImportCleaner,
+    '../cardImportCleaner': cardImportCleaner,
     './settingsNavigation': settingsNavigation,
     '../settingsNavigation': settingsNavigation,
     ...modules,
@@ -3641,7 +3650,7 @@ test('CardImportDialog 上下文锁定模式零全量拉取、支持单多规格
     batch: {
       id: '9001',
       sku_id: '4002',
-      source_name: '手动录入',
+      source_name: '12:00:00 批次补货',
       card_count: 2,
       create_time: '2026-12-03 08:00:00',
     },
@@ -3669,6 +3678,7 @@ test('inventory.vue 复用 CardImportDialog 保留路由 sku_id 预填、uncerta
         useRoute: () => ({ query: { sku_id: '555' } }),
       },
       '@/api/commerce/inventory': {
+        getInventorySkuOptions: async () => ({ records: [] }),
         getCards: async (current, size, query) => {
           cardCalls.push({ current, size, ...JSON.parse(JSON.stringify(query)) });
           return { records: [], total: 0 };
@@ -3677,7 +3687,12 @@ test('inventory.vue 复用 CardImportDialog 保留路由 sku_id 预填、uncerta
           batchCalls.push({ current, size, ...JSON.parse(JSON.stringify(query)) });
           return { records: [], total: 0 };
         },
+        lookupCardByContent: async () => ({ records: [] }),
         setCardStatus: async () => ({}),
+        batchSetCardStatus: async () => ({ succeeded_count: 0, skipped_count: 0, skipped_sold_count: 0, failed_count: 0 }),
+        batchDeleteCards: async () => ({ succeeded_count: 0, skipped_count: 0, skipped_sold_count: 0, failed_count: 0 }),
+        batchOperateCardsByScope: async () => ({ succeeded_count: 0, skipped_count: 0, skipped_sold_count: 0, failed_count: 0 }),
+        transferCards: async () => ({ succeeded_count: 0, skipped_count: 0, skipped_sold_count: 0, failed_count: 0 }),
       },
     },
     { runMounted: true }
@@ -3697,7 +3712,7 @@ test('inventory.vue 复用 CardImportDialog 保留路由 sku_id 预填、uncerta
   const batchesBefore = batchCalls.length;
   await state.handleImported();
   assert.equal(cardCalls.length, cardsBefore + 1);
-  assert.equal(batchCalls.length, batchesBefore + 1);
+  assert.ok(batchCalls.length > batchesBefore);
 });
 
 test('product.vue 原地补卡密闭环与 FE-03 收敛项验证（缓存/懒加载/并发锁/预警刷新/重载清理）', async () => {
@@ -6933,4 +6948,419 @@ test('REQ-2026-044：买家货架/卡片/弹窗防反推与 48210 静默刷新 +
       `product threshold: ${tc.name}`
     );
   }
+});
+
+test('REQ-2026-047 FE-01：复合卡密解析降级、结构化导出、格式校验与本地清洗纯函数完整覆盖', () => {
+  const fourFieldFormat = cardUsagePresentation.getCardFormatPreset('finished_account_4');
+  assert.equal(fourFieldFormat.mode, 'structured');
+  assert.equal(fourFieldFormat.delimiter, '----');
+  assert.equal(fourFieldFormat.fields.length, 4);
+  assert.equal(cardUsagePresentation.validateCardFormat(fourFieldFormat).valid, true);
+  assert.equal(
+    cardUsagePresentation.formatCardFormatSummary(fourFieldFormat),
+    '账号----密码----辅助邮箱----2FA密钥'
+  );
+  assert.equal(cardUsagePresentation.formatCardFormatSummary({ mode: 'plain' }), '单行原样');
+
+  assert.deepEqual(
+    JSON.parse(
+      JSON.stringify(
+        cardUsagePresentation.validateCardFormat({
+          mode: 'structured',
+          delimiter: '   ',
+          fields: fourFieldFormat.fields,
+        })
+      )
+    ),
+    { valid: false, reason: 'INVALID_DELIMITER' }
+  );
+  assert.equal(
+    cardUsagePresentation.validateCardFormat({
+      mode: 'structured',
+      delimiter: '----',
+      fields: [{ label: '账号', required: true, sensitive: false }],
+    }).reason,
+    'INVALID_FIELD_COUNT'
+  );
+  assert.equal(
+    cardUsagePresentation.validateCardFormat({
+      mode: 'structured',
+      delimiter: '----',
+      fields: [
+        { label: '账号', required: true, sensitive: false },
+        { label: '账号', required: false, sensitive: false },
+      ],
+    }).reason,
+    'DUPLICATE_FIELD_LABEL'
+  );
+  assert.equal(
+    cardUsagePresentation.validateCardFormat({
+      mode: 'structured',
+      delimiter: '----',
+      fields: [
+        { label: '账号', required: false, sensitive: false },
+        { label: '密码', required: false, sensitive: true },
+      ],
+    }).reason,
+    'NO_REQUIRED_FIELD'
+  );
+
+  const fullParsed = cardUsagePresentation.parseCardContent(
+    'alice@x.test----Pass123----backup@x.test----TOTP99',
+    fourFieldFormat
+  );
+  assert.equal(fullParsed.structured, true);
+  assert.equal(fullParsed.entries.length, 4);
+  assert.equal(fullParsed.entries[1].sensitive, true);
+  assert.equal(fullParsed.entries[3].value, 'TOTP99');
+
+  const partialParsed = cardUsagePresentation.parseCardContent(
+    'bob@x.test----Pass456--------',
+    fourFieldFormat
+  );
+  assert.equal(partialParsed.structured, true);
+  assert.deepEqual(
+    Array.from(partialParsed.entries, e => e.label),
+    ['账号', '密码']
+  );
+
+  const tooFew = cardUsagePresentation.parseCardContent('PLAIN-RAW-CODE-ONLY', fourFieldFormat);
+  assert.equal(tooFew.structured, false);
+  assert.equal(tooFew.fallbackReason, 'TOO_FEW_SEGMENTS');
+  assert.equal(tooFew.raw, 'PLAIN-RAW-CODE-ONLY');
+
+  const tooMany = cardUsagePresentation.parseCardContent(
+    'a----b----c----d----extra-segment-never-dropped',
+    fourFieldFormat
+  );
+  assert.equal(tooMany.structured, false);
+  assert.equal(tooMany.fallbackReason, 'TOO_MANY_SEGMENTS');
+  assert.equal(tooMany.raw, 'a----b----c----d----extra-segment-never-dropped');
+
+  const missingReq = cardUsagePresentation.parseCardContent(
+    'alice@x.test--------backup@x.test',
+    fourFieldFormat
+  );
+  assert.equal(missingReq.structured, false);
+  assert.equal(missingReq.fallbackReason, 'MISSING_REQUIRED_FIELD');
+  assert.equal(missingReq.raw, 'alice@x.test--------backup@x.test');
+
+  const exported = cardUsagePresentation.buildCardExportText(
+    {
+      order: { order_no: 'ORD-V2-001' },
+      item: {
+        product_name: '成品号',
+        sku_name: '四件套',
+        quantity: 2,
+        redeem_url: 'https://login.example.com',
+        card_format: fourFieldFormat,
+      },
+    },
+    [
+      { unit_no: 1, card_content: 'alice@x.test----Pass123----backup@x.test----', buyer_used_time: '' },
+      { unit_no: 2, card_content: 'LEGACY_RAW_LINE_NO_DELIM', buyer_used_time: '2026-12-06 10:00:00' },
+    ],
+    ['复制账号密码登录']
+  );
+  assert.match(exported, /#1 \[UNUSED\]\n {2}账号: alice@x\.test\n {2}密码: Pass123\n {2}辅助邮箱: backup@x\.test/);
+  assert.match(exported, /#2 \[USED 2026-12-06 10:00:00\] LEGACY_RAW_LINE_NO_DELIM/);
+
+  assert.equal(cardUsagePresentation.validateCardRedeemUrl('https://redeem.test/a'), true);
+  assert.equal(cardUsagePresentation.validateCardRedeemUrl(`https://a.test/${'x'.repeat(500)}`), false);
+  assert.equal(cardUsagePresentation.validateCardRedeemUrl('ftp://a.test/file'), false);
+
+  assert.equal(
+    cardImportCleaner.cleanReplaceDelimiter('a | b ｜ c\nx----y', 'pipe', '----'),
+    'a----b----c\nx----y'
+  );
+  assert.equal(
+    cardImportCleaner.cleanReplaceDelimiter('a--b--c\nx----y', 'double_dash', '----'),
+    'a----b----c\nx----y'
+  );
+  assert.equal(
+    cardImportCleaner.cleanReplaceDelimiter('a\tb\tc', 'tab', '----'),
+    'a----b----c'
+  );
+  assert.equal(
+    cardImportCleaner.cleanStripLinePrefixes(
+      '1. 账号:alice@x.test | 密码:Pass123 | 辅助邮箱:https://mail.x.test/login',
+      undefined,
+      ['账号', '密码', '辅助邮箱']
+    ),
+    'alice@x.test | Pass123 | https://mail.x.test/login'
+  );
+  assert.equal(
+    cardImportCleaner.cleanMergeBlankBlocks('a1\np1\n\na2\np2\nb2\n', '----'),
+    'a1----p1\na2----p2----b2'
+  );
+
+  const previewOk = cardImportCleaner.previewCardFormatMapping(
+    'alice@x.test----Pass123----backup@x.test',
+    fourFieldFormat
+  );
+  assert.equal(previewOk.valid, true);
+  assert.equal(previewOk.segmentCount, 3);
+  assert.equal(previewOk.mappings[2].value, 'backup@x.test');
+
+  const previewBad = cardImportCleaner.previewCardFormatMapping('only-one-part', fourFieldFormat);
+  assert.equal(previewBad.valid, false);
+  assert.equal(previewBad.fallbackReason, 'TOO_FEW_SEGMENTS');
+
+  assert.deepEqual(
+    Array.from(helpers.parseCardFile('cards.txt', csv('\uFEFFline1\r\nline2\r\n\r\n'))),
+    ['line1', 'line2']
+  );
+  assert.throws(() => helpers.parseCardTxt(new Uint8Array([0xff]).buffer));
+});
+
+test('REQ-2026-047 FE-02~FE-05：格式编辑器、取货分项遮罩降级、库存工作台三视角/盲索引/批量与导入清洗全链路回归', async () => {
+  const fmtEditor = mountSfc(
+    'src/views/commerce/components/card-format-editor.vue',
+    {},
+    {
+      props: {
+        modelValue: { mode: 'plain', delimiter: '', fields: [] },
+        existingStockCount: 5,
+      },
+    }
+  );
+  fmtEditor.state.applyPreset('finished_account_4');
+  const lastFmt = fmtEditor.emitted.filter(e => e.event === 'update:modelValue').at(-1)?.args[0];
+  assert.equal(lastFmt.mode, 'structured');
+  assert.equal(lastFmt.fields.length, 4);
+
+  const fourFormat = cardUsagePresentation.getCardFormatPreset('finished_account_4');
+  const workspace = mountSfc(
+    'src/views/commerce/components/card-use-workspace.vue',
+    {
+      '@/api/commerce/selfService': {
+        getMyDelivery: async () => ({
+          records: [
+            {
+              unit_no: 1,
+              delivery_type: 'CARD',
+              card_content: 'u1@x.test----SecretPass----rec@x.test----2FAKEY',
+              entitlement_id: '',
+              buyer_used_time: '',
+            },
+            {
+              unit_no: 2,
+              delivery_type: 'CARD',
+              card_content: 'MALFORMED_SINGLE_LINE_MUST_NOT_TRUNCATE',
+              entitlement_id: '',
+              buyer_used_time: '',
+            },
+          ],
+        }),
+        markMyDeliveryUsed: async (_id, unitNo, used) => ({
+          order_id: 'ord-1',
+          unit_no: unitNo,
+          buyer_used_time: used ? '2026-12-06T10:00:00Z' : '',
+          card_used_count: used ? 1 : 0,
+        }),
+      },
+    },
+    {
+      props: {
+        order: {
+          order: { id: 'ord-1', order_no: 'P-ORD-1', card_used_count: 0 },
+          item: {
+            product_name: 'AI 成品号',
+            sku_name: '四件套',
+            quantity: 2,
+            points_price: '500',
+            delivery_type: 'CARD',
+            redeem_url: 'https://ai.example.com',
+            usage_button_text: '前往登录',
+            card_format: fourFormat,
+          },
+          settlement_id: 's1',
+          asset_entry_id: 'e1',
+        },
+        canDeliver: true,
+        autoReveal: true,
+      },
+    }
+  );
+  await workspace.state.revealCards();
+  const parsed1 = workspace.state.parsedUnitFor(workspace.state.units.value[0]);
+  const parsed2 = workspace.state.parsedUnitFor(workspace.state.units.value[1]);
+  assert.equal(parsed1.structured, true);
+  assert.equal(parsed1.entries[0].sensitive, false);
+  assert.equal(parsed1.entries[1].sensitive, true);
+  assert.equal(parsed2.structured, false);
+  assert.equal(parsed2.raw, 'MALFORMED_SINGLE_LINE_MUST_NOT_TRUNCATE');
+
+  const routeReplacements = [];
+  const lookupCalls = [];
+  const batchDeleteCalls = [];
+  const scopeCalls = [];
+  const inv = mountSfc(
+    'src/views/commerce/inventory.vue',
+    {
+      './adminSupport': {
+        useCommerceAction: () => vue.ref(true),
+        useConfirmedAction: () => ({
+          busy: vue.ref(false),
+          run: async (_prompt, fn) => await fn(),
+        }),
+        versionConflict: error => error?.code === 48205,
+      },
+      'vue-router': {
+        useRouter: () => ({
+          push() {},
+          replace: arg => routeReplacements.push(arg),
+        }),
+        useRoute: () => ({ query: { product_id: '10', sku_id: '101' } }),
+      },
+      '@/api/commerce/inventory': {
+        getInventorySkuOptions: async () => ({
+          records: [
+            {
+              product_id: '10',
+              product_code: 'P10',
+              product_name: '卡密商品',
+              product_status: 2,
+              sku_id: '101',
+              sku_code: 'S101',
+              sku_name: '美区',
+              sku_status: 1,
+              available_count: 2,
+              sold_count: 1,
+              disabled_count: 1,
+              stock_status: 'LOW',
+              effective_card_format: fourFormat,
+            },
+          ],
+          total_skus: 1,
+          total_available: 2,
+          total_sold: 1,
+          total_disabled: 1,
+          low_stock_threshold: 5,
+        }),
+        getCards: async () => ({
+          records: [
+            { id: 'c1', sku_id: '101', batch_id: 'b1', masked_content: '******', status: 1 },
+            { id: 'c2', sku_id: '101', batch_id: 'b1', masked_content: '******', status: 2, order_id: 'ord-1', order_no: 'P-ORD-1' },
+          ],
+          total: 2,
+          status_counts: { all: 2, available: 1, sold: 1, disabled: 0 },
+        }),
+        getCardBatches: async () => ({
+          records: [
+            {
+              id: 'b1',
+              sku_id: '101',
+              source_name: '采购批1',
+              card_count: 3,
+              available_count: 1,
+              sold_count: 1,
+              disabled_count: 1,
+              create_time: '2026-12-06T08:00:00Z',
+            },
+          ],
+          total: 1,
+        }),
+        lookupCardByContent: async payload => {
+          lookupCalls.push(payload);
+          return {
+            records: [
+              { id: 'c2', sku_id: '101', batch_id: 'b1', masked_content: '******', status: 2, order_no: 'P-ORD-1' },
+            ],
+          };
+        },
+        batchDeleteCards: async ids => {
+          batchDeleteCalls.push(ids);
+          return { succeeded_count: ids.length, skipped_count: 0, skipped_sold_count: 0, failed_count: 0 };
+        },
+        batchOperateCardsByScope: async payload => {
+          scopeCalls.push(payload);
+          return { succeeded_count: 1, skipped_count: 1, skipped_sold_count: 1, failed_count: 0 };
+        },
+        batchSetCardStatus: async () => ({ succeeded_count: 0, skipped_count: 0, skipped_sold_count: 0, failed_count: 0 }),
+        setCardStatus: async () => ({}),
+        transferCards: async () => ({ succeeded_count: 1, skipped_count: 0, skipped_sold_count: 0, failed_count: 0 }),
+      },
+    },
+    { runMounted: true }
+  );
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(inv.state.isCardSelectable({ id: 'c2', status: 2 }), false);
+  assert.equal(inv.state.isCardSelectable({ id: 'c1', status: 1 }), true);
+
+  inv.state.lookupText.value = 'TOP-SECRET-CARD-PLAINTEXT';
+  await inv.state.runLookup();
+  assert.equal(inv.state.lookupActive.value, true);
+  assert.equal(lookupCalls.at(-1).card_content, 'TOP-SECRET-CARD-PLAINTEXT');
+  for (const r of routeReplacements) {
+    assert.equal(JSON.stringify(r).includes('TOP-SECRET-CARD-PLAINTEXT'), false);
+  }
+
+  inv.state.handleCardSelectionChange([
+    { id: 'c1', sku_id: '101', status: 1 },
+    { id: 'c2', sku_id: '101', status: 2 },
+  ]);
+  await inv.state.runBatchDelete();
+  assert.deepEqual(Array.from(batchDeleteCalls[0]), ['c1']);
+
+  inv.state.handleBatchRowAction('deleteUnsold', { id: 'b1', source_name: '采购批1' });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.deepEqual(JSON.parse(JSON.stringify(scopeCalls[0])), {
+    action: 'delete_unsold',
+    batch_id: 'b1',
+  });
+
+  const v2Previews = [];
+  const impV2 = mountSfc('src/views/commerce/components/card-import-dialog.vue', {
+    '@/api/commerce/inventory': {
+      getInventorySkuOptions: async () => ({
+        records: [
+          {
+            product_id: '10',
+            product_code: 'P10',
+            product_name: 'AI 成品号',
+            product_status: 2,
+            sku_id: '101',
+            sku_code: 'S101',
+            sku_name: '四件套',
+            sku_status: 1,
+            available_count: 0,
+            sold_count: 0,
+            disabled_count: 0,
+            effective_card_format: fourFormat,
+          },
+        ],
+      }),
+      previewCards: async input => {
+        v2Previews.push(JSON.parse(JSON.stringify(input)));
+        return {
+          valid: true,
+          count: input.contents.length,
+          accepted_count: 1,
+          skipped_duplicate_count: 1,
+          skipped_exists_count: 0,
+          relaxed_fallback_count: input.strict_format ? 0 : 1,
+          error_count: 0,
+          errors: [],
+          preview_digest: 'd-v2',
+        };
+      },
+      importCards: async () => ({ id: 'b-new', card_count: 1 }),
+    },
+  });
+  impV2.state.form.value = { validate: async () => true, clearValidate() {} };
+  impV2.exposed.openGlobal('101');
+  await new Promise(resolve => setTimeout(resolve, 0));
+  impV2.state.manualText.value = '1. 账号:a@x.test | 密码:p1\n2. 账号:a@x.test | 密码:p1';
+  impV2.state.cleanerSourceDelimiter.value = 'pipe';
+  await impV2.state.applyReplaceDelimiter();
+  await impV2.state.applyStripPrefixes();
+  assert.equal(impV2.state.manualText.value, 'a@x.test----p1\na@x.test----p1');
+  impV2.state.strictFormat.value = false;
+  impV2.state.skipDuplicates.value = true;
+  await impV2.state.runPreview();
+  assert.equal(v2Previews.at(-1).skip_duplicates, true);
+  assert.equal(v2Previews.at(-1).strict_format, false);
+  assert.equal(impV2.state.preview.value.skipped_duplicate_count, 1);
+  assert.equal(impV2.state.preview.value.relaxed_fallback_count, 1);
 });

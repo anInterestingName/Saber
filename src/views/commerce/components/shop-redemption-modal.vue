@@ -227,6 +227,26 @@
             </div>
           </div>
 
+          <div v-if="(detail.skus?.length ?? 0) > 1" class="modal-sku-picker">
+            <span class="modal-sku-picker__label">{{ t('commerce.shop.selectSkuLabel') }}</span>
+            <div class="modal-sku-picker__pills" role="radiogroup">
+              <button
+                v-for="sku in detail.skus"
+                :key="sku.id"
+                type="button"
+                class="modal-sku-pill"
+                :class="{ 'is-active': selected?.id === sku.id }"
+                :disabled="Boolean(pending) || submitting || confirming || Boolean(directCheckout)"
+                @click="emit('select-sku', sku.id)"
+              >
+                <span>{{ sku.name }}</span>
+                <span class="modal-sku-pill__price saber-mono">
+                  {{ formatBalanceMoney(sku.points_price) }}
+                </span>
+              </button>
+            </div>
+          </div>
+
           <el-tabs v-model="activeTab" class="detail-tabs">
             <el-tab-pane name="detail" :label="t('commerce.shop.tabProductDetail')">
               <div class="detail-pane">
@@ -246,6 +266,18 @@
                     {{ detail.product.description }}
                   </p>
                   <p v-else class="detail-pane__empty">{{ t('commerce.shop.noDescription') }}</p>
+                </div>
+
+                <div
+                  v-if="isCard && effectiveCardFormat.mode === 'structured'"
+                  class="guide-link-preview"
+                >
+                  <span class="guide-link-preview__label">
+                    {{ t('commerce.cardUsage.orderSnapshotFormatLabel') }}
+                  </span>
+                  <span class="guide-link-preview__url saber-mono">
+                    {{ formatCardFormatSummary(effectiveCardFormat) }}
+                  </span>
                 </div>
               </div>
             </el-tab-pane>
@@ -800,6 +832,7 @@ import {
   getMyDelivery,
   getMyDownload,
   type Account,
+  type CardFormat,
   type OrderDetail,
   type ProductDetail,
   type Sku,
@@ -812,6 +845,8 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { copyWithToast } from '@/utils/clipboard';
 import {
   composeEffectiveNotice,
+  formatCardFormatSummary,
+  normalizeCardFormat,
   parseNoticeLines,
   parseUsageSteps,
   resolveDirectRedeemUrl,
@@ -916,6 +951,7 @@ const emit = defineEmits<{
   'update:quantity': [qty: number];
   'update:settlementChoice': [choice: 'BALANCE' | PaymentMethod];
   'update:useBalance': [value: boolean];
+  'select-sku': [skuId: string];
   retry: [];
   close: [];
   confirm: [];
@@ -954,6 +990,7 @@ const stepItems = computed(() => [
 
 const isCard = computed(() => props.detail?.product.delivery_type === 'CARD');
 const isService = computed(() => props.detail?.product.delivery_type === 'SERVICE');
+const isMultiSku = computed(() => (props.detail?.skus?.length ?? 0) > 1);
 const showQuantityStepper = computed(() => isCard.value && props.maxQuantity > 1);
 
 const displayTitle = computed(() => {
@@ -978,18 +1015,70 @@ const modalSubtitle = computed(() => {
 });
 
 const highlights = computed(() => props.detail?.product.highlights ?? []);
-const usageSteps = computed(() => parseUsageSteps(props.detail?.product.usage_guide));
-const directRedeemUrl = computed(() =>
-  isCard.value ? resolveDirectRedeemUrl(props.detail?.product.redeem_url) : ''
-);
+const usageSteps = computed(() => {
+  if (props.selected) {
+    if (props.selected.effective_usage_guide !== undefined) {
+      return parseUsageSteps(props.selected.effective_usage_guide);
+    }
+    if (props.selected.usage_guide_mode === 'custom') {
+      return parseUsageSteps(props.selected.usage_guide);
+    }
+    return parseUsageSteps(props.detail?.product.usage_guide);
+  }
+  return isMultiSku.value ? [] : parseUsageSteps(props.detail?.product.usage_guide);
+});
+const directRedeemUrl = computed(() => {
+  if (!isCard.value) return '';
+  if (props.selected) {
+    if (props.selected.effective_redeem_url !== undefined) {
+      return resolveDirectRedeemUrl(props.selected.effective_redeem_url);
+    }
+    return resolveDirectRedeemUrl(
+      props.selected.redeem_url?.trim() || props.detail?.product.redeem_url
+    );
+  }
+  return isMultiSku.value ? '' : resolveDirectRedeemUrl(props.detail?.product.redeem_url);
+});
+const effectiveCardFormat = computed<CardFormat>(() => {
+  if (!isCard.value) return { mode: 'plain', delimiter: '', fields: [] };
+  if (props.selected) {
+    if (props.selected.effective_card_format) {
+      return normalizeCardFormat(props.selected.effective_card_format);
+    }
+    if (props.selected.card_format_mode === 'custom') {
+      return normalizeCardFormat(props.selected.card_format);
+    }
+    return normalizeCardFormat(props.detail?.product.card_format);
+  }
+  return isMultiSku.value
+    ? { mode: 'plain', delimiter: '', fields: [] }
+    : normalizeCardFormat(props.detail?.product.card_format);
+});
 const hasUsageTab = computed(() => usageSteps.value.length > 0 || Boolean(directRedeemUrl.value));
 
 const effectiveNotice = computed(() => {
   const product = props.detail?.product;
-  if (!product) return props.defaultNotice || t('commerce.shop.defaultNoticeFallback');
-  if (product.effective_exchange_notice?.trim()) return product.effective_exchange_notice;
   const fallbackDefault = props.defaultNotice || t('commerce.shop.defaultNoticeFallback');
-  return composeEffectiveNotice(product.notice_mode, product.exchange_notice, fallbackDefault);
+  if (!product) return fallbackDefault;
+  const productNotice = product.effective_exchange_notice?.trim()
+    ? product.effective_exchange_notice
+    : composeEffectiveNotice(product.notice_mode, product.exchange_notice, fallbackDefault);
+
+  if (props.selected) {
+    if (
+      props.selected.effective_exchange_notice !== undefined &&
+      props.selected.effective_exchange_notice.trim() !== ''
+    ) {
+      return props.selected.effective_exchange_notice;
+    }
+    if (props.selected.notice_mode === 'override') {
+      return (props.selected.exchange_notice ?? '').trim() || productNotice;
+    }
+    if (props.selected.notice_mode === 'prepend') {
+      return composeEffectiveNotice('prepend', props.selected.exchange_notice, productNotice);
+    }
+  }
+  return productNotice;
 });
 const noticeLines = computed(() => parseNoticeLines(effectiveNotice.value));
 
@@ -1083,17 +1172,29 @@ const completedGuideSteps = computed(() =>
 );
 
 watch(
-  () => [props.modelValue, props.detail?.product.id, props.selected?.id] as const,
+  () => [props.modelValue, props.detail?.product.id] as const,
   ([open]) => {
-    if (!open) {
-      confirming.value = false;
-      activeTab.value = 'detail';
-      return;
-    }
     confirming.value = false;
     activeTab.value = 'detail';
+    if (!open) return;
   }
 );
+
+watch(
+  () => props.selected?.id,
+  () => {
+    confirming.value = false;
+    if (activeTab.value === 'guide' && !hasUsageTab.value) {
+      activeTab.value = 'detail';
+    }
+  }
+);
+
+watch(hasUsageTab, available => {
+  if (!available && activeTab.value === 'guide') {
+    activeTab.value = 'detail';
+  }
+});
 
 watch(
   () => [props.changedQuote, props.redeemError] as const,
@@ -1146,6 +1247,14 @@ const handleDownloadCompletedFile = async () => {
     fileDownloading.value = false;
   }
 };
+
+defineExpose({
+  activeTab,
+  usageSteps,
+  directRedeemUrl,
+  noticeLines,
+  effectiveCardFormat,
+});
 </script>
 
 <style scoped>
@@ -1253,6 +1362,61 @@ const handleDownloadCompletedFile = async () => {
   gap: var(--saber-space-1);
   font-size: var(--saber-font-size-xs);
   color: var(--saber-text-tertiary);
+}
+
+.modal-sku-picker {
+  display: grid;
+  gap: var(--saber-space-2);
+}
+
+.modal-sku-picker__label {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-secondary);
+}
+
+.modal-sku-picker__pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+.modal-sku-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-1) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  cursor: pointer;
+  transition:
+    border-color var(--saber-motion-fast) ease,
+    background-color var(--saber-motion-fast) ease,
+    color var(--saber-motion-fast) ease;
+}
+
+.modal-sku-pill:hover:not(:disabled) {
+  border-color: var(--el-color-primary-light-5);
+  color: var(--saber-text-primary);
+}
+
+.modal-sku-pill.is-active {
+  border-color: var(--el-color-primary);
+  background: var(--saber-accent-soft);
+  color: var(--el-color-primary);
+  font-weight: 600;
+}
+
+.modal-sku-pill:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.modal-sku-pill__price {
+  color: inherit;
 }
 
 .detail-pane {

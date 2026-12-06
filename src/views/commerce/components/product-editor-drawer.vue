@@ -193,12 +193,20 @@
               </div>
             </div>
 
+            <el-alert
+              v-if="draft.delivery_type === 'CARD' && multiSkuEnabled"
+              :title="t('commerce.product.spuDefaultNote')"
+              type="info"
+              :closable="false"
+              show-icon
+              class="form-field--full"
+            />
+
             <el-form-item
               v-if="draft.delivery_type === 'CARD'"
               :label="t('commerce.product.directRedeemUrlLabel')"
               prop="redeem_url"
               :rules="redeemUrlRules"
-              class="form-field--full"
             >
               <div class="url-input-row">
                 <el-input
@@ -218,6 +226,31 @@
                 </el-button>
               </div>
               <div class="field-hint">{{ t('commerce.product.directRedeemUrlHint') }}</div>
+            </el-form-item>
+
+            <el-form-item
+              v-if="draft.delivery_type === 'CARD'"
+              :label="t('commerce.product.usageButtonText')"
+            >
+              <el-input
+                v-model.trim="draft.usage_button_text"
+                maxlength="40"
+                :placeholder="t('commerce.product.usageButtonTextPlaceholder')"
+              />
+            </el-form-item>
+
+            <el-form-item
+              v-if="draft.delivery_type === 'CARD'"
+              :label="t('commerce.cardFormat.sectionTitle')"
+              class="form-field--full"
+            >
+              <card-format-editor
+                v-model="draft.card_format"
+                :disabled="saving || isFormReadOnly"
+                :existing-stock="
+                  !multiSkuEnabled && primarySku?.id ? primarySku.available_stock : undefined
+                "
+              />
             </el-form-item>
 
             <el-form-item :label="t('commerce.product.refundableLabel')" class="form-field--full">
@@ -316,6 +349,13 @@
               :attach-options="attachOptions"
               :attach-loading="attachLoading"
               :sku-file-uploading="skuFileUploading"
+              :product-usage-button-text="draft.usage_button_text"
+              :product-redeem-url="draft.redeem_url"
+              :product-usage-guide="draft.usage_guide"
+              :product-notice-mode="draft.notice_mode"
+              :product-exchange-notice="draft.exchange_notice"
+              :platform-default-notice="effectiveDefaultNotice"
+              :product-card-format="draft.card_format"
               @add-sku="addSku"
               @remove-sku="removeSkuAt"
               @change-provider="changeSkuProvider"
@@ -339,6 +379,8 @@
             :effective-default-notice="effectiveDefaultNotice"
             :quick-highlight-presets="quickHighlightPresets"
             :read-only="isFormReadOnly"
+            :multi-sku-enabled="multiSkuEnabled"
+            :delivery-type="draft.delivery_type"
             @add-highlight="addHighlight"
             @remove-highlight="removeHighlight"
             @apply-usage-template="applyUsageTemplate"
@@ -355,10 +397,13 @@
         :description="draft.description"
         :highlights="draft.highlights"
         :usage-guide="draft.usage_guide"
+        :usage-button-text="draft.usage_button_text"
         :redeem-url="draft.redeem_url"
         :notice-mode="draft.notice_mode"
         :exchange-notice="draft.exchange_notice"
         :default-notice="effectiveDefaultNotice"
+        :refundable="draft.refundable"
+        :card-format="draft.card_format"
         :initial-cards-count="primaryInitialCardsCount"
         :existing-stock="primarySku?.available_stock"
         :entitlement-version="primarySku?.selected_version"
@@ -422,6 +467,7 @@ import {
 } from '@/api/commerce/fulfillment';
 import {
   getBuyerShopPolicy,
+  type CardFormat,
   type NoticeMode,
   type StockDisplayMode,
 } from '@/api/commerce/selfService';
@@ -439,7 +485,13 @@ import type { PageResult } from '@/types/list';
 import { positiveInt64 } from '../adminInput';
 import { versionConflict } from '../adminSupport';
 import { evaluateWorkbenchReadiness } from '../catalogPresentation';
-import { validateCardRedeemUrl, resolveDirectRedeemUrl } from '../cardUsagePresentation';
+import {
+  normalizeCardFormat,
+  resolveDirectRedeemUrl,
+  validateCardFormat,
+  validateCardRedeemUrl,
+  type CardFormatValidationReason,
+} from '../cardUsagePresentation';
 import { buildCategoryTree, toCategorySelectOptions } from '../categoryTree';
 import {
   DEFAULT_LOW_STOCK_THRESHOLD,
@@ -448,6 +500,7 @@ import {
   normalizeStockDisplayMode,
   resolveSafeCoverUrl,
 } from '../selfServicePresentation';
+import CardFormatEditor from './card-format-editor.vue';
 import ProductBuyerPreview from './product-buyer-preview.vue';
 import ProductEditorDisplaySection from './product-editor-display-section.vue';
 import ProductSkuEditorList, {
@@ -468,9 +521,11 @@ interface OneStopDraft {
   highlights: string[];
   notice_mode: NoticeMode;
   exchange_notice: string;
+  usage_button_text: string;
   redeem_url: string;
   usage_guide: string;
   refundable: boolean;
+  card_format: CardFormat;
   skus: SkuEditorDraft[];
 }
 
@@ -534,6 +589,14 @@ const blankSkuDraft = (overrides: Partial<SkuEditorDraft> = {}): SkuEditorDraft 
   original_asset_id: '',
   original_file_name: '',
   file_name: '',
+  usage_button_text: '',
+  redeem_url: '',
+  usage_guide_mode: 'inherit',
+  usage_guide: '',
+  notice_mode: 'inherit',
+  exchange_notice: '',
+  card_format_mode: 'inherit',
+  card_format: { mode: 'plain', delimiter: '', fields: [] },
   ...overrides,
 });
 
@@ -550,9 +613,11 @@ const blankDraft = (): OneStopDraft => ({
   highlights: [],
   notice_mode: 'default',
   exchange_notice: '',
+  usage_button_text: '',
   redeem_url: '',
   usage_guide: '',
   refundable: false,
+  card_format: { mode: 'plain', delimiter: '', fields: [] },
   skus: [blankSkuDraft()],
 });
 
@@ -846,6 +911,11 @@ const selectDeliveryType = (type: 'CARD' | 'FILE' | 'SERVICE') => {
   if (isEdit.value || isFormReadOnly.value) return;
   if (draft.value.delivery_type === type) return;
   draft.value.delivery_type = type;
+  if (type !== 'CARD') {
+    draft.value.usage_button_text = '';
+    draft.value.redeem_url = '';
+    draft.value.card_format = { mode: 'plain', delimiter: '', fields: [] };
+  }
   clearAllVersionStates();
   draft.value.skus = draft.value.skus.map(sku => ({
     ...sku,
@@ -857,6 +927,14 @@ const selectDeliveryType = (type: 'CARD' | 'FILE' | 'SERVICE') => {
     original_asset_id: '',
     original_file_name: '',
     file_name: '',
+    usage_button_text: '',
+    redeem_url: '',
+    usage_guide_mode: 'inherit',
+    usage_guide: '',
+    notice_mode: 'inherit',
+    exchange_notice: '',
+    card_format_mode: 'inherit',
+    card_format: { mode: 'plain', delimiter: '', fields: [] },
   }));
   if (type === 'SERVICE') {
     void loadProviders(undefined);
@@ -983,6 +1061,14 @@ const previewSkus = computed(() =>
     entitlementVersion: sku.selected_version,
     providerCode: sku.provider_code,
     fileName: sku.file_name,
+    usageButtonText: sku.usage_button_text,
+    redeemUrl: sku.redeem_url,
+    usageGuideMode: sku.usage_guide_mode,
+    usageGuide: sku.usage_guide,
+    noticeMode: sku.notice_mode,
+    exchangeNotice: sku.exchange_notice,
+    cardFormatMode: sku.card_format_mode,
+    cardFormat: sku.card_format,
   }))
 );
 
@@ -1151,8 +1237,14 @@ const loadEditorData = async () => {
     }
     markClean();
     startAnchorObserver();
-    if (props.initialFocus === 'skus' || props.initialAction === 'add-sku') {
+    if (props.initialFocus === 'skus' || props.initialAction === 'add-sku' || props.focusSkuId) {
       scrollToSection('skus');
+      if (props.focusSkuId && typeof document !== 'undefined') {
+        const focusedEl = skusSectionRef.value?.querySelector<HTMLElement>(
+          `[data-sku-id="${props.focusSkuId}"]`
+        );
+        focusedEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      }
     }
     return;
   }
@@ -1182,6 +1274,14 @@ const loadEditorData = async () => {
             original_asset_id: sku.product_asset_id ?? '',
             original_file_name: sku.product_asset_name ?? '',
             file_name: sku.product_asset_name ?? '',
+            usage_button_text: sku.usage_button_text ?? '',
+            redeem_url: sku.redeem_url ?? '',
+            usage_guide_mode: sku.usage_guide_mode ?? 'inherit',
+            usage_guide: sku.usage_guide ?? '',
+            notice_mode: sku.notice_mode ?? 'inherit',
+            exchange_notice: sku.exchange_notice ?? '',
+            card_format_mode: sku.card_format_mode ?? 'inherit',
+            card_format: normalizeCardFormat(sku.card_format),
           }))
         : [blankSkuDraft({ points_price: product.min_points_price ?? '' })];
 
@@ -1198,9 +1298,11 @@ const loadEditorData = async () => {
       highlights: [...(product.highlights ?? [])],
       notice_mode: product.notice_mode ?? 'default',
       exchange_notice: product.exchange_notice ?? '',
+      usage_button_text: product.usage_button_text ?? '',
       redeem_url: product.redeem_url ?? '',
       usage_guide: product.usage_guide ?? '',
       refundable: Boolean(product.refundable),
+      card_format: normalizeCardFormat(product.card_format),
       skus: mappedSkus,
     };
     coverPreviewUrl.value = product.cover_url ?? '';
@@ -1226,8 +1328,14 @@ const loadEditorData = async () => {
     formRef.value?.clearValidate();
     markClean();
     startAnchorObserver();
-    if (props.initialFocus === 'skus' || props.initialAction === 'add-sku') {
+    if (props.initialFocus === 'skus' || props.initialAction === 'add-sku' || props.focusSkuId) {
       scrollToSection('skus');
+      if (props.focusSkuId && typeof document !== 'undefined') {
+        const focusedEl = skusSectionRef.value?.querySelector<HTMLElement>(
+          `[data-sku-id="${props.focusSkuId}"]`
+        );
+        focusedEl?.scrollIntoView?.({ behavior: 'smooth', block: 'center' });
+      }
     }
   } catch {
     if (seq !== loadRequestSeq) return;
@@ -1252,6 +1360,25 @@ watch(
   { immediate: true }
 );
 
+const cardFormatErrorMessage = (reason?: CardFormatValidationReason): string => {
+  switch (reason) {
+    case 'INVALID_DELIMITER':
+      return t('commerce.cardFormat.errInvalidDelimiter');
+    case 'INVALID_FIELD_COUNT':
+      return t('commerce.cardFormat.errInvalidFieldCount');
+    case 'EMPTY_FIELD_LABEL':
+      return t('commerce.cardFormat.errEmptyFieldLabel');
+    case 'FIELD_LABEL_TOO_LONG':
+      return t('commerce.cardFormat.errFieldLabelTooLong');
+    case 'DUPLICATE_FIELD_LABEL':
+      return t('commerce.cardFormat.errDuplicateFieldLabel');
+    case 'NO_REQUIRED_FIELD':
+      return t('commerce.cardFormat.errNoRequiredField');
+    default:
+      return t('commerce.inventory.errInvalid');
+  }
+};
+
 const validateDraftBeforeSubmit = (publish: boolean): boolean => {
   if (!draft.value.name.trim()) {
     ElMessage.warning(t('commerce.product.nameRequired'));
@@ -1265,9 +1392,16 @@ const validateDraftBeforeSubmit = (publish: boolean): boolean => {
     ElMessage.warning(t('commerce.product.codePattern'));
     return false;
   }
-  if (draft.value.delivery_type === 'CARD' && !validateCardRedeemUrl(draft.value.redeem_url)) {
-    ElMessage.warning(t('commerce.product.redeemUrlInvalid'));
-    return false;
+  if (draft.value.delivery_type === 'CARD') {
+    if (!validateCardRedeemUrl(draft.value.redeem_url)) {
+      ElMessage.warning(t('commerce.product.redeemUrlInvalid'));
+      return false;
+    }
+    const formatValidation = validateCardFormat(draft.value.card_format);
+    if (!formatValidation.valid) {
+      ElMessage.warning(cardFormatErrorMessage(formatValidation.reason));
+      return false;
+    }
   }
   if (draft.value.skus.length < 1) {
     ElMessage.warning(t('commerce.product.skuMustKeepOne'));
@@ -1299,8 +1433,19 @@ const validateDraftBeforeSubmit = (publish: boolean): boolean => {
       }
       seenCodes.add(skuCode);
     }
-    if (draft.value.delivery_type === 'CARD' && props.canImport) {
-      if (parseCardLines(sku.initial_cards_text).unique.length > 5000) {
+    if (draft.value.delivery_type === 'CARD') {
+      if (!validateCardRedeemUrl(sku.redeem_url)) {
+        ElMessage.warning(t('commerce.product.redeemUrlInvalid'));
+        return false;
+      }
+      if (sku.card_format_mode === 'custom') {
+        const skuFormatCheck = validateCardFormat(sku.card_format);
+        if (!skuFormatCheck.valid) {
+          ElMessage.warning(cardFormatErrorMessage(skuFormatCheck.reason));
+          return false;
+        }
+      }
+      if (props.canImport && parseCardLines(sku.initial_cards_text).unique.length > 5000) {
         ElMessage.warning(t('commerce.inventory.manualLinesRangeError'));
         return false;
       }
@@ -1373,10 +1518,23 @@ const submitOneStop = async (publish: boolean) => {
       } else if (sku.code.trim()) {
         item.code = sku.code.trim();
       }
-      if (isCard && props.canImport) {
-        const cards = parseCardLines(sku.initial_cards_text).unique;
-        if (cards.length > 0) {
-          item.initial_cards = cards;
+      if (isCard) {
+        if (props.canImport) {
+          const cards = parseCardLines(sku.initial_cards_text).unique;
+          if (cards.length > 0) {
+            item.initial_cards = cards;
+          }
+        }
+        item.usage_button_text = sku.usage_button_text.trim();
+        item.redeem_url = sku.redeem_url.trim();
+        item.usage_guide_mode = sku.usage_guide_mode;
+        item.usage_guide = sku.usage_guide_mode === 'custom' ? sku.usage_guide.trim() : '';
+        item.notice_mode = sku.notice_mode;
+        item.exchange_notice =
+          sku.notice_mode === 'inherit' ? '' : sku.exchange_notice.trim();
+        item.card_format_mode = sku.card_format_mode;
+        if (sku.card_format_mode === 'custom') {
+          item.card_format = normalizeCardFormat(sku.card_format);
         }
       }
       if (isService && sku.provider_code.trim() && sku.entitlement_version_id.trim()) {
@@ -1405,10 +1563,11 @@ const submitOneStop = async (publish: boolean) => {
       notice_mode: draft.value.notice_mode,
       exchange_notice:
         draft.value.notice_mode === 'default' ? '' : draft.value.exchange_notice.trim(),
-      usage_button_text: '',
+      usage_button_text: isCard ? draft.value.usage_button_text.trim() : '',
       redeem_url: isCard ? draft.value.redeem_url.trim() : '',
       usage_guide: draft.value.usage_guide.trim(),
       refundable: Boolean(draft.value.refundable),
+      ...(isCard ? { card_format: normalizeCardFormat(draft.value.card_format) } : {}),
       skus: skusPayload,
       ...(draft.value.id && removedSkus.value.length > 0
         ? {

@@ -18,6 +18,26 @@ export interface Category {
 
 export type NoticeMode = 'default' | 'prepend' | 'override';
 
+export type CardFormatMode = 'plain' | 'structured';
+
+export type UsageGuideMode = 'inherit' | 'custom';
+
+export type SkuNoticeMode = 'inherit' | 'prepend' | 'override';
+
+export type SkuCardFormatMode = 'inherit' | 'custom';
+
+export interface CardFormatField {
+  label: string;
+  required: boolean;
+  sensitive: boolean;
+}
+
+export interface CardFormat {
+  mode: CardFormatMode;
+  delimiter?: string;
+  fields?: CardFormatField[];
+}
+
 export type StockDisplayMode = 'exact' | 'level';
 
 export type StockStatus = 'SUFFICIENT' | 'LOW' | 'OUT_OF_STOCK';
@@ -51,6 +71,7 @@ export interface Product {
   min_points_price?: string;
   max_points_price?: string;
   refundable?: boolean;
+  card_format?: CardFormat;
 }
 
 export interface Sku {
@@ -66,6 +87,19 @@ export interface Sku {
   vpn_purchase_preview?: boolean;
   entitlement_version?: EntitlementVersion;
   redeemable?: boolean;
+  usage_button_text?: string;
+  redeem_url?: string;
+  usage_guide_mode?: UsageGuideMode;
+  usage_guide?: string;
+  notice_mode?: SkuNoticeMode;
+  exchange_notice?: string;
+  card_format_mode?: SkuCardFormatMode;
+  card_format?: CardFormat;
+  effective_usage_button_text?: string;
+  effective_redeem_url?: string;
+  effective_usage_guide?: string;
+  effective_exchange_notice?: string;
+  effective_card_format?: CardFormat;
 }
 
 export interface ProductDetail {
@@ -151,23 +185,27 @@ export interface Order {
   refundable?: boolean;
 }
 
+export interface OrderItem {
+  id?: string;
+  product_name: string;
+  sku_name: string;
+  sku_code?: string;
+  quantity: number;
+  points_price: string;
+  delivery_type: string;
+  cover_url?: string;
+  asset_display_name?: string;
+  usage_button_text?: string;
+  redeem_url?: string;
+  usage_guide?: string;
+  exchange_notice?: string;
+  refundable?: boolean;
+  card_format?: CardFormat;
+}
+
 export interface OrderDetail {
   order: Order;
-  item: {
-    product_name: string;
-    sku_name: string;
-    sku_code?: string;
-    quantity: number;
-    points_price: string;
-    delivery_type: string;
-    cover_url?: string;
-    asset_display_name?: string;
-    usage_button_text?: string;
-    redeem_url?: string;
-    usage_guide?: string;
-    exchange_notice?: string;
-    refundable?: boolean;
-  };
+  item: OrderItem;
   settlement_id: string;
   asset_entry_id: string;
   fulfillment?: {
