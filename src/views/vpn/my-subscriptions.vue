@@ -532,15 +532,8 @@ const { data: rows, page, loading } = subscriptions;
 const history = computed(() => rows.value.filter(row => row.id !== featured.value?.id));
 const historyTotal = computed(() => {
   if (!featured.value || page.value.total <= 0) return page.value.total;
-  const adjusted = Math.max(0, page.value.total - 1);
-  if (
-    rows.value.some(row => row.id === featured.value?.id) &&
-    page.value.total > page.value.pageSize &&
-    adjusted % page.value.pageSize === 0
-  ) {
-    return page.value.total;
-  }
-  return adjusted;
+  if (page.value.total === 1 && history.value.length === 0) return 0;
+  return page.value.total;
 });
 const subscriptionsForLink = computed(() =>
   featured.value ? [featured.value, ...history.value] : history.value

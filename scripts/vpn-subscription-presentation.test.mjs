@@ -3,6 +3,9 @@ import fs from 'node:fs';
 import { test } from 'node:test';
 import vm from 'node:vm';
 import ts from 'typescript';
+import dayjs from 'dayjs';
+import * as vue from 'vue';
+import { parse } from '@vue/compiler-sfc';
 
 const loadPresentation = () => {
   const file = 'src/views/vpn/subscriptionPresentation.ts';
@@ -121,4 +124,177 @@ test('buildClientImportUrls generates protocol URIs for all clients with optiona
     withName.shadowrocket,
     `shadowrocket://add/sub://${encodeBase64Utf8(raw)}?remark=${encodedPlan}`
   );
+});
+
+const evaluateTs = (file, imports = {}, globals = {}) => {
+  const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+    },
+    fileName: file,
+  }).outputText;
+  const exports = {};
+  vm.runInNewContext(code, {
+    exports,
+    require: name => {
+      assert.ok(name in imports, `Unexpected dependency ${name}`);
+      return imports[name];
+    },
+    Error,
+    BigInt,
+    Date,
+    JSON,
+    Map,
+    Set,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Promise,
+    AbortController,
+    ...globals,
+  });
+  return exports;
+};
+
+const setupMySubscriptions = listMySubscriptionsImpl => {
+  const descriptor = parse(fs.readFileSync('src/views/vpn/my-subscriptions.vue', 'utf8')).descriptor;
+  const output = ts.transpileModule(descriptor.scriptSetup.content, {
+    compilerOptions: {
+      target: ts.ScriptTarget.ES2022,
+      module: ts.ModuleKind.CommonJS,
+      esModuleInterop: true,
+    },
+  }).outputText;
+
+  const usePagedListMod = evaluateTs('src/composables/usePagedList.ts', { vue });
+  const presentation = loadPresentation();
+  const accountPresentation = evaluateTs('src/views/vpn/accountPresentation.ts', {
+    dayjs,
+    '@/lang': { t: key => key, te: () => false },
+    '@/utils/clipboard': { copyWithToast: async () => true },
+    '@/utils/formatBytes': { formatBytes: v => String(v) },
+  });
+
+  const deps = {
+    '@element-plus/icons-vue': { CopyDocument: {}, Hide: {}, View: {} },
+    'element-plus': { ElMessage: { success() {}, warning() {}, error() {} } },
+    vue: { ...vue, onDeactivated() {} },
+    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'vue-router': { useRouter: () => ({ push: async () => {} }) },
+    '@/axios': { BladeBusinessError: class extends Error {} },
+    '@/api/vpn/subscriptions': {
+      listMySubscriptions: listMySubscriptionsImpl,
+      getMySubscriptionLink: async () => ({ data: { data: { url: '' } } }),
+    },
+    '@/components/app-dialog/main.vue': { default: {} },
+    '@/components/detail-section/main.vue': { default: {} },
+    '@/components/field-value/main.vue': { default: {} },
+    '@/components/list-pagination/main.vue': { default: {} },
+    '@/components/list-panel/main.vue': { default: {} },
+    '@/components/page-container/main.vue': { default: {} },
+    '@/components/qr-code/main.vue': { default: {} },
+    '@/components/status-tag/main.vue': { default: {} },
+    '@/composables/usePagedList': usePagedListMod,
+    '@/store/user': {
+      useUserStore: () => ({
+        permission: { 'vpn:subscription:self': true, 'vpn:subscription:link': true },
+        userInfo: { userId: 'u1', tenantId: '100001', roleId: 'r1' },
+      }),
+    },
+    '@/utils/clipboard': { copyText: async () => true },
+    '@/views/commerce/adminSupport': { useCommerceAction: () => vue.ref(false) },
+    './accountPresentation': accountPresentation,
+    './components/vpn-traffic-meter.vue': { default: {} },
+    './subscriptionPresentation': presentation,
+  };
+
+  const scope = vue.effectScope();
+  const state = scope.run(() =>
+    vm.runInNewContext(
+      `${output}\n({ featured, rows, page, history, historyTotal, subscriptions })`,
+      {
+        exports: {},
+        require: name => {
+          assert.ok(name in deps, `Unexpected dependency ${name}`);
+          return deps[name];
+        },
+        Error,
+        BigInt,
+        Math,
+        Number,
+        String,
+        Boolean,
+        Promise,
+        AbortController,
+      }
+    )
+  );
+  return { state, stop: () => scope.stop() };
+};
+
+test('WO-08 H25: 订阅历史总数 total = k * pageSize + 1 (k=1, 2) 时末页可达且 historyTotal 不随页码回退', async () => {
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const makeRecord = (index, state = 'expired') => ({
+    id: `sub-${index}`,
+    versionId: `ver-${index}`,
+    quotaBytes: '1073741824',
+    state,
+  });
+
+  for (const k of [1, 2]) {
+    const pageSize = 10;
+    const total = k * pageSize + 1;
+    const allRecords = Array.from({ length: total }, (_, idx) =>
+      makeRecord(idx + 1, idx === 0 ? 'active' : 'expired')
+    );
+
+    const { state, stop } = setupMySubscriptions(async (current, size) => {
+      const start = (current - 1) * size;
+      return {
+        data: {
+          data: {
+            records: allRecords.slice(start, start + size),
+            total,
+            summary: { currentPeriod: allRecords[0] },
+          },
+        },
+      };
+    });
+
+    await flush();
+    assert.equal(state.featured.value?.id, 'sub-1');
+    assert.equal(state.page.value.currentPage, 1);
+    assert.equal(state.history.value.length, 9);
+    assert.equal(state.historyTotal.value, total);
+
+    const lastPage = k + 1;
+    await state.subscriptions.changePage(lastPage);
+    assert.equal(state.page.value.currentPage, lastPage);
+    assert.equal(state.history.value.length, 1);
+    assert.equal(state.history.value[0].id, `sub-${total}`);
+    // 末页不含 featured 时，historyTotal 仍维持 total，不跌落为 k * pageSize 导致 el-pagination 回弹上一页
+    assert.equal(state.historyTotal.value, total);
+    assert.equal(Math.ceil(state.historyTotal.value / state.page.value.pageSize), lastPage);
+    stop();
+  }
+
+  // 仅 1 条有效订阅（全部为 featured）时不展示历史分页面板
+  const singleOnly = makeRecord(1, 'active');
+  const { state: singleState, stop: stopSingle } = setupMySubscriptions(async () => ({
+    data: {
+      data: {
+        records: [singleOnly],
+        total: 1,
+        summary: { currentPeriod: singleOnly },
+      },
+    },
+  }));
+  await flush();
+  assert.equal(singleState.featured.value?.id, 'sub-1');
+  assert.equal(singleState.history.value.length, 0);
+  assert.equal(singleState.historyTotal.value, 0);
+  stopSingle();
 });
