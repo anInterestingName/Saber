@@ -30,7 +30,7 @@
     </div>
 
     <template v-if="settings">
-      <!-- 4 步可交互上线开通向导（聚焦渠道 Hub 引导，子面板不在正文中重复铺开） -->
+      <!-- 3 步直付开店上线向导（聚焦直付核心前置项，充值档位作为可选拓展不阻塞进度） -->
       <section
         v-if="currentTab === 'providers'"
         class="launch-wizard"
@@ -47,10 +47,10 @@
               <el-icon><CircleCheckFilled /></el-icon>
             </span>
             <span class="launch-wizard__compact-title">
-              {{ t('commerce.payment.wizard.readyBanner') }}
+              {{ t('commerce.payment.wizard.directReadyBanner') }}
             </span>
             <span class="launch-wizard__compact-desc">
-              {{ t('commerce.payment.wizard.allReadyTitle') }}
+              {{ t('commerce.payment.wizard.allDirectReadyTitle') }}
             </span>
             <span
               v-if="hideTabs"
@@ -65,7 +65,7 @@
           </el-button>
         </div>
 
-        <!-- 展开态：头部进度 + 4 步交互卡片 -->
+        <!-- 展开态：头部进度 + 3 步核心交互卡片 + 底部可选充值入口 -->
         <template v-else>
           <header class="launch-wizard__header">
             <div class="launch-wizard__heading">
@@ -128,7 +128,11 @@
                 </div>
                 <p class="launch-wizard__subtitle">
                   {{
-                    t(allReady ? 'commerce.payment.wizard.allReadyTitle' : 'commerce.payment.readiness')
+                    t(
+                      allReady
+                        ? 'commerce.payment.wizard.allDirectReadyTitle'
+                        : 'commerce.payment.wizard.directReadinessDesc'
+                    )
                   }}
                 </p>
               </div>
@@ -182,6 +186,15 @@
               </span>
             </button>
           </div>
+
+          <footer class="launch-wizard__recharge-note">
+            <span class="launch-wizard__recharge-note-text">
+              {{ t('commerce.payment.wizard.optionalRechargeNote') }}
+            </span>
+            <el-button link type="primary" size="small" @click="selectTab('pricing')">
+              {{ t('commerce.payment.wizard.optionalRechargeAction') }}
+            </el-button>
+          </footer>
         </template>
       </section>
 
@@ -224,13 +237,6 @@
                         ? 'commerce.payment.directPay.statusOpen'
                         : 'commerce.payment.directPay.statusClosed'
                     )
-                  }}
-                </el-tag>
-                <el-tag size="small" type="info" effect="plain" class="saber-mono">
-                  {{
-                    t('commerce.payment.revisionBadge', {
-                      revision: settings.direct_pay_revision || '0',
-                    })
                   }}
                 </el-tag>
               </div>
@@ -285,7 +291,7 @@
       </section>
 
       <!-- 四域工作区内容（使用 v-show 保活子面板草稿并汇总脏状态） -->
-      <div class="payment-configuration__workspace" role="tabpanel">
+      <div ref="workspaceRef" class="payment-configuration__workspace" role="tabpanel">
         <payment-provider-hub
           v-show="currentTab === 'providers'"
           :settings="settings"
@@ -310,6 +316,8 @@
           :busy="busy"
           :reload-required="reloadRequired"
           @saved="handleBindingSaved"
+          @saved-settings="handleSettingsSaved"
+          @reordered="handleMethodsReordered"
           @conflict="handleConflict"
           @navigate-providers="selectTab('providers')"
           @update:dirty="val => (routingDirty = val)"
@@ -365,6 +373,7 @@
         v-if="settings && previewDialogOpen"
         :settings="settings"
         initial-terminal="DESKTOP"
+        initial-scene="checkout"
       />
     </app-dialog>
 
@@ -505,6 +514,7 @@ import {
   type PaymentMerchantDiagnostic,
   type PaymentSettings,
   type RechargePackage,
+  type ReorderPaymentMethodsReply,
 } from '@/api/commerce/payment';
 import AppDialog from '@/components/app-dialog/main.vue';
 import { useUserStore } from '@/store/user';
@@ -526,7 +536,9 @@ export interface PaymentHeaderState {
   directPayEnabled?: boolean;
   directPayRevision?: string;
   directPayToggling?: boolean;
+  directPayToggleDisabled?: boolean;
   directPayReadinessCount?: number;
+  balancePayEnabled?: boolean;
   canEdit: boolean;
   loading: boolean;
   toggling: boolean;
@@ -546,8 +558,9 @@ export interface PaymentHeaderState {
   webhooksDirty?: boolean;
 }
 
-type WizardStepId = 'ENCRYPTION' | 'NOTIFY_ORIGIN' | 'PAYMENT_METHOD' | 'RECHARGE_PACKAGE';
+type WizardStepId = 'CRYPTO_WEBHOOK' | 'MERCHANT_CRED' | 'PAYMENT_METHOD';
 type DirectPayIssueId = 'ENCRYPTION' | 'NOTIFY_ORIGIN' | 'PAYMENT_METHOD';
+type RechargeReadinessIssueId = DirectPayIssueId | 'RECHARGE_PACKAGE';
 
 interface WizardStepItem {
   id: WizardStepId;
@@ -598,6 +611,7 @@ const selectTab = (nextTab: PaymentTabKey) => {
   emit('update:activeTab', nextTab);
 };
 
+const workspaceRef = ref<HTMLElement>();
 const loading = ref(false);
 const loadError = ref(false);
 const reloadRequired = ref(false);
@@ -673,16 +687,18 @@ const computeDirectPayReadinessIssues = (current?: PaymentSettings): DirectPayIs
   return issues;
 };
 
-const computeReadinessIssues = (current?: PaymentSettings): WizardStepId[] => {
+const computeReadinessIssues = (current?: PaymentSettings): RechargeReadinessIssueId[] => {
   if (!current) return [];
-  const issues: WizardStepId[] = [...computeDirectPayReadinessIssues(current)];
+  const issues: RechargeReadinessIssueId[] = [...computeDirectPayReadinessIssues(current)];
   const hasPricing =
     current.packages.some(item => item.enabled) || current.custom_policy?.enabled === true;
   if (!hasPricing) issues.push('RECHARGE_PACKAGE');
   return issues;
 };
 
-const readinessIssues = computed<WizardStepId[]>(() => computeReadinessIssues(settings.value));
+const readinessIssues = computed<RechargeReadinessIssueId[]>(() =>
+  computeReadinessIssues(settings.value)
+);
 const directPayReadinessIssues = computed<string[]>(() => {
   const current = settings.value;
   if (!current) return [];
@@ -691,37 +707,38 @@ const directPayReadinessIssues = computed<string[]>(() => {
     : computeDirectPayReadinessIssues(current);
   return raw.filter(issue => issue !== 'RECHARGE_PACKAGE');
 });
-const allReady = computed(() => Boolean(settings.value) && readinessIssues.value.length === 0);
 
 const wizardSteps = computed<WizardStepItem[]>(() => {
-  const issues = new Set(readinessIssues.value);
+  const current = settings.value;
+  const issues = new Set(directPayReadinessIssues.value);
+  const cryptoWebhookDone = Boolean(current?.encryption_ready) && !issues.has('ENCRYPTION') && !issues.has('NOTIFY_ORIGIN');
+  const merchantCredDone = Boolean(current?.merchants.some(isMerchantActivatable));
+  const paymentMethodDone = Boolean(current) && !issues.has('PAYMENT_METHOD');
   return [
     {
-      id: 'ENCRYPTION',
-      done: !issues.has('ENCRYPTION'),
-      title: t('commerce.payment.wizard.stepEncryptionTitle'),
-      desc: t('commerce.payment.wizard.stepEncryptionDesc'),
+      id: 'CRYPTO_WEBHOOK',
+      done: cryptoWebhookDone,
+      title: t('commerce.payment.wizard.stepCryptoWebhookTitle'),
+      desc: t('commerce.payment.wizard.stepCryptoWebhookDesc'),
     },
     {
-      id: 'NOTIFY_ORIGIN',
-      done: !issues.has('NOTIFY_ORIGIN'),
-      title: t('commerce.payment.wizard.stepNotifyOriginTitle'),
-      desc: t('commerce.payment.wizard.stepNotifyOriginDesc'),
+      id: 'MERCHANT_CRED',
+      done: merchantCredDone,
+      title: t('commerce.payment.wizard.stepMerchantCredTitle'),
+      desc: t('commerce.payment.wizard.stepMerchantCredDesc'),
     },
     {
       id: 'PAYMENT_METHOD',
-      done: !issues.has('PAYMENT_METHOD'),
-      title: t('commerce.payment.wizard.stepRoutingTitle'),
-      desc: t('commerce.payment.wizard.stepRoutingDesc'),
-    },
-    {
-      id: 'RECHARGE_PACKAGE',
-      done: !issues.has('RECHARGE_PACKAGE'),
-      title: t('commerce.payment.wizard.stepPricingTitle'),
-      desc: t('commerce.payment.wizard.stepPricingDesc'),
+      done: paymentMethodDone,
+      title: t('commerce.payment.wizard.stepMethodEnableTitle'),
+      desc: t('commerce.payment.wizard.stepMethodEnableDesc'),
     },
   ];
 });
+
+const allReady = computed(
+  () => Boolean(settings.value) && wizardSteps.value.every(step => step.done)
+);
 
 const completedWizardCount = computed(() => wizardSteps.value.filter(step => step.done).length);
 const wizardPercentage = computed(() =>
@@ -757,6 +774,16 @@ const diagnosticChecks = computed<DiagnosticCheck[]>(() => {
   );
 });
 
+const directPayToggleDisabled = computed(
+  () =>
+    !canEdit.value ||
+    busy.value ||
+    loading.value ||
+    loadError.value ||
+    reloadRequired.value ||
+    (!settings.value?.direct_pay_enabled && directPayReadinessIssues.value.length > 0)
+);
+
 const headerState = computed<PaymentHeaderState>(() => ({
   hasSettings: Boolean(settings.value),
   enabled: settings.value?.enabled === true,
@@ -764,7 +791,9 @@ const headerState = computed<PaymentHeaderState>(() => ({
   directPayEnabled: settings.value?.direct_pay_enabled === true,
   directPayRevision: settings.value?.direct_pay_revision ?? '0',
   directPayToggling: directPayToggling.value,
+  directPayToggleDisabled: directPayToggleDisabled.value,
   directPayReadinessCount: directPayReadinessIssues.value.length,
+  balancePayEnabled: settings.value?.platform_policy?.balance_pay_enabled ?? true,
   canEdit: canEdit.value,
   loading: loading.value,
   toggling: toggling.value,
@@ -772,6 +801,7 @@ const headerState = computed<PaymentHeaderState>(() => ({
   toggleDisabled:
     busy.value ||
     loading.value ||
+    loadError.value ||
     reloadRequired.value ||
     (!settings.value?.enabled && readinessIssues.value.length > 0),
   merchantCount: settings.value?.merchants.length ?? 0,
@@ -787,16 +817,6 @@ const headerState = computed<PaymentHeaderState>(() => ({
   pricingDirty: pricingDirty.value,
   webhooksDirty: webhooksDirty.value,
 }));
-
-const directPayToggleDisabled = computed(
-  () =>
-    !canEdit.value ||
-    busy.value ||
-    loading.value ||
-    loadError.value ||
-    reloadRequired.value ||
-    (!settings.value?.direct_pay_enabled && directPayReadinessIssues.value.length > 0)
-);
 
 const updateRow = <T, K extends keyof T>(rows: T[], field: K, value: T) => {
   const index = rows.findIndex(row => row[field] === value[field]);
@@ -829,7 +849,9 @@ const load = async () => {
     settings.value = next;
     reloadRequired.value = false;
     if (!wizardInitialized.value) {
-      wizardCollapsed.value = next.enabled === true && computeReadinessIssues(next).length === 0;
+      wizardCollapsed.value =
+        (next.direct_pay_enabled === true || next.enabled === true) &&
+        computeDirectPayReadinessIssues(next).length === 0;
       wizardInitialized.value = true;
     }
   } catch {
@@ -843,17 +865,18 @@ const handleWizardStepClick = (stepId: WizardStepId) => {
   const current = settings.value;
   if (!current) return;
   switch (stepId) {
-    case 'ENCRYPTION':
-    case 'NOTIFY_ORIGIN':
+    case 'CRYPTO_WEBHOOK':
       selectTab('webhooks');
+      return;
+    case 'MERCHANT_CRED':
+      selectTab('providers');
+      workspaceRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
       return;
     case 'PAYMENT_METHOD': {
       const hasReadyMerchant = current.merchants.some(isMerchantActivatable);
       selectTab(hasReadyMerchant ? 'routing' : 'providers');
       return;
     }
-    case 'RECHARGE_PACKAGE':
-      selectTab('pricing');
   }
 };
 
@@ -1014,6 +1037,34 @@ const handleBindingSaved = (binding?: PaymentBinding) => {
     return;
   }
   updateRow(current.bindings, 'method', binding);
+  current.bindings.sort(
+    (left, right) => left.sort - right.sort || left.method.localeCompare(right.method)
+  );
+  syncLocalReadiness(current);
+};
+
+const handleSettingsSaved = (next?: PaymentSettings) => {
+  if (next && isPaymentSettings(next)) {
+    settings.value = next;
+    reloadRequired.value = false;
+    syncLocalReadiness(next);
+    return;
+  }
+  void load();
+};
+
+const handleMethodsReordered = (reply?: ReorderPaymentMethodsReply) => {
+  const current = settings.value;
+  if (!current || !reply) {
+    void load();
+    return;
+  }
+  if (reply.platform_policy) {
+    current.platform_policy = reply.platform_policy;
+  }
+  for (const binding of reply.bindings ?? []) {
+    updateRow(current.bindings, 'method', binding);
+  }
   current.bindings.sort(
     (left, right) => left.sort - right.sort || left.method.localeCompare(right.method)
   );
@@ -1299,7 +1350,24 @@ onMounted(load);
 
 .launch-wizard__steps {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.launch-wizard__recharge-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border-top: 1px solid var(--saber-border);
+  background: var(--saber-surface-muted);
+}
+
+.launch-wizard__recharge-note-text {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
 }
 
 .wizard-step {
@@ -1675,29 +1743,7 @@ onMounted(load);
   overflow-wrap: anywhere;
 }
 
-@media (max-width: 1120px) {
-  .launch-wizard__steps {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
-  .wizard-step {
-    border-bottom: 1px solid var(--saber-border);
-
-    &:nth-child(2n) {
-      border-right: 0;
-    }
-
-    &:nth-last-child(-n + 2) {
-      border-bottom: 0;
-    }
-  }
-
-  .payment-tabs__meta {
-    display: none;
-  }
-}
-
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .launch-wizard__steps {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1711,6 +1757,12 @@ onMounted(load);
     }
   }
 
+  .payment-tabs__meta {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) {
   .launch-wizard__progress-wrap {
     width: 100%;
     justify-content: space-between;

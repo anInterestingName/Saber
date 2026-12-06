@@ -121,10 +121,10 @@ const canonicalElementIcons = [
 
 const menuTitles: Record<string, string> = {
   '/commerce': 'commerce',
+  '/commerce-ops': 'commerceOps',
   '/commerce/shop': 'commerceShop',
   '/commerce/my-assets': 'commerceMyAssets',
   '/commerce/my-orders': 'commerceMyOrders',
-  // 历史独立支付设置入口已由 /commerce/settings?section=payment-providers 兼容重定向承接，保留键名仅用于兼容历史标签页标题
   '/commerce/payment-settings': 'commercePaymentSettings',
   '/commerce/settings': 'commerceSettings',
   '/commerce/catalog': 'commerceCatalog',
@@ -132,6 +132,7 @@ const menuTitles: Record<string, string> = {
   '/commerce/points': 'commercePoints',
   '/commerce/orders': 'commerceOrders',
   '/commerce/reconciliation': 'commerceReconciliation',
+  '/commerce/promo-codes': 'promoCodes',
   '/resource': 'resource',
   '/resource/oss': 'oss',
   '/resource/attach': 'attach',
@@ -227,7 +228,10 @@ export const normalizeBackendRoutes = (rows: BackendMenuNode[] = []): MenuItem[]
       .flatMap(row => {
         const nested = build(row.id);
         const external = isExternalMenu(row.path);
-        const commerceRoot = parent === '0' && row.path === '/commerce' && row.code === 'commerce';
+        const commerceRoot =
+          parent === '0' &&
+          ((row.path === '/commerce' && row.code === 'commerce') ||
+            (row.path === '/commerce-ops' && row.code === 'commerceOps'));
         const component = external
           ? 'components/iframe/main'
           : resolveMenuComponent(commerceRoot && !row.component ? 'Layout' : row.component);

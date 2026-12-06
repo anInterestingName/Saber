@@ -64,16 +64,22 @@
       v-else-if="showRecharge"
       ref="rechargeOrders"
       :can-view-direct-order="canViewRedemption"
+      :can-view-refund-review="canViewRefundReview"
       @update:loading="val => (rechargeLoading = val)"
       @view-direct-order="handleViewDirectOrder"
+      @view-refund-review="handleViewRefundReview"
     />
     <refund-review-list
       v-else-if="showRefundReview"
       ref="refundReviewListRef"
       :can-decide="canRefund"
+      :can-view-recharge="canViewRecharge"
+      :can-view-direct-order="canViewRedemption"
       @update:loading="val => (reviewLoading = val)"
       @update:pending-count="count => (pendingReviewCount = count)"
       @update:manual-confirm-count="count => (manualConfirmCount = count)"
+      @view-recharge="handleViewRecharge"
+      @view-direct-order="handleViewDirectOrder"
       @drawer-close="handleReviewDrawerClose"
     />
     <el-result v-else icon="warning" :title="t('common.errorPage.forbiddenTitle')" />
@@ -201,6 +207,14 @@ const handleViewDirectOrder = (orderId: string) => {
   orderKind.value = 'redemption';
   pendingOpenOrderId.value = id;
   void consumePendingOrderDrawer();
+};
+
+const handleViewRefundReview = (refundId: string) => {
+  const id = refundId.trim();
+  if (!id || !canViewRefundReview.value) return;
+  orderKind.value = 'refund-review';
+  pendingOpenRefundId.value = id;
+  void consumePendingRefundDrawer();
 };
 
 watch(

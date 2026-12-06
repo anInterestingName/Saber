@@ -5,124 +5,57 @@
     :description="pageDescription"
     :show-breadcrumb="false"
   >
-    <template v-if="activeGroup" #status>
+    <template v-if="canViewGeneral" #status>
       <div class="commerce-settings-status">
-        <template v-if="activeGroup === 'general'">
-          <el-tag type="info" effect="plain" class="saber-mono">
-            {{ t('commerce.settings.tenantBadge', { tenant: tenantLabel }) }}
-          </el-tag>
-          <el-tag v-if="!canEditGeneral" type="warning" effect="light">
-            {{ t('commerce.settings.readOnlyBadge') }}
-          </el-tag>
-        </template>
-
-        <template v-else-if="activeGroup === 'payment' && paymentHeaderState.hasSettings">
-          <el-tag :type="paymentHeaderState.enabled ? 'success' : 'info'" effect="light" round>
-            {{
-              t(
-                paymentHeaderState.enabled
-                  ? 'commerce.payment.statusOpen'
-                  : 'commerce.payment.statusClosed'
-              )
-            }}
-          </el-tag>
-          <el-tag
-            :type="paymentHeaderState.directPayEnabled ? 'success' : 'info'"
-            effect="plain"
-            round
-          >
-            {{
-              t(
-                paymentHeaderState.directPayEnabled
-                  ? 'commerce.payment.directPay.statusOpen'
-                  : 'commerce.payment.directPay.statusClosed'
-              )
-            }}
-          </el-tag>
-          <el-tag type="info" effect="plain" class="saber-mono">
-            {{ t('commerce.payment.revisionBadge', { revision: paymentHeaderState.revision }) }}
-          </el-tag>
-        </template>
+        <el-tag type="info" effect="plain" class="saber-mono">
+          {{ t('commerce.settings.tenantBadge', { tenant: tenantLabel }) }}
+        </el-tag>
+        <el-tag v-if="!canEditGeneral" type="warning" effect="light">
+          {{ t('commerce.settings.readOnlyBadge') }}
+        </el-tag>
       </div>
     </template>
 
-    <template v-if="activeGroup" #actions>
-      <template v-if="activeGroup === 'general'">
-        <el-tooltip
-          v-if="activeSection === 'general-sales'"
-          :content="t('commerce.settings.authoritativeVerifyTooltip', { seconds: 30 })"
-          placement="bottom"
-        >
-          <el-button
-            plain
-            :icon="Check"
-            :loading="salesSummary.refreshingAuthoritative"
-            :disabled="salesSummary.loading"
-            @click="handleGeneralAuthoritativeRefresh"
-          >
-            {{ t('commerce.settings.authoritativeVerify') }}
-          </el-button>
-        </el-tooltip>
+    <template v-if="canViewGeneral" #actions>
+      <el-tooltip
+        v-if="activeSection === 'general-sales'"
+        :content="t('commerce.settings.authoritativeVerifyTooltip')"
+        placement="bottom"
+      >
         <el-button
-          :icon="Refresh"
-          :loading="
-            activeSection === 'general-policy'
-              ? policySummary.loading
-              : activeSection === 'general-stock'
-                ? stockSummary.loading
-                : salesSummary.loading && !salesSummary.refreshingAuthoritative
-          "
-          :disabled="
-            activeSection === 'general-policy'
-              ? policySummary.saving
-              : activeSection === 'general-stock'
-                ? stockSummary.saving
-                : salesSummary.loading
-          "
-          @click="handleGeneralRefresh"
+          plain
+          :icon="Check"
+          :loading="salesSummary.refreshingAuthoritative"
+          :disabled="salesSummary.loading"
+          @click="handleGeneralAuthoritativeRefresh"
         >
-          {{ t('commerce.settings.refreshCurrent') }}
+          {{ t('commerce.settings.authoritativeVerify') }}
         </el-button>
-      </template>
-
-      <template v-else-if="activeGroup === 'payment'">
-        <el-button
-          v-if="paymentHeaderState.hasSettings"
-          :icon="View"
-          :disabled="paymentHeaderState.loading"
-          @click="paymentConfigRef?.openPreview()"
-        >
-          {{ t('commerce.payment.previewBuyerCheckout') }}
-        </el-button>
-        <el-button
-          v-if="canEditPayment && paymentHeaderState.hasSettings"
-          :type="paymentHeaderState.enabled ? 'warning' : 'primary'"
-          :plain="paymentHeaderState.enabled"
-          :disabled="paymentHeaderState.toggleDisabled"
-          :loading="paymentHeaderState.toggling"
-          @click="paymentConfigRef?.changeCheckoutAvailability()"
-        >
-          {{
-            t(
-              paymentHeaderState.enabled
-                ? 'commerce.payment.pauseCheckout'
-                : 'commerce.payment.openCheckout'
-            )
-          }}
-        </el-button>
-        <el-button
-          :icon="Refresh"
-          :loading="paymentHeaderState.loading"
-          :disabled="paymentHeaderState.busy"
-          @click="paymentConfigRef?.load()"
-        >
-          {{ t('commerce.settings.refreshCurrent') }}
-        </el-button>
-      </template>
+      </el-tooltip>
+      <el-button
+        :icon="Refresh"
+        :loading="
+          activeSection === 'general-policy'
+            ? policySummary.loading
+            : activeSection === 'general-stock'
+              ? stockSummary.loading
+              : salesSummary.loading && !salesSummary.refreshingAuthoritative
+        "
+        :disabled="
+          activeSection === 'general-policy'
+            ? policySummary.saving
+            : activeSection === 'general-stock'
+              ? stockSummary.saving
+              : salesSummary.loading
+        "
+        @click="handleGeneralRefresh"
+      >
+        {{ t('commerce.settings.refreshCurrent') }}
+      </el-button>
     </template>
 
     <el-result
-      v-if="!canViewGeneral && !canViewPayment"
+      v-if="!canViewGeneral"
       icon="warning"
       :title="t('commerce.settings.noPermissionTitle')"
       :sub-title="t('commerce.settings.noPermissionDesc')"
@@ -139,48 +72,32 @@
       />
 
       <main class="commerce-settings-main">
-        <template v-if="canViewGeneral">
-          <section v-show="activeSection === 'general-sales'" class="commerce-settings-panel">
-            <commerce-sales-switches
-              ref="salesSwitchesRef"
-              :can-edit="canEditGeneral"
-              :can-view-payment="canViewPayment"
-              :payment-summary="paymentSummaryForBridge"
-              @update:summary="handleSalesSummary"
-              @navigate-section="handleSelectSection"
-            />
-          </section>
+        <section v-show="activeSection === 'general-sales'" class="commerce-settings-panel">
+          <commerce-sales-switches
+            ref="salesSwitchesRef"
+            :can-edit="canEditGeneral"
+            :can-view-payment="canViewPayment"
+            @update:summary="handleSalesSummary"
+          />
+        </section>
 
-          <section v-show="activeSection === 'general-policy'" class="commerce-settings-panel">
-            <commerce-exchange-policy
-              ref="exchangePolicyRef"
-              :can-edit="canEditGeneral"
-              @update:summary="handlePolicySummary"
-              @saved="handlePolicySaved"
-            />
-          </section>
+        <section v-show="activeSection === 'general-policy'" class="commerce-settings-panel">
+          <commerce-exchange-policy
+            ref="exchangePolicyRef"
+            :can-edit="canEditGeneral"
+            @update:summary="handlePolicySummary"
+            @saved="handlePolicySaved"
+          />
+        </section>
 
-          <section v-show="activeSection === 'general-stock'" class="commerce-settings-panel">
-            <commerce-stock-display
-              ref="stockDisplayRef"
-              :can-edit="canEditGeneral"
-              @update:summary="handleStockSummary"
-              @saved="handleStockDisplaySaved"
-            />
-          </section>
-        </template>
-
-        <template v-if="canViewPayment">
-          <section v-show="activeGroup === 'payment'" class="commerce-settings-panel">
-            <payment-configuration
-              ref="paymentConfigRef"
-              :active-tab="sectionToPaymentTab(activeSection)"
-              hide-tabs
-              @update:active-tab="handlePaymentTabChange"
-              @update:header-state="handlePaymentHeaderState"
-            />
-          </section>
-        </template>
+        <section v-show="activeSection === 'general-stock'" class="commerce-settings-panel">
+          <commerce-stock-display
+            ref="stockDisplayRef"
+            :can-edit="canEditGeneral"
+            @update:summary="handleStockSummary"
+            @saved="handleStockDisplaySaved"
+          />
+        </section>
       </main>
     </div>
   </page-container>
@@ -191,7 +108,7 @@ import { computed, ref, watch } from 'vue';
 import { ElMessageBox } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import { Check, Refresh, View } from '@element-plus/icons-vue';
+import { Check, Refresh } from '@element-plus/icons-vue';
 import type { ShopPolicy } from '@/api/commerce/settings';
 import PageContainer from '@/components/page-container/main.vue';
 import { useUserStore } from '@/store/user';
@@ -200,32 +117,26 @@ import CommerceExchangePolicy, {
   type ExchangePolicySummary,
 } from './components/commerce-exchange-policy.vue';
 import CommerceSalesSwitches, {
-  type PaymentBridgeSummary,
   type SalesSwitchesSummary,
 } from './components/commerce-sales-switches.vue';
 import CommerceSettingsRail from './components/commerce-settings-rail.vue';
 import CommerceStockDisplay, {
   type StockDisplaySummary,
 } from './components/commerce-stock-display.vue';
-import PaymentConfiguration, {
-  type PaymentHeaderState,
-} from './components/payment-configuration.vue';
 import {
   DEFAULT_LOW_STOCK_THRESHOLD,
   DEFAULT_STOCK_DISPLAY_MODE,
 } from './selfServicePresentation';
 import {
-  getSectionGroup,
+  isLegacyPaymentSection,
   isSectionAccessible,
-  paymentTabToSection,
+  paymentSectionToTab,
   resolveAccessibleGroups,
   resolveSection,
-  sectionToPaymentTab,
   type CommerceSettingsHealthSnapshot,
   type CommerceSettingsPermissions,
   type CommerceSettingsSection,
   type CommerceSettingsSectionBadge,
-  type PaymentTabKey,
 } from './settingsNavigation';
 
 const { t } = useI18n();
@@ -247,17 +158,11 @@ const permissions = computed<CommerceSettingsPermissions>(() => ({
 
 const accessibleGroups = computed(() => resolveAccessibleGroups(permissions.value));
 const activeSection = computed(() => resolveSection(route.query.section, permissions.value));
-const activeGroup = computed(() => getSectionGroup(activeSection.value));
 const tenantLabel = computed(() => user.tenantId || '—');
 
-const pageDescription = computed(() => {
-  if (!canViewGeneral.value && !canViewPayment.value) {
-    return t('commerce.settings.pageDesc');
-  }
-  return activeGroup.value === 'payment'
-    ? t('commerce.settings.pageDescPayment')
-    : t('commerce.settings.pageDescGeneral');
-});
+const pageDescription = computed(() =>
+  canViewGeneral.value ? t('commerce.settings.pageDescGeneral') : t('commerce.settings.pageDesc')
+);
 
 const salesSwitchesRef = ref<InstanceType<typeof CommerceSalesSwitches>>();
 const exchangePolicyRef = ref<InstanceType<typeof CommerceExchangePolicy>>();
@@ -318,59 +223,10 @@ const handleStockDisplaySaved = (policy: ShopPolicy) => {
   }
 };
 
-const paymentConfigRef = ref<InstanceType<typeof PaymentConfiguration>>();
-const paymentHeaderState = ref<PaymentHeaderState>({
-  hasSettings: false,
-  enabled: false,
-  revision: '0',
-  directPayEnabled: false,
-  directPayRevision: '0',
-  directPayToggling: false,
-  directPayReadinessCount: 0,
-  canEdit: false,
-  loading: false,
-  toggling: false,
-  busy: false,
-  toggleDisabled: true,
-  merchantCount: 0,
-  boundMethodCount: 0,
-  totalMethodCount: 2,
-  activePackageCount: 0,
-  customRechargeEnabled: false,
-  wizardDoneCount: 0,
-  wizardTotalCount: 4,
-  webhookReady: false,
-  encryptionReady: false,
-});
-
-const handlePaymentHeaderState = (next: PaymentHeaderState) => {
-  paymentHeaderState.value = next;
-};
-
-const paymentSummaryForBridge = computed<PaymentBridgeSummary | null>(() => {
-  if (!canViewPayment.value) return null;
-  const header = paymentHeaderState.value;
-  return {
-    hasSettings: header.hasSettings,
-    loaded: header.hasSettings,
-    enabled: header.enabled,
-    merchantCount: header.merchantCount ?? 0,
-    boundMethodCount: header.boundMethodCount ?? 0,
-    totalMethodCount: header.totalMethodCount ?? 2,
-    activePackageCount: header.activePackageCount ?? 0,
-    customRechargeEnabled: header.customRechargeEnabled ?? false,
-    wizardDoneCount: header.wizardDoneCount ?? 0,
-    wizardTotalCount: header.wizardTotalCount ?? 4,
-  };
-});
-
 const dirtySections = computed<Partial<Record<CommerceSettingsSection, boolean>>>(() => ({
   'general-sales': salesSummary.value.dirty,
   'general-policy': policySummary.value.dirty,
   'general-stock': stockSummary.value.dirty,
-  'payment-routing': Boolean(paymentHeaderState.value.routingDirty),
-  'payment-pricing': Boolean(paymentHeaderState.value.pricingDirty),
-  'payment-webhooks': Boolean(paymentHeaderState.value.webhooksDirty),
 }));
 
 const hasUnsavedChanges = computed(() => Object.values(dirtySections.value).some(Boolean));
@@ -434,50 +290,13 @@ const sectionBadges = computed<Partial<Record<CommerceSettingsSection, CommerceS
         };
       }
     }
-    if (canViewPayment.value && paymentHeaderState.value.hasSettings) {
-      const merchantCount = paymentHeaderState.value.merchantCount ?? 0;
-      const boundMethodCount = paymentHeaderState.value.boundMethodCount ?? 0;
-      const totalMethodCount = paymentHeaderState.value.totalMethodCount ?? 2;
-      const activePackageCount = paymentHeaderState.value.activePackageCount ?? 0;
-      const customRechargeEnabled = paymentHeaderState.value.customRechargeEnabled ?? false;
-      const webhookReady = paymentHeaderState.value.webhookReady ?? false;
-
-      badges['payment-providers'] = {
-        text: t('commerce.settings.rail.providerCountBadge', { count: merchantCount }),
-        tone: merchantCount > 0 ? 'primary' : 'muted',
-      };
-      badges['payment-routing'] = {
-        text: t('commerce.settings.rail.routingCountBadge', {
-          bound: boundMethodCount,
-          total: totalMethodCount,
-        }),
-        tone: boundMethodCount > 0 ? 'success' : 'warning',
-      };
-      badges['payment-pricing'] = {
-        text: t(
-          customRechargeEnabled
-            ? 'commerce.settings.rail.pricingCustomBadge'
-            : 'commerce.settings.rail.pricingPackagesBadge',
-          { count: activePackageCount }
-        ),
-        tone: activePackageCount > 0 || customRechargeEnabled ? 'success' : 'warning',
-      };
-      badges['payment-webhooks'] = {
-        text: t(
-          webhookReady
-            ? 'commerce.settings.rail.webhookReadyBadge'
-            : 'commerce.settings.rail.webhookPendingBadge'
-        ),
-        tone: webhookReady ? 'success' : 'warning',
-      };
-    }
     return badges;
   }
 );
 
 const healthSnapshot = computed<CommerceSettingsHealthSnapshot>(() => ({
   canViewGeneral: canViewGeneral.value,
-  canViewPayment: canViewPayment.value,
+  canViewPayment: false,
   salesLoaded: salesSummary.value.loaded,
   salesEnabledCount: salesSummary.value.enabledCount,
   salesTotalCount: salesSummary.value.totalCount,
@@ -487,16 +306,16 @@ const healthSnapshot = computed<CommerceSettingsHealthSnapshot>(() => ({
   stockLoaded: stockSummary.value.loaded,
   stockDisplayMode: stockSummary.value.mode,
   lowStockThreshold: stockSummary.value.threshold,
-  paymentLoaded: paymentHeaderState.value.hasSettings,
-  checkoutEnabled: paymentHeaderState.value.enabled,
-  merchantCount: paymentHeaderState.value.merchantCount ?? 0,
-  boundMethodCount: paymentHeaderState.value.boundMethodCount ?? 0,
-  totalMethodCount: paymentHeaderState.value.totalMethodCount ?? 2,
-  activePackageCount: paymentHeaderState.value.activePackageCount ?? 0,
-  customRechargeEnabled: paymentHeaderState.value.customRechargeEnabled ?? false,
-  wizardDoneCount: paymentHeaderState.value.wizardDoneCount ?? 0,
-  wizardTotalCount: paymentHeaderState.value.wizardTotalCount ?? 4,
-  encryptionReady: paymentHeaderState.value.encryptionReady ?? false,
+  paymentLoaded: false,
+  checkoutEnabled: false,
+  merchantCount: 0,
+  boundMethodCount: 0,
+  totalMethodCount: 2,
+  activePackageCount: 0,
+  customRechargeEnabled: false,
+  wizardDoneCount: 0,
+  wizardTotalCount: 4,
+  encryptionReady: false,
 }));
 
 const handleSelectSection = (section: CommerceSettingsSection) => {
@@ -511,10 +330,6 @@ const handleSelectSection = (section: CommerceSettingsSection) => {
       section,
     },
   });
-};
-
-const handlePaymentTabChange = (tab: PaymentTabKey) => {
-  handleSelectSection(paymentTabToSection(tab));
 };
 
 const handleGeneralRefresh = () => {
@@ -536,9 +351,16 @@ const handleGeneralAuthoritativeRefresh = () => {
 watch(
   [() => route.query.section, permissions],
   ([requestedSection, perms]) => {
+    const currentRaw = Array.isArray(requestedSection) ? requestedSection[0] : requestedSection;
+    if (isLegacyPaymentSection(currentRaw) && perms.canViewPayment) {
+      void router.replace({
+        path: '/commerce/payment-settings',
+        query: { tab: paymentSectionToTab(currentRaw) },
+      });
+      return;
+    }
     const resolved = resolveSection(requestedSection, perms);
     if (!resolved) return;
-    const currentRaw = Array.isArray(requestedSection) ? requestedSection[0] : requestedSection;
     if (currentRaw !== resolved) {
       void router.replace({
         query: {

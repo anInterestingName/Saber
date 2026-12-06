@@ -15,6 +15,21 @@
       <status-tabs v-model="activeTab" :items="statusTabItems" />
     </template>
 
+    <el-alert
+      v-if="showUnpaidBanner"
+      type="warning"
+      show-icon
+      :closable="false"
+      :title="t('commerce.orders.unpaidBannerTitle', { count: unpaidDirectCount })"
+      class="my-orders-unpaid-banner"
+    >
+      <template #default>
+        <el-button link type="primary" @click="goToUnpaidTab">
+          {{ t('commerce.orders.unpaidBannerAction') }}
+        </el-button>
+      </template>
+    </el-alert>
+
     <direct-purchase-list
       v-if="isDirectView"
       ref="directPurchaseListRef"
@@ -50,7 +65,7 @@ import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction } from './adminSupport';
 import DirectPurchaseList from './components/direct-purchase-list.vue';
 import OrdersList from './components/orders-list.vue';
-import { toOrderStatusTabs } from './selfServicePresentation';
+import { toBuyerOrderStatusTabs } from './selfServicePresentation';
 
 const { t } = useI18n();
 const route = useRoute();
@@ -69,24 +84,22 @@ const directPurchaseListRef = ref<InstanceType<typeof DirectPurchaseList>>();
 
 const isDirectView = computed(() => canDirectPayView.value && activeTab.value === 'DIRECT');
 const activeLoading = computed(() => (isDirectView.value ? directLoading.value : listLoading.value));
+const showUnpaidBanner = computed(
+  () => canDirectPayView.value && activeTab.value === 'ALL' && (unpaidDirectCount.value ?? 0) > 0
+);
 
-const statusTabItems = computed(() => {
-  const baseTabs = toOrderStatusTabs(statusCounts.value);
-  if (!canDirectPayView.value) return baseTabs;
-  const count = unpaidDirectCount.value;
-  const hasUnpaid = (count ?? 0) > 0;
-  return [
-    ...baseTabs,
-    {
-      name: 'DIRECT',
-      label: t('commerce.directPay.list.tabLabel'),
-      count,
-      tone: hasUnpaid ? ('warning' as const) : ('info' as const),
-      dot: hasUnpaid,
-      highlight: hasUnpaid,
-    },
-  ];
-});
+const statusTabItems = computed(() =>
+  toBuyerOrderStatusTabs({
+    counts: statusCounts.value,
+    unpaidDirectCount: unpaidDirectCount.value,
+    canDirectPayView: canDirectPayView.value,
+  })
+);
+
+const goToUnpaidTab = () => {
+  if (!canDirectPayView.value) return;
+  activeTab.value = 'DIRECT';
+};
 
 const activeStatus = computed(() =>
   activeTab.value === 'ALL' || activeTab.value === 'DIRECT' ? '' : activeTab.value
@@ -173,5 +186,12 @@ const refreshOrders = () => {
     return;
   }
   void ordersListRef.value?.refresh();
+  void prefetchUnpaidDirectCount();
 };
 </script>
+
+<style scoped>
+.my-orders-unpaid-banner {
+  margin-bottom: var(--saber-space-4);
+}
+</style>

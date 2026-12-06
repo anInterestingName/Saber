@@ -28,23 +28,14 @@
         </header>
 
         <el-form :model="policyDraft" label-position="top" class="payment-policy-card__body">
-          <form-section :columns="3" :divided="false">
-            <el-form-item
-              :label="t('commerce.payment.customPolicy.pointsPerYuan')"
-              :error="policyValidation.pointsPerYuanError || undefined"
-            >
-              <el-input
-                v-model.trim="policyDraft.points_per_yuan"
-                class="saber-mono"
-                inputmode="numeric"
-                maxlength="8"
-                :disabled="!canEdit || busy || reloadRequired || policySaving"
-              />
-              <span v-if="!policyValidation.pointsPerYuanError" class="payment-policy-card__hint">
-                {{ t('commerce.payment.customPolicy.pointsPerYuanHint') }}
-              </span>
-            </el-form-item>
+          <el-alert
+            :title="t('commerce.payment.customPolicy.fixedRateNotice')"
+            type="info"
+            :closable="false"
+            show-icon
+          />
 
+          <form-section :columns="2" :divided="false">
             <el-form-item
               :label="t('commerce.payment.customPolicy.minAmountYuan')"
               :error="policyValidation.minError || undefined"
@@ -127,7 +118,7 @@
                 effect="plain"
                 @close="removeQuickAmount(fen)"
               >
-                ¥{{ fenToYuanInput(fen) }}
+                {{ formatBalanceMoney(fen) }}
               </el-tag>
               <span v-if="!policyDraft.quickAmountsFen.length" class="payment-policy-card__hint">
                 {{ t('common.noData') }}
@@ -265,16 +256,14 @@
             <div class="payment-package-card__metrics">
               <div class="payment-package-card__price-block">
                 <span class="payment-package-card__yuan saber-mono">
-                  {{ formatRechargeMoney(pkg.amount_fen) }}
-                </span>
-                <span class="payment-package-card__fen saber-mono">
-                  {{ t('commerce.payment.packagePanel.underlyingFen', { fen: pkg.amount_fen }) }}
+                  {{ formatBalanceMoney(pkg.amount_fen) }}
                 </span>
               </div>
 
               <div class="payment-package-card__points-block">
                 <span class="payment-package-card__points saber-mono">
-                  {{ formatPoints(pkg.points) }} {{ t('commerce.common.pointsUnit') }}
+                  {{ t('commerce.payment.packagePanel.totalCreditYuan') }}
+                  {{ formatBalanceMoney(pkg.points) }}
                 </span>
                 <el-tag
                   v-if="packageBonus(pkg).bonusPoints !== '0'"
@@ -285,17 +274,13 @@
                 >
                   {{
                     t('commerce.payment.packagePanel.bonusSummary', {
-                      points: formatPoints(packageBonus(pkg).bonusPoints),
+                      points: formatBalanceMoney(packageBonus(pkg).bonusPoints),
                       percent: packageBonus(pkg).bonusPercent,
                     })
                   }}
                 </el-tag>
-                <span v-else class="payment-package-card__rate-note saber-mono">
-                  {{
-                    t('commerce.payment.packagePanel.baseRateSummary', {
-                      rate: effectiveRateLabel(pkg.amount_fen, pkg.points),
-                    })
-                  }}
+                <span v-else class="payment-package-card__rate-note">
+                  {{ t('commerce.payment.packagePanel.noBonusHint') }}
                 </span>
               </div>
             </div>
@@ -331,21 +316,14 @@
 
           <el-table-column :label="t('commerce.payment.price')" min-width="140">
             <template #default="{ row }">
-              <div class="payment-packages-table__stack">
-                <span class="saber-mono">{{ formatRechargeMoney(row.amount_fen) }}</span>
-                <span class="payment-packages-table__sub saber-mono">
-                  {{ t('commerce.payment.packagePanel.underlyingFen', { fen: row.amount_fen }) }}
-                </span>
-              </div>
+              <span class="saber-mono">{{ formatBalanceMoney(row.amount_fen) }}</span>
             </template>
           </el-table-column>
 
           <el-table-column :label="t('commerce.payment.points')" min-width="185">
             <template #default="{ row }">
               <div class="payment-packages-table__stack">
-                <span class="saber-mono">
-                  {{ formatPoints(row.points) }} {{ t('commerce.common.pointsUnit') }}
-                </span>
+                <span class="saber-mono">{{ formatBalanceMoney(row.points) }}</span>
                 <el-tag
                   v-if="packageBonus(row as RechargePackage).bonusPoints !== '0'"
                   type="success"
@@ -355,7 +333,7 @@
                 >
                   {{
                     t('commerce.payment.packagePanel.bonusSummary', {
-                      points: formatPoints(packageBonus(row as RechargePackage).bonusPoints),
+                      points: formatBalanceMoney(packageBonus(row as RechargePackage).bonusPoints),
                       percent: packageBonus(row as RechargePackage).bonusPercent,
                     })
                   }}
@@ -434,28 +412,31 @@
             <el-input v-model="packageDraft.name" maxlength="100" />
           </el-form-item>
 
-          <el-form-item :label="t('commerce.payment.packagePanel.priceYuan')" prop="yuanInput">
+          <el-form-item :label="t('commerce.payment.packagePanel.payAmountYuan')" prop="yuanInput">
             <el-input
               v-model.trim="packageDraft.yuanInput"
               class="saber-mono"
               inputmode="decimal"
               maxlength="12"
-              :placeholder="t('commerce.payment.packagePanel.priceYuanPlaceholder')"
+              :placeholder="t('commerce.payment.packagePanel.payAmountPlaceholder')"
             >
               <template #prefix>¥</template>
             </el-input>
-            <span v-if="parsedDialogFen" class="payment-package-dialog__hint saber-mono">
-              {{ t('commerce.payment.packagePanel.underlyingFen', { fen: parsedDialogFen }) }}
-            </span>
           </el-form-item>
 
-          <el-form-item :label="t('commerce.payment.points')" prop="points">
+          <el-form-item
+            :label="t('commerce.payment.packagePanel.bonusAmountYuan')"
+            prop="bonusYuanInput"
+          >
             <el-input
-              v-model.trim="packageDraft.points"
+              v-model.trim="packageDraft.bonusYuanInput"
               class="saber-mono"
-              inputmode="numeric"
-              maxlength="17"
-            />
+              inputmode="decimal"
+              maxlength="12"
+              :placeholder="t('commerce.payment.packagePanel.bonusAmountPlaceholder')"
+            >
+              <template #prefix>¥</template>
+            </el-input>
           </el-form-item>
 
           <el-form-item :label="t('commerce.payment.packagePanel.badge')" prop="badge">
@@ -489,13 +470,21 @@
         </form-section>
 
         <div v-if="dialogCalculation" class="payment-package-dialog__preview">
-          <span class="payment-package-dialog__rate saber-mono">
-            {{
-              t('commerce.payment.packagePanel.baseRateSummary', {
-                rate: dialogCalculation.effectiveRate,
-              })
-            }}
-          </span>
+          <div class="payment-package-dialog__summary">
+            <span class="payment-package-dialog__rate saber-mono">
+              {{ t('commerce.payment.packagePanel.totalCreditYuan') }}
+              {{ formatBalanceMoney(dialogCalculation.totalFen) }}
+            </span>
+            <span class="payment-package-dialog__formula saber-mono">
+              {{
+                t('commerce.payment.packagePanel.totalCreditFormula', {
+                  pay: formatBalanceMoney(dialogCalculation.payFen),
+                  bonus: formatBalanceMoney(dialogCalculation.bonusFen),
+                  total: formatBalanceMoney(dialogCalculation.totalFen),
+                })
+              }}
+            </span>
+          </div>
           <el-tag
             v-if="dialogCalculation.bonus.bonusPoints !== '0'"
             type="success"
@@ -505,7 +494,7 @@
           >
             {{
               t('commerce.payment.packagePanel.bonusSummary', {
-                points: formatPoints(dialogCalculation.bonus.bonusPoints),
+                points: formatBalanceMoney(dialogCalculation.bonus.bonusPoints),
                 percent: dialogCalculation.bonus.bonusPercent,
               })
             }}
@@ -538,18 +527,17 @@ import ListPanel from '@/components/list-panel/main.vue';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import {
-  MAX_RECHARGE_POINTS,
-  calculatePackageBonus,
   fenToYuanInput,
-  formatRechargeMoney,
+  formatBalanceMoney,
+  nonNegativeYuanTextToFen,
+  parseBigIntSafe,
   yuanTextToFen,
-} from '../rechargePresentation';
-import { formatPoints } from '../selfServicePresentation';
+} from '../money';
+import { MAX_RECHARGE_POINTS, calculatePackageBonus } from '../rechargePresentation';
 import PaymentBuyerPreview from './payment-buyer-preview.vue';
 
 interface PolicyDraft {
   enabled: boolean;
-  points_per_yuan: string;
   minYuan: string;
   maxYuan: string;
   integer_yuan_only: boolean;
@@ -561,16 +549,16 @@ interface PackageDraft {
   id?: string;
   name: string;
   yuanInput: string;
-  points: string;
+  bonusYuanInput: string;
   badge: string;
   sort: number;
   enabled: boolean;
   revision: string;
 }
 
+const FIXED_POINTS_PER_YUAN = '100';
 const MIN_CUSTOM_FEN = 100n;
 const MAX_AMOUNT_FEN = 100000000n;
-const MAX_POINTS_PER_YUAN = 10000000n;
 const MAX_QUICK_AMOUNTS = 6;
 const MAX_BADGE_CHARS = 12;
 const MAX_BADGE_BYTES = 32;
@@ -594,7 +582,6 @@ const { t } = useI18n();
 
 const createPolicyDraft = (policy?: CustomRechargePolicy): PolicyDraft => ({
   enabled: policy?.enabled ?? false,
-  points_per_yuan: policy?.points_per_yuan || '100',
   minYuan: fenToYuanInput(policy?.min_amount_fen || '500'),
   maxYuan: fenToYuanInput(policy?.max_amount_fen || '500000'),
   integer_yuan_only: policy?.integer_yuan_only ?? true,
@@ -620,7 +607,7 @@ const packageFormRef = ref<FormInstance>();
 const emptyPackageDraft = (): PackageDraft => ({
   name: '',
   yuanInput: '',
-  points: '',
+  bonusYuanInput: '',
   badge: '',
   sort: 0,
   enabled: true,
@@ -659,19 +646,9 @@ const sortFenAsc = (values: string[]) =>
 
 const policyValidation = computed(() => {
   const draft = policyDraft.value;
-  let pointsPerYuanError = '';
   let minError = '';
   let maxError = '';
   let quickError = '';
-
-  const rateRaw = draft.points_per_yuan.trim();
-  const rateValid =
-    POSITIVE_INT_PATTERN.test(rateRaw) &&
-    BigInt(rateRaw) >= 1n &&
-    BigInt(rateRaw) <= MAX_POINTS_PER_YUAN;
-  if (!rateValid) {
-    pointsPerYuanError = t('commerce.payment.customPolicy.invalidPointsPerYuan');
-  }
 
   const minFen = yuanTextToFen(draft.minYuan);
   if (minFen === null) {
@@ -715,10 +692,9 @@ const policyValidation = computed(() => {
   }
 
   return {
-    valid: !pointsPerYuanError && !minError && !maxError && !quickError,
+    valid: !minError && !maxError && !quickError,
     minFen,
     maxFen,
-    pointsPerYuanError,
     minError,
     maxError,
     quickError,
@@ -733,7 +709,7 @@ const policyDirty = computed(() => {
   const maxFen = policyValidation.value.maxFen ?? draft.maxYuan;
   return (
     draft.enabled !== saved.enabled ||
-    draft.points_per_yuan.trim() !== saved.points_per_yuan ||
+    (saved.points_per_yuan || FIXED_POINTS_PER_YUAN) !== FIXED_POINTS_PER_YUAN ||
     minFen !== saved.min_amount_fen ||
     maxFen !== saved.max_amount_fen ||
     draft.integer_yuan_only !== saved.integer_yuan_only ||
@@ -753,22 +729,13 @@ const canSavePolicy = computed(
     policyValidation.value.valid
 );
 
-const activePointsPerYuan = computed(() => {
-  if (!policyValidation.value.pointsPerYuanError) {
-    return policyDraft.value.points_per_yuan.trim();
-  }
-  return props.settings.custom_policy?.points_per_yuan || '100';
-});
-
 const previewSettings = computed<PaymentSettings>(() => {
   const base = props.settings.custom_policy;
   const draft = policyDraft.value;
   const validation = policyValidation.value;
   const nextPolicy: CustomRechargePolicy = {
     enabled: draft.enabled,
-    points_per_yuan: validation.pointsPerYuanError
-      ? base?.points_per_yuan || '100'
-      : draft.points_per_yuan.trim(),
+    points_per_yuan: FIXED_POINTS_PER_YUAN,
     min_amount_fen:
       !validation.minError && validation.minFen
         ? validation.minFen
@@ -798,18 +765,7 @@ const sortedPackages = computed(() =>
 );
 
 const packageBonus = (pkg: Pick<RechargePackage, 'amount_fen' | 'points'>) =>
-  calculatePackageBonus(pkg, activePointsPerYuan.value);
-
-const effectiveRateLabel = (amountFen: string, points: string) => {
-  if (!POSITIVE_INT_PATTERN.test(amountFen) || !POSITIVE_INT_PATTERN.test(points)) return '—';
-  const fen = BigInt(amountFen);
-  const pts = BigInt(points);
-  if (fen <= 0n || pts <= 0n) return '—';
-  const tenths = (pts * 1000n) / fen;
-  const whole = tenths / 10n;
-  const rem = tenths % 10n;
-  return rem === 0n ? formatPoints(whole.toString()) : `${formatPoints(whole.toString())}.${rem}`;
-};
+  calculatePackageBonus(pkg, FIXED_POINTS_PER_YUAN);
 
 const addQuickAmount = () => {
   quickAmountError.value = '';
@@ -873,7 +829,7 @@ const submitPolicy = async () => {
   try {
     const saved = await saveCustomRechargePolicy({
       enabled: policyDraft.value.enabled,
-      points_per_yuan: policyDraft.value.points_per_yuan.trim(),
+      points_per_yuan: FIXED_POINTS_PER_YUAN,
       min_amount_fen: policyValidation.value.minFen,
       max_amount_fen: policyValidation.value.maxFen,
       integer_yuan_only: policyDraft.value.integer_yuan_only,
@@ -920,6 +876,15 @@ const togglePackageEnabled = async (pkg: RechargePackage, nextEnabled: boolean) 
   }
 };
 
+const computeBonusYuanInput = (amountFen: string, pointsFen: string): string => {
+  const amount = parseBigIntSafe(amountFen);
+  const total = parseBigIntSafe(pointsFen);
+  if (amount === null || total === null) return '';
+  const bonus = total - amount;
+  if (bonus <= 0n) return '0';
+  return fenToYuanInput(bonus.toString());
+};
+
 const openPackageDialog = (pkg?: RechargePackage) => {
   if (!props.canEdit || props.busy || props.reloadRequired) return;
   const nextDraft: PackageDraft = pkg
@@ -927,7 +892,7 @@ const openPackageDialog = (pkg?: RechargePackage) => {
         id: pkg.id,
         name: pkg.name,
         yuanInput: fenToYuanInput(pkg.amount_fen),
-        points: pkg.points,
+        bonusYuanInput: computeBonusYuanInput(pkg.amount_fen, pkg.points),
         badge: pkg.badge ?? '',
         sort: pkg.sort,
         enabled: pkg.enabled,
@@ -952,6 +917,14 @@ const parsedDialogFen = computed(() => {
   return fen;
 });
 
+const parsedDialogBonusFen = computed(() => {
+  const raw = packageDraft.value.bonusYuanInput.trim();
+  if (!raw) return '0';
+  const fen = nonNegativeYuanTextToFen(raw);
+  if (fen === null || BigInt(fen) < 0n) return null;
+  return fen;
+});
+
 const dialogBadgeStats = computed(() => {
   const trimmed = packageDraft.value.badge.trim();
   return {
@@ -961,12 +934,17 @@ const dialogBadgeStats = computed(() => {
 });
 
 const dialogCalculation = computed(() => {
-  const fen = parsedDialogFen.value;
-  const pts = packageDraft.value.points.trim();
-  if (!fen || !POSITIVE_INT_PATTERN.test(pts) || BigInt(pts) > MAX_RECHARGE_POINTS) return null;
+  const payFen = parsedDialogFen.value;
+  const bonusFen = parsedDialogBonusFen.value;
+  if (!payFen || bonusFen === null) return null;
+  const totalBigInt = BigInt(payFen) + BigInt(bonusFen);
+  if (totalBigInt > MAX_RECHARGE_POINTS) return null;
+  const totalFen = totalBigInt.toString();
   return {
-    effectiveRate: effectiveRateLabel(fen, pts),
-    bonus: calculatePackageBonus({ amount_fen: fen, points: pts }, activePointsPerYuan.value),
+    payFen,
+    bonusFen,
+    totalFen,
+    bonus: calculatePackageBonus({ amount_fen: payFen, points: totalFen }, FIXED_POINTS_PER_YUAN),
   };
 });
 
@@ -992,16 +970,18 @@ const packageRules = computed<FormRules>(() => {
         trigger: 'blur',
       },
     ],
-    points: [
-      required,
+    bonusYuanInput: [
       {
         validator: (_rule: object, value: string, callback: (error?: Error) => void) => {
           const raw = value?.trim() ?? '';
           if (!raw) return callback();
-          if (!POSITIVE_INT_PATTERN.test(raw)) {
-            return callback(new Error(t('commerce.common.validPositiveInt')));
+          const bonusFen = nonNegativeYuanTextToFen(raw);
+          if (bonusFen === null || BigInt(bonusFen) < 0n) {
+            return callback(new Error(t('commerce.payment.packagePanel.invalidBonusAmount')));
           }
-          if (BigInt(raw) > MAX_RECHARGE_POINTS) {
+          const payFen = parsedDialogFen.value;
+          const total = payFen ? BigInt(payFen) + BigInt(bonusFen) : BigInt(bonusFen);
+          if (total > MAX_RECHARGE_POINTS) {
             return callback(new Error(t('commerce.payment.invalidPackageLimit')));
           }
           callback();
@@ -1045,13 +1025,17 @@ const submitPackage = async () => {
   try {
     const valid = await packageFormRef.value.validate().catch(() => false);
     if (!valid || !isSessionCurrent(generation)) return;
-    const fen = yuanTextToFen(packageDraft.value.yuanInput);
-    if (!fen) return;
+    const amountFen = yuanTextToFen(packageDraft.value.yuanInput);
+    const bonusRaw = packageDraft.value.bonusYuanInput.trim();
+    const bonusFen = bonusRaw === '' ? '0' : nonNegativeYuanTextToFen(bonusRaw);
+    if (!amountFen || bonusFen === null || BigInt(bonusFen) < 0n) return;
+    const points = (BigInt(amountFen) + BigInt(bonusFen)).toString();
+    if (BigInt(points) > MAX_RECHARGE_POINTS) return;
     const saved = await saveRechargePackage({
       id: packageDraft.value.id,
       name: packageDraft.value.name.trim(),
-      amount_fen: fen,
-      points: packageDraft.value.points.trim(),
+      amount_fen: amountFen,
+      points,
       sort: packageDraft.value.sort,
       enabled: packageDraft.value.enabled,
       revision: packageDraft.value.revision,
@@ -1440,10 +1424,21 @@ const submitPackage = async () => {
   background: var(--saber-surface-muted);
 }
 
+.payment-package-dialog__summary {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+}
+
 .payment-package-dialog__rate {
   color: var(--saber-text-primary);
   font-size: var(--saber-font-size-sm);
   font-weight: 600;
+}
+
+.payment-package-dialog__formula {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
 }
 
 .payment-package-dialog__no-bonus {

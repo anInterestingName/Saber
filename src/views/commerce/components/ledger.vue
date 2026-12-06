@@ -142,7 +142,7 @@
                   />
                   <field-value
                     :label="t('commerce.ledger.reason')"
-                    :value="row.reason"
+                    :value="entryDisplayReason(row)"
                     empty-text="—"
                     multiline
                     span="full"
@@ -155,11 +155,16 @@
           <el-table-column :label="t('commerce.ledger.typeAndReason')" min-width="160">
             <template #default="{ row }">
               <div class="ledger-type-cell">
-                <el-tag :type="entrySourceMeta(row.source_type).tagType" size="small" effect="light">
-                  {{ entrySourceMeta(row.source_type).label }}
-                </el-tag>
-                <span class="ledger-type-cell__reason" :title="row.reason || ''">
-                  {{ row.reason || '—' }}
+                <div class="ledger-type-cell__tags">
+                  <el-tag :type="entrySourceMeta(row.source_type).tagType" size="small" effect="light">
+                    {{ entrySourceMeta(row.source_type).label }}
+                  </el-tag>
+                  <el-tag v-if="isFallbackDirectEntry(row)" type="warning" size="small" effect="light">
+                    {{ t('commerce.directPay.state.FALLBACK_CREDITED') }}
+                  </el-tag>
+                </div>
+                <span class="ledger-type-cell__reason" :title="entryDisplayReason(row)">
+                  {{ entryDisplayReason(row) }}
                 </span>
               </div>
             </template>
@@ -282,6 +287,22 @@ const emit = defineEmits<{
 const canReverse = useCommerceAction('asset:reverse');
 const entryOrderId = (row: { order_id?: string }): string =>
   typeof row.order_id === 'string' ? row.order_id.trim() : '';
+
+const isFallbackDirectEntry = (row: {
+  source_type?: string;
+  order_id?: string;
+  delta?: string;
+}): boolean => row.source_type === 'DIRECT_PAY' && !entryOrderId(row) && pointsSign(row.delta) > 0;
+
+const entryDisplayReason = (row: {
+  source_type?: string;
+  order_id?: string;
+  delta?: string;
+  reason?: string;
+}): string =>
+  isFallbackDirectEntry(row)
+    ? t('commerce.ledger.directFallbackEntryDesc', { amount: formatBalanceMoney(row.delta) })
+    : row.reason || '—';
 
 const sourceTabs = computed<Array<{ label: string; value: EntrySource | '' }>>(() => [
   { label: t('commerce.myAssets.allSourcesTab'), value: '' },
@@ -454,6 +475,13 @@ defineExpose({ refresh });
   justify-items: start;
   gap: var(--saber-space-1);
   min-width: 0;
+}
+
+.ledger-type-cell__tags {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
 }
 
 .ledger-type-cell__reason {

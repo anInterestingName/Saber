@@ -23,9 +23,7 @@
           <el-option
             v-for="sku in detail.skus"
             :key="sku.id"
-            :label="`${sku.name} (${formatPoints(sku.points_price)} ${t(
-              'commerce.common.pointsUnit'
-            )})`"
+            :label="`${sku.name} (${formatBalanceMoney(sku.points_price)})`"
             :value="sku.id"
           />
         </el-select>
@@ -65,7 +63,7 @@ import { useI18n } from 'vue-i18n';
 import type { Product, Sku } from '@/api/commerce/catalog';
 import type { StockDisplayMode } from '@/api/commerce/selfService';
 import AppDialog from '@/components/app-dialog/main.vue';
-import { formatPoints } from '../selfServicePresentation';
+import { formatBalanceMoney } from '../selfServicePresentation';
 import ProductBuyerPreview from './product-buyer-preview.vue';
 
 defineProps<{

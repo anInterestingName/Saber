@@ -2,10 +2,12 @@ import request from '@/axios';
 import type { OrderDetail } from './selfService';
 
 export type PaymentMethod = 'ALIPAY' | 'WECHAT';
+export type CheckoutPaymentMethod = 'BALANCE' | PaymentMethod;
+export type DefaultCheckoutMethod = 'AUTO' | CheckoutPaymentMethod;
 export type PaymentChannel = PaymentMethod | 'ALLINPAY' | 'EPAY' | 'EPAY_V2';
 export type PaymentPricingMode = 'PACKAGE' | 'CUSTOM' | 'DIRECT';
 export type OrderScene = 'RECHARGE' | 'DIRECT_PURCHASE';
-export type PaymentSettingsScope = 'RECHARGE' | 'DIRECT_PAY' | 'ADDRESSES';
+export type PaymentSettingsScope = 'RECHARGE' | 'DIRECT_PAY' | 'ADDRESSES' | 'PLATFORM_POLICY';
 export type DirectPurchaseState =
   | 'UNPAID'
   | 'CLOSED'
@@ -92,6 +94,35 @@ export interface PaymentAddresses {
   revision: string;
 }
 
+export interface PaymentPlatformPolicy {
+  balance_pay_enabled: boolean;
+  balance_pay_sort: number;
+  combo_pay_enabled: boolean;
+  default_method: DefaultCheckoutMethod;
+  revision: string;
+}
+
+export interface CheckoutMethodOption {
+  method: CheckoutPaymentMethod;
+  sort: number;
+  enabled: boolean;
+}
+
+export interface PaymentMethodOrderItem {
+  method: CheckoutPaymentMethod;
+  sort: number;
+  revision: string;
+}
+
+export interface ReorderPaymentMethodsPayload {
+  items: PaymentMethodOrderItem[];
+}
+
+export interface ReorderPaymentMethodsReply {
+  platform_policy?: PaymentPlatformPolicy;
+  bindings: PaymentBinding[];
+}
+
 export interface PaymentSettings {
   enabled: boolean;
   revision: string;
@@ -105,6 +136,7 @@ export interface PaymentSettings {
   direct_pay_enabled: boolean;
   direct_pay_revision: string;
   direct_pay_readiness_issues: string[];
+  platform_policy?: PaymentPlatformPolicy;
 }
 
 export interface SavePaymentSettingsInput {
@@ -114,7 +146,10 @@ export interface SavePaymentSettingsInput {
   scope?: PaymentSettingsScope;
   direct_pay_enabled?: boolean;
   direct_pay_revision?: string;
+  platform_policy?: PaymentPlatformPolicy;
 }
+
+export type SavePaymentSettingsPayload = SavePaymentSettingsInput;
 
 export type RechargeTerminal = 'DESKTOP' | 'MOBILE';
 export type PaymentTerminal = RechargeTerminal;
@@ -203,6 +238,10 @@ export interface DirectPayOptions {
   min_amount_fen: string;
   max_amount_fen: string;
   points_per_yuan: string;
+  balance_pay_enabled?: boolean;
+  combo_pay_enabled?: boolean;
+  default_method?: DefaultCheckoutMethod;
+  ordered_methods?: CheckoutMethodOption[];
 }
 
 export interface CheckoutDirectPurchaseInput {
@@ -289,6 +328,8 @@ export interface RechargeRefund {
 export interface AdminRechargeOrder {
   order: RechargeOrder;
   buyer_id: string;
+  buyer_name?: string;
+  buyer_account?: string;
   merchant_id: string;
   channel: PaymentChannel;
   merchant_order_no: string;
@@ -302,10 +343,14 @@ export interface AdminRechargeOrder {
 
 export interface AdminRechargeQuery {
   buyer_id: string;
+  buyer_keyword?: string;
   payment_state: RechargePaymentState | '';
   merchant_order_no: string;
   order_scene?: OrderScene | '';
+  direct_purchase_state?: DirectPurchaseState | '';
 }
+
+export type AdminRechargeListQuery = AdminRechargeQuery;
 
 export interface RefundRechargeInput {
   recharge_id: string;
@@ -490,6 +535,15 @@ export const testPaymentMerchant = async (id: string) =>
 
 export const savePaymentBinding = async (data: SavePaymentBindingInput) =>
   (await request.post<{ data: PaymentBinding }>(`${base}/binding/submit`, data, quiet)).data.data;
+
+export const reorderPaymentMethods = async (data: ReorderPaymentMethodsPayload) =>
+  (
+    await request.post<{ data: ReorderPaymentMethodsReply }>(
+      `${base}/methods/order`,
+      data,
+      quiet
+    )
+  ).data.data;
 
 export const saveRechargePackage = async (data: SaveRechargePackageInput) =>
   (await request.post<{ data: RechargePackage }>(`${base}/package/submit`, data, quiet)).data.data;

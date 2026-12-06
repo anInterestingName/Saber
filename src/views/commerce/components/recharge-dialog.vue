@@ -204,10 +204,7 @@
           <section class="balance-hero">
             <div class="balance-hero__top">
               <span class="balance-hero__label">{{ t('commerce.recharge.currentBalance') }}</span>
-              <span
-                v-if="basePointsPerYuan && basePointsPerYuan !== '100'"
-                class="balance-hero__rate saber-mono"
-              >
+              <span v-if="basePointsPerYuan" class="balance-hero__rate saber-mono">
                 {{
                   t('commerce.recharge.baseRateLabel', {
                     rate: basePointsPerYuan,

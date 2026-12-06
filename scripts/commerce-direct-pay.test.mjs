@@ -71,10 +71,14 @@ const evaluate = (source, modules = {}) => {
   return exports;
 };
 
+const money = evaluate(read('src/views/commerce/money.ts'));
 const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePresentation.ts'), {
   dayjs: () => ({ isValid: () => true, format: () => '2026-12-06 10:00:00' }),
+  './money': money,
 });
-const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'), {
+  './money': money,
+});
 
 test('formatBalanceMoney 与 formatSignedBalanceMoney 使用纯 BigInt 精确格式化（0 / 1 分 / 负数 / 超大整数）', () => {
   assert.equal(selfServicePresentation.formatBalanceMoney('0'), '¥0.00');
@@ -287,5 +291,50 @@ test('directPurchaseStateMeta 覆盖 5 态标签、兜底原因、取消与原�
       instruction: { kind: 'REDIRECT', value: 'https://pay.example.com/cashier?id=1' },
     }),
     'https://pay.example.com/cashier?id=1'
+  );
+});
+
+test('WO-01 契约与默认方式解析：AdminRechargeQuery 携带 direct_purchase_state 且余额未知不阻断 BALANCE 默认推荐', () => {
+  const paymentApiSrc = read('src/api/commerce/payment.ts');
+  assert.match(paymentApiSrc, /direct_purchase_state\?:\s*DirectPurchaseState\s*\|\s*''/);
+
+  const policyBalanceDefault = selfServicePresentation.resolveCheckoutPaymentPolicy({
+    enabled: true,
+    methods: ['WECHAT'],
+    min_amount_fen: '1',
+    max_amount_fen: '100000',
+    points_per_yuan: '100',
+    balance_pay_enabled: true,
+    combo_pay_enabled: true,
+    default_method: 'BALANCE',
+    ordered_methods: [
+      { method: 'BALANCE', enabled: true, sort: 0 },
+      { method: 'WECHAT', enabled: true, sort: 1 },
+    ],
+  });
+  // 余额未知时若后端默认推荐 BALANCE，调用方传 balanceCoversAll=true 应选 BALANCE；若 BALANCE 被关闭则退回 WECHAT
+  assert.equal(
+    selfServicePresentation.resolveDefaultCheckoutMethod(policyBalanceDefault, true),
+    'BALANCE'
+  );
+
+  const policyBalanceDisabled = selfServicePresentation.resolveCheckoutPaymentPolicy({
+    enabled: true,
+    methods: ['WECHAT'],
+    min_amount_fen: '1',
+    max_amount_fen: '100000',
+    points_per_yuan: '100',
+    balance_pay_enabled: false,
+    combo_pay_enabled: false,
+    default_method: 'BALANCE',
+    ordered_methods: [
+      { method: 'BALANCE', enabled: false, sort: 0 },
+      { method: 'WECHAT', enabled: true, sort: 1 },
+    ],
+  });
+  assert.equal(policyBalanceDisabled.balancePayEnabled, false);
+  assert.equal(
+    selfServicePresentation.resolveDefaultCheckoutMethod(policyBalanceDisabled, true),
+    'WECHAT'
   );
 });

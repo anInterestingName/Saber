@@ -6,6 +6,9 @@
     :show-breadcrumb="false"
   >
     <template v-if="canView" #actions>
+      <el-button :icon="Search" @click="openLookupDialog">
+        {{ t('commerce.inventory.lookupToolbarBtn') }}
+      </el-button>
       <el-button v-if="canImport" :type="uncertain ? 'warning' : 'primary'" @click="openImport">
         {{ uncertain ? t('commerce.inventory.resumeImport') : t('commerce.inventory.importCards') }}
       </el-button>
@@ -20,9 +23,9 @@
 
     <template v-if="canView" #tabs>
       <el-tabs v-model="tab">
+        <el-tab-pane name="skus" :label="t('commerce.inventory.skusTab')" />
         <el-tab-pane name="cards" :label="t('commerce.inventory.cardsTab')" />
         <el-tab-pane name="batches" :label="t('commerce.inventory.batchesTab')" />
-        <el-tab-pane name="skus" :label="t('commerce.inventory.skusTab')" />
       </el-tabs>
     </template>
 
@@ -206,59 +209,16 @@
             <status-tabs
               :model-value="String(filters.status)"
               :items="cardStatusTabItems"
-              :disabled="cardLoading || lookupActive"
+              :disabled="cardLoading"
               @update:model-value="handleStatusTabChange"
             />
           </div>
 
-          <section class="lookup-panel">
-            <div class="lookup-panel__head">
-              <span class="lookup-panel__title">{{ t('commerce.inventory.lookupSectionTitle') }}</span>
-              <span class="lookup-panel__hint">{{ t('commerce.inventory.lookupSecurityHint') }}</span>
-            </div>
-            <div class="lookup-panel__controls">
-              <el-input
-                v-model="lookupText"
-                class="lookup-panel__input"
-                autocomplete="off"
-                spellcheck="false"
-                clearable
-                :placeholder="t('commerce.inventory.lookupPlaceholder')"
-                @keyup.enter="runLookup"
-                @clear="clearLookup"
-              />
-              <el-button
-                type="primary"
-                plain
-                :icon="Search"
-                :loading="lookupLoading"
-                @click="runLookup"
-              >
-                {{ t('commerce.inventory.lookupAction') }}
-              </el-button>
-              <el-button v-if="lookupActive || lookupText" @click="clearLookup">
-                {{ t('commerce.inventory.lookupClear') }}
-              </el-button>
-            </div>
-            <el-alert
-              v-if="lookupActive"
-              :type="lookupResults.length > 0 ? 'success' : 'info'"
-              :title="
-                lookupResults.length > 0
-                  ? t('commerce.inventory.lookupMatchBadge', { count: lookupResults.length })
-                  : t('commerce.inventory.lookupEmptyResult')
-              "
-              :closable="false"
-              show-icon
-            />
-          </section>
-
           <el-table
             ref="cardTableRef"
-            v-loading="cardLoading || lookupLoading"
-            :data="displayedCards"
+            v-loading="cardLoading"
+            :data="cards"
             row-key="id"
-            :row-class-name="cardRowClassName"
             @selection-change="handleCardSelectionChange"
           >
             <el-table-column
@@ -378,13 +338,7 @@
             </el-table-column>
 
             <template #empty>
-              <el-empty
-                :description="
-                  lookupActive
-                    ? t('commerce.inventory.lookupEmptyResult')
-                    : t('commerce.inventory.emptyCards')
-                "
-              />
+              <el-empty :description="t('commerce.inventory.emptyCards')" />
             </template>
           </el-table>
         </template>
@@ -578,7 +532,7 @@
           </el-table>
         </template>
 
-        <template v-if="tab !== 'skus' && !(tab === 'cards' && lookupActive)" #footer>
+        <template v-if="tab !== 'skus'" #footer>
           <list-pagination
             v-if="tab === 'cards'"
             v-model:current-page="cardPage.currentPage"
@@ -605,6 +559,192 @@
       @imported="handleImported"
     />
 
+    <app-dialog
+      v-model="lookupDialogVisible"
+      size="md"
+      :title="t('commerce.inventory.lookupDialogTitle')"
+      :subtitle="t('commerce.inventory.lookupSecurityHint')"
+      destroy-on-close
+      @close="handleLookupDialogClose"
+    >
+      <div class="lookup-dialog">
+        <div class="lookup-dialog__controls">
+          <el-input
+            v-model="lookupText"
+            class="lookup-dialog__input"
+            autocomplete="off"
+            spellcheck="false"
+            clearable
+            :placeholder="t('commerce.inventory.lookupPlaceholder')"
+            @keyup.enter="runLookup"
+            @clear="clearLookup"
+          />
+          <el-button
+            type="primary"
+            :icon="Search"
+            :loading="lookupLoading"
+            @click="runLookup"
+          >
+            {{ t('commerce.inventory.lookupAction') }}
+          </el-button>
+          <el-button v-if="lookupActive || lookupText" @click="clearLookup">
+            {{ t('commerce.inventory.lookupClear') }}
+          </el-button>
+        </div>
+
+        <el-alert
+          v-if="lookupActive"
+          :type="lookupResults.length > 0 ? 'success' : 'info'"
+          :title="
+            lookupResults.length > 0
+              ? t('commerce.inventory.lookupMatchBadge', { count: lookupResults.length })
+              : t('commerce.inventory.lookupEmptyResult')
+          "
+          :closable="false"
+          show-icon
+        />
+
+        <el-table
+          v-if="lookupActive && lookupResults.length > 0"
+          v-loading="lookupLoading"
+          :data="lookupResults"
+          row-key="id"
+        >
+          <el-table-column :label="t('commerce.inventory.cardId')" min-width="155">
+            <template #default="{ row }">
+              <copy-chip :value="row.id" size="small" truncate />
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('commerce.inventory.colProduct')" min-width="180">
+            <template #default="{ row }">
+              <div v-if="row.product_name || row.sku_name" class="inventory-entity-cell">
+                <span class="inventory-entity-cell__primary">{{ row.product_name || '—' }}</span>
+                <div class="inventory-entity-cell__sub">
+                  <el-button
+                    link
+                    type="primary"
+                    size="small"
+                    @click="jumpToSkuFromLookup(row as CardSummary)"
+                  >
+                    {{ row.sku_name || shortenSnowflakeId(row.sku_id) }}
+                  </el-button>
+                  <span v-if="row.sku_code" class="inventory-code-chip saber-mono">
+                    {{ row.sku_code }}
+                  </span>
+                </div>
+              </div>
+              <el-button
+                v-else
+                link
+                type="primary"
+                size="small"
+                class="saber-mono"
+                @click="jumpToSkuFromLookup(row as CardSummary)"
+              >
+                {{ row.sku_id }}
+              </el-button>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('commerce.inventory.filterBatch')" min-width="155">
+            <template #default="{ row }">
+              <div class="inventory-entity-cell">
+                <el-button
+                  v-if="row.batch_source_name"
+                  link
+                  type="primary"
+                  size="small"
+                  class="inventory-batch-link"
+                  @click="jumpToBatchFromLookup(row as CardSummary)"
+                >
+                  {{ row.batch_source_name }}
+                </el-button>
+                <el-button
+                  v-else
+                  link
+                  type="primary"
+                  size="small"
+                  class="inventory-batch-link saber-mono"
+                  @click="jumpToBatchFromLookup(row as CardSummary)"
+                >
+                  {{ shortenSnowflakeId(row.batch_id) }}
+                </el-button>
+                <copy-chip :value="row.batch_id" size="small" truncate />
+              </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('commerce.inventory.cardCode')" min-width="88">
+            <template #default>
+              <span class="saber-mono">******</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('common.status')" min-width="95">
+            <template #default="{ row }">
+              <status-tag
+                :type="stateTones[row.status] ?? 'info'"
+                :label="states[row.status] || String(row.status)"
+              />
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('commerce.inventory.colOrderNo')" min-width="165">
+            <template #default="{ row }">
+              <div v-if="row.order_no" class="inventory-order-cell">
+                <el-button
+                  v-if="row.order_id && canViewOrder"
+                  link
+                  type="primary"
+                  class="saber-mono"
+                  @click="openOrderDrawer(row.order_id)"
+                >
+                  {{ row.order_no }}
+                </el-button>
+                <copy-chip v-else :value="row.order_no" size="small" />
+              </div>
+              <span v-else class="inventory-muted">—</span>
+            </template>
+          </el-table-column>
+
+          <el-table-column :label="t('commerce.inventory.colCreateTime')" min-width="165">
+            <template #default="{ row }">
+              <div class="inventory-time-cell">
+                <span class="saber-mono inventory-time">{{ formatDateTime(row.create_time) }}</span>
+                <span v-if="row.sold_time" class="saber-mono inventory-time">
+                  {{ t('commerce.inventory.colSoldTime') }}: {{ formatDateTime(row.sold_time) }}
+                </span>
+              </div>
+            </template>
+          </el-table-column>
+
+          <el-table-column
+            v-if="canEdit || canViewOrder"
+            :label="t('common.actions')"
+            width="135"
+            fixed="right"
+            align="center"
+          >
+            <template #default="{ row }">
+              <row-actions
+                :show-edit="false"
+                :show-delete="false"
+                :max-inline="1"
+                :disabled="busy"
+                :actions="cardRowActions(row as CardSummary)"
+                @action="key => handleCardRowAction(key, row as CardSummary)"
+              />
+            </template>
+          </el-table-column>
+        </el-table>
+      </div>
+
+      <template #footer="{ close }">
+        <el-button @click="close">{{ t('common.close') }}</el-button>
+      </template>
+    </app-dialog>
+
     <inventory-transfer-dialog
       v-model="transferVisible"
       :card-ids="transferCardIds"
@@ -626,9 +766,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
+import {
+  useRoute,
+  useRouter,
+  type LocationQuery,
+  type LocationQueryValue,
+} from 'vue-router';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import { ElMessage, type TableInstance, type TagProps } from 'element-plus';
 import {
@@ -646,6 +791,7 @@ import {
   type InventorySkuOption,
   type InventorySkuOptionsResult,
 } from '@/api/commerce/inventory';
+import AppDialog from '@/components/app-dialog/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
@@ -701,7 +847,7 @@ const initialQuery = () => ({
 const filters = ref(initialQuery());
 const dates = ref<[Date, Date] | null>(null);
 const onlyAlertSkus = ref(false);
-const tab = ref<InventoryTab>('cards');
+const tab = ref<InventoryTab>('skus');
 
 const statusCounts = ref<CardStatusCounts>();
 const skuOptionsResult = ref<InventorySkuOptionsResult | null>(null);
@@ -839,7 +985,7 @@ const {
 });
 
 const activeLoading = computed(() => {
-  if (tab.value === 'cards') return cardLoading.value || lookupLoading.value;
+  if (tab.value === 'cards') return cardLoading.value;
   if (tab.value === 'batches') return batchLoading.value;
   return skuOptionsLoading.value;
 });
@@ -953,7 +1099,7 @@ const skuAvailableTone = (row: InventorySkuOption): TagProps['type'] => {
 const syncRouteQuery = () => {
   if (!router || typeof router.replace !== 'function') return;
   const nextQuery: Record<string, string> = {};
-  if (tab.value !== 'cards') nextQuery.tab = tab.value;
+  if (tab.value !== 'skus') nextQuery.tab = tab.value;
   if (filters.value.product_id) nextQuery.product_id = filters.value.product_id;
   if (filters.value.sku_id) nextQuery.sku_id = filters.value.sku_id;
   if (filters.value.batch_id) nextQuery.batch_id = filters.value.batch_id;
@@ -992,17 +1138,13 @@ const handleCardSelectionChange = (rows: CardSummary[]) => {
   handleSelectionChange(unsold);
 };
 
-// 盲索引反查状态（严禁写入 URL 或持久化）
+// 盲索引反查弹窗状态（严禁写入 URL 或持久化）
+const lookupDialogVisible = ref(false);
 const lookupText = ref('');
 const lookupLoading = ref(false);
 const lookupActive = ref(false);
 const lookupResults = ref<CardSummary[]>([]);
 let lookupSeq = 0;
-
-const displayedCards = computed(() => (lookupActive.value ? lookupResults.value : cards.value));
-
-const cardRowClassName = ({ row }: { row: CardSummary }) =>
-  lookupActive.value && row.id ? 'inventory-row-lookup-hit' : '';
 
 const runLookup = async () => {
   if (!canView.value || lookupLoading.value) return;
@@ -1039,6 +1181,52 @@ const clearLookup = () => {
   clearCardSelection();
 };
 
+const openLookupDialog = () => {
+  if (!canView.value) return;
+  clearLookup();
+  lookupDialogVisible.value = true;
+};
+
+const handleLookupDialogClose = () => {
+  clearLookup();
+};
+
+const jumpToSkuFromLookup = (card: CardSummary) => {
+  lookupDialogVisible.value = false;
+  filters.value = {
+    product_id: card.product_id || filters.value.product_id,
+    sku_id: card.sku_id,
+    batch_id: '',
+    status: 0,
+    order_no: '',
+  };
+  dates.value = null;
+  void loadBatchOptions();
+  if (tab.value === 'cards') {
+    void search();
+  } else {
+    tab.value = 'cards';
+  }
+};
+
+const jumpToBatchFromLookup = (card: CardSummary) => {
+  lookupDialogVisible.value = false;
+  filters.value = {
+    product_id: card.product_id || filters.value.product_id,
+    sku_id: card.sku_id,
+    batch_id: card.batch_id,
+    status: 0,
+    order_no: '',
+  };
+  dates.value = null;
+  void loadBatchOptions();
+  if (tab.value === 'cards') {
+    void search();
+  } else {
+    tab.value = 'cards';
+  }
+};
+
 const buildCardSearchParams = () => ({
   ...filters.value,
   from_time: dates.value?.[0]?.toISOString() ?? '',
@@ -1058,8 +1246,6 @@ const search = () => {
   }
   clearCardSelection();
   if (tab.value === 'cards') {
-    lookupActive.value = false;
-    lookupResults.value = [];
     syncRouteQuery();
     return searchCards(buildCardSearchParams());
   }
@@ -1075,7 +1261,6 @@ const reset = () => {
   filters.value = initialQuery();
   dates.value = null;
   onlyAlertSkus.value = false;
-  clearLookup();
   void loadBatchOptions();
   return search();
 };
@@ -1149,7 +1334,6 @@ const showBatch = (batch: BatchSummary) => {
 const refreshActiveTab = () => {
   if (!canView.value) return;
   if (tab.value === 'cards') {
-    if (lookupActive.value) return runLookup();
     return Promise.all([refreshCards(), loadSkuOptions()]);
   }
   if (tab.value === 'batches') {
@@ -1165,7 +1349,7 @@ watch(tab, () => {
 
 const refreshAllViews = async () => {
   await Promise.all([refreshCards(), refreshBatches(), loadSkuOptions(), loadBatchOptions()]);
-  if (lookupActive.value && lookupText.value.trim()) {
+  if (lookupDialogVisible.value && lookupActive.value && lookupText.value.trim()) {
     await runLookup();
   }
 };
@@ -1460,9 +1644,123 @@ const openImport = () => {
 const handleImported = () =>
   Promise.all([refreshCards(), refreshBatches(), loadSkuOptions(), loadBatchOptions()]);
 
+let mountedReady = false;
+let routeActionSeq = 0;
+
+const readQueryStr = (val: LocationQueryValue | LocationQueryValue[] | undefined) => {
+  if (typeof val === 'string') return val.trim();
+  if (Array.isArray(val) && typeof val[0] === 'string') return val[0].trim();
+  return '';
+};
+
+const clearRouteActionQuery = () => {
+  if (!router || typeof router.replace !== 'function' || !route?.query) return;
+  if (!readQueryStr(route.query.action)) return;
+  const nextQuery = { ...route.query };
+  delete nextQuery.action;
+  void router.replace({ query: nextQuery });
+};
+
+const resolveAlertSkuIdForProduct = (productId: string): string => {
+  const candidates = skuOptions.value.filter(item => item.product_id === productId);
+  if (candidates.length === 0) return '';
+  const outOfStock = candidates.find(
+    item => item.stock_status === 'OUT_OF_STOCK' || (item.available_count || 0) <= 0
+  );
+  if (outOfStock) return outOfStock.sku_id;
+  const lowStock = candidates.find(
+    item => item.stock_status === 'LOW' || (item.available_count || 0) <= lowStockThreshold.value
+  );
+  if (lowStock) return lowStock.sku_id;
+  return candidates.find(item => item.sku_status === 1)?.sku_id || candidates[0].sku_id;
+};
+
+const applyRouteQuery = async (query: LocationQuery | undefined, isInitial: boolean) => {
+  const rawTab = readQueryStr(query?.tab);
+  const rawProductId = readQueryStr(query?.productId) || readQueryStr(query?.product_id);
+  const rawSkuId = readQueryStr(query?.skuId) || readQueryStr(query?.sku_id);
+  const rawBatchId = readQueryStr(query?.batchId) || readQueryStr(query?.batch_id);
+  const rawAction = readQueryStr(query?.action);
+
+  const explicitTab: InventoryTab | '' =
+    rawTab === 'cards' || rawTab === 'batches' || rawTab === 'skus' ? rawTab : '';
+  const nextProductId = rawProductId && positiveInt64(rawProductId) ? rawProductId : '';
+  const nextSkuId = rawSkuId && positiveInt64(rawSkuId) ? rawSkuId : '';
+  const nextBatchId = rawBatchId && positiveInt64(rawBatchId) ? rawBatchId : '';
+  const wantsImport = rawAction === 'import';
+  const nextTab: InventoryTab | '' =
+    explicitTab || (nextSkuId || nextBatchId ? 'cards' : '');
+
+  const filterChanged =
+    (nextTab && nextTab !== tab.value) ||
+    (nextProductId && nextProductId !== filters.value.product_id) ||
+    (nextSkuId && nextSkuId !== filters.value.sku_id) ||
+    (nextBatchId && nextBatchId !== filters.value.batch_id);
+
+  if (!isInitial && !filterChanged && !wantsImport) return;
+
+  if (nextProductId) {
+    if (filters.value.product_id !== nextProductId) {
+      filters.value.sku_id = '';
+      filters.value.batch_id = '';
+    }
+    filters.value.product_id = nextProductId;
+  }
+  if (nextSkuId) {
+    filters.value.sku_id = nextSkuId;
+  }
+  if (nextBatchId) {
+    filters.value.batch_id = nextBatchId;
+  }
+  if (nextTab) tab.value = nextTab;
+
+  let skuOptionsTask: Promise<void> = Promise.resolve();
+  if (canView.value && (isInitial || filterChanged || wantsImport)) {
+    if (tab.value !== 'skus' || (wantsImport && !filters.value.sku_id && Boolean(filters.value.product_id))) {
+      skuOptionsTask = loadSkuOptions();
+    }
+    void loadBatchOptions();
+    if (!wantsImport) {
+      void search();
+    }
+  }
+
+  if (wantsImport) {
+    const seq = ++routeActionSeq;
+    clearRouteActionQuery();
+    if (!canImport.value) {
+      if (canView.value) void search();
+      return;
+    }
+    if (!filters.value.sku_id && filters.value.product_id) {
+      await skuOptionsTask;
+      if (seq !== routeActionSeq) return;
+      const pickedSkuId = resolveAlertSkuIdForProduct(filters.value.product_id);
+      if (pickedSkuId) {
+        filters.value.sku_id = pickedSkuId;
+      }
+    }
+    if (canView.value) {
+      void search();
+    }
+    await nextTick();
+    if (seq !== routeActionSeq) return;
+    importDialogRef.value?.openGlobal(filters.value.sku_id);
+  }
+};
+
+watch(
+  () => route?.query,
+  nextQuery => {
+    if (!mountedReady) return;
+    void applyRouteQuery(nextQuery, false);
+  }
+);
+
 watch(
   () => [user.tenantId, user.userInfo?.userId],
   () => {
+    lookupDialogVisible.value = false;
     clearLookup();
     clearCardSelection();
     orderDrawerVisible.value = false;
@@ -1483,33 +1781,8 @@ watch(
 );
 
 onMounted(() => {
-  const query = route?.query;
-  const readStr = (val: unknown) => (typeof val === 'string' ? val.trim() : '');
-  const rawSkuId = readStr(query?.sku_id);
-  const rawProductId = readStr(query?.product_id);
-  const rawBatchId = readStr(query?.batch_id);
-  const rawTab = readStr(query?.tab);
-
-  if (rawTab === 'cards' || rawTab === 'batches' || rawTab === 'skus') {
-    tab.value = rawTab;
-  }
-  if (rawProductId && positiveInt64(rawProductId)) {
-    filters.value.product_id = rawProductId;
-  }
-  if (rawSkuId && positiveInt64(rawSkuId)) {
-    filters.value.sku_id = rawSkuId;
-  }
-  if (rawBatchId && positiveInt64(rawBatchId)) {
-    filters.value.batch_id = rawBatchId;
-  }
-
-  if (canView.value) {
-    if (tab.value !== 'skus') {
-      void loadSkuOptions();
-    }
-    void loadBatchOptions();
-    void search();
-  }
+  mountedReady = true;
+  void applyRouteQuery(route?.query, true);
 });
 
 onUnmounted(() => {
@@ -1547,44 +1820,20 @@ onUnmounted(() => {
   margin-bottom: var(--saber-space-3);
 }
 
-.lookup-panel {
+.lookup-dialog {
   display: grid;
-  gap: var(--saber-space-2);
-  margin-bottom: var(--saber-space-4);
-  padding: var(--saber-space-3) var(--saber-space-4);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
+  gap: var(--saber-space-3);
 }
 
-.lookup-panel__head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-}
-
-.lookup-panel__title {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-}
-
-.lookup-panel__hint {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
-}
-
-.lookup-panel__controls {
+.lookup-dialog__controls {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
 }
 
-.lookup-panel__input {
-  flex: 1 1 320px;
+.lookup-dialog__input {
+  flex: 1 1 280px;
   min-width: 0;
 }
 

@@ -51,7 +51,9 @@
         :description="
           t('commerce.directPay.list.fallbackAlert', {
             reason: directPurchaseFallbackReasonText(focusedCheckout.intent.fallback_reason),
-            amount: formatBalanceMoney(focusedCheckout.intent.cash_points),
+            amount: formatBalanceMoney(
+              focusedCheckout.intent.cash_amount_fen || focusedCheckout.intent.cash_points
+            ),
           })
         "
       />
@@ -112,7 +114,7 @@
         </el-button>
         <template v-if="focusedCheckout.intent.intent_state === 'FALLBACK_CREDITED'">
           <el-button v-if="canViewShop" type="primary" size="small" @click="goTo('/commerce/shop')">
-            {{ t('commerce.directPay.list.goToShop') }}
+            {{ t('commerce.directPay.list.shopAgain') }}
           </el-button>
           <el-button
             v-if="canCancelIntentRefund(focusedCheckout.intent)"
@@ -245,7 +247,7 @@
                 {{
                   t('commerce.directPay.list.fallbackAlert', {
                     reason: directPurchaseFallbackReasonText(row.fallback_reason),
-                    amount: formatBalanceMoney(row.cash_points),
+                    amount: formatBalanceMoney(row.cash_amount_fen || row.cash_points),
                   })
                 }}
               </p>
@@ -294,7 +296,7 @@
               :show-edit="false"
               :show-delete="false"
               :max-inline="2"
-              :actions="rowActions(row as DirectPurchase)"
+              :actions="buildRowActions(row as DirectPurchase)"
               @action="key => handleRowAction(key, row as DirectPurchase)"
             />
           </template>
@@ -354,7 +356,7 @@
             {{
               t('commerce.directPay.list.fallbackAlert', {
                 reason: directPurchaseFallbackReasonText(row.fallback_reason),
-                amount: formatBalanceMoney(row.cash_points),
+                amount: formatBalanceMoney(row.cash_amount_fen || row.cash_points),
               })
             }}
           </p>
@@ -373,7 +375,7 @@
             </div>
             <div class="direct-mobile-card__actions">
               <el-button
-                v-for="(action, actionIndex) in rowActions(row)"
+                v-for="(action, actionIndex) in buildRowActions(row)"
                 :key="action.key"
                 :type="action.danger ? 'danger' : actionIndex === 0 ? 'primary' : 'default'"
                 :plain="actionIndex !== 0 || Boolean(action.danger)"
@@ -467,7 +469,7 @@
           type="primary"
           @click="goTo('/commerce/shop')"
         >
-          {{ t('commerce.directPay.list.goToShop') }}
+          {{ t('commerce.directPay.list.shopAgain') }}
         </el-button>
         <el-button
           v-if="canRequestDirectPurchaseRefund(cashierCheckout.intent)"
@@ -1180,7 +1182,7 @@ const copyId = async (id: string) => {
   }
 };
 
-const rowActions = (row: DirectPurchase): RowActionItem[] => {
+const buildRowActions = (row: DirectPurchase): RowActionItem[] => {
   const actions: RowActionItem[] = [];
   if (row.intent_state === 'UNPAID') {
     if (!isIntentExpired(row)) {
@@ -1213,7 +1215,7 @@ const rowActions = (row: DirectPurchase): RowActionItem[] => {
     if (canViewShop.value) {
       actions.push({
         key: 'go-shop',
-        label: t('commerce.directPay.list.goToShop'),
+        label: t('commerce.directPay.list.shopAgain'),
       });
     }
     if (canCancelIntentRefund(row)) {

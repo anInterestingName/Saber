@@ -3,9 +3,6 @@
     <div v-if="!editing" class="inline-price__display">
       <span class="inline-price__value saber-mono">
         {{ displayPrice }}
-        <small v-if="hasValidPrice" class="inline-price__unit">
-          {{ t('commerce.common.pointsUnit') }}
-        </small>
       </span>
       <el-button
         v-if="editable"
@@ -25,15 +22,17 @@
         <el-input
           ref="inputRef"
           v-model.trim="draft"
-          class="inline-price__input"
+          class="inline-price__input saber-mono"
           :size="size"
-          maxlength="19"
-          inputmode="numeric"
+          maxlength="14"
+          inputmode="decimal"
           :disabled="saving"
           :aria-label="t('commerce.product.pointsPrice')"
           @keyup.enter.stop.prevent="confirmEdit"
           @keyup.esc.stop.prevent="cancelEdit"
-        />
+        >
+          <template #prefix>¥</template>
+        </el-input>
         <el-button
           type="primary"
           size="small"
@@ -80,7 +79,7 @@ import { useI18n } from 'vue-i18n';
 import type { InputInstance } from 'element-plus';
 import { Check, Close, Edit } from '@element-plus/icons-vue';
 import { positiveInt64 } from '../adminInput';
-import { formatPoints } from '../selfServicePresentation';
+import { fenToYuanInput, formatBalanceMoney, yuanTextToFen } from '../money';
 
 const props = withDefaults(
   defineProps<{
@@ -116,16 +115,24 @@ const draft = ref('');
 const validationError = ref('');
 const inputRef = ref<InputInstance>();
 
+const MAX_INT64 = 9223372036854775807n;
+
 const normalizedPrice = computed(() => (props.pointsPrice ?? '').trim());
 const hasValidPrice = computed(() => positiveInt64(normalizedPrice.value));
 const displayPrice = computed(() =>
-  hasValidPrice.value ? formatPoints(normalizedPrice.value) : '—'
+  hasValidPrice.value ? formatBalanceMoney(normalizedPrice.value) : '—'
 );
+
+const parseYuanDraft = (raw: string): string | null => {
+  const fen = yuanTextToFen(raw);
+  if (!fen) return null;
+  return BigInt(fen) <= MAX_INT64 ? fen : null;
+};
 
 // 进入原地改价状态并聚焦输入框
 const startEdit = async () => {
   if (!props.editable || props.disabled || props.saving) return;
-  draft.value = normalizedPrice.value;
+  draft.value = hasValidPrice.value ? fenToYuanInput(normalizedPrice.value) : '';
   validationError.value = '';
   editing.value = true;
   await nextTick();
@@ -140,18 +147,18 @@ const cancelEdit = () => {
 
 const confirmEdit = () => {
   if (props.saving || props.disabled) return;
-  const trimmed = draft.value.trim();
-  if (!positiveInt64(trimmed)) {
-    validationError.value = t('commerce.common.validPositiveInt');
+  const fen = parseYuanDraft(draft.value);
+  if (!fen) {
+    validationError.value = t('commerce.payment.customPolicy.invalidYuanAmount');
     return;
   }
   validationError.value = '';
   // 未发生价格变更且无并发冲突时直接收起编辑态
-  if (!props.conflict && trimmed === normalizedPrice.value) {
+  if (!props.conflict && fen === normalizedPrice.value) {
     editing.value = false;
     return;
   }
-  emit('save', trimmed);
+  emit('save', fen);
 };
 
 // 仅在父组件保存成功递增 saveSeq 时自动收起，失败或冲突均保留用户输入
@@ -168,7 +175,7 @@ watch(
   () => props.reloadSeq,
   () => {
     if (!editing.value) return;
-    draft.value = normalizedPrice.value;
+    draft.value = hasValidPrice.value ? fenToYuanInput(normalizedPrice.value) : '';
     validationError.value = '';
   }
 );
@@ -204,13 +211,6 @@ watch(
   color: var(--saber-text-primary);
   font-weight: 600;
   line-height: var(--saber-line-height-tight);
-}
-
-.inline-price__unit {
-  margin-left: var(--saber-space-1);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 400;
 }
 
 .inline-price__editor {

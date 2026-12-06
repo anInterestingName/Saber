@@ -35,7 +35,7 @@
           {{ t('commerce.recharge.copyOrderId') }}
         </el-button>
         <el-button type="primary" size="small" :disabled="submitting" @click="emit('reset')">
-          {{ t('commerce.recharge.newOrder') }}
+          {{ t('commerce.directPay.checkout.shopMore') }}
         </el-button>
       </div>
     </section>
@@ -62,7 +62,7 @@
           {{ t('commerce.directPay.checkout.viewDirectRecords') }}
         </el-button>
         <el-button size="small" :disabled="submitting" @click="emit('reset')">
-          {{ t('commerce.recharge.newOrder') }}
+          {{ t('commerce.directPay.checkout.chooseAgain') }}
         </el-button>
       </div>
     </section>
@@ -100,14 +100,16 @@
 
     <el-alert
       v-else-if="directIntent.intent_state === 'CLOSED'"
-      :title="isExpired ? t('commerce.recharge.expired') : t('commerce.directPay.state.CLOSED')"
+      :title="
+        isExpired ? t('commerce.directPay.checkout.expired') : t('commerce.directPay.state.CLOSED')
+      "
       type="warning"
       show-icon
       :closable="false"
     >
       <template #default>
         <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
-          {{ t('commerce.recharge.newOrder') }}
+          {{ t('commerce.directPay.checkout.chooseAgain') }}
         </el-button>
       </template>
     </el-alert>
@@ -238,14 +240,14 @@
     />
     <el-alert
       v-else-if="isExpired"
-      :title="t('commerce.recharge.expired')"
+      :title="t('commerce.directPay.checkout.expired')"
       type="warning"
       show-icon
       :closable="false"
     >
       <template #default>
         <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
-          {{ t('commerce.recharge.newOrder') }}
+          {{ t('commerce.directPay.checkout.chooseAgain') }}
         </el-button>
       </template>
     </el-alert>

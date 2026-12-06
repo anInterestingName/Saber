@@ -4,6 +4,10 @@ import type { StatusTabItem, StatusTone } from '@/types/primitives';
 import type { EntrySource } from '@/api/commerce/asset';
 import type { FulfillmentStatus } from '@/api/commerce/fulfillment';
 import type {
+  CheckoutMethodOption,
+  CheckoutPaymentMethod,
+  DefaultCheckoutMethod,
+  DirectPayOptions,
   DirectPurchase,
   DirectPurchaseState,
   PaymentMethod,
@@ -22,6 +26,23 @@ import type {
   VpnPurchasePreview,
 } from '@/api/commerce/selfService';
 import { t } from '@/lang';
+import {
+  fenToYuanInput,
+  formatBalanceMoney,
+  formatSignedBalanceMoney,
+  nonNegativeYuanTextToFen,
+  parseBigIntSafe,
+  yuanTextToFen,
+} from './money';
+
+export {
+  fenToYuanInput,
+  formatBalanceMoney,
+  formatSignedBalanceMoney,
+  nonNegativeYuanTextToFen,
+  parseBigIntSafe,
+  yuanTextToFen,
+};
 
 export interface ShopShelfItem {
   key: string;
@@ -112,7 +133,7 @@ export const buildShopActiveFilterChips = (params: {
 /**
  * 在当前页内对平铺货架项执行纯 BigInt 稳定次序衔接：
  * - default：可用/可兑项优先，售罄或不可兑项沉底，同组维持原顺序；
- * - price_asc / price_desc：按 BigInt 积分单价升降序，异常或空价排后，同价维持原顺序。
+ * - price_asc / price_desc：按 BigInt 整数分单价升降序，异常或空价排后，同价维持原顺序。
  */
 export const sortShopShelfItems = (
   items: ShopShelfItem[],
@@ -548,6 +569,72 @@ export const toOrderStatusTabs = (counts?: OrderStatusCounts): StatusTabItem[] =
     dot: Boolean(tab.dotClass),
   }));
 
+export interface BuyerOrderStatusTabsOptions {
+  counts?: OrderStatusCounts;
+  unpaidDirectCount?: number;
+  canDirectPayView?: boolean;
+}
+
+/**
+ * 构建买家「我的订单」精简 5-Tab 视图（全部 / 待付款 / 处理中 / 已完成 / 未成功或异常）。
+ */
+export const toBuyerOrderStatusTabs = ({
+  counts,
+  unpaidDirectCount,
+  canDirectPayView = true,
+}: BuyerOrderStatusTabsOptions = {}): StatusTabItem[] => {
+  const inProgressCount = counts
+    ? (counts.dispatch_pending ?? 0) + (counts.processing ?? 0) + (counts.uncertain ?? 0)
+    : undefined;
+  const hasUnpaid = (unpaidDirectCount ?? 0) > 0;
+  const tabs: StatusTabItem[] = [
+    {
+      name: 'ALL',
+      label: t('commerce.orders.tabAll'),
+      count: counts?.all,
+      tone: 'info',
+      dot: false,
+    },
+  ];
+
+  if (canDirectPayView) {
+    tabs.push({
+      name: 'DIRECT',
+      label: t('commerce.orders.tabUnpaid'),
+      count: unpaidDirectCount,
+      tone: hasUnpaid ? 'warning' : 'info',
+      dot: hasUnpaid,
+      highlight: hasUnpaid,
+    });
+  }
+
+  tabs.push(
+    {
+      name: 'IN_PROGRESS',
+      label: t('commerce.orders.tabInProgress'),
+      count: inProgressCount,
+      tone: 'primary',
+      dot: true,
+    },
+    {
+      name: 'DELIVERED',
+      label: t('commerce.orders.tabCompleted'),
+      count: counts?.delivered,
+      tone: 'success',
+      dot: true,
+    },
+    {
+      name: 'NOT_DELIVERED',
+      label: t('commerce.orders.tabAbnormal'),
+      count: counts?.not_delivered,
+      tone: 'danger',
+      dot: true,
+    }
+  );
+
+  return tabs;
+};
+
 export const DELIVERY_TYPE_META: Record<string, StatusBadgeMeta> = {
   SERVICE: {
     get label() {
@@ -576,44 +663,6 @@ export const deliveryTypeMeta = (type?: string): StatusBadgeMeta => {
     : { label: type || '—', tagType: 'info' };
 };
 
-const INTEGER_PATTERN = /^-?\d+$/;
-
-const parseBigIntSafe = (raw?: string | number | bigint | null): bigint | null => {
-  if (raw === null || raw === undefined) return null;
-  if (typeof raw === 'bigint') return raw;
-  if (typeof raw === 'number') {
-    if (!Number.isSafeInteger(raw)) return null;
-    return BigInt(raw);
-  }
-  const text = raw.trim();
-  if (!INTEGER_PATTERN.test(text)) return null;
-  try {
-    return BigInt(text);
-  } catch {
-    return null;
-  }
-};
-
-/**
- * 纯 BigInt 整数余额→人民币格式化（1 余额单位 = ¥0.01 = 1 分，严禁浮点运算）。
- * 例：100 -> ¥1.00，1 -> ¥0.01，-5 -> -¥0.05。
- */
-export const formatBalanceMoney = (raw?: string | number | bigint | null): string => {
-  const val = parseBigIntSafe(raw);
-  if (val === null) return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '—';
-  const negative = val < 0n;
-  const abs = negative ? -val : val;
-  const yuan = abs / 100n;
-  const fen = abs % 100n;
-  return `${negative ? '-' : ''}¥${yuan.toString()}.${fen.toString().padStart(2, '0')}`;
-};
-
-export const formatSignedBalanceMoney = (raw?: string | number | bigint | null): string => {
-  const val = parseBigIntSafe(raw);
-  if (val === null) return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '—';
-  return val > 0n ? `+${formatBalanceMoney(val)}` : formatBalanceMoney(val);
-};
-
 export type MixedPayMode = 'BALANCE' | 'DIRECT_PAY' | 'MIXED';
 
 export interface MixedPayBreakdown {
@@ -621,6 +670,128 @@ export interface MixedPayBreakdown {
   cashFen: string;
   mode: MixedPayMode;
 }
+
+export interface ResolvedCheckoutPolicy {
+  balancePayEnabled: boolean;
+  comboPayEnabled: boolean;
+  defaultMethod: DefaultCheckoutMethod;
+  orderedMethods: CheckoutMethodOption[];
+  enabledDirectMethods: PaymentMethod[];
+}
+
+const isDefaultCheckoutMethod = (value?: string | null): value is DefaultCheckoutMethod =>
+  value === 'AUTO' || value === 'BALANCE' || value === 'WECHAT' || value === 'ALIPAY';
+
+const isCheckoutPaymentMethod = (value?: string | null): value is CheckoutPaymentMethod =>
+  value === 'BALANCE' || value === 'WECHAT' || value === 'ALIPAY';
+
+const isDirectPaymentMethod = (value?: string | null): value is PaymentMethod =>
+  value === 'WECHAT' || value === 'ALIPAY';
+
+/**
+ * 归一化统一支付平台下发的购买策略与启用方式列表，并向后兼容缺省字段。
+ */
+export const resolveCheckoutPaymentPolicy = (
+  options?: DirectPayOptions | null
+): ResolvedCheckoutPolicy => {
+  const rawOrdered = Array.isArray(options?.ordered_methods) ? options.ordered_methods : [];
+  const balanceOption = rawOrdered.find(item => item.method === 'BALANCE');
+  const balancePayEnabled =
+    typeof options?.balance_pay_enabled === 'boolean'
+      ? options.balance_pay_enabled
+      : balanceOption
+        ? Boolean(balanceOption.enabled)
+        : true;
+  const comboPayEnabled =
+    typeof options?.combo_pay_enabled === 'boolean' ? options.combo_pay_enabled : true;
+  const defaultMethod: DefaultCheckoutMethod = isDefaultCheckoutMethod(options?.default_method)
+    ? options.default_method
+    : 'AUTO';
+
+  const orderedMethods: CheckoutMethodOption[] = [];
+  const seen = new Set<CheckoutPaymentMethod>();
+
+  if (rawOrdered.length > 0) {
+    const sorted = rawOrdered
+      .map((item, index) => ({ item, index }))
+      .sort((left, right) => (left.item.sort ?? 0) - (right.item.sort ?? 0) || left.index - right.index);
+    for (const { item } of sorted) {
+      if (!isCheckoutPaymentMethod(item.method) || seen.has(item.method) || !item.enabled) continue;
+      if (item.method === 'BALANCE' && !balancePayEnabled) continue;
+      if (isDirectPaymentMethod(item.method) && options?.enabled === false) continue;
+      seen.add(item.method);
+      orderedMethods.push({
+        method: item.method,
+        sort: item.sort ?? orderedMethods.length,
+        enabled: true,
+      });
+    }
+  } else {
+    if (balancePayEnabled) {
+      seen.add('BALANCE');
+      orderedMethods.push({ method: 'BALANCE', sort: 0, enabled: true });
+    }
+    if (options?.enabled && Array.isArray(options.methods)) {
+      for (const method of options.methods) {
+        if (!isDirectPaymentMethod(method) || seen.has(method)) continue;
+        seen.add(method);
+        orderedMethods.push({ method, sort: orderedMethods.length, enabled: true });
+      }
+    }
+  }
+
+  const enabledDirectMethods = orderedMethods
+    .filter((item): item is CheckoutMethodOption & { method: PaymentMethod } =>
+      isDirectPaymentMethod(item.method)
+    )
+    .map(item => item.method);
+
+  return {
+    balancePayEnabled,
+    comboPayEnabled,
+    defaultMethod,
+    orderedMethods,
+    enabledDirectMethods,
+  };
+};
+
+/**
+ * 依据统一支付平台默认推荐策略与买家当前余额是否足额，解析弹窗默认选中的支付方式。
+ */
+export const resolveDefaultCheckoutMethod = (
+  policy: ResolvedCheckoutPolicy,
+  balanceCoversAll: boolean
+): CheckoutPaymentMethod | '' => {
+  const isSelectable = (method: CheckoutPaymentMethod): boolean => {
+    if (!policy.orderedMethods.some(item => item.method === method && item.enabled)) {
+      return false;
+    }
+    if (method === 'BALANCE') {
+      return policy.balancePayEnabled && balanceCoversAll;
+    }
+    return true;
+  };
+
+  if (policy.defaultMethod !== 'AUTO' && isSelectable(policy.defaultMethod)) {
+    return policy.defaultMethod;
+  }
+
+  if (isSelectable('BALANCE')) {
+    return 'BALANCE';
+  }
+
+  const firstSelectable = policy.orderedMethods.find(item => isSelectable(item.method));
+  if (firstSelectable) {
+    return firstSelectable.method;
+  }
+
+  // 无可用在线方式时保留 BALANCE 选中以便展示余额不足提示与充值入口
+  if (policy.balancePayEnabled && policy.orderedMethods.some(item => item.method === 'BALANCE')) {
+    return 'BALANCE';
+  }
+
+  return '';
+};
 
 /**
  * 计算余额、纯直付与「余额优先抵扣 + 现金补差」纯整数拆分结果。

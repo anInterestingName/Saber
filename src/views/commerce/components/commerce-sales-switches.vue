@@ -37,22 +37,11 @@
       </div>
 
       <div class="sales-ribbon__meta saber-mono">
-        <span v-if="cacheWindowSeconds > 0">
-          {{ t('commerce.settings.sales.cacheWindow', { seconds: cacheWindowSeconds }) }}
+        <span v-if="loaded && !loadError">
+          {{ t('commerce.settings.syncedLabel') }}
         </span>
-        <span v-if="cacheWindowSeconds > 0 && lastSyncAt" aria-hidden="true">·</span>
-        <span v-if="lastSyncAt">
-          {{
-            t('commerce.settings.sales.syncTimestamp', {
-              time: lastSyncAt,
-              mode: t(
-                lastSyncMode === 'authoritative'
-                  ? 'commerce.settings.sales.syncModeAuthoritative'
-                  : 'commerce.settings.sales.syncModeCached'
-              ),
-            })
-          }}
-        </span>
+        <span v-if="loaded && !loadError && lastSyncAt" aria-hidden="true">·</span>
+        <span v-if="lastSyncAt">{{ lastSyncAt }}</span>
       </div>
     </section>
 
@@ -220,7 +209,7 @@
               </button>
             </el-tooltip>
             <span aria-hidden="true">·</span>
-            <span>{{ t('commerce.settings.sales.versionTag', { version: item.value.version }) }}</span>
+            <span>{{ t('commerce.settings.versionBadge', { version: item.value.version }) }}</span>
             <span aria-hidden="true">·</span>
             <span>
               {{
@@ -266,88 +255,20 @@
         </footer>
       </article>
 
-      <!-- 仅在具备支付查看权限且已加载摘要时渲染支付收银台跳板卡 -->
-      <article
-        v-if="canViewPayment && paymentSummary?.hasSettings"
-        class="sales-card sales-card--bridge"
-      >
+      <!-- 只要具备统一支付查看权限即渲染精简版「统一支付平台」快捷跳转卡 -->
+      <article v-if="canViewPayment" class="sales-card sales-card--bridge">
         <div class="sales-card__top">
           <div class="sales-card__header">
             <div class="sales-card__identity">
-              <div
-                class="sales-card__icon"
-                :class="paymentSummary.enabled ? 'sales-card__icon--success' : 'sales-card__icon--muted'"
-                aria-hidden="true"
-              >
+              <div class="sales-card__icon" aria-hidden="true">
                 <el-icon><Connection /></el-icon>
               </div>
               <div class="sales-card__heading">
                 <div class="sales-card__title-row">
                   <h3 class="sales-card__name">{{ t('commerce.settings.sales.bridge.title') }}</h3>
-                  <span
-                    class="sales-pill"
-                    :class="paymentSummary.enabled ? 'sales-pill--success' : 'sales-pill--muted'"
-                  >
-                    {{
-                      t(
-                        paymentSummary.enabled
-                          ? 'commerce.settings.sales.bridge.statusOpen'
-                          : 'commerce.settings.sales.bridge.statusPaused'
-                      )
-                    }}
-                  </span>
                 </div>
                 <p class="sales-card__desc">{{ t('commerce.settings.sales.bridge.subtitle') }}</p>
               </div>
-            </div>
-          </div>
-
-          <div class="sales-bridge__stats">
-            <div class="sales-bridge__stat">
-              <span class="sales-bridge__stat-label">
-                {{ t('commerce.settings.sales.bridge.merchantsLabel') }}
-              </span>
-              <span class="sales-bridge__stat-value saber-mono">
-                {{
-                  t('commerce.settings.sales.bridge.merchantsValue', {
-                    count: paymentSummary.merchantCount,
-                  })
-                }}
-              </span>
-            </div>
-            <div class="sales-bridge__stat">
-              <span class="sales-bridge__stat-label">
-                {{ t('commerce.settings.sales.bridge.readinessLabel') }}
-              </span>
-              <span
-                class="sales-bridge__stat-value saber-mono"
-                :class="
-                  paymentSummary.wizardDoneCount === paymentSummary.wizardTotalCount
-                    ? 'sales-bridge__stat-value--success'
-                    : ''
-                "
-              >
-                {{
-                  t('commerce.settings.sales.bridge.readinessValue', {
-                    done: paymentSummary.wizardDoneCount,
-                    total: paymentSummary.wizardTotalCount,
-                  })
-                }}
-              </span>
-            </div>
-            <div class="sales-bridge__stat">
-              <span class="sales-bridge__stat-label">
-                {{ t('commerce.settings.sales.bridge.pricingModeLabel') }}
-              </span>
-              <span class="sales-bridge__stat-value saber-mono">
-                {{
-                  t(
-                    paymentSummary.customRechargeEnabled
-                      ? 'commerce.settings.sales.bridge.pricingModeCustomAndFixed'
-                      : 'commerce.settings.sales.bridge.pricingModeFixedOnly'
-                  )
-                }}
-              </span>
             </div>
           </div>
         </div>
@@ -360,7 +281,7 @@
             link
             type="primary"
             class="sales-bridge__cta"
-            @click="emit('navigate-section', 'payment-providers')"
+            @click="goToPaymentSettings"
           >
             {{ t('commerce.settings.sales.bridge.manageBtn') }}
           </el-button>
@@ -373,6 +294,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import { ElMessage } from 'element-plus';
 import { CircleCheck, Connection, CopyDocument } from '@element-plus/icons-vue';
@@ -382,20 +304,6 @@ import type { RuntimeSetting, SettingReadMode } from '@/api/runtimeSettings';
 import { useUserStore } from '@/store/user';
 import { copyWithToast } from '@/utils/clipboard';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
-import type { CommerceSettingsSection } from '../settingsNavigation';
-
-export interface PaymentBridgeSummary {
-  hasSettings: boolean;
-  loaded: boolean;
-  enabled: boolean;
-  merchantCount: number;
-  boundMethodCount: number;
-  totalMethodCount: number;
-  activePackageCount: number;
-  customRechargeEnabled: boolean;
-  wizardDoneCount: number;
-  wizardTotalCount: number;
-}
 
 export interface SalesSwitchesSummary {
   loaded: boolean;
@@ -440,21 +348,23 @@ const props = withDefaults(
   defineProps<{
     canEdit: boolean;
     canViewPayment?: boolean;
-    paymentSummary?: PaymentBridgeSummary | null;
   }>(),
   {
     canViewPayment: false,
-    paymentSummary: null,
   }
 );
 
 const emit = defineEmits<{
   'update:summary': [summary: SalesSwitchesSummary];
-  'navigate-section': [section: CommerceSettingsSection];
 }>();
 
 const { t } = useI18n();
+const router = useRouter();
 const user = useUserStore();
+
+const goToPaymentSettings = () => {
+  void router.push('/commerce/payment-settings');
+};
 
 const items = ref<SalesSwitchItem[]>([]);
 const loaded = ref(false);
@@ -503,9 +413,6 @@ const saving = computed(() => items.value.some(item => item.submitting));
 const enabledCount = computed(() => items.value.filter(item => item.value.enabled).length);
 const dirtyCount = computed(() => items.value.filter(item => isItemDirty(item)).length);
 const hasConflict = computed(() => items.value.some(item => item.conflict));
-const cacheWindowSeconds = computed(() =>
-  items.value.reduce((max, item) => Math.max(max, item.value.cacheMaxAgeSeconds || 0), 0)
-);
 
 const summaryState = computed<SalesSwitchesSummary>(() => ({
   loaded: loaded.value,
@@ -973,18 +880,6 @@ defineExpose({
   font-size: var(--saber-font-size-lg);
 }
 
-.sales-card__icon--success {
-  border-color: var(--saber-settings-success-border);
-  background: var(--saber-settings-success-soft);
-  color: var(--saber-settings-success-text);
-}
-
-.sales-card__icon--muted {
-  border-color: var(--saber-border);
-  background: var(--saber-surface-muted);
-  color: var(--saber-text-tertiary);
-}
-
 .sales-card__heading {
   display: flex;
   flex-direction: column;
@@ -1190,38 +1085,6 @@ defineExpose({
   color: var(--saber-text-tertiary);
 }
 
-.sales-bridge__stats {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--saber-space-2);
-}
-
-.sales-bridge__stat {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-1);
-  padding: var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-settings-matrix-surface);
-  min-width: 0;
-}
-
-.sales-bridge__stat-label {
-  font-size: var(--saber-font-size-xs);
-  color: var(--saber-text-tertiary);
-}
-
-.sales-bridge__stat-value {
-  font-size: var(--saber-font-size-sm);
-  font-weight: 600;
-  color: var(--saber-text-primary);
-}
-
-.sales-bridge__stat-value--success {
-  color: var(--saber-settings-success-text);
-}
-
 .sales-bridge__cta {
   padding: 0;
   font-weight: 500;
@@ -1238,8 +1101,7 @@ defineExpose({
     padding: var(--saber-space-4);
   }
 
-  .sales-matrix__grid,
-  .sales-bridge__stats {
+  .sales-matrix__grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

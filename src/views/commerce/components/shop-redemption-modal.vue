@@ -236,7 +236,7 @@
                 type="button"
                 class="modal-sku-pill"
                 :class="{ 'is-active': selected?.id === sku.id }"
-                :disabled="Boolean(pending) || submitting || confirming || Boolean(directCheckout)"
+                :disabled="Boolean(pending) || submitting || Boolean(directCheckout)"
                 @click="emit('select-sku', sku.id)"
               >
                 <span>{{ sku.name }}</span>
@@ -428,7 +428,7 @@
                 :model-value="quantity"
                 :min="1"
                 :max="maxQuantity"
-                :disabled="Boolean(pending) || submitting || confirming"
+                :disabled="Boolean(pending) || submitting"
                 :precision="0"
                 size="small"
                 @update:model-value="val => emit('update:quantity', Number(val) || 1)"
@@ -485,97 +485,123 @@
               </div>
             </template>
 
-            <div
-              v-if="canRedeem && selected && (balanceCoversAll || hasDirectMethods)"
-              class="settlement-selector"
-            >
+            <div v-if="canRedeem && selected" class="settlement-selector">
               <div class="settlement-selector__label">
                 {{ t('commerce.directPay.checkout.payMethodLabel') }}
               </div>
-              <div class="settlement-options" role="radiogroup">
-                <button
-                  v-if="balanceCoversAll"
-                  type="button"
-                  role="radio"
-                  class="settlement-option"
-                  :class="{ 'settlement-option--active': settlementChoice === 'BALANCE' }"
-                  :aria-checked="settlementChoice === 'BALANCE'"
-                  :disabled="Boolean(pending) || submitting || confirming"
-                  @click="emit('update:settlementChoice', 'BALANCE')"
-                >
-                  <span class="settlement-option__main">
-                    <span class="settlement-option__name">
-                      {{ t('commerce.directPay.checkout.balanceMethod') }}
-                    </span>
-                    <span v-if="projectedBalance !== null" class="settlement-option__hint saber-mono">
-                      {{ formatBalanceMoney(projectedBalance) }}
-                    </span>
-                  </span>
-                  <span
-                    class="settlement-option__dot"
-                    :class="{ 'settlement-option__dot--active': settlementChoice === 'BALANCE' }"
-                    aria-hidden="true"
-                  >
-                    <el-icon v-if="settlementChoice === 'BALANCE'"><Check /></el-icon>
-                  </span>
-                </button>
 
-                <button
-                  v-for="method in availableDirectMethods"
-                  :key="method"
-                  type="button"
-                  role="radio"
-                  class="settlement-option"
-                  :class="{ 'settlement-option--active': settlementChoice === method }"
-                  :aria-checked="settlementChoice === method"
-                  :disabled="Boolean(pending) || submitting || confirming"
-                  @click="emit('update:settlementChoice', method)"
-                >
-                  <span class="settlement-option__main">
-                    <payment-brand-icon :channel="method" size="sm" />
-                    <span class="settlement-option__name">
-                      {{
-                        method === 'WECHAT'
-                          ? t('commerce.directPay.checkout.wechatDirectMethod')
-                          : t('commerce.directPay.checkout.alipayDirectMethod')
-                      }}
-                    </span>
-                  </span>
-                  <span
-                    class="settlement-option__dot"
-                    :class="{ 'settlement-option__dot--active': settlementChoice === method }"
-                    aria-hidden="true"
-                  >
-                    <el-icon v-if="settlementChoice === method"><Check /></el-icon>
-                  </span>
-                </button>
-              </div>
+              <el-alert
+                v-if="resolvedPolicy.orderedMethods.length === 0"
+                type="warning"
+                show-icon
+                :closable="false"
+                :title="t('commerce.shop.noPaymentMethodsAvailable')"
+              />
 
-              <div v-if="showMixedToggle" class="settlement-mixed-toggle">
-                <el-checkbox
-                  :model-value="useBalance"
-                  :disabled="Boolean(pending) || submitting"
-                  @update:model-value="val => emit('update:useBalance', Boolean(val))"
+              <template v-else>
+                <div class="settlement-options" role="radiogroup">
+                  <button
+                    v-for="option in resolvedPolicy.orderedMethods"
+                    :key="option.method"
+                    type="button"
+                    role="radio"
+                    class="settlement-option"
+                    :class="{ 'settlement-option--active': settlementChoice === option.method }"
+                    :aria-checked="settlementChoice === option.method"
+                    :disabled="Boolean(pending) || submitting || isMethodOptionDisabled(option.method)"
+                    @click="emit('update:settlementChoice', option.method)"
+                  >
+                    <span class="settlement-option__main">
+                      <payment-brand-icon
+                        v-if="option.method !== 'BALANCE'"
+                        :channel="option.method"
+                        size="sm"
+                      />
+                      <span class="settlement-option__name">
+                        {{
+                          option.method === 'BALANCE'
+                            ? t('commerce.directPay.checkout.balanceMethod')
+                            : option.method === 'WECHAT'
+                              ? t('commerce.directPay.checkout.wechatDirectMethod')
+                              : t('commerce.directPay.checkout.alipayDirectMethod')
+                        }}
+                      </span>
+                      <el-tag
+                        v-if="isMethodRecommended(option.method)"
+                        size="small"
+                        type="primary"
+                        effect="light"
+                      >
+                        {{ t('commerce.shop.recommendedTag') }}
+                      </el-tag>
+                      <span
+                        v-if="option.method === 'BALANCE' && balanceDefinitelyInsufficient"
+                        class="settlement-option__warn"
+                      >
+                        {{ t('commerce.shop.balanceInsufficientOption') }}
+                      </span>
+                      <span
+                        v-else-if="option.method === 'BALANCE' && projectedBalance !== null"
+                        class="settlement-option__hint saber-mono"
+                      >
+                        {{ formatBalanceMoney(projectedBalance) }}
+                      </span>
+                    </span>
+                    <span
+                      class="settlement-option__dot"
+                      :class="{ 'settlement-option__dot--active': settlementChoice === option.method }"
+                      aria-hidden="true"
+                    >
+                      <el-icon v-if="settlementChoice === option.method"><Check /></el-icon>
+                    </span>
+                  </button>
+                </div>
+
+                <p
+                  v-if="!resolvedPolicy.balancePayEnabled && hasDirectMethods"
+                  class="settlement-direct-hint"
                 >
-                  {{
-                    t('commerce.directPay.checkout.useBalanceToggle', {
-                      balance: formatBalanceMoney(mixedPreviewWhenEnabled.balancePoints),
-                      cash: formatRechargeMoney(mixedPreviewWhenEnabled.cashFen),
-                    })
-                  }}
-                </el-checkbox>
-                <p v-if="!useBalance" class="settlement-mixed-toggle__hint">
-                  {{
-                    t('commerce.directPay.checkout.useBalanceUncheckedHint', {
-                      cash: formatRechargeMoney(mixedBreakdown.cashFen),
-                    })
-                  }}
+                  {{ t('commerce.shop.balanceDisabledHint') }}
                 </p>
-              </div>
 
-              <p v-else-if="isDirectMethodSelected" class="settlement-direct-hint">
-                {{ t('commerce.directPay.checkout.directPayHint') }}
-              </p>
+                <div v-if="showMixedToggle" class="settlement-mixed-toggle">
+                  <el-checkbox
+                    :model-value="useBalance"
+                    :disabled="Boolean(pending) || submitting"
+                    @update:model-value="val => emit('update:useBalance', Boolean(val))"
+                  >
+                    {{
+                      t('commerce.directPay.checkout.useBalanceToggle', {
+                        balance: formatBalanceMoney(mixedPreviewWhenEnabled.balancePoints),
+                        cash: formatRechargeMoney(mixedPreviewWhenEnabled.cashFen),
+                      })
+                    }}
+                  </el-checkbox>
+                  <p v-if="!useBalance" class="settlement-mixed-toggle__hint">
+                    {{
+                      t('commerce.directPay.checkout.useBalanceUncheckedHint', {
+                        cash: formatRechargeMoney(mixedBreakdown.cashFen),
+                      })
+                    }}
+                  </p>
+                </div>
+
+                <p
+                  v-else-if="
+                    isDirectMethodSelected &&
+                    !comboPayEnabled &&
+                    availableBalanceBigInt > 0n &&
+                    !balanceCoversAll
+                  "
+                  class="settlement-direct-hint"
+                >
+                  {{ t('commerce.shop.comboDisabledHint') }}
+                </p>
+
+                <p v-else-if="isDirectMethodSelected" class="settlement-direct-hint">
+                  {{ t('commerce.directPay.checkout.directPayHint') }}
+                </p>
+              </template>
             </div>
 
             <div class="ledger-card">
@@ -621,11 +647,8 @@
                 </div>
               </template>
 
-              <template v-else>
-                <div
-                  class="ledger-card__row"
-                  :class="{ 'ledger-card__row--highlight': confirming }"
-                >
+              <template v-else-if="isBalanceMethodSelected">
+                <div class="ledger-card__row">
                   <span class="ledger-card__label">{{ t('commerce.shop.estimatedDeductLabel') }}</span>
                   <strong class="ledger-card__deduct saber-mono">
                     -{{ formatBalanceMoney(quoteTotal) }}
@@ -667,7 +690,11 @@
             />
 
             <div
-              v-if="needsRecovery || redeemError || (!hasDirectMethods && pointsFeedback)"
+              v-if="
+                needsRecovery ||
+                redeemError ||
+                (resolvedPolicy.balancePayEnabled && !hasDirectMethods && pointsFeedback)
+              "
               class="checkout-feedback"
               :class="{ 'checkout-feedback--error': !needsRecovery }"
               role="status"
@@ -682,7 +709,13 @@
                 }}
               </span>
               <div
-                v-if="!needsRecovery && !hasDirectMethods && pointsFeedback && (canRecharge || canViewBalance)"
+                v-if="
+                  !needsRecovery &&
+                  resolvedPolicy.balancePayEnabled &&
+                  !hasDirectMethods &&
+                  pointsFeedback &&
+                  (canRecharge || canViewBalance)
+                "
                 class="checkout-feedback__actions"
               >
                 <el-button
@@ -767,39 +800,23 @@
                 </el-button>
               </template>
 
-              <template v-else-if="!confirming">
+              <template v-else-if="isBalanceMethodSelected">
                 <el-button
                   type="primary"
                   class="checkout-actions__full"
                   :disabled="!canConfirm"
                   :loading="submitting"
-                  @click="confirming = true"
+                  @click="emit('confirm')"
                 >
-                  {{ primaryProceedLabel }}
+                  {{ primaryBalancePayLabel }}
                 </el-button>
               </template>
 
-              <div v-else class="confirm-split">
-                <p class="confirm-split__hint">{{ t('commerce.shop.confirmStageHint') }}</p>
-                <div class="confirm-split__buttons">
-                  <el-button
-                    class="confirm-split__cancel"
-                    :disabled="submitting"
-                    @click="confirming = false"
-                  >
-                    {{ t('commerce.shop.cancelRedeem') }}
-                  </el-button>
-                  <el-button
-                    type="primary"
-                    class="confirm-split__submit"
-                    :disabled="!canConfirm"
-                    :loading="submitting"
-                    @click="emit('confirm')"
-                  >
-                    {{ t('commerce.shop.confirmDeductBtn', { points: formatBalanceMoney(quoteTotal) }) }}
-                  </el-button>
-                </div>
-              </div>
+              <template v-else>
+                <el-button type="primary" class="checkout-actions__full" disabled>
+                  {{ t('commerce.shop.redeemNow') }}
+                </el-button>
+              </template>
             </div>
           </div>
         </section>
@@ -823,6 +840,9 @@ import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
 import { Check, Download, Share } from '@element-plus/icons-vue';
 import type {
+  CheckoutMethodOption,
+  CheckoutPaymentMethod,
+  DefaultCheckoutMethod,
   DirectPayOptions,
   DirectPurchase,
   DirectPurchaseCheckout,
@@ -863,9 +883,12 @@ import {
   formatEpoch,
   orderFulfillmentMeta,
   orderPaymentMethodMeta,
+  parseBigIntSafe,
   pointsShortfall,
   purchaseActionText,
   purchaseReasonText,
+  resolveCheckoutPaymentPolicy,
+  resolveDefaultCheckoutMethod,
   type MixedPayBreakdown,
 } from '../selfServicePresentation';
 import CardUseWorkspace from './card-use-workspace.vue';
@@ -907,7 +930,11 @@ const props = withDefaults(
     canConfirm: boolean;
     completedOrder: OrderDetail | null;
     directPayOptions?: DirectPayOptions | null;
-    settlementChoice?: 'BALANCE' | PaymentMethod;
+    balancePayEnabled?: boolean;
+    comboPayEnabled?: boolean;
+    defaultMethod?: DefaultCheckoutMethod;
+    orderedMethods?: CheckoutMethodOption[];
+    settlementChoice?: CheckoutPaymentMethod | '';
     useBalance?: boolean;
     mixedBreakdown?: MixedPayBreakdown;
     cashOutOfRange?: boolean;
@@ -927,6 +954,10 @@ const props = withDefaults(
   {
     canRecharge: false,
     directPayOptions: null,
+    balancePayEnabled: undefined,
+    comboPayEnabled: undefined,
+    defaultMethod: undefined,
+    orderedMethods: undefined,
     settlementChoice: 'BALANCE',
     useBalance: true,
     mixedBreakdown: () => ({ balancePoints: '0', cashFen: '0', mode: 'BALANCE' }),
@@ -949,7 +980,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:modelValue': [visible: boolean];
   'update:quantity': [qty: number];
-  'update:settlementChoice': [choice: 'BALANCE' | PaymentMethod];
+  'update:settlementChoice': [choice: CheckoutPaymentMethod | ''];
   'update:useBalance': [value: boolean];
   'select-sku': [skuId: string];
   retry: [];
@@ -973,12 +1004,11 @@ const emit = defineEmits<{
 const { t } = useI18n();
 
 const activeTab = ref<'detail' | 'guide' | 'notice'>('detail');
-const confirming = ref(false);
 const fileDownloading = ref(false);
 
 const activeStep = computed<1 | 2 | 3>(() => {
   if (props.completedOrder) return 3;
-  if (props.directCheckout || confirming.value) return 2;
+  if (props.directCheckout) return 2;
   return 1;
 });
 
@@ -1097,29 +1127,58 @@ const availabilityTag = computed(() => {
   return { label: t('commerce.shop.fileImmediateDownload'), type: 'info' as const };
 });
 
-const availableDirectMethods = computed<PaymentMethod[]>(() =>
-  props.directPayOptions?.enabled ? props.directPayOptions.methods ?? [] : []
-);
-const hasDirectMethods = computed(() => availableDirectMethods.value.length > 0);
-const isDirectMethodSelected = computed(() => props.settlementChoice !== 'BALANCE');
-
-const parseSignedBigInt = (raw?: string | null): bigint | null => {
-  const trimmed = raw?.trim() ?? '';
-  if (!/^-?[0-9]+$/.test(trimmed)) return null;
-  try {
-    return BigInt(trimmed);
-  } catch {
-    return null;
+const resolvedPolicy = computed(() => {
+  const hasExplicitOverrides =
+    props.balancePayEnabled !== undefined ||
+    props.comboPayEnabled !== undefined ||
+    props.defaultMethod !== undefined ||
+    props.orderedMethods !== undefined;
+  if (!props.directPayOptions && !hasExplicitOverrides) {
+    return resolveCheckoutPaymentPolicy(null);
   }
-};
-
-const availableBalanceBigInt = computed(() => {
-  const parsed = parseSignedBigInt(props.balance?.available);
-  return parsed !== null && parsed > 0n ? parsed : 0n;
+  const baseOptions: DirectPayOptions = props.directPayOptions ?? {
+    enabled: (props.orderedMethods ?? []).some(
+      item => item.enabled && item.method !== 'BALANCE'
+    ),
+    methods: (props.orderedMethods ?? [])
+      .filter(
+        (item): item is CheckoutMethodOption & { method: PaymentMethod } =>
+          item.enabled && (item.method === 'WECHAT' || item.method === 'ALIPAY')
+      )
+      .map(item => item.method),
+    min_amount_fen: '1',
+    max_amount_fen: '100000000',
+    points_per_yuan: '100',
+  };
+  return resolveCheckoutPaymentPolicy({
+    ...baseOptions,
+    ...(props.balancePayEnabled !== undefined
+      ? { balance_pay_enabled: props.balancePayEnabled }
+      : {}),
+    ...(props.comboPayEnabled !== undefined
+      ? { combo_pay_enabled: props.comboPayEnabled }
+      : {}),
+    ...(props.defaultMethod !== undefined ? { default_method: props.defaultMethod } : {}),
+    ...(props.orderedMethods !== undefined ? { ordered_methods: props.orderedMethods } : {}),
+  });
 });
 
+const comboPayEnabled = computed(() => resolvedPolicy.value.comboPayEnabled);
+const hasDirectMethods = computed(() => resolvedPolicy.value.enabledDirectMethods.length > 0);
+const isDirectMethodSelected = computed(
+  () => props.settlementChoice === 'WECHAT' || props.settlementChoice === 'ALIPAY'
+);
+const isBalanceMethodSelected = computed(() => props.settlementChoice === 'BALANCE');
+
+const parsedBalance = computed(() => parseBigIntSafe(props.balance?.available));
+const balanceKnown = computed(() => parsedBalance.value !== null);
+
+const availableBalanceBigInt = computed(() =>
+  parsedBalance.value !== null && parsedBalance.value > 0n ? parsedBalance.value : 0n
+);
+
 const totalQuoteBigInt = computed(() => {
-  const parsed = parseSignedBigInt(props.quoteTotal);
+  const parsed = parseBigIntSafe(props.quoteTotal);
   return parsed !== null && parsed > 0n ? parsed : 0n;
 });
 
@@ -1127,8 +1186,31 @@ const balanceCoversAll = computed(
   () => totalQuoteBigInt.value > 0n && availableBalanceBigInt.value >= totalQuoteBigInt.value
 );
 
+const balanceDefinitelyInsufficient = computed(
+  () =>
+    balanceKnown.value &&
+    totalQuoteBigInt.value > 0n &&
+    availableBalanceBigInt.value < totalQuoteBigInt.value
+);
+
+const recommendedMethod = computed(() =>
+  resolveDefaultCheckoutMethod(
+    resolvedPolicy.value,
+    balanceKnown.value
+      ? balanceCoversAll.value
+      : resolvedPolicy.value.defaultMethod === 'BALANCE'
+  )
+);
+
+const isMethodOptionDisabled = (method: CheckoutPaymentMethod): boolean =>
+  method === 'BALANCE' && balanceDefinitelyInsufficient.value;
+
+const isMethodRecommended = (method: CheckoutPaymentMethod): boolean =>
+  !isMethodOptionDisabled(method) && recommendedMethod.value === method;
+
 const showMixedToggle = computed(
   () =>
+    comboPayEnabled.value &&
     isDirectMethodSelected.value &&
     totalQuoteBigInt.value > 0n &&
     availableBalanceBigInt.value > 0n &&
@@ -1140,7 +1222,7 @@ const mixedPreviewWhenEnabled = computed(() =>
 );
 
 const hasDeductedBalance = computed(() => {
-  const parsed = parseSignedBigInt(props.mixedBreakdown.balancePoints);
+  const parsed = parseBigIntSafe(props.mixedBreakdown.balancePoints);
   return parsed !== null && parsed > 0n;
 });
 
@@ -1154,9 +1236,9 @@ const copyDirectId = (id: string) => {
   void copyWithToast(id, { successMessage: t('commerce.orders.orderNoCopied') });
 };
 
-const primaryProceedLabel = computed(() => {
+const primaryBalancePayLabel = computed(() => {
   if (props.quoteTotal === '—') return t('commerce.shop.redeemNow');
-  return t('commerce.shop.proceedToConfirm', { points: formatBalanceMoney(props.quoteTotal) });
+  return t('commerce.shop.payByBalanceBtn', { amount: formatBalanceMoney(props.quoteTotal) });
 });
 
 const completedStatusMeta = computed(() =>
@@ -1174,7 +1256,6 @@ const completedGuideSteps = computed(() =>
 watch(
   () => [props.modelValue, props.detail?.product.id] as const,
   ([open]) => {
-    confirming.value = false;
     activeTab.value = 'detail';
     if (!open) return;
   }
@@ -1183,7 +1264,6 @@ watch(
 watch(
   () => props.selected?.id,
   () => {
-    confirming.value = false;
     if (activeTab.value === 'guide' && !hasUsageTab.value) {
       activeTab.value = 'detail';
     }
@@ -1195,15 +1275,6 @@ watch(hasUsageTab, available => {
     activeTab.value = 'detail';
   }
 });
-
-watch(
-  () => [props.changedQuote, props.redeemError] as const,
-  ([changed, err]) => {
-    if (changed || err) {
-      confirming.value = false;
-    }
-  }
-);
 
 const handleCopyShareLink = async () => {
   if (!props.detail) return;
@@ -1683,10 +1754,6 @@ defineExpose({
   transition: background-color var(--saber-motion-fast) ease;
 }
 
-.ledger-card__row--highlight {
-  background: var(--saber-accent-soft);
-}
-
 .ledger-card__row--total {
   padding-top: var(--saber-space-2);
   border-top: 1px solid var(--saber-border);
@@ -1705,10 +1772,6 @@ defineExpose({
 
 .ledger-card__deduct {
   color: var(--saber-text-primary);
-}
-
-.ledger-card__row--highlight .ledger-card__deduct {
-  color: var(--el-color-primary);
 }
 
 .ledger-card__ok {
@@ -1751,28 +1814,6 @@ defineExpose({
 
 .checkout-actions__full {
   width: 100%;
-}
-
-.confirm-split {
-  display: grid;
-  gap: var(--saber-space-2);
-}
-
-.confirm-split__hint {
-  margin: 0;
-  font-size: var(--saber-font-size-xs);
-  color: var(--saber-text-secondary);
-  text-align: center;
-}
-
-.confirm-split__buttons {
-  display: grid;
-  grid-template-columns: 1fr 2fr;
-  gap: var(--saber-space-2);
-}
-
-.confirm-split__buttons .el-button + .el-button {
-  margin-left: 0;
 }
 
 .post-order-banner {
@@ -1917,6 +1958,11 @@ defineExpose({
 .settlement-option__hint {
   font-size: var(--saber-font-size-xs);
   color: var(--saber-text-secondary);
+}
+
+.settlement-option__warn {
+  font-size: var(--saber-font-size-xs);
+  color: var(--el-color-danger);
 }
 
 .settlement-option__dot {

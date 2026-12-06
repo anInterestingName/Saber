@@ -11,9 +11,21 @@ import type {
   PromoUsageState,
 } from '@/api/commerce/promo';
 import { t } from '@/lang';
-import { fenToYuanInput, formatRechargeMoney, yuanTextToFen } from './rechargePresentation';
+import {
+  fenToYuanInput,
+  formatBalanceMoney,
+  nonNegativeYuanTextToFen,
+  yuanTextToFen,
+} from './money';
+import { formatRechargeMoney } from './rechargePresentation';
 
-export { fenToYuanInput, formatRechargeMoney, yuanTextToFen };
+export {
+  fenToYuanInput,
+  formatBalanceMoney,
+  formatRechargeMoney,
+  nonNegativeYuanTextToFen,
+  yuanTextToFen,
+};
 
 /** 活动最低实付默认建议值（¥1.00 = 100 分）。 */
 export const DEFAULT_PROMO_MIN_PAYABLE_FEN = '100';
@@ -24,7 +36,7 @@ export const MAX_PROMO_MIN_PAYABLE_FEN = '100000000';
 /** 现金折扣实付万分比合法区间 [1, 9999]。 */
 export const MIN_PROMO_DISCOUNT_BPS = 1;
 export const MAX_PROMO_DISCOUNT_BPS = 9999;
-/** 比例加赠积分万分比合法区间 [1, 100000]（0.01% ~ 1000%）。 */
+/** 比例加赠余额万分比合法区间 [1, 100000]（0.01% ~ 1000%）。 */
 export const MIN_PROMO_BONUS_BPS = 1;
 export const MAX_PROMO_BONUS_BPS = 100000;
 /** 单批随机生成优惠码数量上限。 */
@@ -33,7 +45,6 @@ export const MAX_PROMO_GENERATED_COUNT = 5000;
 export const MAX_PROMO_DISPLAY_LENGTH = 40;
 
 const UNSIGNED_INT_PATTERN = /^[0-9]+$/;
-const ZERO_YUAN_PATTERN = /^0+(?:\.0{1,2})?$/;
 const FOLD_TEXT_PATTERN = /^(\d{1,2})(?:\.(\d{1,3}))?$/;
 const PERCENT_TEXT_PATTERN = /^(\d{1,4})(?:\.(\d{1,2}))?$/;
 const NORMALIZED_CODE_PATTERN = /^[A-Z0-9]{4,32}$/;
@@ -85,15 +96,10 @@ const hasPositiveBigInt = (raw?: string | number | null): boolean => {
 
 /**
  * 将人民币「元」文本严格转换为非负整数「分」十进制字符串（允许 0 / 0.00）。
- * 正数部分直接复用 rechargePresentation.ts 的纯 BigInt 转换，杜绝浮点精度丢失。
+ * 直接复用 money.ts 的纯 BigInt 转换，杜绝浮点精度丢失。
  */
-export const yuanTextToNonNegativeFen = (raw: string): string | null => {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  if (ZERO_YUAN_PATTERN.test(trimmed)) return '0';
-  return yuanTextToFen(trimmed);
-};
+export const yuanTextToNonNegativeFen = (raw: string): string | null =>
+  nonNegativeYuanTextToFen(raw);
 
 /**
  * 校验最低实付金额（分）是否位于后端契约允许的 [1, 100000000] 区间。
@@ -271,7 +277,7 @@ export const promoBatchCreateModeLabel = (mode?: PromoBatchCreateMode | string):
 };
 
 /**
- * 渲染 4 种优惠玩法的可读摘要文案（如“满 ¥100 减 ¥20”“85 折（最高减 ¥30）”“额外加赠 200 积分”“额外加赠 20% 积分”）。
+ * 渲染 4 种优惠玩法的可读摘要文案（如“满 ¥100 减 ¥20”“85 折（最高减 ¥30）”“额外加赠 ¥2”“额外加赠 20% 余额”）。
  */
 export const formatPromoBenefitSummary = (
   rule:
@@ -317,7 +323,7 @@ export const formatPromoBenefitSummary = (
     }
     case 'BONUS_POINTS_FIXED': {
       if (!hasPositiveBigInt(rule.bonus_points)) return promoBenefitTypeLabel(rule.benefit_type);
-      const points = formatPromoPoints(rule.bonus_points);
+      const points = formatPromoAmountCompact(rule.bonus_points);
       return hasMin
         ? t('commerce.promo.benefit.bonusPointsFixedWithMin', { min, points })
         : t('commerce.promo.benefit.bonusPointsFixed', { points });
@@ -329,7 +335,7 @@ export const formatPromoBenefitSummary = (
       }
       const percent = bpsToPercentText(bps);
       const hasCap = hasPositiveBigInt(rule.max_bonus_points);
-      const cap = hasCap ? formatPromoPoints(rule.max_bonus_points) : '';
+      const cap = hasCap ? formatPromoAmountCompact(rule.max_bonus_points) : '';
       if (hasMin && hasCap) {
         return t('commerce.promo.benefit.bonusPointsPctWithMinCapped', { min, percent, cap });
       }

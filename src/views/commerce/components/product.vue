@@ -203,9 +203,6 @@
                   <strong class="sku-summary-cell__price-value">
                     {{ formatMainPriceRange(row as Product) }}
                   </strong>
-                  <small v-if="hasValidPriceRange(row as Product)" class="sku-summary-cell__unit">
-                    {{ t('commerce.common.pointsUnit') }}
-                  </small>
                 </div>
                 <span class="sku-summary-cell__count">
                   {{ t('commerce.product.multiSkuTotalTag', { count: row.sku_count ?? 0 }) }}
@@ -449,7 +446,7 @@ import { buildCategoryTree, toCategorySelectOptions } from '../categoryTree';
 import {
   DEFAULT_LOW_STOCK_THRESHOLD,
   DEFAULT_STOCK_DISPLAY_MODE,
-  formatPoints,
+  formatBalanceMoney,
   normalizeLowStockThreshold,
   normalizeStockDisplayMode,
 } from '../selfServicePresentation';
@@ -743,10 +740,11 @@ const handleQuickRestock = async (row: Product, sku?: Sku) => {
       ElMessage.warning(t('commerce.inventory.quickRestockNoCardSku'));
       return;
     }
+    const targetSkuId = sku?.id || pickAlertSkuForProduct(cached.detail.skus);
     cardImportDialogRef.value?.openForProduct(
       cached.detail.product || row,
       cached.detail.skus,
-      sku?.id
+      targetSkuId
     );
     return;
   }
@@ -770,7 +768,8 @@ const handleQuickRestock = async (row: Product, sku?: Sku) => {
       ElMessage.warning(t('commerce.inventory.quickRestockNoCardSku'));
       return;
     }
-    cardImportDialogRef.value?.openForProduct(fetched.product || row, fetched.skus, sku?.id);
+    const targetSkuId = sku?.id || pickAlertSkuForProduct(fetched.skus);
+    cardImportDialogRef.value?.openForProduct(fetched.product || row, fetched.skus, targetSkuId);
   } catch {
   } finally {
     if (seq === restockRequestSeq && restockPreparingId.value === row.id) {
@@ -1096,13 +1095,13 @@ const formatMainPriceRange = (row: Product) => {
   const maxVal = parsePositivePrice(row.max_points_price);
   if (minVal === null && maxVal === null) return '—';
   if (minVal === null || maxVal === null || minVal === maxVal) {
-    return formatPoints(((minVal ?? maxVal) as bigint).toString());
+    return formatBalanceMoney(((minVal ?? maxVal) as bigint).toString());
   }
   const low = minVal <= maxVal ? minVal : maxVal;
   const high = minVal <= maxVal ? maxVal : minVal;
   return t('commerce.product.priceRangeOnly', {
-    min: formatPoints(low.toString()),
-    max: formatPoints(high.toString()),
+    min: formatBalanceMoney(low.toString()),
+    max: formatBalanceMoney(high.toString()),
   });
 };
 
@@ -1212,7 +1211,7 @@ const handleSaveMainRowPrice = async (row: Product, nextPrice: string) => {
     ElMessage.success(
       t('commerce.product.inlinePriceSaved', {
         name: row.name,
-        price: formatPoints(nextPrice),
+        price: formatBalanceMoney(nextPrice),
       })
     );
     await syncAfterSkuMutation(row.id);
@@ -1272,7 +1271,7 @@ const handleSaveExpandSkuPrice = async (product: Product, sku: Sku, nextPrice: s
     ElMessage.success(
       t('commerce.product.inlinePriceSaved', {
         name: sku.name,
-        price: formatPoints(nextPrice),
+        price: formatBalanceMoney(nextPrice),
       })
     );
     await syncAfterSkuMutation(product.id);
@@ -1522,6 +1521,19 @@ const openOneStopCreate = () => {
 const openInventoryForSku = (skuId: string) => {
   if (!canViewInventory.value || !skuId) return;
   void router.push({ path: '/commerce/inventory', query: { sku_id: skuId } });
+};
+
+const pickAlertSkuForProduct = (skus: Sku[]): string => {
+  const parseStock = (raw?: string): number => {
+    const num = Number((raw ?? '').trim());
+    return Number.isFinite(num) ? num : 0;
+  };
+  const zeroSku = skus.find(item => parseStock(item.available_stock) <= 0);
+  if (zeroSku?.id) return zeroSku.id;
+  const lowSku = skus.find(item => parseStock(item.available_stock) <= DEFAULT_LOW_STOCK_THRESHOLD);
+  if (lowSku?.id) return lowSku.id;
+  const enabledSku = skus.find(item => item.status === 1);
+  return enabledSku?.id || skus[0]?.id || '';
 };
 
 const openOneStopEdit = (
@@ -1898,12 +1910,6 @@ defineExpose({
   color: var(--saber-text-primary);
   font-weight: 600;
   line-height: var(--saber-line-height-tight);
-}
-
-.sku-summary-cell__unit {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 400;
 }
 
 .sku-summary-cell__count,

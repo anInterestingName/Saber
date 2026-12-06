@@ -25,7 +25,7 @@
             sku.name || t('commerce.product.defaultSkuNamePlaceholder')
           }}</span>
           <span v-if="sku.pointsPrice" class="preview-sku-pill__price saber-mono">
-            {{ formatPoints(sku.pointsPrice) }}
+            {{ formatBalanceMoney(sku.pointsPrice) }}
           </span>
         </button>
       </div>
@@ -83,7 +83,6 @@
         <div class="preview-card__footer">
           <div class="preview-card__price saber-mono">
             <strong>{{ formattedPrice }}</strong>
-            <small>{{ t('commerce.common.pointsUnit') }}</small>
           </div>
           <el-button type="primary" size="small">{{ t('commerce.shop.redeemNow') }}</el-button>
         </div>
@@ -150,7 +149,7 @@
 
         <div class="preview-modal__summary">
           <div class="preview-modal__price-group">
-            <span class="saber-mono">{{ formattedPrice }} {{ t('commerce.common.pointsUnit') }}</span>
+            <span class="saber-mono">{{ formattedPrice }}</span>
             <el-tag :type="shelfStatusTag.type" size="small" effect="plain">
               {{ shelfStatusTag.label }}
             </el-tag>
@@ -369,8 +368,8 @@ import {
 import { entitlementItems } from '../entitlementPresentation';
 import {
   deliveryTypeMeta,
+  formatBalanceMoney,
   formatCardStockTagByPolicy,
-  formatPoints,
 } from '../selfServicePresentation';
 import ProductCoverThumb from './product-cover-thumb.vue';
 
@@ -500,7 +499,7 @@ const displayCategory = computed(
   () => props.categoryName.trim() || t('commerce.product.previewCategoryFallback')
 );
 const formattedPrice = computed(() =>
-  activePointsPrice.value.trim() ? formatPoints(activePointsPrice.value.trim()) : '0'
+  formatBalanceMoney(activePointsPrice.value.trim() || '0')
 );
 const isRefundable = computed(() => Boolean(props.refundable));
 

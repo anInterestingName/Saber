@@ -71,7 +71,7 @@
           :plain="activeAnchor !== 'display'"
           @click="scrollToSection('display')"
         >
-          {{ t('commerce.product.workbenchAnchorDisplay') }}
+          {{ t('commerce.product.advancedDrawerSectionTitle') }}
         </el-button>
       </div>
     </nav>
@@ -141,6 +141,17 @@
               />
             </el-form-item>
 
+            <el-form-item :label="t('commerce.product.description')" class="form-field--full">
+              <el-input
+                v-model="draft.description"
+                type="textarea"
+                :rows="3"
+                maxlength="20000"
+                show-word-limit
+                :placeholder="t('commerce.product.descriptionPlaceholder')"
+              />
+            </el-form-item>
+
             <div class="form-field--full cover-uploader">
               <div class="cover-uploader__label">{{ t('commerce.product.coverLabel') }}</div>
               <div class="cover-uploader__row">
@@ -191,116 +202,6 @@
                   <div class="field-hint">{{ t('commerce.product.coverUploadHint') }}</div>
                 </div>
               </div>
-            </div>
-
-            <el-alert
-              v-if="draft.delivery_type === 'CARD' && multiSkuEnabled"
-              :title="t('commerce.product.spuDefaultNote')"
-              type="info"
-              :closable="false"
-              show-icon
-              class="form-field--full"
-            />
-
-            <el-form-item
-              v-if="draft.delivery_type === 'CARD'"
-              :label="t('commerce.product.directRedeemUrlLabel')"
-              prop="redeem_url"
-              :rules="redeemUrlRules"
-            >
-              <div class="url-input-row">
-                <el-input
-                  v-model.trim="draft.redeem_url"
-                  maxlength="500"
-                  :placeholder="t('commerce.product.directRedeemUrlPlaceholder')"
-                />
-                <el-button
-                  v-if="testableRedeemUrl"
-                  tag="a"
-                  :href="testableRedeemUrl"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  plain
-                >
-                  {{ t('commerce.product.testOpenUrl') }}
-                </el-button>
-              </div>
-              <div class="field-hint">{{ t('commerce.product.directRedeemUrlHint') }}</div>
-            </el-form-item>
-
-            <el-form-item
-              v-if="draft.delivery_type === 'CARD'"
-              :label="t('commerce.product.usageButtonText')"
-            >
-              <el-input
-                v-model.trim="draft.usage_button_text"
-                maxlength="40"
-                :placeholder="t('commerce.product.usageButtonTextPlaceholder')"
-              />
-            </el-form-item>
-
-            <el-form-item
-              v-if="draft.delivery_type === 'CARD'"
-              :label="t('commerce.cardFormat.sectionTitle')"
-              class="form-field--full"
-            >
-              <card-format-editor
-                v-model="draft.card_format"
-                :disabled="saving || isFormReadOnly"
-                :existing-stock="
-                  !multiSkuEnabled && primarySku?.id ? primarySku.available_stock : undefined
-                "
-              />
-            </el-form-item>
-
-            <el-form-item :label="t('commerce.product.refundableLabel')" class="form-field--full">
-              <div class="refundable-switch-row">
-                <el-switch v-model="draft.refundable" />
-                <status-tag
-                  :type="draft.refundable ? 'success' : 'warning'"
-                  :label="
-                    t(
-                      draft.refundable
-                        ? 'commerce.product.refundableTag'
-                        : 'commerce.product.nonRefundableTag'
-                    )
-                  "
-                />
-                <span class="field-hint">{{ t('commerce.product.refundableHint') }}</span>
-              </div>
-            </el-form-item>
-
-            <div class="form-field--full advanced-box">
-              <el-collapse v-model="advancedOpen">
-                <el-collapse-item
-                  :title="t('commerce.product.advancedOptionsToggle')"
-                  name="advanced"
-                >
-                  <div class="advanced-box__grid">
-                    <el-form-item
-                      :label="t('commerce.product.productCode')"
-                      prop="code"
-                      :rules="codeRules"
-                    >
-                      <el-input
-                        v-model.trim="draft.code"
-                        :disabled="isEdit"
-                        maxlength="64"
-                        :placeholder="t('commerce.product.autoCodePlaceholder')"
-                      />
-                      <div class="field-hint">{{ t('commerce.product.autoCodeHint') }}</div>
-                    </el-form-item>
-                    <el-form-item :label="t('commerce.common.sort')">
-                      <el-input-number
-                        v-model="draft.sort"
-                        :precision="0"
-                        :min="0"
-                        :max="2147483647"
-                      />
-                    </el-form-item>
-                  </div>
-                </el-collapse-item>
-              </el-collapse>
             </div>
           </form-section>
         </div>
@@ -370,21 +271,278 @@
         </div>
 
         <div ref="displaySectionRef" class="workbench-section">
-          <product-editor-display-section
-            v-model:description="draft.description"
-            v-model:usage-guide="draft.usage_guide"
-            v-model:notice-mode="draft.notice_mode"
-            v-model:exchange-notice="draft.exchange_notice"
-            :highlights="draft.highlights"
-            :effective-default-notice="effectiveDefaultNotice"
-            :quick-highlight-presets="quickHighlightPresets"
-            :read-only="isFormReadOnly"
-            :multi-sku-enabled="multiSkuEnabled"
-            :delivery-type="draft.delivery_type"
-            @add-highlight="addHighlight"
-            @remove-highlight="removeHighlight"
-            @apply-usage-template="applyUsageTemplate"
-          />
+          <el-collapse v-model="advancedOpen" class="advanced-collapse">
+            <el-collapse-item name="advanced">
+              <template #title>
+                <div class="advanced-collapse__header">
+                  <span class="advanced-collapse__title">
+                    {{ t('commerce.product.advancedDrawerSectionTitle') }}
+                  </span>
+                  <div class="advanced-collapse__badges">
+                    <el-tag
+                      size="small"
+                      :type="advancedConfiguredCount > 0 ? 'primary' : 'info'"
+                      :effect="advancedConfiguredCount > 0 ? 'light' : 'plain'"
+                    >
+                      {{
+                        advancedConfiguredCount > 0
+                          ? t('commerce.product.advancedConfiguredBadge', {
+                              count: advancedConfiguredCount,
+                            })
+                          : t('commerce.product.advancedUnconfiguredBadge')
+                      }}
+                    </el-tag>
+                    <el-tag
+                      v-for="badge in visibleAdvancedSummaryBadges"
+                      :key="badge.key"
+                      size="small"
+                      :type="badge.type"
+                      effect="plain"
+                      :class="{ 'saber-mono': badge.mono }"
+                    >
+                      {{ badge.label }}
+                    </el-tag>
+                  </div>
+                </div>
+              </template>
+
+              <p class="field-hint advanced-collapse__hint">
+                {{ t('commerce.product.advancedSettingsHint') }}
+              </p>
+
+              <div class="advanced-groups">
+                <section v-if="draft.delivery_type === 'CARD'" class="advanced-group">
+                  <form-section
+                    :title="t('commerce.product.advancedGroupCardTitle')"
+                    :description="t('commerce.product.advancedGroupCardHint')"
+                    :columns="2"
+                    :divided="false"
+                  >
+                    <el-alert
+                      v-if="multiSkuEnabled"
+                      :title="t('commerce.product.spuDefaultNote')"
+                      type="info"
+                      :closable="false"
+                      show-icon
+                      class="form-field--full"
+                    />
+
+                    <el-form-item
+                      :label="t('commerce.product.directRedeemUrlLabel')"
+                      prop="redeem_url"
+                      :rules="redeemUrlRules"
+                    >
+                      <div class="url-input-row">
+                        <el-input
+                          v-model.trim="draft.redeem_url"
+                          maxlength="500"
+                          :placeholder="t('commerce.product.directRedeemUrlPlaceholder')"
+                        />
+                        <el-button
+                          v-if="testableRedeemUrl"
+                          tag="a"
+                          :href="testableRedeemUrl"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          plain
+                        >
+                          {{ t('commerce.product.testOpenUrl') }}
+                        </el-button>
+                      </div>
+                      <div class="field-hint">{{ t('commerce.product.directRedeemUrlHint') }}</div>
+                    </el-form-item>
+
+                    <el-form-item :label="t('commerce.product.usageButtonText')">
+                      <el-input
+                        v-model.trim="draft.usage_button_text"
+                        maxlength="40"
+                        :placeholder="t('commerce.product.usageButtonTextPlaceholder')"
+                      />
+                    </el-form-item>
+
+                    <el-form-item
+                      :label="t('commerce.cardFormat.sectionTitle')"
+                      class="form-field--full"
+                    >
+                      <card-format-editor
+                        v-model="draft.card_format"
+                        :disabled="saving || isFormReadOnly"
+                        :existing-stock="
+                          !multiSkuEnabled && primarySku?.id ? primarySku.available_stock : undefined
+                        "
+                      />
+                    </el-form-item>
+                  </form-section>
+                </section>
+
+                <section class="advanced-group">
+                  <form-section
+                    :title="t('commerce.product.advancedGroupDisplayTitle')"
+                    :description="t('commerce.product.advancedGroupDisplayHint')"
+                    :columns="1"
+                    :divided="false"
+                  >
+                    <el-form-item :label="t('commerce.product.highlightsLabel')">
+                      <div class="highlights-editor">
+                        <div class="highlights-editor__input-row">
+                          <el-input
+                            v-model.trim="highlightInput"
+                            maxlength="16"
+                            :placeholder="t('commerce.product.highlightsPlaceholder')"
+                            @keyup.enter.prevent="submitHighlightInput"
+                          />
+                          <el-button @click="submitHighlightInput">
+                            {{ t('commerce.product.highlightsAddBtn') }}
+                          </el-button>
+                        </div>
+
+                        <div class="highlights-editor__quick">
+                          <span class="field-hint">{{ t('commerce.product.highlightsQuickLabel') }}</span>
+                          <el-button
+                            v-for="preset in quickHighlightPresets"
+                            :key="preset"
+                            size="small"
+                            round
+                            plain
+                            :disabled="draft.highlights.includes(preset) || draft.highlights.length >= 6"
+                            @click="addHighlight(preset)"
+                          >
+                            + {{ preset }}
+                          </el-button>
+                        </div>
+
+                        <div v-if="draft.highlights.length" class="highlights-editor__tags">
+                          <el-tag
+                            v-for="(tag, idx) in draft.highlights"
+                            :key="`${tag}-${idx}`"
+                            :closable="!isFormReadOnly"
+                            effect="light"
+                            type="success"
+                            @close="removeHighlight(idx)"
+                          >
+                            {{ tag }}
+                          </el-tag>
+                        </div>
+                        <div class="field-hint">{{ t('commerce.product.highlightsLimitHint') }}</div>
+                      </div>
+                    </el-form-item>
+
+                    <el-form-item>
+                      <template #label>
+                        <div class="label-with-action">
+                          <span>{{ t('commerce.product.usageGuideAllLabel') }}</span>
+                          <el-button link type="primary" size="small" @click="applyUsageTemplate">
+                            {{ t('commerce.product.usageGuideApplyTemplate') }}
+                          </el-button>
+                        </div>
+                      </template>
+                      <el-input
+                        v-model="draft.usage_guide"
+                        type="textarea"
+                        :rows="4"
+                        maxlength="4000"
+                        show-word-limit
+                        :placeholder="t('commerce.product.usageGuideAllPlaceholder')"
+                      />
+                    </el-form-item>
+                  </form-section>
+                </section>
+
+                <section class="advanced-group">
+                  <form-section
+                    :title="t('commerce.product.advancedGroupNoticeTitle')"
+                    :description="t('commerce.product.advancedGroupNoticeHint')"
+                    :columns="1"
+                    :divided="false"
+                  >
+                    <el-form-item :label="t('commerce.product.noticeModeLabel')">
+                      <div class="notice-editor">
+                        <el-segmented
+                          v-model="draft.notice_mode"
+                          :options="noticeModeOptions"
+                          size="small"
+                        />
+
+                        <div
+                          v-if="draft.notice_mode === 'default' || draft.notice_mode === 'prepend'"
+                          class="notice-default-box"
+                        >
+                          <div class="notice-default-box__label">
+                            {{ t('commerce.product.noticeDefaultReadonlyLabel') }}
+                          </div>
+                          <pre class="notice-default-box__content">{{ effectiveDefaultNotice }}</pre>
+                        </div>
+
+                        <div v-if="draft.notice_mode !== 'default'" class="notice-custom-box">
+                          <div class="field-hint">{{ t('commerce.product.noticeCustomLabel') }}</div>
+                          <el-input
+                            v-model="draft.exchange_notice"
+                            type="textarea"
+                            :rows="3"
+                            maxlength="2000"
+                            show-word-limit
+                            :placeholder="t('commerce.product.noticeCustomPlaceholder')"
+                          />
+                        </div>
+                      </div>
+                    </el-form-item>
+                  </form-section>
+                </section>
+
+                <section class="advanced-group">
+                  <form-section
+                    :title="t('commerce.product.advancedGroupCodeSortTitle')"
+                    :description="t('commerce.product.advancedGroupCodeSortHint')"
+                    :columns="2"
+                    :divided="false"
+                  >
+                    <el-form-item
+                      :label="t('commerce.product.refundableLabel')"
+                      class="form-field--full"
+                    >
+                      <div class="refundable-switch-row">
+                        <el-switch v-model="draft.refundable" />
+                        <status-tag
+                          :type="draft.refundable ? 'success' : 'warning'"
+                          :label="
+                            t(
+                              draft.refundable
+                                ? 'commerce.product.refundableTag'
+                                : 'commerce.product.nonRefundableTag'
+                            )
+                          "
+                        />
+                        <span class="field-hint">{{ t('commerce.product.refundableHint') }}</span>
+                      </div>
+                    </el-form-item>
+
+                    <el-form-item
+                      :label="t('commerce.product.productCode')"
+                      prop="code"
+                      :rules="codeRules"
+                    >
+                      <el-input
+                        v-model.trim="draft.code"
+                        :disabled="isEdit"
+                        maxlength="64"
+                        :placeholder="t('commerce.product.autoCodePlaceholder')"
+                      />
+                      <div class="field-hint">{{ t('commerce.product.autoCodeHint') }}</div>
+                    </el-form-item>
+
+                    <el-form-item :label="t('commerce.common.sort')">
+                      <el-input-number
+                        v-model="draft.sort"
+                        :precision="0"
+                        :min="0"
+                        :max="2147483647"
+                      />
+                    </el-form-item>
+                  </form-section>
+                </section>
+              </div>
+            </el-collapse-item>
+          </el-collapse>
         </div>
       </el-form>
 
@@ -502,7 +660,6 @@ import {
 } from '../selfServicePresentation';
 import CardFormatEditor from './card-format-editor.vue';
 import ProductBuyerPreview from './product-buyer-preview.vue';
-import ProductEditorDisplaySection from './product-editor-display-section.vue';
 import ProductSkuEditorList, {
   type SkuEditorDraft,
   type SkuVersionState,
@@ -628,6 +785,7 @@ const { dirty: draftDirty, markClean } = useFormDirty(draft);
 const coverPreviewUrl = ref('');
 const coverUploading = ref(false);
 const advancedOpen = ref<string[]>([]);
+const highlightInput = ref('');
 const currentStatus = ref(1);
 const loading = ref(false);
 const loadFailed = ref(false);
@@ -724,6 +882,106 @@ const quickHighlightPresets = computed(() => {
 const effectiveDefaultNotice = computed(
   () => platformDefaultNotice.value.trim() || t('commerce.shop.defaultNoticeFallback')
 );
+
+const noticeModeOptions = computed<Array<{ label: string; value: NoticeMode }>>(() => [
+  { value: 'default', label: t('commerce.product.noticeModeDefault') },
+  { value: 'prepend', label: t('commerce.product.noticeModePrepend') },
+  { value: 'override', label: t('commerce.product.noticeModeOverride') },
+]);
+
+interface AdvancedSummaryBadge {
+  key: string;
+  label: string;
+  type: 'primary' | 'success' | 'warning' | 'info';
+  mono?: boolean;
+}
+
+const advancedSummaryBadges = computed<AdvancedSummaryBadge[]>(() => {
+  const badges: AdvancedSummaryBadge[] = [];
+  const isCard = draft.value.delivery_type === 'CARD';
+  if (isCard && draft.value.card_format.mode === 'structured') {
+    badges.push({
+      key: 'card_format',
+      label: t('commerce.product.structuredFormatBadge', {
+        count: draft.value.card_format.fields?.length ?? 0,
+      }),
+      type: 'primary',
+    });
+  }
+  if (isCard && draft.value.redeem_url.trim()) {
+    badges.push({
+      key: 'redeem_url',
+      label: t('commerce.product.customUrlBadge'),
+      type: 'info',
+    });
+  }
+  if (isCard && draft.value.usage_button_text.trim()) {
+    badges.push({
+      key: 'usage_button_text',
+      label: draft.value.usage_button_text.trim(),
+      type: 'info',
+    });
+  }
+  if (draft.value.refundable) {
+    badges.push({
+      key: 'refundable',
+      label: t('commerce.product.refundableTag'),
+      type: 'success',
+    });
+  }
+  if (draft.value.highlights.length > 0) {
+    badges.push({
+      key: 'highlights',
+      label: draft.value.highlights.slice(0, 2).join(' · '),
+      type: 'success',
+    });
+  }
+  if (draft.value.usage_guide.trim()) {
+    badges.push({
+      key: 'usage_guide',
+      label: t('commerce.product.usageGuide'),
+      type: 'info',
+    });
+  }
+  if (draft.value.notice_mode !== 'default') {
+    badges.push({
+      key: 'notice_mode',
+      label: t(
+        draft.value.notice_mode === 'prepend'
+          ? 'commerce.product.noticeModePrepend'
+          : 'commerce.product.noticeModeOverride'
+      ),
+      type: 'warning',
+    });
+  }
+  if (draft.value.code.trim()) {
+    badges.push({
+      key: 'code',
+      label: draft.value.code.trim(),
+      type: 'info',
+      mono: true,
+    });
+  }
+  if ((draft.value.sort ?? 0) !== 0) {
+    badges.push({
+      key: 'sort',
+      label: t('commerce.product.sortWeight', { sort: draft.value.sort }),
+      type: 'info',
+      mono: true,
+    });
+  }
+  return badges;
+});
+
+const advancedConfiguredCount = computed(() => advancedSummaryBadges.value.length);
+const visibleAdvancedSummaryBadges = computed(() => advancedSummaryBadges.value.slice(0, 3));
+
+const submitHighlightInput = () => {
+  if (isFormReadOnly.value) return;
+  const raw = highlightInput.value;
+  highlightInput.value = '';
+  addHighlight(raw);
+};
 
 const {
   data: providers,
@@ -1159,6 +1417,9 @@ onBeforeUnmount(stopAnchorObserver);
 
 const scrollToSection = (section: 'basic' | 'skus' | 'display') => {
   activeAnchor.value = section;
+  if (section === 'display' && !advancedOpen.value.includes('advanced')) {
+    advancedOpen.value = ['advanced'];
+  }
   const target =
     section === 'basic'
       ? basicSectionRef.value
@@ -1186,6 +1447,7 @@ const resetDraft = () => {
   coverPreviewUrl.value = '';
   currentStatus.value = 1;
   advancedOpen.value = [];
+  highlightInput.value = '';
   activeAnchor.value = 'basic';
   conflict.value = false;
   loadFailed.value = false;
@@ -1389,16 +1651,19 @@ const validateDraftBeforeSubmit = (publish: boolean): boolean => {
     return false;
   }
   if (draft.value.code.trim() && !/^[A-Za-z0-9_-]{1,64}$/.test(draft.value.code.trim())) {
+    advancedOpen.value = ['advanced'];
     ElMessage.warning(t('commerce.product.codePattern'));
     return false;
   }
   if (draft.value.delivery_type === 'CARD') {
     if (!validateCardRedeemUrl(draft.value.redeem_url)) {
+      advancedOpen.value = ['advanced'];
       ElMessage.warning(t('commerce.product.redeemUrlInvalid'));
       return false;
     }
     const formatValidation = validateCardFormat(draft.value.card_format);
     if (!formatValidation.valid) {
+      advancedOpen.value = ['advanced'];
       ElMessage.warning(cardFormatErrorMessage(formatValidation.reason));
       return false;
     }
@@ -1492,7 +1757,15 @@ const submitOneStop = async (publish: boolean) => {
   await nextTick();
   if (formRef.value) {
     const valid = await formRef.value.validate().catch(() => false);
-    if (!valid) return;
+    if (!valid) {
+      const hasAdvancedFieldIssue =
+        (draft.value.code.trim() && !/^[A-Za-z0-9_-]{1,64}$/.test(draft.value.code.trim())) ||
+        (draft.value.delivery_type === 'CARD' && !validateCardRedeemUrl(draft.value.redeem_url));
+      if (hasAdvancedFieldIssue && !advancedOpen.value.includes('advanced')) {
+        advancedOpen.value = ['advanced'];
+      }
+      return;
+    }
   }
   if (!validateDraftBeforeSubmit(publish)) return;
 
@@ -1790,10 +2063,114 @@ defineExpose({
   color: var(--saber-text-secondary);
 }
 
-.advanced-box__grid {
+.advanced-collapse {
+  border-radius: var(--saber-radius-surface);
+}
+
+.advanced-collapse__header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  width: 100%;
+  min-width: 0;
+  padding-right: var(--saber-space-2);
+}
+
+.advanced-collapse__title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.advanced-collapse__badges {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.advanced-collapse__hint {
+  margin: 0 0 var(--saber-space-3);
+}
+
+.advanced-groups {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--saber-space-4);
+}
+
+.advanced-group {
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+}
+
+.highlights-editor {
+  display: grid;
+  gap: var(--saber-space-2);
+  width: 100%;
+}
+
+.highlights-editor__input-row {
+  display: flex;
+  gap: var(--saber-space-2);
+}
+
+.highlights-editor__quick,
+.highlights-editor__tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.highlights-editor__quick .el-button + .el-button {
+  margin-left: 0;
+}
+
+.label-with-action {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
+.notice-editor {
+  display: grid;
   gap: var(--saber-space-3);
+  width: 100%;
+}
+
+.notice-default-box {
+  display: grid;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+}
+
+.notice-default-box__label {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
+.notice-default-box__content {
+  margin: 0;
+  font-family: inherit;
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-secondary);
+  white-space: pre-wrap;
+  line-height: var(--saber-line-height-normal);
+}
+
+.notice-custom-box {
+  display: grid;
+  gap: var(--saber-space-1);
 }
 
 .cover-uploader {
@@ -1874,9 +2251,12 @@ defineExpose({
 }
 
 @media (max-width: 640px) {
-  .delivery-picker__grid,
-  .advanced-box__grid {
+  .delivery-picker__grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+
+  .advanced-collapse__badges {
+    display: none;
   }
 }
 </style>

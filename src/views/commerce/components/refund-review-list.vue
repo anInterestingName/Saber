@@ -92,11 +92,35 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('commerce.recharge.merchantOrderNo')" min-width="185">
+      <el-table-column :label="t('commerce.recharge.merchantOrderNo')" min-width="195">
         <template #default="{ row }">
           <div class="refund-review-cell">
-            <span class="saber-mono">{{ row.recharge.merchant_order_no }}</span>
+            <el-button
+              v-if="canViewRecharge"
+              type="primary"
+              link
+              size="small"
+              class="refund-review-link saber-mono"
+              @click="emit('view-recharge', row.recharge.order.id)"
+            >
+              {{ row.recharge.merchant_order_no }}
+            </el-button>
+            <span v-else class="saber-mono">{{ row.recharge.merchant_order_no }}</span>
             <span class="refund-review-cell__sub">{{ row.recharge.order.package_name }}</span>
+            <el-tag
+              v-if="isDirectFallbackOrder(row as RefundReviewRecord)"
+              size="small"
+              type="warning"
+              effect="plain"
+            >
+              {{ t('commerce.recharge.directFallbackPendingBadge') }}
+            </el-tag>
+            <span
+              v-if="row.recharge.order.direct_order_id"
+              class="refund-review-cell__sub saber-mono"
+            >
+              {{ t('commerce.recharge.directOrderIdLabel') }}: {{ row.recharge.order.direct_order_id }}
+            </span>
           </div>
         </template>
       </el-table-column>
@@ -155,7 +179,7 @@
           <row-actions
             :actions="getRowActions(row as RefundReviewRecord)"
             :max-inline="1"
-            @action="() => openReview(row.refund.id)"
+            @action="key => handleRowAction(key, row as RefundReviewRecord)"
           />
         </template>
       </el-table-column>
@@ -209,9 +233,13 @@ import RefundReviewDrawer from './refund-review-drawer.vue';
 const props = withDefaults(
   defineProps<{
     canDecide?: boolean;
+    canViewRecharge?: boolean;
+    canViewDirectOrder?: boolean;
   }>(),
   {
     canDecide: false,
+    canViewRecharge: false,
+    canViewDirectOrder: false,
   }
 );
 
@@ -219,6 +247,8 @@ const emit = defineEmits<{
   'update:loading': [loading: boolean];
   'update:pending-count': [count: number];
   'update:manual-confirm-count': [count: number];
+  'view-recharge': [rechargeId: string];
+  'view-direct-order': [orderId: string];
   'drawer-close': [];
 }>();
 
@@ -297,14 +327,46 @@ const holdModeTagType = (mode: RefundHoldMode): TagProps['type'] => {
   return 'warning';
 };
 
+const isDirectFallbackOrder = (row: RefundReviewRecord) =>
+  row.recharge.order.order_scene === 'DIRECT_PURCHASE' &&
+  row.recharge.order.payment_state === 'PAID' &&
+  !row.recharge.order.direct_order_id;
+
 const getRowActions = (row: RefundReviewRecord) => {
-  if (row.refund.state === 'PENDING_REVIEW' && props.canDecide) {
-    return [{ key: 'review', label: t('commerce.recharge.review.reviewAction') }];
+  const primary =
+    row.refund.state === 'PENDING_REVIEW' && props.canDecide
+      ? { key: 'review', label: t('commerce.recharge.review.reviewAction') }
+      : row.refund.state === 'MANUAL_CONFIRM' && props.canDecide
+      ? { key: 'manual-resolve', label: t('commerce.recharge.review.manualResolveAction') }
+      : { key: 'view', label: t('commerce.orders.viewDetails') };
+  const actions: Array<{ key: string; label: string; overflow?: boolean }> = [primary];
+  if (props.canViewRecharge && row.recharge.order.id) {
+    actions.push({
+      key: 'view-recharge',
+      label: t('commerce.orders.viewRechargeRecord'),
+      overflow: true,
+    });
   }
-  if (row.refund.state === 'MANUAL_CONFIRM' && props.canDecide) {
-    return [{ key: 'manual-resolve', label: t('commerce.recharge.review.manualResolveAction') }];
+  if (props.canViewDirectOrder && row.recharge.order.direct_order_id) {
+    actions.push({
+      key: 'view-direct-order',
+      label: t('commerce.recharge.viewDirectOrder'),
+      overflow: true,
+    });
   }
-  return [{ key: 'view', label: t('commerce.orders.viewDetails') }];
+  return actions;
+};
+
+const handleRowAction = (key: string, row: RefundReviewRecord) => {
+  if (key === 'view-recharge' && row.recharge.order.id) {
+    emit('view-recharge', row.recharge.order.id);
+    return;
+  }
+  if (key === 'view-direct-order' && row.recharge.order.direct_order_id) {
+    emit('view-direct-order', row.recharge.order.direct_order_id);
+    return;
+  }
+  openReview(row.refund.id);
 };
 
 const drawerVisible = ref(false);
@@ -364,5 +426,11 @@ defineExpose({
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-1);
+}
+
+.refund-review-link {
+  padding: 0;
+  height: auto;
+  justify-content: flex-start;
 }
 </style>

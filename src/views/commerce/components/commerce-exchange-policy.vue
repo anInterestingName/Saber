@@ -9,7 +9,7 @@
     />
 
     <div class="exchange-policy__grid">
-      <!-- 左侧默认兑换须知编辑卡 -->
+      <!-- 左侧默认购买须知编辑卡 -->
       <section
         class="policy-editor-card"
         :class="{

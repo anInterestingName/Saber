@@ -1,15 +1,8 @@
 import type { StockDisplayMode } from '@/api/commerce/selfService';
 
-export type CommerceSettingsSection =
-  | 'general-sales'
-  | 'general-policy'
-  | 'general-stock'
-  | 'payment-providers'
-  | 'payment-routing'
-  | 'payment-pricing'
-  | 'payment-webhooks';
+export type CommerceSettingsSection = 'general-sales' | 'general-policy' | 'general-stock';
 
-export type CommerceSettingsGroupId = 'general' | 'payment';
+export type CommerceSettingsGroupId = 'general';
 
 export type PaymentTabKey = 'providers' | 'routing' | 'pricing' | 'webhooks';
 
@@ -35,7 +28,6 @@ export interface CommerceSettingsNavItem {
   labelKey: string;
   shortDescKey: string;
   iconName: CommerceSettingsIconName;
-  paymentTab?: PaymentTabKey;
 }
 
 export interface CommerceSettingsNavGroup {
@@ -102,57 +94,18 @@ const GENERAL_ITEMS: readonly CommerceSettingsNavItem[] = [
   },
 ];
 
-const PAYMENT_ITEMS: readonly CommerceSettingsNavItem[] = [
-  {
-    section: 'payment-providers',
-    group: 'payment',
-    labelKey: 'commerce.settings.sections.paymentProviders.label',
-    shortDescKey: 'commerce.settings.sections.paymentProviders.shortDesc',
-    iconName: 'credit-card',
-    paymentTab: 'providers',
-  },
-  {
-    section: 'payment-routing',
-    group: 'payment',
-    labelKey: 'commerce.settings.sections.paymentRouting.label',
-    shortDescKey: 'commerce.settings.sections.paymentRouting.shortDesc',
-    iconName: 'sort',
-    paymentTab: 'routing',
-  },
-  {
-    section: 'payment-pricing',
-    group: 'payment',
-    labelKey: 'commerce.settings.sections.paymentPricing.label',
-    shortDescKey: 'commerce.settings.sections.paymentPricing.shortDesc',
-    iconName: 'coin',
-    paymentTab: 'pricing',
-  },
-  {
-    section: 'payment-webhooks',
-    group: 'payment',
-    labelKey: 'commerce.settings.sections.paymentWebhooks.label',
-    shortDescKey: 'commerce.settings.sections.paymentWebhooks.shortDesc',
-    iconName: 'lock',
-    paymentTab: 'webhooks',
-  },
-];
-
-const SECTION_TO_PAYMENT_TAB: Record<CommerceSettingsSection, PaymentTabKey> = {
-  'general-sales': 'providers',
-  'general-policy': 'providers',
-  'general-stock': 'providers',
+const PAYMENT_SECTION_TO_TAB: Record<string, PaymentTabKey> = {
   'payment-providers': 'providers',
   'payment-routing': 'routing',
   'payment-pricing': 'pricing',
   'payment-webhooks': 'webhooks',
 };
 
-const PAYMENT_TAB_TO_SECTION: Record<PaymentTabKey, CommerceSettingsSection> = {
-  providers: 'payment-providers',
-  routing: 'payment-routing',
-  pricing: 'payment-pricing',
-  webhooks: 'payment-webhooks',
-};
+export const isLegacyPaymentSection = (section: unknown): section is string =>
+  typeof section === 'string' && section.startsWith('payment-');
+
+export const paymentSectionToTab = (section: unknown): PaymentTabKey =>
+  typeof section === 'string' ? (PAYMENT_SECTION_TO_TAB[section] ?? 'providers') : 'providers';
 
 export const resolveAccessibleGroups = (
   permissions: CommerceSettingsPermissions
@@ -167,17 +120,6 @@ export const resolveAccessibleGroups = (
       sensitive: false,
       canEdit: permissions.canEditGeneral,
       items: GENERAL_ITEMS.map(item => ({ ...item })),
-    });
-  }
-
-  if (permissions.canViewPayment) {
-    groups.push({
-      id: 'payment',
-      titleKey: 'commerce.settings.rail.groups.payment.title',
-      scopeNoteKey: 'commerce.settings.rail.groups.payment.scopeNote',
-      sensitive: true,
-      canEdit: permissions.canEditPayment,
-      items: PAYMENT_ITEMS.map(item => ({ ...item })),
     });
   }
 
@@ -203,26 +145,9 @@ export const resolveSection = (
     return candidate;
   }
   if (permissions.canViewGeneral) return 'general-sales';
-  if (permissions.canViewPayment) return 'payment-providers';
   return null;
 };
 
 export const getSectionGroup = (
   section: CommerceSettingsSection | null
-): CommerceSettingsGroupId | null => {
-  if (!section) return null;
-  if (
-    section === 'general-sales' ||
-    section === 'general-policy' ||
-    section === 'general-stock'
-  ) {
-    return 'general';
-  }
-  return 'payment';
-};
-
-export const sectionToPaymentTab = (section: CommerceSettingsSection | null): PaymentTabKey =>
-  section ? SECTION_TO_PAYMENT_TAB[section] : 'providers';
-
-export const paymentTabToSection = (tab: PaymentTabKey): CommerceSettingsSection =>
-  PAYMENT_TAB_TO_SECTION[tab];
+): CommerceSettingsGroupId | null => (section ? 'general' : null);

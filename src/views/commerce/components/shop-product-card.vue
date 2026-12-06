@@ -44,15 +44,6 @@
       <p v-if="product.description" class="shop-card__desc">{{ product.description }}</p>
     </header>
 
-    <div class="shop-card__policy">
-      <status-tag
-        :type="product.refundable ? 'success' : 'warning'"
-        :label="
-          t(product.refundable ? 'commerce.shop.refundableTag' : 'commerce.shop.nonRefundableTag')
-        "
-      />
-    </div>
-
     <div v-if="visibleHighlights.length" class="shop-card__highlights">
       <span
         v-for="(tag, idx) in visibleHighlights"
@@ -78,29 +69,6 @@
         <span v-if="isUnavailable" class="shop-card__balance shop-card__balance--muted">
           {{ unavailableBalanceHint }}
         </span>
-        <span
-          v-else-if="shortfall && directPayEnabled"
-          class="shop-card__balance shop-card__balance--direct saber-mono"
-        >
-          {{
-            hasAvailableBalance
-              ? t('commerce.directPay.checkout.shopCardDirectBadge', {
-                  amount: formatBalanceMoney(shortfall),
-                })
-              : t('commerce.directPay.checkout.shopCardDirectOnlyBadge', {
-                  amount: formatBalanceMoney(activePrice),
-                })
-          }}
-        </span>
-        <span v-else-if="shortfall" class="shop-card__balance shop-card__balance--short saber-mono">
-          {{ t('commerce.shop.shortfallLabel', { shortfall: formatBalanceMoney(shortfall) }) }}
-        </span>
-        <span
-          v-else-if="projected !== null && projected !== ''"
-          class="shop-card__balance shop-card__balance--ok saber-mono"
-        >
-          {{ t('commerce.shop.pointsSufficient', { points: formatBalanceMoney(projected) }) }}
-        </span>
       </div>
 
       <el-button
@@ -119,7 +87,6 @@
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Account, Product, Sku, VpnPurchasePreview } from '@/api/commerce/selfService';
-import StatusTag from '@/components/status-tag/main.vue';
 import { entitlementItems } from '../entitlementPresentation';
 import {
   deliveryTypeMeta,
@@ -127,10 +94,8 @@ import {
   formatCardStockTag,
   formatEpoch,
   isCardSkuInStock,
-  pointsShortfall,
   purchaseActionText,
   purchaseReasonText,
-  remainingPoints,
 } from '../selfServicePresentation';
 import ProductCoverThumb from './product-cover-thumb.vue';
 
@@ -236,26 +201,6 @@ const compactSpecRows = computed<SpecRow[]>(() => {
   return rows;
 });
 
-const hasAvailableBalance = computed(() => {
-  const raw = props.balance?.available?.trim() ?? '';
-  if (!/^-?[0-9]+$/.test(raw)) return false;
-  try {
-    return BigInt(raw) > 0n;
-  } catch {
-    return false;
-  }
-});
-
-const shortfall = computed(() => {
-  if (!props.balance || !activePrice.value) return '';
-  return pointsShortfall(activePrice.value, props.balance.available);
-});
-
-const projected = computed(() => {
-  if (!props.balance || !activePrice.value || shortfall.value) return null;
-  return remainingPoints(props.balance.available, activePrice.value);
-});
-
 const ctaMeta = computed(() => {
   if (!props.canRedeem) {
     return { label: t('commerce.shop.viewDetails'), disabled: false, plain: true };
@@ -269,13 +214,6 @@ const ctaMeta = computed(() => {
   }
   if (isService.value && (!sku.redeemable || Boolean(props.quote?.reason))) {
     return { label: t('commerce.shop.unavailable'), disabled: true, plain: false };
-  }
-  if (shortfall.value && !props.directPayEnabled) {
-    return {
-      label: t('commerce.shop.viewDetails'),
-      disabled: false,
-      plain: true,
-    };
   }
   if (isService.value && sku.vpn_purchase_preview) {
     return {
@@ -405,13 +343,6 @@ const handlePrimaryAction = () => {
   gap: var(--saber-space-1);
 }
 
-.shop-card__policy {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-1);
-}
-
 .shop-card__highlight-pill {
   max-width: 100%;
   padding: var(--saber-space-1) var(--saber-space-2);
@@ -473,27 +404,9 @@ const handlePrimaryAction = () => {
   color: var(--saber-text-primary);
 }
 
-.shop-card__price small {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 400;
-}
-
 .shop-card__balance {
   color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-xs);
-}
-
-.shop-card__balance--ok {
-  color: var(--el-color-success);
-}
-
-.shop-card__balance--short {
-  color: var(--el-color-danger);
-}
-
-.shop-card__balance--direct {
-  color: var(--el-color-primary);
 }
 
 .shop-card__balance--muted {

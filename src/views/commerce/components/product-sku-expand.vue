@@ -113,26 +113,6 @@
             <el-tag v-else size="small" type="info" effect="plain">
               {{ t('commerce.product.plainFormatBadge') }}
             </el-tag>
-            <el-button
-              v-if="canViewInventory"
-              link
-              type="primary"
-              size="small"
-              :disabled="busy"
-              @click="emit('view-inventory', product, sku as Sku)"
-            >
-              {{ t('commerce.product.viewInventoryAction') }}
-            </el-button>
-            <el-button
-              v-if="canImport"
-              link
-              type="primary"
-              size="small"
-              :disabled="busy"
-              @click="emit('restock', product, sku as Sku)"
-            >
-              {{ t('commerce.product.skuExpandRestock') }}
-            </el-button>
           </div>
 
           <div v-else-if="product.delivery_type === 'FILE'" class="sku-delivery-inline">
@@ -204,26 +184,21 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('common.actions')" width="150" fixed="right" align="center">
+      <el-table-column
+        v-if="hasAnySkuAction"
+        :label="t('common.actions')"
+        width="210"
+        fixed="right"
+        align="center"
+      >
         <template #default="{ row: sku }">
           <row-actions
             :show-edit="canEdit"
             :disabled="busy"
             :max-inline="2"
-            :actions="
-              canBind && product.delivery_type === 'FILE'
-                ? [
-                    {
-                      key: 'bind',
-                      label: sku.product_asset_id
-                        ? t('commerce.product.rebindFile')
-                        : t('commerce.product.bindFile'),
-                    },
-                  ]
-                : []
-            "
+            :actions="skuRowActions(sku as Sku)"
             @edit="emit('edit-sku', product, sku as Sku)"
-            @action="() => emit('bind-file', product, sku as Sku)"
+            @action="key => handleSkuAction(key, sku as Sku)"
           />
         </template>
       </el-table-column>
@@ -236,11 +211,12 @@
 </template>
 
 <script setup lang="ts">
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Product, Sku } from '@/api/commerce/catalog';
 import type { CardFormat } from '@/api/commerce/selfService';
 import CopyChip from '@/components/copy-chip/main.vue';
-import RowActions from '@/components/row-actions/main.vue';
+import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { formatCardFormatSummary } from '../cardUsagePresentation';
 import { DefaultLowStockThreshold } from '../catalogPresentation';
@@ -292,6 +268,43 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
+
+const hasAnySkuAction = computed(
+  () =>
+    props.canEdit ||
+    (props.product.delivery_type === 'CARD' && (props.canImport || props.canViewInventory)) ||
+    (props.product.delivery_type === 'FILE' && props.canBind)
+);
+
+const skuRowActions = (sku: Sku): RowActionItem[] => {
+  if (props.product.delivery_type === 'CARD') {
+    const actions: RowActionItem[] = [];
+    if (props.canImport) {
+      actions.push({ key: 'restock', label: t('commerce.product.quickRestock') });
+    }
+    if (props.canViewInventory) {
+      actions.push({ key: 'view-inventory', label: t('commerce.product.viewInventoryAction') });
+    }
+    return actions;
+  }
+  if (props.product.delivery_type === 'FILE' && props.canBind) {
+    return [
+      {
+        key: 'bind',
+        label: sku.product_asset_id
+          ? t('commerce.product.rebindFile')
+          : t('commerce.product.bindFile'),
+      },
+    ];
+  }
+  return [];
+};
+
+const handleSkuAction = (key: string, sku: Sku) => {
+  if (key === 'restock') emit('restock', props.product, sku);
+  else if (key === 'view-inventory') emit('view-inventory', props.product, sku);
+  else if (key === 'bind') emit('bind-file', props.product, sku);
+};
 
 const effectiveUrlText = (sku: Sku): string =>
   (sku.effective_redeem_url || sku.redeem_url || props.product.redeem_url || '').trim();

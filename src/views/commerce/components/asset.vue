@@ -287,7 +287,7 @@
           <el-segmented v-model="draft.direction" :options="directionOptions" />
         </el-form-item>
 
-        <el-form-item prop="amount" :rules="idRules">
+        <el-form-item prop="amount" :rules="amountRules">
           <template #label>
             <div class="form-label-with-chips">
               <span>{{ t('commerce.asset.pointsAmount') }}</span>
@@ -300,12 +300,20 @@
                   :disabled="submitting || !!pending"
                   @click="draft.amount = amt"
                 >
-                  {{ formatBalanceMoney(amt) }}
+                  {{ formatBalanceMoney(yuanTextToFen(amt)) }}
                 </el-button>
               </div>
             </div>
           </template>
-          <el-input v-model.trim="draft.amount" maxlength="19" inputmode="numeric" />
+          <el-input
+            v-model.trim="draft.amount"
+            class="saber-mono"
+            maxlength="14"
+            inputmode="decimal"
+            :placeholder="t('commerce.asset.pointsAmountPlaceholder')"
+          >
+            <template #prefix>¥</template>
+          </el-input>
         </el-form-item>
       </template>
 
@@ -424,14 +432,10 @@ import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/session';
-import { newRequestId, positiveInt64 } from '../adminInput';
+import { newRequestId } from '../adminInput';
 import { useCommerceAction, useConfirmedAction } from '../adminSupport';
-import {
-  entrySourceMeta,
-  formatBalanceMoney,
-  formatSignedBalanceMoney,
-  pointsSign,
-} from '../selfServicePresentation';
+import { formatBalanceMoney, formatSignedBalanceMoney, yuanTextToFen } from '../money';
+import { entrySourceMeta, pointsSign } from '../selfServicePresentation';
 import Ledger from './ledger.vue';
 
 interface PointsHeaderState {
@@ -547,7 +551,14 @@ const directionOptions = computed(() => [
   { label: t('commerce.asset.grant'), value: 'grant' },
   { label: t('commerce.asset.deduct'), value: 'deduct' },
 ]);
-const quickAmounts = ['50', '100', '500', '1000'];
+const MAX_INT64 = 9223372036854775807n;
+const parseAmountFen = (raw: string): string | null => {
+  const fen = yuanTextToFen(raw);
+  if (!fen) return null;
+  return BigInt(fen) <= MAX_INT64 ? fen : null;
+};
+
+const quickAmounts = ['10', '50', '100', '500'];
 const quickReasons = computed(() => {
   if (targetEntry.value) {
     return [t('commerce.asset.quickReasonReverse1'), t('commerce.asset.quickReasonReverse2')];
@@ -562,11 +573,11 @@ const quickReasons = computed(() => {
   ];
 });
 
-const idRules = computed(() => [
+const amountRules = computed(() => [
   {
     required: true,
-    validator: (_rule: object, value: string) => positiveInt64(value || ''),
-    message: t('commerce.common.validPositiveInt'),
+    validator: (_rule: object, value: string) => parseAmountFen(value || '') !== null,
+    message: t('commerce.asset.invalidYuanAmount'),
   },
 ]);
 const ownerRules = computed(() => [
@@ -613,8 +624,9 @@ const selectCandidate = (ownerId: string) => {
 };
 const delta = computed(() => {
   if (targetEntry.value) return (-BigInt(targetEntry.value.delta)).toString();
-  if (!positiveInt64(draft.value.amount)) return '';
-  return draft.value.direction === 'grant' ? draft.value.amount : `-${draft.value.amount}`;
+  const fen = parseAmountFen(draft.value.amount);
+  if (!fen) return '';
+  return draft.value.direction === 'grant' ? fen : `-${fen}`;
 });
 const estimatedBigInt = computed<bigint | null>(() => {
   if (!targetAccount.value || !delta.value) return null;
@@ -896,7 +908,6 @@ onUnmounted(unsubscribe);
   font-weight: 500;
 }
 
-.points-amount__unit,
 .revision-text {
   color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-xs);

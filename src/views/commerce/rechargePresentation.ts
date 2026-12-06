@@ -13,13 +13,26 @@ import type {
   RechargeTerminal,
   UserRefundTicket,
 } from '@/api/commerce/payment';
+import {
+  fenToYuanInput,
+  formatBalanceMoney,
+  formatSignedBalanceMoney,
+  nonNegativeYuanTextToFen,
+  yuanTextToFen,
+} from './money';
 
-/** 与后端 BE-03 保持一致的单笔充值积分上限（10_000_000_000_000_000）。 */
+export {
+  fenToYuanInput,
+  formatBalanceMoney,
+  formatSignedBalanceMoney,
+  nonNegativeYuanTextToFen,
+  yuanTextToFen,
+};
+
+/** 与后端 BE-03 保持一致的单笔充值余额分值上限（10_000_000_000_000_000）。 */
 export const MAX_RECHARGE_POINTS = 10000000000000000n;
 
-const YUAN_TEXT_PATTERN = /^\d{1,32}(?:\.(\d{1,2}))?$/;
 const UNSIGNED_INT_PATTERN = /^[0-9]+$/;
-const SIGNED_INT_PATTERN = /^-?[0-9]+$/;
 
 const parsePositiveBigInt = (raw?: string | null): bigint | null => {
   if (typeof raw !== 'string') return null;
@@ -27,41 +40,6 @@ const parsePositiveBigInt = (raw?: string | null): bigint | null => {
   if (!UNSIGNED_INT_PATTERN.test(trimmed)) return null;
   const value = BigInt(trimmed);
   return value > 0n ? value : null;
-};
-
-/**
- * 将人民币「元」文本严格转换为正整数「分」十进制字符串。
- * 全程使用字符串与 BigInt 运算，避免 parseFloat * 100 的浮点精度丢失。
- */
-export const yuanTextToFen = (raw: string): string | null => {
-  if (typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  const match = YUAN_TEXT_PATTERN.exec(trimmed);
-  if (!match) return null;
-  const dotIndex = trimmed.indexOf('.');
-  const wholePart = dotIndex === -1 ? trimmed : trimmed.slice(0, dotIndex);
-  const fracPart = match[1] ? match[1].padEnd(2, '0') : '00';
-  const totalFen = BigInt(wholePart) * 100n + BigInt(fracPart);
-  if (totalFen <= 0n) return null;
-  return totalFen.toString();
-};
-
-/**
- * 将整数「分」十进制字符串格式化为适合表单输入框编辑的「元」字符串（去除尾部无意义 0）。
- */
-export const fenToYuanInput = (fen: string): string => {
-  if (typeof fen !== 'string') return '';
-  const trimmed = fen.trim();
-  if (!SIGNED_INT_PATTERN.test(trimmed)) return '';
-  const value = BigInt(trimmed);
-  const negative = value < 0n;
-  const abs = negative ? -value : value;
-  const whole = abs / 100n;
-  const rem = abs % 100n;
-  const sign = negative ? '-' : '';
-  if (rem === 0n) return `${sign}${whole.toString()}`;
-  const frac = rem.toString().padStart(2, '0').replace(/0+$/, '');
-  return `${sign}${whole.toString()}.${frac}`;
 };
 
 export interface CustomRechargeQuote {
@@ -559,12 +537,7 @@ export const buyerRechargeStatus = (order: RechargeOrder): string => {
   return rechargeStatus({ ...order, refund_state: sanitized });
 };
 
-export const formatRechargeMoney = (fen: string) => {
-  const negative = fen.startsWith('-');
-  const digits = negative ? fen.slice(1) : fen;
-  const amount = digits.padStart(3, '0');
-  return `${negative ? '-' : ''}¥${amount.slice(0, -2)}.${amount.slice(-2)}`;
-};
+export const formatRechargeMoney = (fen: string) => formatBalanceMoney(fen);
 
 // 拒绝反斜杠及 ASCII 控制字符（含制表符、换行符、DEL），避免 URL 解析器规范化绕过
 // eslint-disable-next-line no-control-regex

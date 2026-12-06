@@ -7,7 +7,7 @@
   >
     <template #actions>
       <el-button v-if="canRecharge" @click="openNewRecharge">
-        {{ t('commerce.recharge.title') }}
+        {{ t('commerce.myAssets.topUpAction') }}
       </el-button>
       <el-button v-if="canViewOrders" @click="goTo('/commerce/my-orders')">
         {{ t('commerce.myAssets.viewMyOrders') }}
@@ -15,9 +15,16 @@
       <el-button v-if="canViewShop" type="primary" @click="goTo('/commerce/shop')">
         {{ t('commerce.myAssets.goToShop') }}
       </el-button>
-      <el-button :icon="Refresh" :loading="loading || accountLoading" @click="reload">
+      <el-button :icon="Refresh" :loading="activeLoading || accountLoading" @click="reload">
         {{ t('common.refresh') }}
       </el-button>
+    </template>
+
+    <template v-if="canRecharge" #tabs>
+      <el-tabs v-model="activeTab">
+        <el-tab-pane :label="t('commerce.myAssets.tabLedger')" name="ledger" />
+        <el-tab-pane :label="t('commerce.myAssets.tabRecharges')" name="recharges" />
+      </el-tabs>
     </template>
 
     <div class="points-shell">
@@ -51,7 +58,7 @@
           </p>
         </div>
 
-        <div class="points-overview__stats">
+        <div v-if="effectiveTab === 'ledger'" class="points-overview__stats">
           <div class="points-stat">
             <span class="points-stat__label">{{ t('commerce.myAssets.pageIncomeLabel') }}</span>
             <strong class="points-stat__value points-stat__value--positive saber-mono">
@@ -73,7 +80,7 @@
         </div>
       </section>
 
-      <list-panel :title="t('commerce.myAssets.ledgerTitle')">
+      <list-panel v-if="effectiveTab === 'ledger'" :title="t('commerce.myAssets.ledgerTitle')">
         <template v-if="page.total > 0" #actions>
           <el-tag type="info" size="small" effect="plain" round class="saber-mono">
             {{ t('commerce.myAssets.totalRecords', { count: page.total }) }}
@@ -85,32 +92,21 @@
             <div
               class="points-ledger__filters"
               role="group"
-              :aria-label="t('commerce.myAssets.sourceFilterAria')"
+              :aria-label="t('commerce.myAssets.directionFilterAria')"
             >
               <el-button
-                v-for="tab in sourceTabs"
+                v-for="tab in directionTabs"
                 :key="tab.value"
                 size="small"
                 round
-                :type="sourceType === tab.value ? 'primary' : 'default'"
-                :plain="sourceType !== tab.value"
+                :type="directionFilter === tab.value ? 'primary' : 'default'"
+                :plain="directionFilter !== tab.value"
                 :disabled="loading"
-                @click="selectSource(tab.value)"
+                @click="selectDirection(tab.value)"
               >
                 {{ tab.label }}
               </el-button>
             </div>
-            <el-tooltip :content="t('commerce.ledger.includeDirectPassThroughHint')" placement="top">
-              <label class="points-ledger__pass-through">
-                <el-switch
-                  v-model="includeDirectPassThrough"
-                  size="small"
-                  :disabled="loading"
-                  @change="handlePassThroughChange"
-                />
-                <span>{{ t('commerce.ledger.includeDirectPassThrough') }}</span>
-              </label>
-            </el-tooltip>
           </div>
         </template>
 
@@ -161,37 +157,7 @@
               show-overflow-tooltip
             >
               <template #default="{ row }">
-                <div class="ledger-reason-cell">
-                  <el-button
-                    v-if="canRecharge && row.source_type === 'RECHARGE'"
-                    type="primary"
-                    link
-                    @click="showRecharge(row.source_id)"
-                  >
-                    {{ t('commerce.recharge.viewOrder') }}
-                  </el-button>
-                  <template v-else>
-                    <span>{{ row.reason || '—' }}</span>
-                    <el-button
-                      v-if="canViewOrders && relatedOrderId(row)"
-                      type="primary"
-                      link
-                      size="small"
-                      @click="openRelatedOrder(relatedOrderId(row))"
-                    >
-                      {{ t('commerce.ledger.viewRelatedOrder') }}
-                    </el-button>
-                    <el-button
-                      v-else-if="canViewOrders && isFallbackDirectEntry(row)"
-                      type="primary"
-                      link
-                      size="small"
-                      @click="openDirectRecords()"
-                    >
-                      {{ t('commerce.directPay.checkout.viewDirectRecords') }}
-                    </el-button>
-                  </template>
-                </div>
+                <span>{{ entryDisplayReason(row) }}</span>
               </template>
             </el-table-column>
 
@@ -201,15 +167,51 @@
               </template>
             </el-table-column>
 
+            <el-table-column
+              v-if="canRecharge || canViewOrders"
+              :label="t('common.actions')"
+              width="136"
+              fixed="right"
+              align="center"
+            >
+              <template #default="{ row }">
+                <el-button
+                  v-if="canRecharge && row.source_type === 'RECHARGE'"
+                  type="primary"
+                  link
+                  @click="showRecharge(row.source_id)"
+                >
+                  {{ t('commerce.recharge.viewOrder') }}
+                </el-button>
+                <el-button
+                  v-else-if="canViewOrders && relatedOrderId(row)"
+                  type="primary"
+                  link
+                  @click="openRelatedOrder(relatedOrderId(row))"
+                >
+                  {{ t('commerce.ledger.viewRelatedOrder') }}
+                </el-button>
+                <el-button
+                  v-else-if="canViewOrders && isFallbackDirectEntry(row)"
+                  type="primary"
+                  link
+                  @click="openDirectRecords()"
+                >
+                  {{ t('commerce.directPay.checkout.viewDirectRecords') }}
+                </el-button>
+                <span v-else class="ledger-action-empty">—</span>
+              </template>
+            </el-table-column>
+
             <template #empty>
               <el-empty
                 :description="
-                  sourceType
+                  directionFilter
                     ? t('commerce.myAssets.emptyFiltered')
                     : t('commerce.myAssets.emptyAll')
                 "
               >
-                <el-button v-if="sourceType" @click="selectSource('')">
+                <el-button v-if="directionFilter" @click="selectDirection('')">
                   {{ t('commerce.myAssets.viewAllSources') }}
                 </el-button>
               </el-empty>
@@ -247,40 +249,39 @@
                   {{ formatSignedBalanceMoney(row.delta) }}
                 </span>
               </div>
-              <el-button
-                v-if="canRecharge && row.source_type === 'RECHARGE'"
-                type="primary"
-                link
-                @click="showRecharge(row.source_id)"
+              <p class="ledger-mobile-card__reason">{{ entryDisplayReason(row) }}</p>
+              <div
+                v-if="
+                  (canRecharge && row.source_type === 'RECHARGE') ||
+                  (canViewOrders && (relatedOrderId(row) || isFallbackDirectEntry(row)))
+                "
+                class="ledger-mobile-card__actions"
               >
-                {{ t('commerce.recharge.viewOrder') }}
-              </el-button>
-              <template v-else>
-                <p class="ledger-mobile-card__reason">{{ row.reason || '—' }}</p>
-                <div
-                  v-if="canViewOrders && (relatedOrderId(row) || isFallbackDirectEntry(row))"
-                  class="ledger-mobile-card__actions"
+                <el-button
+                  v-if="canRecharge && row.source_type === 'RECHARGE'"
+                  type="primary"
+                  link
+                  @click="showRecharge(row.source_id)"
                 >
-                  <el-button
-                    v-if="relatedOrderId(row)"
-                    type="primary"
-                    link
-                    size="small"
-                    @click="openRelatedOrder(relatedOrderId(row))"
-                  >
-                    {{ t('commerce.ledger.viewRelatedOrder') }}
-                  </el-button>
-                  <el-button
-                    v-else-if="isFallbackDirectEntry(row)"
-                    type="primary"
-                    link
-                    size="small"
-                    @click="openDirectRecords()"
-                  >
-                    {{ t('commerce.directPay.checkout.viewDirectRecords') }}
-                  </el-button>
-                </div>
-              </template>
+                  {{ t('commerce.recharge.viewOrder') }}
+                </el-button>
+                <el-button
+                  v-else-if="canViewOrders && relatedOrderId(row)"
+                  type="primary"
+                  link
+                  @click="openRelatedOrder(relatedOrderId(row))"
+                >
+                  {{ t('commerce.ledger.viewRelatedOrder') }}
+                </el-button>
+                <el-button
+                  v-else-if="canViewOrders && isFallbackDirectEntry(row)"
+                  type="primary"
+                  link
+                  @click="openDirectRecords()"
+                >
+                  {{ t('commerce.directPay.checkout.viewDirectRecords') }}
+                </el-button>
+              </div>
               <div class="ledger-mobile-card__bottom">
                 <span class="ledger-balance-change saber-mono">
                   {{ formatBalanceMoney(row.before_value) }} →
@@ -293,10 +294,10 @@
           <el-empty
             v-else-if="!loading"
             :description="
-              sourceType ? t('commerce.myAssets.emptyFiltered') : t('commerce.myAssets.emptyAll')
+              directionFilter ? t('commerce.myAssets.emptyFiltered') : t('commerce.myAssets.emptyAll')
             "
           >
-            <el-button v-if="sourceType" @click="selectSource('')">
+            <el-button v-if="directionFilter" @click="selectDirection('')">
               {{ t('commerce.myAssets.viewAllSources') }}
             </el-button>
           </el-empty>
@@ -311,7 +312,47 @@
           />
         </template>
       </list-panel>
+
+      <list-panel v-else :title="t('commerce.myAssets.rechargeHistoryTitle')">
+        <template #actions>
+          <el-tag
+            v-if="rechargePage.total > 0"
+            type="info"
+            size="small"
+            effect="plain"
+            round
+            class="saber-mono"
+          >
+            {{ t('commerce.myAssets.totalRecords', { count: rechargePage.total }) }}
+          </el-tag>
+          <el-button size="small" :icon="Refresh" :loading="rechargeLoading" @click="loadRecharges">
+            {{ t('common.refresh') }}
+          </el-button>
+        </template>
+
+        <recharge-history-panel
+          :records="rechargeRecords"
+          :loading="rechargeLoading"
+          :current-page="rechargePage.currentPage"
+          :page-size="rechargePage.pageSize"
+          :total="rechargePage.total"
+          :cancelling-order-id="cancellingOrderId"
+          :cancelling-refund="cancellingRefund"
+          :cancelling-refund-id="cancellingRefundId"
+          :submitting="false"
+          :status-label-of="rechargeStatusLabel"
+          :status-tag-type-of="rechargeStatusTagType"
+          :can-cancel-order-of="canCancelRechargeOrder"
+          :can-continue-pay-of="canContinuePayRecharge"
+          @open-detail="showRecharge"
+          @cancel-order="cancelRechargeOrder"
+          @cancel-refund="cancelRechargeRefund"
+          @open-refund-dialog="openRefundDialog"
+          @paginate="paginateRecharges"
+        />
+      </list-panel>
     </div>
+
     <recharge-dialog
       v-if="canRecharge"
       v-model="rechargeOpen"
@@ -322,15 +363,38 @@
       @refund-updated="reload"
       @select-order="syncRechargeQuery"
     />
+
+    <recharge-refund-drawer
+      v-if="canRecharge"
+      ref="refundFormRef"
+      v-model="refundDialogOpen"
+      :order="refundTargetOrder"
+      :draft="refundDraft"
+      :submitting="refundSubmitting"
+      :error="refundError"
+      @update:reason="value => (refundDraft.reason = value)"
+      @discard="discardPendingRefund"
+      @submit="submitUserRefund"
+    />
   </page-container>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Refresh } from '@element-plus/icons-vue';
-import { getMyAsset, getMyEntries } from '@/api/commerce/selfService';
+import { ElMessage, ElMessageBox, type TagProps } from 'element-plus';
+import {
+  applyMyRefund,
+  cancelMyRecharge,
+  cancelMyRefund,
+  getMyRecharges,
+  type ApplyMyRefundInput,
+  type RechargeOrder,
+} from '@/api/commerce/payment';
+import { getMyAsset, getMyEntries, type EntryDirection } from '@/api/commerce/selfService';
+import { BladeBusinessError } from '@/axios';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
@@ -339,8 +403,13 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
+import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction } from './adminSupport';
 import RechargeDialog from './components/recharge-dialog.vue';
+import RechargeHistoryPanel from './components/recharge-history-panel.vue';
+import RechargeRefundDrawer from './components/recharge-refund-drawer.vue';
+import { hasPromoApplied } from './promoPresentation';
+import { buyerRechargeStatus } from './rechargePresentation';
 import {
   entrySourceMeta,
   formatBalanceMoney,
@@ -349,15 +418,26 @@ import {
   pointsSign,
 } from './selfServicePresentation';
 
+type AssetsTab = 'ledger' | 'recharges';
+
 const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const user = useUserStore();
 const RECHARGE_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
+const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 const parseRechargeId = (value: string | null | (string | null)[] | undefined) =>
   typeof value === 'string' && RECHARGE_ID_PATTERN.test(value) ? value : undefined;
+const parseTabQuery = (value: string | null | (string | null)[] | undefined): AssetsTab => {
+  const normalized = Array.isArray(value) ? value[0] : value;
+  return normalized === 'recharges' ? 'recharges' : 'ledger';
+};
 
 const canRecharge = computed(() => user.permission?.['commerce:me:recharge'] === true);
+const activeTab = ref<AssetsTab>('ledger');
+const effectiveTab = computed<AssetsTab>(() =>
+  canRecharge.value && activeTab.value === 'recharges' ? 'recharges' : 'ledger'
+);
 const rechargeOpen = ref(false);
 const activeRechargeId = ref<string | undefined>(undefined);
 const returnOrderId = computed(() => parseRechargeId(route.query.recharge_id));
@@ -369,6 +449,18 @@ const syncRechargeQuery = (id: string) => {
   if (nextId) nextQuery.recharge_id = nextId;
   else delete nextQuery.recharge_id;
   return router.replace({ query: nextQuery });
+};
+const syncTabQuery = (tab: AssetsTab) => {
+  const currentTab = parseTabQuery(route.query.tab);
+  if (tab === 'recharges' && canRecharge.value) {
+    if (currentTab === 'recharges') return;
+    return router.replace({ query: { ...route.query, tab: 'recharges' } });
+  }
+  if (route.query.tab !== undefined) {
+    const nextQuery = { ...route.query };
+    delete nextQuery.tab;
+    return router.replace({ query: nextQuery });
+  }
 };
 const openNewRecharge = () => {
   activeRechargeId.value = undefined;
@@ -382,6 +474,13 @@ const showRecharge = (id: string) => {
   rechargeOpen.value = true;
   void syncRechargeQuery(nextId);
 };
+watch(
+  [() => route.query.tab, canRecharge],
+  ([rawTab, allowed]) => {
+    activeTab.value = allowed && parseTabQuery(rawTab) === 'recharges' ? 'recharges' : 'ledger';
+  },
+  { immediate: true }
+);
 watch(
   [canRecharge, returnOrderId],
   ([allowed, id]) => {
@@ -418,23 +517,24 @@ const accountStatusTone = computed(() => {
   return account.value.status === 1 ? 'success' : 'danger';
 });
 
-const sourceTabs = computed(() => [
-  { label: t('commerce.myAssets.allSourcesTab'), value: '' },
-  { label: t('commerce.entrySource.recharge'), value: 'RECHARGE' },
-  { label: t('commerce.entrySource.directPay'), value: 'DIRECT_PAY' },
-  { label: t('commerce.entrySource.refundHold'), value: 'REFUND_HOLD' },
-  { label: t('commerce.entrySource.refundRelease'), value: 'REFUND_RELEASE' },
-  { label: t('commerce.entrySource.redemption'), value: 'REDEMPTION' },
-  { label: t('commerce.entrySource.manual'), value: 'MANUAL' },
-  { label: t('commerce.entrySource.reversal'), value: 'REVERSAL' },
+const directionTabs = computed<Array<{ label: string; value: EntryDirection }>>(() => [
+  { label: t('commerce.myAssets.directionAll'), value: '' },
+  { label: t('commerce.myAssets.directionIncome'), value: 'INCOME' },
+  { label: t('commerce.myAssets.directionExpense'), value: 'EXPENSE' },
 ]);
-const sourceType = ref('');
-const includeDirectPassThrough = ref(false);
+const directionFilter = ref<EntryDirection>('');
+const ledgerLoaded = ref(false);
 
 const { data, loading, page, search, load, changePage, changeSize } = usePagedList({
   fetcher: getMyEntries,
-  createInitialQuery: () => ({ source_type: '', include_direct_pass_through: false }),
-  resolveResponse: result => result,
+  createInitialQuery: () => ({
+    direction: '' as EntryDirection,
+    include_direct_pass_through: false,
+  }),
+  resolveResponse: result => {
+    ledgerLoaded.value = true;
+    return result;
+  },
 });
 const pageSummary = computed(() => {
   let income = 0n;
@@ -450,28 +550,360 @@ const pageSummary = computed(() => {
     expense: expense.toString(),
   };
 });
-const selectSource = (value: string) => {
-  sourceType.value = value;
+const selectDirection = (value: EntryDirection) => {
+  directionFilter.value = value;
   return search({
-    source_type: value,
-    include_direct_pass_through: includeDirectPassThrough.value,
+    direction: value,
+    include_direct_pass_through: false,
   });
 };
-const handlePassThroughChange = (value: boolean | string | number) => {
-  includeDirectPassThrough.value = Boolean(value);
-  return search({
-    source_type: sourceType.value,
-    include_direct_pass_through: includeDirectPassThrough.value,
-  });
+
+const now = ref(Date.now());
+let expiryTimer: number | undefined;
+const rechargeLoaded = ref(false);
+const cancellingOrderId = ref('');
+const cancellingRefund = ref(false);
+const cancellingRefundId = ref('');
+const refundDialogOpen = ref(false);
+const refundTargetOrder = ref<RechargeOrder>();
+const refundFormRef = ref<InstanceType<typeof RechargeRefundDrawer>>();
+const refundSubmitting = ref(false);
+const refundError = ref('');
+const refundDraft = ref<ApplyMyRefundInput>({ recharge_id: '', request_id: '', reason: '' });
+
+const {
+  data: rechargeRecords,
+  loading: rechargeLoading,
+  page: rechargePage,
+  load: loadRecharges,
+  changePage: changeRechargePage,
+  changeSize: changeRechargeSize,
+} = usePagedList({
+  fetcher: getMyRecharges,
+  createInitialQuery: () => ({}),
+  resolveResponse: response => {
+    rechargeLoaded.value = true;
+    now.value = Date.now();
+    return { records: response.records, total: Number(response.total) };
+  },
+});
+
+const activeLoading = computed(() =>
+  effectiveTab.value === 'recharges' ? rechargeLoading.value : loading.value
+);
+
+const rechargeStatusLabel = (order: RechargeOrder) =>
+  t(`commerce.recharge.status.${buyerRechargeStatus(order)}`);
+
+const rechargeStatusTagType = (order: RechargeOrder): TagProps['type'] => {
+  const state = buyerRechargeStatus(order);
+  if (state === 'credited') return 'success';
+  if (state === 'creditPending') return 'primary';
+  if (state === 'paymentPending') return 'warning';
+  if (
+    state === 'checking' ||
+    state === 'closed' ||
+    state === 'refund-SUCCEEDED' ||
+    state === 'refund-CANCELLED'
+  ) {
+    return 'info';
+  }
+  if (state === 'refund-FAILED' || state === 'refund-REJECTED') return 'danger';
+  return 'warning';
 };
+
+const isUnpaidRechargeOrder = (order: RechargeOrder) =>
+  order.credit_state !== 'CREDITED' &&
+  order.credit_state !== 'REFUND_HELD' &&
+  order.credit_state !== 'CANCELLED' &&
+  ['CREATED', 'UNKNOWN', 'PENDING'].includes(order.payment_state);
+
+const isRechargeOrderExpired = (order: RechargeOrder) => {
+  if (!isUnpaidRechargeOrder(order)) return false;
+  const expiresAt = Date.parse(order.expires_at);
+  return Number.isFinite(expiresAt) && expiresAt <= now.value;
+};
+
+const canContinuePayRecharge = (order: RechargeOrder) =>
+  order.payment_state === 'PENDING' && !isRechargeOrderExpired(order);
+
+const canCancelRechargeOrder = (order: RechargeOrder) => isUnpaidRechargeOrder(order);
+
+const refundStorageKey = (generation: string, rechargeId: string) =>
+  `commerce:user-refund:${generation}:${rechargeId}`;
+
+const clearRefundStorage = (generation: string, rechargeId: string) => {
+  try {
+    sessionStorage.removeItem(refundStorageKey(generation, rechargeId));
+  } catch {
+    // 忽略会话存储清理异常。
+  }
+};
+
+const isDeterministicRefundFailure = (cause: object) =>
+  cause instanceof BladeBusinessError &&
+  !(cause.code >= 500 && cause.code < 600) &&
+  cause.code !== 408 &&
+  cause.code !== 48201 &&
+  cause.code !== 48303;
+
+const cancelRechargeOrder = async (order: RechargeOrder) => {
+  const generation = getAuthSession()?.generation;
+  if (!generation || !canCancelRechargeOrder(order) || cancellingOrderId.value) return;
+  const hadPromo = hasPromoApplied(order);
+  try {
+    await ElMessageBox.confirm(
+      t(
+        hadPromo
+          ? 'commerce.promo.checkout.confirmCancelOrderWithPromo'
+          : 'commerce.promo.checkout.confirmCancelOrder'
+      ),
+      t('commerce.common.confirmAction'),
+      {
+        type: 'warning',
+        confirmButtonText: t(
+          hadPromo
+            ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
+            : 'commerce.promo.checkout.cancelOrderAction'
+        ),
+        cancelButtonText: t('common.cancel'),
+      }
+    );
+  } catch {
+    return;
+  }
+  if (!isSessionCurrent(generation)) return;
+
+  cancellingOrderId.value = order.id;
+  try {
+    await cancelMyRecharge(order.id);
+    if (!isSessionCurrent(generation)) return;
+    ElMessage.success(
+      t(
+        hadPromo
+          ? 'commerce.promo.checkout.orderCancelledSuccess'
+          : 'commerce.promo.checkout.orderCancelledPlainSuccess'
+      )
+    );
+    await loadRecharges();
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (cause instanceof BladeBusinessError && cause.code === 48205) {
+      ElMessage.info(t('commerce.promo.checkout.orderAlreadyPaidNotice'));
+      await reload();
+      showRecharge(order.id);
+    } else if (cause instanceof BladeBusinessError) {
+      ElMessage.error(cause.message);
+    } else {
+      ElMessage.error(t('commerce.promo.checkout.cancelOrderFailed'));
+    }
+  } finally {
+    if (cancellingOrderId.value === order.id) {
+      cancellingOrderId.value = '';
+    }
+  }
+};
+
+const openRefundDialog = (order: RechargeOrder) => {
+  if (!order.user_refundable || refundSubmitting.value) return;
+  const generation = getAuthSession()?.generation;
+  if (!generation) return;
+  refundTargetOrder.value = order;
+  refundError.value = '';
+  refundDraft.value = { recharge_id: order.id, request_id: '', reason: '' };
+  try {
+    const raw = sessionStorage.getItem(refundStorageKey(generation, order.id));
+    if (raw) {
+      const saved: ApplyMyRefundInput = JSON.parse(raw);
+      if (
+        saved &&
+        typeof saved === 'object' &&
+        saved.recharge_id === order.id &&
+        typeof saved.request_id === 'string' &&
+        REQUEST_ID_PATTERN.test(saved.request_id) &&
+        typeof saved.reason === 'string' &&
+        saved.reason.trim().length > 0 &&
+        Array.from(saved.reason.trim()).length <= 500
+      ) {
+        refundDraft.value = {
+          recharge_id: order.id,
+          request_id: saved.request_id,
+          reason: saved.reason.trim(),
+        };
+        refundError.value = t('commerce.recharge.unconfirmed');
+      }
+    }
+  } catch {
+    refundError.value = t('commerce.shop.sessionStorageError');
+  }
+  refundDialogOpen.value = true;
+  void nextTick(() => refundFormRef.value?.clearValidate());
+};
+
+const discardPendingRefund = () => {
+  if (refundSubmitting.value) return;
+  const generation = getAuthSession()?.generation;
+  if (generation && refundDraft.value.recharge_id) {
+    clearRefundStorage(generation, refundDraft.value.recharge_id);
+  }
+  refundDraft.value = {
+    recharge_id: refundDraft.value.recharge_id,
+    request_id: '',
+    reason: '',
+  };
+  refundError.value = '';
+  void nextTick(() => refundFormRef.value?.clearValidate());
+};
+
+const submitUserRefund = async () => {
+  const generation = getAuthSession()?.generation;
+  if (!generation || refundSubmitting.value || !refundDraft.value.recharge_id) return;
+  if (refundFormRef.value) {
+    const valid = await refundFormRef.value.validate().catch(() => false);
+    if (!valid || !isSessionCurrent(generation)) return;
+  }
+  const trimmedReason = refundDraft.value.reason.trim();
+  const reasonLength = Array.from(trimmedReason).length;
+  if (!trimmedReason || reasonLength > 500) {
+    refundError.value = t(
+      reasonLength > 500
+        ? 'commerce.recharge.userRefund.reasonPlaceholder'
+        : 'commerce.recharge.userRefund.reasonRequired'
+    );
+    return;
+  }
+  refundSubmitting.value = true;
+  refundError.value = '';
+  const payload: ApplyMyRefundInput = {
+    recharge_id: refundDraft.value.recharge_id,
+    request_id: refundDraft.value.request_id || crypto.randomUUID(),
+    reason: trimmedReason,
+  };
+  const key = refundStorageKey(generation, payload.recharge_id);
+  try {
+    try {
+      sessionStorage.setItem(key, JSON.stringify(payload));
+      refundDraft.value = payload;
+    } catch {
+      refundError.value = t('commerce.shop.sessionStorageError');
+      return;
+    }
+    await applyMyRefund(payload);
+    if (!isSessionCurrent(generation)) return;
+    clearRefundStorage(generation, payload.recharge_id);
+    refundDraft.value = { recharge_id: '', request_id: '', reason: '' };
+    refundTargetOrder.value = undefined;
+    refundDialogOpen.value = false;
+    ElMessage.success(t('commerce.recharge.userRefund.submitSuccess'));
+    await reload();
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (isDeterministicRefundFailure(cause as object)) {
+      clearRefundStorage(generation, payload.recharge_id);
+      refundDraft.value = { ...refundDraft.value, request_id: '' };
+      refundError.value = (cause as BladeBusinessError).message;
+      await reload();
+    } else {
+      refundError.value = t('commerce.recharge.unconfirmed');
+    }
+  } finally {
+    refundSubmitting.value = false;
+  }
+};
+
+const cancelRechargeRefund = async (order: RechargeOrder) => {
+  const generation = getAuthSession()?.generation;
+  const ticket = order.user_refund_ticket;
+  if (!generation || cancellingRefund.value || !ticket || ticket.state !== 'PENDING_REVIEW') {
+    return;
+  }
+  try {
+    await ElMessageBox.confirm(
+      t('commerce.recharge.userRefund.cancelConfirmMessage'),
+      t('commerce.recharge.userRefund.cancelConfirmTitle'),
+      {
+        type: 'warning',
+        confirmButtonText: t('common.confirm'),
+        cancelButtonText: t('common.cancel'),
+      }
+    );
+  } catch {
+    return;
+  }
+  if (!isSessionCurrent(generation)) return;
+  cancellingRefund.value = true;
+  cancellingRefundId.value = ticket.id;
+  try {
+    await cancelMyRefund({ id: ticket.id, revision: ticket.revision });
+    if (!isSessionCurrent(generation)) return;
+    clearRefundStorage(generation, order.id);
+    ElMessage.success(t('commerce.recharge.userRefund.cancelSuccess'));
+    await reload();
+  } catch (cause) {
+    if (!isSessionCurrent(generation)) return;
+    if (cause instanceof BladeBusinessError && (cause.code === 48205 || cause.code === 48232)) {
+      ElMessage.warning(cause.message || t('commerce.recharge.review.conflictRefreshed'));
+      await reload();
+    } else {
+      ElMessage.error(
+        cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed')
+      );
+    }
+  } finally {
+    cancellingRefund.value = false;
+    cancellingRefundId.value = '';
+  }
+};
+
+const paginateRecharges = ({ currentPage, pageSize }: PaginationChange) =>
+  pageSize === rechargePage.value.pageSize
+    ? changeRechargePage(currentPage)
+    : changeRechargeSize(pageSize);
+
+const stopExpiryTimer = () => {
+  if (expiryTimer !== undefined && typeof window !== 'undefined') {
+    window.clearInterval(expiryTimer);
+  }
+  expiryTimer = undefined;
+};
+
+const syncExpiryTimer = (tab: AssetsTab) => {
+  stopExpiryTimer();
+  if (tab === 'recharges') {
+    now.value = Date.now();
+    if (typeof window !== 'undefined') {
+      expiryTimer = window.setInterval(() => {
+        now.value = Date.now();
+      }, 15000);
+    }
+  }
+};
+
+watch(effectiveTab, next => {
+  void syncTabQuery(next);
+  syncExpiryTimer(next);
+  if (next === 'recharges') {
+    void loadRecharges();
+    return;
+  }
+  if (!ledgerLoaded.value) {
+    void load();
+  }
+});
+
 interface EntryRowLike {
   source_type?: string;
   source_id?: string;
   order_id?: string;
   delta?: string;
+  reason?: string;
 }
 const isFallbackDirectEntry = (row: EntryRowLike): boolean =>
   row.source_type === 'DIRECT_PAY' && !row.order_id && pointsSign(row.delta) > 0;
+const entryDisplayReason = (row: EntryRowLike): string =>
+  isFallbackDirectEntry(row)
+    ? t('commerce.ledger.directFallbackEntryDesc', { amount: formatBalanceMoney(row.delta) })
+    : row.reason || '—';
 const relatedOrderId = (row: EntryRowLike): string => {
   if (typeof row.order_id === 'string' && row.order_id.trim()) return row.order_id.trim();
   if (row.source_type === 'REDEMPTION' && typeof row.source_id === 'string' && row.source_id.trim()) {
@@ -488,8 +920,22 @@ const openDirectRecords = () => {
 };
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
-const reload = () => Promise.all([loadAccount(undefined), load()]);
-onMounted(reload);
+const reload = () => {
+  const tasks: Promise<unknown>[] = [loadAccount(undefined)];
+  if (effectiveTab.value === 'recharges') {
+    tasks.push(loadRecharges());
+    if (ledgerLoaded.value) tasks.push(load());
+  } else {
+    tasks.push(load());
+    if (canRecharge.value && rechargeLoaded.value) tasks.push(loadRecharges());
+  }
+  return Promise.all(tasks);
+};
+onMounted(() => {
+  syncExpiryTimer(effectiveTab.value);
+  void reload();
+});
+onUnmounted(stopExpiryTimer);
 </script>
 
 <style scoped>
@@ -606,15 +1052,6 @@ onMounted(reload);
   margin-left: 0;
 }
 
-.points-ledger__pass-through {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  cursor: pointer;
-}
-
 .ledger-source-cell {
   display: inline-flex;
   flex-wrap: wrap;
@@ -622,11 +1059,8 @@ onMounted(reload);
   gap: var(--saber-space-1);
 }
 
-.ledger-reason-cell {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
+.ledger-action-empty {
+  color: var(--saber-text-tertiary);
 }
 
 .ledger-mobile-card--fallback {

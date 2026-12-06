@@ -44,21 +44,6 @@ const routes: RouteRecordRaw[] = [
       },
     ],
   },
-  {
-    path: '/commerce/payment-settings',
-    name: 'commerce-payment-settings-legacy-redirect',
-    meta: {
-      menu: false,
-      isTab: false,
-    },
-    redirect: to => ({
-      path: '/commerce/settings',
-      query: {
-        ...to.query,
-        section: 'payment-providers',
-      },
-    }),
-  },
 ];
 
 export default routes;

@@ -3,7 +3,7 @@ import type { StatusTabItem } from '@/types/primitives';
 import type { Product, ProductHealthLevel, ProductStatusCounts, Sku } from '@/api/commerce/catalog';
 import { t } from '@/lang';
 import { positiveInt64 } from './adminInput';
-import { formatPoints } from './selfServicePresentation';
+import { formatBalanceMoney, formatPoints } from './selfServicePresentation';
 
 export const DefaultLowStockThreshold = 5;
 
@@ -625,7 +625,7 @@ export const resolveProductPriceRange = (
       isRange: false,
       min: raw,
       max: raw,
-      formatted: formatPoints(raw),
+      formatted: formatBalanceMoney(raw),
       skuCount,
       skuCountLabel,
     };
@@ -641,8 +641,8 @@ export const resolveProductPriceRange = (
     min: lowRaw,
     max: highRaw,
     formatted: t('commerce.product.priceRangeOnly', {
-      min: formatPoints(lowRaw),
-      max: formatPoints(highRaw),
+      min: formatBalanceMoney(lowRaw),
+      max: formatBalanceMoney(highRaw),
     }),
     skuCount,
     skuCountLabel,

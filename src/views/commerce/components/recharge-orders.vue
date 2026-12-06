@@ -1,8 +1,13 @@
 <template>
-  <search-panel :model="filters" :loading="loading" @search="search(filters)" @reset="resetSearch">
+  <search-panel :model="filters" :loading="loading" @search="handleFilterSearch" @reset="resetSearch">
     <el-col :xs="24" :md="6">
-      <el-form-item :label="t('commerce.recharge.buyerId')">
-        <el-input v-model.trim="filters.buyer_id" maxlength="19" clearable />
+      <el-form-item :label="t('commerce.recharge.buyerKeywordLabel')">
+        <el-input
+          v-model.trim="filters.buyer_keyword"
+          maxlength="64"
+          :placeholder="t('commerce.recharge.buyerKeywordPlaceholder')"
+          clearable
+        />
       </el-form-item>
     </el-col>
     <el-col :xs="24" :md="6">
@@ -41,7 +46,18 @@
   </search-panel>
 
   <list-panel :title="t('commerce.recharge.adminTitle')">
-    <el-table v-loading="loading" :data="data" :row-key="(row: AdminRechargeOrder) => row.order.id">
+    <status-tabs
+      :model-value="sceneFilterTab"
+      :items="sceneFilterItems"
+      :disabled="loading"
+      class="recharge-orders__scene-tabs"
+      @update:model-value="handleSceneTabChange"
+    />
+    <el-table
+      v-loading="loading"
+      :data="data"
+      :row-key="(row: AdminRechargeOrder) => row.order.id"
+    >
       <el-table-column :label="t('commerce.recharge.orderId')" min-width="160">
         <template #default="{ row }">
           <el-button type="primary" link class="saber-mono" @click="openOrder(row.order.id)">{{
@@ -49,18 +65,42 @@
           }}</el-button>
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.recharge.orderSceneLabel')" min-width="125">
+      <el-table-column :label="t('commerce.recharge.orderSceneLabel')" min-width="145">
         <template #default="{ row }">
-          <status-tag
-            :type="isDirectPurchaseOrder(row.order) ? 'primary' : 'info'"
-            :label="t(`commerce.recharge.scene.${resolveOrderScene(row.order)}`)"
-            :dot="false"
-          />
+          <div class="recharge-orders__scene-cell">
+            <status-tag
+              :type="isDirectPurchaseOrder(row.order) ? 'primary' : 'info'"
+              :label="t(`commerce.recharge.scene.${resolveOrderScene(row.order)}`)"
+              :dot="false"
+            />
+            <el-tag
+              v-if="isFallbackCreditedOrder(row.order)"
+              size="small"
+              type="warning"
+              effect="plain"
+              class="recharge-orders__promo-tag"
+            >
+              {{ t('commerce.recharge.directFallbackPendingBadge') }}
+            </el-tag>
+          </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.recharge.buyerId')" min-width="175">
+      <el-table-column :label="t('commerce.recharge.buyerColumn')" min-width="200">
         <template #default="{ row }">
-          <copy-chip :value="row.buyer_id" size="small" plain />
+          <div class="recharge-orders__buyer-cell">
+            <div v-if="row.buyer_name || row.buyer_account" class="recharge-orders__buyer-primary">
+              <span v-if="row.buyer_name" class="recharge-orders__buyer-name">{{
+                row.buyer_name
+              }}</span>
+              <span
+                v-if="row.buyer_account && row.buyer_account !== row.buyer_name"
+                class="recharge-orders__buyer-account saber-mono"
+              >
+                {{ row.buyer_account }}
+              </span>
+            </div>
+            <copy-chip :value="row.buyer_id" size="small" plain />
+          </div>
         </template>
       </el-table-column>
       <el-table-column :label="t('commerce.payment.name')" min-width="195">
@@ -68,18 +108,8 @@
           <div class="recharge-orders__cell">
             <span>{{ orderTitleLabel(row.order) }}</span>
             <div v-if="isDirectPurchaseOrder(row.order)" class="recharge-orders__direct-meta">
-              <el-button
-                v-if="row.order.direct_order_id && canViewRedemption"
-                type="primary"
-                link
-                size="small"
-                class="recharge-orders__direct-link saber-mono"
-                @click="jumpToDirectOrder(row.order.direct_order_id)"
-              >
-                {{ t('commerce.recharge.viewDirectOrder') }} #{{ row.order.direct_order_id }}
-              </el-button>
               <span
-                v-else-if="row.order.direct_order_id"
+                v-if="row.order.direct_order_id"
                 class="recharge-orders__sub saber-mono"
               >
                 {{ t('commerce.recharge.directOrderIdLabel') }}: {{ row.order.direct_order_id }}
@@ -125,20 +155,34 @@
           </div>
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.payment.points')" min-width="140">
+      <el-table-column :label="t('commerce.recharge.creditOutcomeColumn')" min-width="175">
         <template #default="{ row }">
           <div class="recharge-orders__cell">
-            <span class="saber-mono">{{ formatBalanceMoney(row.order.points) }}</span>
             <span
-              v-if="hasPromoBonusPoints(row.order)"
-              class="recharge-orders__promo-delta saber-mono"
+              v-if="isFallbackCreditedOrder(row.order)"
+              class="recharge-orders__fallback-credit saber-mono"
             >
-              {{
-                t('commerce.promo.checkout.promoBonusBadge', {
-                  points: formatBalanceMoney(row.order.promo_bonus_points),
-                })
-              }}
+              {{ creditOutcomeText(row.order) }}
             </span>
+            <span
+              v-else-if="isDirectPurchaseOrder(row.order)"
+              class="recharge-orders__direct-settled"
+            >
+              {{ creditOutcomeText(row.order) }}
+            </span>
+            <template v-else>
+              <span class="saber-mono">{{ creditOutcomeText(row.order) }}</span>
+              <span
+                v-if="hasPromoBonusPoints(row.order)"
+                class="recharge-orders__promo-delta saber-mono"
+              >
+                {{
+                  t('commerce.promo.checkout.promoBonusBadge', {
+                    points: formatBalanceMoney(row.order.promo_bonus_points),
+                  })
+                }}
+              </span>
+            </template>
           </div>
         </template>
       </el-table-column>
@@ -233,7 +277,29 @@
           />
           <span v-else>—</span>
         </field-value>
-        <field-value :label="t('commerce.recharge.buyerId')" :value="order.buyer_id" mono copyable />
+        <field-value
+          :label="t('commerce.recharge.buyerColumn')"
+          :value="order.buyer_id"
+          copyable
+        >
+          <div class="recharge-orders__buyer-cell">
+            <div
+              v-if="order.buyer_name || order.buyer_account"
+              class="recharge-orders__buyer-primary"
+            >
+              <span v-if="order.buyer_name" class="recharge-orders__buyer-name">{{
+                order.buyer_name
+              }}</span>
+              <span
+                v-if="order.buyer_account && order.buyer_account !== order.buyer_name"
+                class="recharge-orders__buyer-account saber-mono"
+              >
+                {{ order.buyer_account }}
+              </span>
+            </div>
+            <span class="recharge-orders__buyer-id saber-mono">{{ order.buyer_id }}</span>
+          </div>
+        </field-value>
         <field-value :label="t('commerce.payment.merchant')" :value="order.merchant_id" mono copyable />
         <field-value
           :label="t('commerce.payment.channel')"
@@ -257,9 +323,9 @@
           mono
         />
         <field-value
-          :label="t('commerce.payment.points')"
-          :value="formatBalanceMoney(order.order.points)"
-          mono
+          :label="t('commerce.recharge.creditOutcomeColumn')"
+          :value="creditOutcomeText(order.order)"
+          :mono="!isDirectPurchaseOrder(order.order) || isFallbackCreditedOrder(order.order)"
         />
         <field-value :label="t('common.status')" :value="status(order.order)" />
         <field-value
@@ -333,10 +399,28 @@
           :value="t(refundStateLabelKey(refund.state))"
         />
         <field-value
+          :label="t('commerce.payment.price')"
+          :value="formatRechargeMoney(refund.amount_fen)"
+          mono
+        />
+        <field-value
           :label="t('commerce.recharge.heldPoints')"
           :value="formatBalanceMoney(refund.held_points)"
           mono
         />
+        <field-value
+          v-if="effectiveCanViewRefundReview"
+          :label="t('commerce.recharge.review.tabLabel')"
+        >
+          <el-button
+            type="primary"
+            link
+            size="small"
+            @click="jumpToRefundReview(refund.id)"
+          >
+            {{ t('commerce.recharge.review.drawerTitle') }}
+          </el-button>
+        </field-value>
         <field-value
           :label="t('commerce.recharge.holdEntry')"
           :value="refund.hold_entry_id"
@@ -472,12 +556,13 @@ import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTabs from '@/components/status-tabs/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
-import type { StatusTone } from '@/types/primitives';
+import type { StatusTabItem, StatusTone } from '@/types/primitives';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { hasPromoApplied, hasPromoBonusPoints, hasPromoDiscount } from '../promoPresentation';
 import {
@@ -490,15 +575,18 @@ import { formatBalanceMoney, formatDateTime } from '../selfServicePresentation';
 const props = withDefaults(
   defineProps<{
     canViewDirectOrder?: boolean;
+    canViewRefundReview?: boolean;
   }>(),
   {
     canViewDirectOrder: undefined,
+    canViewRefundReview: undefined,
   }
 );
 
 const emit = defineEmits<{
   'update:loading': [loading: boolean];
   'view-direct-order': [orderId: string];
+  'view-refund-review': [refundId: string];
 }>();
 
 const { t, te } = useI18n();
@@ -509,13 +597,28 @@ const canViewRedemption = computed(
     props.canViewDirectOrder ??
     (user.permission['commerce:order:view'] === true || user.isAdmin === true)
 );
+const effectiveCanViewRefundReview = computed(
+  () =>
+    props.canViewRefundReview ??
+    (canRefund.value || user.permission['commerce:payment:recharge:view'] === true || user.isAdmin === true)
+);
+type RechargeSceneFilterTab = 'ALL' | 'RECHARGE' | 'DIRECT_PURCHASE' | 'FALLBACK';
 const paymentStates: RechargePaymentState[] = ['CREATED', 'UNKNOWN', 'PENDING', 'PAID', 'CLOSED'];
 const orderScenes: OrderScene[] = ['RECHARGE', 'DIRECT_PURCHASE'];
+const sceneFilterTab = ref<RechargeSceneFilterTab>('ALL');
+const sceneFilterItems = computed<StatusTabItem[]>(() => [
+  { name: 'ALL', label: t('commerce.orders.sceneFilterAll'), tone: 'neutral' },
+  { name: 'RECHARGE', label: t('commerce.orders.sceneFilterRecharge'), tone: 'info' },
+  { name: 'DIRECT_PURCHASE', label: t('commerce.orders.sceneFilterDirectPay'), tone: 'primary' },
+  { name: 'FALLBACK', label: t('commerce.orders.sceneFilterFallback'), tone: 'warning', dot: true },
+]);
 const emptyFilters = (): AdminRechargeQuery => ({
   buyer_id: '',
+  buyer_keyword: '',
   merchant_order_no: '',
   payment_state: '',
   order_scene: '',
+  direct_purchase_state: '',
 });
 const filters = ref(emptyFilters());
 const { data, page, loading, load, search, changePage, changeSize } = usePagedList({
@@ -523,16 +626,61 @@ const { data, page, loading, load, search, changePage, changeSize } = usePagedLi
   createInitialQuery: emptyFilters,
   resolveResponse: response => ({ records: response.records, total: Number(response.total) }),
 });
+const resolveOrderScene = (row: Pick<RechargeOrder, 'order_scene'>): OrderScene =>
+  row.order_scene === 'DIRECT_PURCHASE' ? 'DIRECT_PURCHASE' : 'RECHARGE';
+const isDirectPurchaseOrder = (row: Pick<RechargeOrder, 'order_scene'>) =>
+  resolveOrderScene(row) === 'DIRECT_PURCHASE';
+const isFallbackCreditedOrder = (
+  row: Pick<RechargeOrder, 'order_scene' | 'payment_state' | 'direct_order_id'>
+) => isDirectPurchaseOrder(row) && row.payment_state === 'PAID' && !row.direct_order_id;
+const creditOutcomeText = (
+  row: Pick<RechargeOrder, 'order_scene' | 'payment_state' | 'direct_order_id' | 'points'>
+) => {
+  if (isFallbackCreditedOrder(row)) {
+    return t('commerce.recharge.creditedToBalanceAmount', {
+      amount: formatBalanceMoney(row.points),
+    });
+  }
+  if (isDirectPurchaseOrder(row)) {
+    return t('commerce.recharge.directSettledNoBalance');
+  }
+  return formatBalanceMoney(row.points);
+};
+const handleSceneTabChange = (next: string) => {
+  const target: RechargeSceneFilterTab =
+    next === 'RECHARGE' || next === 'DIRECT_PURCHASE' || next === 'FALLBACK' ? next : 'ALL';
+  sceneFilterTab.value = target;
+  if (target === 'FALLBACK') {
+    filters.value.order_scene = 'DIRECT_PURCHASE';
+    filters.value.direct_purchase_state = 'FALLBACK_CREDITED';
+  } else {
+    filters.value.order_scene = target === 'ALL' ? '' : target;
+    filters.value.direct_purchase_state = '';
+  }
+  return search(filters.value);
+};
+const handleFilterSearch = () => {
+  if (!filters.value.order_scene) {
+    filters.value.direct_purchase_state = '';
+    sceneFilterTab.value = 'ALL';
+  } else if (filters.value.order_scene === 'RECHARGE') {
+    filters.value.direct_purchase_state = '';
+    sceneFilterTab.value = 'RECHARGE';
+  } else if (filters.value.direct_purchase_state === 'FALLBACK_CREDITED') {
+    sceneFilterTab.value = 'FALLBACK';
+  } else {
+    filters.value.direct_purchase_state = '';
+    sceneFilterTab.value = 'DIRECT_PURCHASE';
+  }
+  return search(filters.value);
+};
 const resetSearch = () => {
+  sceneFilterTab.value = 'ALL';
   filters.value = emptyFilters();
   return search(filters.value);
 };
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
-const resolveOrderScene = (row: Pick<RechargeOrder, 'order_scene'>): OrderScene =>
-  row.order_scene === 'DIRECT_PURCHASE' ? 'DIRECT_PURCHASE' : 'RECHARGE';
-const isDirectPurchaseOrder = (row: Pick<RechargeOrder, 'order_scene'>) =>
-  resolveOrderScene(row) === 'DIRECT_PURCHASE';
 const orderTitleLabel = (row: Pick<RechargeOrder, 'order_scene' | 'package_name'>) => {
   if (isDirectPurchaseOrder(row)) {
     return row.package_name || t('commerce.recharge.scene.DIRECT_PURCHASE');
@@ -557,11 +705,18 @@ const statusTagType = (row: RechargeOrder): StatusTone => {
   return 'warning';
 };
 const getOrderActions = (row: AdminRechargeOrder) => {
-  const actions: Array<{ key: string; label: string }> = [
+  const actions: Array<{ key: string; label: string; overflow?: boolean }> = [
     { key: 'view', label: t('commerce.orders.viewDetails') },
   ];
   if (isDirectPurchaseOrder(row.order) && row.order.direct_order_id && canViewRedemption.value) {
     actions.push({ key: 'view-direct-order', label: t('commerce.recharge.viewDirectOrder') });
+  }
+  if (row.refunds?.length > 0 && effectiveCanViewRefundReview.value) {
+    actions.push({
+      key: 'view-refund-review',
+      label: t('commerce.recharge.review.tabLabel'),
+      overflow: true,
+    });
   }
   return actions;
 };
@@ -570,9 +725,18 @@ const jumpToDirectOrder = (directOrderId: string) => {
   drawer.value = false;
   emit('view-direct-order', directOrderId);
 };
+const jumpToRefundReview = (refundId: string) => {
+  if (!refundId || !effectiveCanViewRefundReview.value) return;
+  drawer.value = false;
+  emit('view-refund-review', refundId);
+};
 const handleOrderAction = (key: string, row: AdminRechargeOrder) => {
   if (key === 'view-direct-order' && row.order.direct_order_id) {
     jumpToDirectOrder(row.order.direct_order_id);
+    return;
+  }
+  if (key === 'view-refund-review' && row.refunds[0]?.id) {
+    jumpToRefundReview(row.refunds[0].id);
     return;
   }
   openOrder(row.order.id);
@@ -728,9 +892,57 @@ onMounted(load);
   display: inline-flex;
 }
 
+.recharge-orders__scene-tabs {
+  margin-bottom: var(--saber-space-3);
+}
+
+.recharge-orders__scene-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+  justify-items: start;
+}
+
 .recharge-orders__cell {
   display: grid;
   gap: var(--saber-space-1);
+}
+
+.recharge-orders__buyer-cell {
+  display: grid;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.recharge-orders__buyer-primary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.recharge-orders__buyer-name {
+  color: var(--saber-text-primary);
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.recharge-orders__buyer-account,
+.recharge-orders__buyer-id {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  overflow-wrap: anywhere;
+}
+
+.recharge-orders__direct-settled {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.recharge-orders__fallback-credit {
+  color: var(--saber-status-warning-text);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
 }
 
 .recharge-orders__promo-tag {
@@ -743,12 +955,6 @@ onMounted(load);
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
-}
-
-.recharge-orders__direct-link {
-  padding: 0;
-  height: auto;
-  justify-content: flex-start;
 }
 
 .recharge-orders__sub {

@@ -55,6 +55,7 @@ const t = (key, params = {}) => {
 };
 const langModule = { t };
 
+let moneyModule;
 const evaluate = (source, modules = {}, globals = {}) => {
   const code = ts.transpileModule(source, {
     compilerOptions: {
@@ -63,7 +64,11 @@ const evaluate = (source, modules = {}, globals = {}) => {
     },
   }).outputText;
   const exports = {};
-  const mergedModules = { '@/lang': langModule, ...modules };
+  const mergedModules = {
+    '@/lang': langModule,
+    ...(moneyModule ? { './money': moneyModule, '../money': moneyModule } : {}),
+    ...modules,
+  };
   runInNewContext(code, {
     exports,
     require: name => {
@@ -84,6 +89,7 @@ const evaluate = (source, modules = {}, globals = {}) => {
   return exports;
 };
 
+moneyModule = evaluate(read('src/views/commerce/money.ts'));
 const qrCode = evaluate(read('src/utils/qrCode.ts'));
 const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
 const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
@@ -1331,6 +1337,12 @@ test('my-assets 点击查看充值订单同步设置 activeRechargeId 避免闪�
       useRoute: () => ({ query: {} }),
     },
     '@/store/user': { useUserStore: () => ({ permission: { 'commerce:me:recharge': true } }) },
+    '@/api/commerce/payment': {
+      getMyRecharges: async () => ({ records: [], total: '0', current: 1, size: 10 }),
+      cancelMyRecharge: async () => ({}),
+      applyMyRefund: async () => ({}),
+      cancelMyRefund: async () => ({}),
+    },
     '@/api/commerce/selfService': {
       getMyAsset: async () => ({ id: '1', available: '100', status: 1 }),
       getMyEntries: async (current, size, query) => {
@@ -1348,14 +1360,15 @@ test('my-assets 点击查看充值订单同步设置 activeRechargeId 避免闪�
   assert.equal(state.activeRechargeId.value, undefined);
   assert.equal(state.rechargeOpen.value, true);
 
-  const tabValues = state.sourceTabs.value.map(item => item.value);
-  assert.ok(tabValues.includes('REFUND_HOLD'));
-  assert.ok(tabValues.includes('REFUND_RELEASE'));
+  const tabValues = Array.from(state.directionTabs.value, item => item.value);
+  assert.deepEqual(tabValues, ['', 'INCOME', 'EXPENSE']);
 
-  await state.selectSource('REFUND_HOLD');
-  assert.equal(entryQueries.at(-1).source_type, 'REFUND_HOLD');
-  await state.selectSource('REFUND_RELEASE');
-  assert.equal(entryQueries.at(-1).source_type, 'REFUND_RELEASE');
+  await state.selectDirection('INCOME');
+  assert.equal(entryQueries.at(-1).direction, 'INCOME');
+  assert.equal(entryQueries.at(-1).include_direct_pass_through, false);
+  await state.selectDirection('EXPENSE');
+  assert.equal(entryQueries.at(-1).direction, 'EXPENSE');
+  assert.equal(entryQueries.at(-1).include_direct_pass_through, false);
 });
 
 // ---------- 6. shop.vue 积分不足原位打开充值并在到账后自动刷新可继续兑换 ----------
@@ -2769,6 +2782,12 @@ test('my-assets 响应 ?recharge_id=<id> 深链自动打开订单详情并在关
       useRoute: () => route,
     },
     '@/store/user': { useUserStore: () => ({ permission: { 'commerce:me:recharge': true } }) },
+    '@/api/commerce/payment': {
+      getMyRecharges: async () => ({ records: [], total: '0', current: 1, size: 10 }),
+      cancelMyRecharge: async () => ({}),
+      applyMyRefund: async () => ({}),
+      cancelMyRefund: async () => ({}),
+    },
     '@/api/commerce/selfService': {
       getMyAsset: async () => ({ id: '1', available: '500', status: 1 }),
       getMyEntries: async () => ({ records: [], total: 0 }),
@@ -3290,4 +3309,52 @@ test('recharge-offer-picker 仅自定义金额时直出输入框且防御性同�
   assert.equal(offerPickerSrc.includes('commerce.recharge.customBadge'), false);
   assert.equal(offerPickerSrc.includes('showCustomBadge'), false);
   assert.equal(buyerPreviewSrc.includes('show-custom-badge'), false);
+});
+
+test('my-assets 余额明细拆列与移动端统一，运营端收款/退款/订单表数据列无冗余跳转按钮', () => {
+  const myAssetsSrc = read('src/views/commerce/my-assets.vue');
+  const reasonColStart = myAssetsSrc.indexOf("t('commerce.myAssets.reason')");
+  const createdAtColStart = myAssetsSrc.indexOf("t('commerce.myAssets.createdAt')");
+  const reasonCol = myAssetsSrc.slice(reasonColStart, createdAtColStart);
+  assert.ok(reasonCol.includes('entryDisplayReason(row)'));
+  assert.equal(reasonCol.includes('<el-button'), false);
+
+  const actionsColStart = myAssetsSrc.indexOf("t('common.actions')");
+  const mobileListStart = myAssetsSrc.indexOf('class="ledger-mobile-list"');
+  const actionsCol = myAssetsSrc.slice(actionsColStart, mobileListStart);
+  assert.ok(actionsCol.includes('fixed="right"'));
+  assert.ok(actionsCol.includes('class="ledger-action-empty">—</span>'));
+
+  const mobileSection = myAssetsSrc.slice(
+    mobileListStart,
+    myAssetsSrc.indexOf('</template>', mobileListStart)
+  );
+  assert.ok(mobileSection.includes('class="ledger-mobile-card__reason">{{ entryDisplayReason(row) }}</p>'));
+  assert.equal(mobileSection.includes('v-if="row.source_type === \'RECHARGE\'"'), false);
+
+  const rechargeOrdersSrc = read('src/views/commerce/components/recharge-orders.vue');
+  const rechargeNameStart = rechargeOrdersSrc.indexOf("t('commerce.payment.name')");
+  const rechargePriceStart = rechargeOrdersSrc.indexOf("t('commerce.payment.price')");
+  const rechargeNameCol = rechargeOrdersSrc.slice(rechargeNameStart, rechargePriceStart);
+  assert.ok(rechargeNameCol.includes('row.order.direct_order_id'));
+  assert.equal(rechargeNameCol.includes('<el-button'), false);
+  assert.ok(rechargeOrdersSrc.includes("key: 'view-direct-order'"));
+
+  const refundReviewSrc = read('src/views/commerce/components/refund-review-list.vue');
+  const merchantOrderStart = refundReviewSrc.indexOf("t('commerce.recharge.merchantOrderNo')");
+  const refundStatusStart = refundReviewSrc.indexOf("t('common.status')");
+  const merchantOrderCol = refundReviewSrc.slice(merchantOrderStart, refundStatusStart);
+  assert.ok(merchantOrderCol.includes("emit('view-recharge', row.recharge.order.id)"));
+  assert.ok(merchantOrderCol.includes('row.recharge.order.direct_order_id'));
+  assert.equal(merchantOrderCol.includes('viewDirectOrder'), false);
+  assert.ok(refundReviewSrc.includes("key: 'view-direct-order'"));
+  assert.ok(refundReviewSrc.includes("key: 'view-recharge'"));
+
+  const ordersListSrc = read('src/views/commerce/components/orders-list.vue');
+  const paidColStart = ordersListSrc.indexOf("t('commerce.orders.paidPoints')");
+  const fulfillmentColStart = ordersListSrc.indexOf("t('commerce.orders.fulfillmentStatus')");
+  const paidCol = ordersListSrc.slice(paidColStart, fulfillmentColStart);
+  assert.ok(paidCol.includes('class="saber-mono payment-cell__recharge-id">{{ row.recharge_id }}</span>'));
+  assert.equal(paidCol.includes('<el-button'), false);
+  assert.ok(ordersListSrc.includes("key: 'view-recharge'"));
 });

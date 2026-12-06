@@ -44,13 +44,17 @@
           </div>
           <div class="offer-card__points">
             <strong class="offer-card__points-num saber-mono">
-              {{ formatBalanceMoney(item.points) }}
+              {{
+                t('commerce.recharge.packageCreditLabel', {
+                  amount: formatBalanceMoney(item.points),
+                })
+              }}
             </strong>
           </div>
           <span v-if="packageBonuses[item.id]" class="offer-card__bonus saber-mono">
             {{
-              t('commerce.recharge.packageBonusTag', {
-                points: formatBalanceMoney(packageBonuses[item.id]?.bonusPoints),
+              t('commerce.recharge.packageBonusLabel', {
+                amount: formatBalanceMoney(packageBonuses[item.id]?.bonusPoints),
               })
             }}
             <template v-if="(packageBonuses[item.id]?.bonusPercent ?? 0) > 0">
@@ -59,7 +63,11 @@
           </span>
           <div class="offer-card__footer">
             <span class="offer-card__price saber-mono">
-              {{ formatRechargeMoney(item.amount_fen) }}
+              {{
+                t('commerce.recharge.packagePayLabel', {
+                  amount: formatRechargeMoney(item.amount_fen),
+                })
+              }}
             </span>
             <span
               class="offer-card__check"

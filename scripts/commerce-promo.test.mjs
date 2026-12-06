@@ -77,11 +77,15 @@ const evaluate = (source, modules = {}, globals = {}) => {
   return mod.exports;
 };
 
-const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+const money = evaluate(read('src/views/commerce/money.ts'));
+const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'), {
+  './money': money,
+});
 
 const loadPromoPresentation = localeObj =>
   evaluate(read('src/views/commerce/promoPresentation.ts'), {
     '@/lang': { t: makeTranslator(localeObj) },
+    './money': money,
     './rechargePresentation': rechargePresentation,
   });
 
@@ -268,7 +272,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       bonus_points: '200',
       min_order_amount_fen: '0',
     }),
-    '额外加赠 200'
+    '额外加赠 ¥2'
   );
   assert.equal(
     zhPromo.formatPromoBenefitSummary({
@@ -276,7 +280,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       bonus_points: '1500',
       min_order_amount_fen: '10000',
     }),
-    '满 ¥100 额外加赠 1,500'
+    '满 ¥100 额外加赠 ¥15'
   );
   assert.equal(
     enPromo.formatPromoBenefitSummary({
@@ -284,7 +288,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       bonus_points: '200',
       min_order_amount_fen: '0',
     }),
-    '+200 bonus'
+    '+¥2 bonus'
   );
 
   // 4. BONUS_POINTS_PCT
@@ -304,7 +308,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       max_bonus_points: '5000',
       min_order_amount_fen: '10000',
     }),
-    '满 ¥100 额外加赠 12.5% 余额（最高赠 5,000）'
+    '满 ¥100 额外加赠 12.5% 余额（最高赠 ¥50）'
   );
   assert.equal(
     enPromo.formatPromoBenefitSummary({
@@ -313,7 +317,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       max_bonus_points: '1000',
       min_order_amount_fen: '0',
     }),
-    '+20% bonus balance (up to 1,000)'
+    '+20% bonus balance (up to ¥10)'
   );
 
   // 规则未填全时优雅降级为玩法名称

@@ -60,9 +60,8 @@
           <template v-else>
             <div class="workspace-card__metric-row">
               <strong class="workspace-card__metric saber-mono">
-                {{ assetFailed ? '—' : formatPoints(assetAccount?.available) }}
+                {{ assetFailed ? '—' : formatBalanceMoney(assetAccount?.available) }}
               </strong>
-              <span class="workspace-card__unit">{{ t('commerce.common.pointsUnit') }}</span>
             </div>
             <p class="workspace-card__hint">
               {{ assetFailed ? t('commerce.myAssets.loadFailed') : t('wel.workspace.pointsHint') }}
@@ -266,7 +265,7 @@
               </div>
               <div class="workspace-list__aside">
                 <span class="workspace-list__points saber-mono">
-                  {{ formatPoints(order.total_points) }} {{ t('commerce.common.pointsUnit') }}
+                  {{ formatBalanceMoney(order.total_points) }}
                 </span>
                 <status-tag
                   :tone="orderFulfillmentMeta(order, true).tagType"
@@ -348,8 +347,8 @@ import type { StatusTone } from '@/types/primitives';
 import { validateNull } from '@/utils/validate';
 import { useCommerceAction } from '@/views/commerce/adminSupport';
 import {
+  formatBalanceMoney,
   formatDateTime,
-  formatPoints,
   orderFulfillmentMeta,
 } from '@/views/commerce/selfServicePresentation';
 import { dateText, expiryCountdown } from '@/views/vpn/accountPresentation';

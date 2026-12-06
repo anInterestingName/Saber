@@ -52,6 +52,7 @@ const t = (key, params = {}) => {
   );
 };
 const langModule = { t };
+let moneyModule;
 const evaluate = (source, modules = {}, globals = {}) => {
   const code = ts.transpileModule(source, {
     compilerOptions: {
@@ -60,7 +61,11 @@ const evaluate = (source, modules = {}, globals = {}) => {
     },
   }).outputText;
   const exports = {};
-  const mergedModules = { '@/lang': langModule, ...modules };
+  const mergedModules = {
+    '@/lang': langModule,
+    ...(moneyModule ? { './money': moneyModule, '../money': moneyModule } : {}),
+    ...modules,
+  };
   runInNewContext(code, {
     exports,
     require: name => {
@@ -78,6 +83,7 @@ const evaluate = (source, modules = {}, globals = {}) => {
   });
   return exports;
 };
+moneyModule = evaluate(read('src/views/commerce/money.ts'));
 const helpers = evaluate(read('src/views/commerce/adminInput.ts'));
 const categoryTree = evaluate(read('src/views/commerce/categoryTree.ts'));
 const entitlement = evaluate(read('src/views/commerce/entitlementPresentation.ts'), {
@@ -87,6 +93,9 @@ const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePre
   dayjs: () => ({ isValid: () => true, format: () => '2026-11-25 00:00:00' }),
 });
 const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+  './rechargePresentation': rechargePresentation,
+});
 const cardUsagePresentation = evaluate(read('src/views/commerce/cardUsagePresentation.ts'));
 const cardImportCleaner = evaluate(read('src/views/commerce/cardImportCleaner.ts'));
 const settingsNavigation = evaluate(read('src/views/commerce/settingsNavigation.ts'));
@@ -229,6 +238,10 @@ const view = (name, modules, globals, props = {}) => {
       checkoutDirectPurchase: async () => ({}),
       getMyDirectPurchase: async () => ({}),
       cancelMyDirectPurchase: async () => ({}),
+      getMyRecharges: emptyPage,
+      cancelMyRecharge: async () => ({}),
+      applyMyRefund: async () => ({}),
+      cancelMyRefund: async () => ({}),
     },
     '@/api/commerce/selfService': {
       getBuyerShopPolicy: async () => ({
@@ -271,6 +284,8 @@ const view = (name, modules, globals, props = {}) => {
     '../selfServicePresentation': selfServicePresentation,
     './rechargePresentation': rechargePresentation,
     '../rechargePresentation': rechargePresentation,
+    './promoPresentation': promoPresentation,
+    '../promoPresentation': promoPresentation,
     './cardUsagePresentation': cardUsagePresentation,
     '../cardUsagePresentation': cardUsagePresentation,
     './cardImportCleaner': cardImportCleaner,
@@ -602,7 +617,7 @@ test('取消确认不记账，非手工流水不可冲正；超时重试的金�
   state.openReverse({ id: '5', source_type: 'REDEMPTION' });
   assert.equal(state.visible.value, false);
   state.openAdjust(account);
-  state.draft.value.amount = '9223372036854775806';
+  state.draft.value.amount = '92233720368547758.06';
   state.draft.value.reason = '合成测试';
   await state.submit();
   assert.equal(adjustments.length, 0);
@@ -610,7 +625,7 @@ test('取消确认不记账，非手工流水不可冲正；超时重试的金�
   await Promise.all([state.submit(), state.submit()]);
   assert.equal(adjustments.length, 1);
   assert.ok(state.pending.value);
-  state.draft.value.amount = '1';
+  state.draft.value.amount = '0.01';
   await state.submit();
   assert.deepEqual(adjustments[1], adjustments[0]);
   assert.deepEqual(adjustments[0].slice(0, 3), [
@@ -967,11 +982,11 @@ test('我的积分来源筛选和我的订单状态筛选严格透传参数', as
       },
     },
   });
-  await assetsState.selectSource('REDEMPTION');
+  await assetsState.selectDirection('INCOME');
   assert.deepEqual(entryQueries.at(-1), {
     current: 1,
     size: 10,
-    source_type: 'REDEMPTION',
+    direction: 'INCOME',
     include_direct_pass_through: false,
   });
 
@@ -2176,7 +2191,7 @@ test('catalogPresentation.ts 状态分段、履约健康度、大整数库存与
   });
   assert.equal(singlePrice.hasPrice, true);
   assert.equal(singlePrice.isRange, false);
-  assert.equal(singlePrice.formatted, '1,200');
+  assert.equal(singlePrice.formatted, '¥12.00');
   assert.equal(singlePrice.skuCountLabel, '单规格');
 
   const bigIntRange = catalogPresentation.resolveProductPriceRange({
@@ -2185,7 +2200,7 @@ test('catalogPresentation.ts 状态分段、履约健康度、大整数库存与
     sku_count: 3,
   });
   assert.equal(bigIntRange.isRange, true);
-  assert.equal(bigIntRange.formatted, '9,007,199,254,740,993 ~ 9,007,199,254,740,999');
+  assert.equal(bigIntRange.formatted, '¥90071992547409.93 ~ ¥90071992547409.99');
   assert.equal(bigIntRange.skuCountLabel, '共 3 个规格');
 
   const emptyPrice = catalogPresentation.resolveProductPriceRange({ sku_count: 0 });
@@ -2523,6 +2538,8 @@ const mountSfc = (
     '../selfServicePresentation': selfServicePresentation,
     './rechargePresentation': rechargePresentation,
     '../rechargePresentation': rechargePresentation,
+    './promoPresentation': promoPresentation,
+    '../promoPresentation': promoPresentation,
     './cardUsagePresentation': cardUsagePresentation,
     '../cardUsagePresentation': cardUsagePresentation,
     './cardImportCleaner': cardImportCleaner,
@@ -2578,36 +2595,28 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
     },
   };
 
-  // 1. 全权
+  // 1. 全权（settingsNavigation 收敛为通用运营设置 3 项，支付独立迁移至 payment-settings）
   const fullGroups = settingsNavigation.resolveAccessibleGroups(matrix.full);
   assert.deepEqual(
     Array.from(fullGroups, g => g.id),
-    ['general', 'payment']
+    ['general']
   );
   assert.deepEqual(
     Array.from(
       fullGroups.flatMap(g => g.items),
       i => i.section
     ),
-    [
-      'general-sales',
-      'general-policy',
-      'general-stock',
-      'payment-providers',
-      'payment-routing',
-      'payment-pricing',
-      'payment-webhooks',
-    ]
+    ['general-sales', 'general-policy', 'general-stock']
   );
   assert.equal(settingsNavigation.resolveSection(undefined, matrix.full), 'general-sales');
   assert.equal(settingsNavigation.resolveSection('general-stock', matrix.full), 'general-stock');
   assert.equal(
     settingsNavigation.resolveSection('payment-pricing', matrix.full),
-    'payment-pricing'
+    'general-sales'
   );
   assert.equal(
-    settingsNavigation.resolveSection(['payment-routing', 'general-sales'], matrix.full),
-    'payment-routing'
+    settingsNavigation.resolveSection(['general-policy', 'general-sales'], matrix.full),
+    'general-policy'
   );
 
   // 2. 仅通用运营
@@ -2618,7 +2627,6 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
   );
   assert.equal(generalGroups[0].items.length, 3);
   assert.equal(settingsNavigation.getSectionGroup('general-stock'), 'general');
-  assert.equal(settingsNavigation.sectionToPaymentTab('general-stock'), 'providers');
   assert.equal(settingsNavigation.isSectionAccessible('general-stock', matrix.paymentOnly), false);
   assert.equal(
     settingsNavigation.resolveSection('general-stock', matrix.readOnly),
@@ -2633,28 +2641,17 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
     'general-sales'
   );
 
-  // 3. 仅支付配置
+  // 3. 仅支付配置（settings 通用导航返回空，payment-settings 独立承载 4 Tab）
   const paymentGroups = settingsNavigation.resolveAccessibleGroups(matrix.paymentOnly);
-  assert.deepEqual(
-    Array.from(paymentGroups, g => g.id),
-    ['payment']
-  );
-  assert.equal(paymentGroups[0].sensitive, true);
-  assert.equal(paymentGroups[0].items.length, 4);
+  assert.equal(paymentGroups.length, 0);
   assert.equal(settingsNavigation.isSectionAccessible('general-sales', matrix.paymentOnly), false);
-  assert.equal(
-    settingsNavigation.resolveSection('general-sales', matrix.paymentOnly),
-    'payment-providers'
-  );
+  assert.equal(settingsNavigation.resolveSection('general-sales', matrix.paymentOnly), null);
 
   // 4. 双域只读
   const readOnlyGroups = settingsNavigation.resolveAccessibleGroups(matrix.readOnly);
   assert.deepEqual(
     Array.from(readOnlyGroups, g => [g.id, g.canEdit]),
-    [
-      ['general', false],
-      ['payment', false],
-    ]
+    [['general', false]]
   );
   assert.equal(
     settingsNavigation.resolveSection('general-policy', matrix.readOnly),
@@ -2667,16 +2664,16 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
   assert.equal(settingsNavigation.resolveSection('general-sales', matrix.none), null);
   assert.equal(settingsNavigation.getSectionGroup(null), null);
 
-  // Tab 映射往返
+  // 历史支付 section -> payment-settings tab 兼容映射
+  assert.equal(settingsNavigation.isLegacyPaymentSection('payment-providers'), true);
+  assert.equal(settingsNavigation.isLegacyPaymentSection('general-sales'), false);
   for (const tab of ['providers', 'routing', 'pricing', 'webhooks']) {
-    const sec = settingsNavigation.paymentTabToSection(tab);
-    assert.equal(settingsNavigation.sectionToPaymentTab(sec), tab);
+    assert.equal(settingsNavigation.paymentSectionToTab(`payment-${tab}`), tab);
   }
-  assert.equal(settingsNavigation.sectionToPaymentTab(null), 'providers');
+  assert.equal(settingsNavigation.paymentSectionToTab('unknown'), 'providers');
   assert.equal(settingsNavigation.getSectionGroup('general-policy'), 'general');
-  assert.equal(settingsNavigation.getSectionGroup('payment-webhooks'), 'payment');
 
-  // 真实 settings.vue 权限组合矩阵断言
+  // 真实 settings.vue + payment-settings.vue 权限组合矩阵断言
   const comboPermissions = [
     {
       name: 'full',
@@ -2686,12 +2683,11 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
         'commerce:payment:settings:view': true,
         'commerce:payment:settings:edit': true,
       },
-      expectedGroups: ['general', 'payment'],
+      expectedGroups: ['general'],
       expectedSection: 'general-sales',
-      expectedGroup: 'general',
       canEditGeneral: true,
+      canViewPayment: true,
       canEditPayment: true,
-      hasBridge: true,
     },
     {
       name: 'general-only',
@@ -2701,10 +2697,9 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
       },
       expectedGroups: ['general'],
       expectedSection: 'general-sales',
-      expectedGroup: 'general',
       canEditGeneral: true,
+      canViewPayment: false,
       canEditPayment: false,
-      hasBridge: false,
     },
     {
       name: 'payment-only',
@@ -2712,12 +2707,11 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
         'commerce:payment:settings:view': true,
         'commerce:payment:settings:edit': true,
       },
-      expectedGroups: ['payment'],
-      expectedSection: 'payment-providers',
-      expectedGroup: 'payment',
+      expectedGroups: [],
+      expectedSection: null,
       canEditGeneral: false,
+      canViewPayment: true,
       canEditPayment: true,
-      hasBridge: true,
     },
     {
       name: 'read-only',
@@ -2725,22 +2719,20 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
         'commerce:settings:view': true,
         'commerce:payment:settings:view': true,
       },
-      expectedGroups: ['general', 'payment'],
+      expectedGroups: ['general'],
       expectedSection: 'general-sales',
-      expectedGroup: 'general',
       canEditGeneral: false,
+      canViewPayment: true,
       canEditPayment: false,
-      hasBridge: true,
     },
     {
       name: 'none',
       perm: {},
       expectedGroups: [],
       expectedSection: null,
-      expectedGroup: null,
       canEditGeneral: false,
+      canViewPayment: false,
       canEditPayment: false,
-      hasBridge: false,
     },
   ];
 
@@ -2771,20 +2763,23 @@ test('统一商城设置中心权限矩阵（5 种组合）与 settingsNavigatio
         useRoute: () => ({ query: {} }),
       },
     });
+    const { state: payState } = mountSfc('src/views/commerce/payment-settings.vue', {
+      '@/store/user': { useUserStore: () => userStore },
+      'vue-router': {
+        useRouter: () => ({ push() {}, replace() {} }),
+        useRoute: () => ({ query: {} }),
+      },
+    });
     assert.deepEqual(
       Array.from(state.accessibleGroups.value, g => g.id),
       combo.expectedGroups,
       `${combo.name} accessibleGroups`
     );
     assert.equal(state.activeSection.value, combo.expectedSection, `${combo.name} activeSection`);
-    assert.equal(state.activeGroup.value, combo.expectedGroup, `${combo.name} activeGroup`);
     assert.equal(state.canEditGeneral.value, combo.canEditGeneral, `${combo.name} canEditGeneral`);
-    assert.equal(state.canEditPayment.value, combo.canEditPayment, `${combo.name} canEditPayment`);
-    assert.equal(
-      state.paymentSummaryForBridge.value !== null,
-      combo.hasBridge,
-      `${combo.name} paymentSummaryForBridge`
-    );
+    assert.equal(state.canViewPayment.value, combo.canViewPayment, `${combo.name} settings canViewPayment`);
+    assert.equal(payState.canView.value, combo.canViewPayment, `${combo.name} pay canView`);
+    assert.equal(payState.canEdit.value, combo.canEditPayment, `${combo.name} pay canEdit`);
   }
 });
 
@@ -2824,7 +2819,7 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
         useRouter: () => ({
           push() {},
           replace(payload) {
-            replaceCalls.push(JSON.parse(JSON.stringify(payload.query ?? {})));
+            replaceCalls.push(JSON.parse(JSON.stringify(payload)));
             route.query = { ...(payload.query ?? {}) };
           },
         }),
@@ -2832,10 +2827,9 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
       },
     });
 
-    // 验证模板级 v-if 严格门控子域挂载
-    assert.match(template, /<template\s+v-if="canViewGeneral">/);
-    assert.match(template, /<template\s+v-if="canViewPayment">/);
-    assert.match(template, /v-if="!canViewGeneral && !canViewPayment"/);
+    // 验证模板级 v-if 严格门控
+    assert.match(template, /v-if="!canViewGeneral"/);
+    assert.match(template, /<div v-else class="commerce-settings-shell">/);
 
     const settingsApiStub = {
       commerceSettings: {
@@ -2883,7 +2877,7 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
       testPaymentMerchant: async () => ({}),
     };
 
-    // 仅当 settings.vue 的 v-if 权限条件成立时，才真实挂载对应子组件
+    // 仅当 settings.vue 具备通用权限时挂载通用子组件；payment-settings 单独以 canView 门控
     if (settingsState.canViewGeneral.value) {
       mountSfc(
         'src/views/commerce/components/commerce-sales-switches.vue',
@@ -2909,7 +2903,15 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
         { props: { canEdit: settingsState.canEditGeneral.value }, runMounted: true }
       );
     }
-    if (settingsState.canViewPayment.value) {
+
+    const { state: paySettingsState } = mountSfc('src/views/commerce/payment-settings.vue', {
+      '@/store/user': { useUserStore: () => userStore },
+      'vue-router': {
+        useRouter: () => ({ push() {}, replace() {} }),
+        useRoute: () => ({ query: {} }),
+      },
+    });
+    if (paySettingsState.canView.value) {
       mountSfc(
         'src/views/commerce/components/payment-configuration.vue',
         {
@@ -2919,7 +2921,7 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
         },
         {
           props: {
-            activeTab: settingsNavigation.sectionToPaymentTab(settingsState.activeSection.value),
+            activeTab: paySettingsState.activeTab.value,
             hideTabs: true,
           },
           runMounted: true,
@@ -2928,7 +2930,7 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
     }
 
     await new Promise(resolve => setTimeout(resolve, 0));
-    return { settingsState, replaceCalls, apiCalls };
+    return { settingsState, paySettingsState, replaceCalls, apiCalls };
   };
 
   // 1. 仅通用运营访问 payment-providers -> 回退 general-sales，保留兄弟参数，0 支付请求
@@ -2938,32 +2940,32 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
   });
   assert.equal(generalVisitedPayment.settingsState.activeSection.value, 'general-sales');
   assert.deepEqual(generalVisitedPayment.replaceCalls, [
-    { section: 'general-sales', from: 'bookmark' },
+    { query: { section: 'general-sales', from: 'bookmark' } },
   ]);
   assert.equal(generalVisitedPayment.apiCalls.getPaymentSettings, 0);
   assert.equal(generalVisitedPayment.apiCalls.settingsList, 1);
   assert.equal(generalVisitedPayment.apiCalls.getShopPolicy, 1);
 
-  // 2. 仅支付配置访问 general-sales -> 回退 payment-providers，0 通用请求
-  const paymentVisitedGeneral = await runScenario({
+  // 2. 仅支付配置访问 settings.vue?section=payment-routing -> 跳转到 /commerce/payment-settings?tab=routing，0 通用请求
+  const paymentVisitedLegacy = await runScenario({
     perm: { 'commerce:payment:settings:view': true, 'commerce:payment:settings:edit': true },
-    initialQuery: { section: 'general-sales', trace: '1' },
+    initialQuery: { section: 'payment-routing', trace: '1' },
   });
-  assert.equal(paymentVisitedGeneral.settingsState.activeSection.value, 'payment-providers');
-  assert.deepEqual(paymentVisitedGeneral.replaceCalls, [
-    { section: 'payment-providers', trace: '1' },
+  assert.deepEqual(paymentVisitedLegacy.replaceCalls, [
+    { path: '/commerce/payment-settings', query: { tab: 'routing' } },
   ]);
-  assert.equal(paymentVisitedGeneral.apiCalls.settingsList, 0);
-  assert.equal(paymentVisitedGeneral.apiCalls.getShopPolicy, 0);
-  assert.equal(paymentVisitedGeneral.apiCalls.saveShopPolicy, 0);
-  assert.equal(paymentVisitedGeneral.apiCalls.getPaymentSettings, 1);
+  assert.equal(paymentVisitedLegacy.apiCalls.settingsList, 0);
+  assert.equal(paymentVisitedLegacy.apiCalls.getShopPolicy, 0);
+  assert.equal(paymentVisitedLegacy.apiCalls.saveShopPolicy, 0);
+  assert.equal(paymentVisitedLegacy.apiCalls.getPaymentSettings, 1);
 
-  // 3. 无权访问 -> activeSection === null，0 API 请求
+  // 3. 无权访问 -> activeSection === null 且 paySettingsState.canView === false，0 API 请求
   const noPerm = await runScenario({
     perm: {},
     initialQuery: { section: 'general-sales' },
   });
   assert.equal(noPerm.settingsState.activeSection.value, null);
+  assert.equal(noPerm.paySettingsState.canView.value, false);
   assert.equal(noPerm.replaceCalls.length, 0);
   assert.deepEqual(noPerm.apiCalls, {
     settingsList: 0,
@@ -2972,7 +2974,7 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
     getPaymentSettings: 0,
   });
 
-  // 4. 非法 section -> 回退至首个可用 section
+  // 4. 非法 section -> 回退至 general-sales
   const bogusSection = await runScenario({
     perm: {
       'commerce:settings:view': true,
@@ -2981,9 +2983,9 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
     initialQuery: { section: 'bogus' },
   });
   assert.equal(bogusSection.settingsState.activeSection.value, 'general-sales');
-  assert.deepEqual(bogusSection.replaceCalls, [{ section: 'general-sales' }]);
+  assert.deepEqual(bogusSection.replaceCalls, [{ query: { section: 'general-sales' } }]);
 
-  // 5. 验证 /commerce/settings 在 tagsStore 中保持单标签去重
+  // 5. 验证 /commerce/settings 与 /commerce/payment-settings 在 tagsStore 中各自保持单标签去重
   const storeMap = new Map();
   const piniaStub = {
     defineStore: (_id, options) => () => {
@@ -3011,42 +3013,20 @@ test('统一商城设置中心非法或无权 ?section= 自动回退并严格零
   });
   tags.addTag({
     path: '/commerce/settings',
-    fullPath: '/commerce/settings?section=payment-providers',
+    fullPath: '/commerce/settings?section=general-policy',
     name: '商城设置',
   });
   assert.equal(tags.tagList.filter(item => item.path === '/commerce/settings').length, 1);
-  assert.equal(tags.currentTag.fullPath, '/commerce/settings?section=payment-providers');
+  assert.equal(tags.currentTag.fullPath, '/commerce/settings?section=general-policy');
 });
 
-test('旧路由 /commerce/payment-settings 静默重定向与商品页设置链接核验', () => {
+test('独立路由 /commerce/payment-settings 移除静态重定向且商品页设置链接核验', () => {
   const { default: staticRoutes } = evaluate(read('src/router/views/index.ts'));
   const legacyRoute = staticRoutes.find(route => route.path === '/commerce/payment-settings');
-  assert.ok(legacyRoute);
-  assert.equal(legacyRoute.meta?.menu, false);
-  assert.equal(legacyRoute.meta?.isTab, false);
-  assert.equal(typeof legacyRoute.redirect, 'function');
+  assert.equal(legacyRoute, undefined);
 
-  assert.deepEqual(
-    JSON.parse(
-      JSON.stringify(legacyRoute.redirect({ query: { merchant: 'm1', from: 'bookmark' } }))
-    ),
-    {
-      path: '/commerce/settings',
-      query: { merchant: 'm1', from: 'bookmark', section: 'payment-providers' },
-    }
-  );
-  assert.deepEqual(
-    JSON.parse(
-      JSON.stringify(legacyRoute.redirect({ query: { section: 'general-sales', keep: '1' } }))
-    ),
-    {
-      path: '/commerce/settings',
-      query: { keep: '1', section: 'payment-providers' },
-    }
-  );
-
-  // 旧独立页面文件与孤立 SKU 抽屉已清理，工作台 SKU 编辑器保留唯一 /commerce/settings 跳转链接
-  assert.equal(existsSync('src/views/commerce/payment-settings.vue'), false);
+  // /commerce/payment-settings 作为独立动态菜单页存在，孤立 SKU 抽屉保持清理，工作台保留 /commerce/settings 跳转链接
+  assert.equal(existsSync('src/views/commerce/payment-settings.vue'), true);
   assert.equal(existsSync('src/views/commerce/components/sku-drawer-content.vue'), false);
   const skuListTemplate = read('src/views/commerce/components/product-sku-editor-list.vue');
   assert.match(
@@ -3105,7 +3085,7 @@ test('销售与履约开关面板支持双读模式加载、草稿还原、保�
       '@/store/user': { useUserStore: () => userStore },
       '@/api/commerce/settings': makeSettingsApi(),
     },
-    { props: { canEdit: true, canViewPayment: false, paymentSummary: null } }
+    { props: { canEdit: true, canViewPayment: false } }
   );
 
   await new Promise(resolve => setTimeout(resolve, 0));
@@ -3158,9 +3138,10 @@ test('销售与履约开关面板支持双读模式加载、草稿还原、保�
   assert.equal(exposed.items.value[0].value.version, 3);
   assert.equal(state.summaryState.value.lastSyncMode, 'authoritative');
 
-  // 支付跳板卡模板严格门控 canViewPayment && paymentSummary?.hasSettings
-  assert.match(template, /v-if="canViewPayment && paymentSummary\?\.hasSettings"/);
-  assert.match(template, /emit\('navigate-section', 'payment-providers'\)/);
+  // M2：支付跳板卡模板严格门控 canViewPayment，移除 paymentSummary 依赖并直达 /commerce/payment-settings
+  assert.match(template, /v-if="canViewPayment"/);
+  assert.equal(template.includes('paymentSummary'), false);
+  assert.match(template, /@click="goToPaymentSettings"/);
 
   // 只读权限阻断保存请求
   const { exposed: readOnlyExposed } = mountSfc(
@@ -3169,7 +3150,7 @@ test('销售与履约开关面板支持双读模式加载、草稿还原、保�
       '@/store/user': { useUserStore: () => userStore },
       '@/api/commerce/settings': makeSettingsApi(),
     },
-    { props: { canEdit: false, canViewPayment: true, paymentSummary: { hasSettings: true } } }
+    { props: { canEdit: false, canViewPayment: true } }
   );
   await new Promise(resolve => setTimeout(resolve, 0));
   readOnlyExposed.items.value[0].draftEnabled = true;
@@ -3427,19 +3408,19 @@ test('payment-configuration.vue 受控模式隐藏内层页签、向导与子面
   assert.equal(latestHeader.totalMethodCount, 2);
   assert.equal(latestHeader.activePackageCount, 1);
   assert.equal(latestHeader.customRechargeEnabled, true);
-  assert.equal(latestHeader.wizardDoneCount, 4);
-  assert.equal(latestHeader.wizardTotalCount, 4);
+  assert.equal(latestHeader.wizardDoneCount, 3);
+  assert.equal(latestHeader.wizardTotalCount, 3);
   assert.equal(latestHeader.webhookReady, true);
   assert.equal(latestHeader.encryptionReady, true);
 
   // 向导步骤点击与子面板跳转驱动 update:activeTab
-  state.handleWizardStepClick('NOTIFY_ORIGIN');
+  state.handleWizardStepClick('CRYPTO_WEBHOOK');
   state.handleWizardStepClick('PAYMENT_METHOD');
-  state.handleWizardStepClick('RECHARGE_PACKAGE');
-  state.selectTab('providers');
+  state.handleWizardStepClick('MERCHANT_CRED');
+  state.selectTab('pricing');
   assert.deepEqual(
     emitted.filter(e => e.event === 'update:activeTab').map(e => e.args[0]),
-    ['webhooks', 'routing', 'pricing', 'providers']
+    ['webhooks', 'routing', 'providers', 'pricing']
   );
 
   // 保留对外暴露方法与预览弹窗开关
@@ -3851,7 +3832,7 @@ test('product.vue 原地补卡密闭环与 FE-03 收敛项验证（缓存/懒加
   assert.equal(openForProductCalls.length, 1);
   assert.equal(openForProductCalls[0].product.id, 'p1');
   assert.equal(openForProductCalls[0].skus[0].id, 'sku-1');
-  assert.equal(openForProductCalls[0].skuId, undefined);
+  assert.equal(openForProductCalls[0].skuId, 'sku-1');
   assert.equal(state.expandedStates.p1.detail.skus.length, 1);
 
   // 3. 已缓存 expandedStates 时直接复用，零额外 getProduct 请求并带入指定 sku.id
@@ -3942,8 +3923,52 @@ test('product.vue 原地补卡密闭环与 FE-03 收敛项验证（缓存/懒加
   const expandTemplate = read('src/views/commerce/components/product-sku-expand.vue');
   assert.match(
     expandTemplate,
-    /<el-table-column\s+:label="t\('common\.actions'\)"\s+width="150"\s+fixed="right"\s+align="center">/
+    /<el-table-column\s+v-if="hasAnySkuAction"\s+:label="t\('common\.actions'\)"\s+width="210"\s+fixed="right"\s+align="center"/
   );
+  const summarySection = expandTemplate.slice(
+    expandTemplate.indexOf('commerce.product.skuDeliverySummary'),
+    expandTemplate.indexOf('common.status')
+  );
+  assert.equal(summarySection.includes('<el-button'), false);
+  assert.equal(summarySection.includes('quick-restock'), false);
+
+  const healthCellTemplate = read('src/views/commerce/components/product-health-cell.vue');
+  assert.equal(healthCellTemplate.includes('<el-button'), false);
+  assert.equal(healthCellTemplate.includes('quick-restock'), false);
+
+  const { state: cardExpandState } = view(
+    'product-sku-expand',
+    {},
+    {},
+    {
+      product: { id: 'p1', delivery_type: 'CARD' },
+      skus: [],
+      canEdit: true,
+      canBind: false,
+      canImport: true,
+      canViewInventory: true,
+    }
+  );
+  assert.equal(cardExpandState.hasAnySkuAction.value, true);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(cardExpandState.skuRowActions({ id: 's1' }).map(item => item.key))),
+    ['restock', 'view-inventory']
+  );
+
+  const { state: readonlyCardExpandState } = view(
+    'product-sku-expand',
+    {},
+    {},
+    {
+      product: { id: 'p1', delivery_type: 'CARD' },
+      skus: [],
+      canEdit: false,
+      canBind: false,
+      canImport: false,
+      canViewInventory: false,
+    }
+  );
+  assert.equal(readonlyCardExpandState.hasAnySkuAction.value, false);
 });
 
 test('FE-05 product.vue 统一入口收口与老旧 FormDialog / SkuDrawerContent 彻底退役', () => {
@@ -4604,23 +4629,23 @@ test('FE-03 product-inline-price 组件与 product.vue 主表/展开行改价及
 
   await inlineMounted.state.startEdit();
   assert.equal(inlineMounted.state.editing.value, true);
-  assert.equal(inlineMounted.state.draft.value, '100');
+  assert.equal(inlineMounted.state.draft.value, '1');
 
-  // 非正整数拦截
+  // 非正金额拦截
   inlineMounted.state.draft.value = '0';
   inlineMounted.state.confirmEdit();
   assert.ok(inlineMounted.state.validationError.value.length > 0);
   assert.equal(inlineMounted.emitted.filter(e => e.event === 'save').length, 0);
 
   // 未变更且无冲突直接收起
-  inlineMounted.state.draft.value = '100';
+  inlineMounted.state.draft.value = '1.00';
   inlineMounted.state.confirmEdit();
   assert.equal(inlineMounted.state.editing.value, false);
   assert.equal(inlineMounted.emitted.filter(e => e.event === 'save').length, 0);
 
-  // 有效改价发出 save 并在 saveSeq 递增后收起
+  // 有效改价（元转分）发出 save 并在 saveSeq 递增后收起
   await inlineMounted.state.startEdit();
-  inlineMounted.state.draft.value = '250';
+  inlineMounted.state.draft.value = '2.50';
   inlineMounted.state.confirmEdit();
   assert.deepEqual(
     inlineMounted.emitted.filter(e => e.event === 'save').map(e => e.args),
@@ -4637,13 +4662,13 @@ test('FE-03 product-inline-price 组件与 product.vue 主表/展开行改价及
   assert.equal(inlineMounted.state.editing.value, false);
 
   await inlineMounted.state.startEdit();
-  inlineMounted.state.draft.value = '300';
+  inlineMounted.state.draft.value = '3.00';
   inlineProps.conflict = true;
   inlineProps.pointsPrice = '180';
   inlineProps.reloadSeq += 1;
   await vue.nextTick();
   assert.equal(inlineMounted.state.editing.value, true);
-  assert.equal(inlineMounted.state.draft.value, '180');
+  assert.equal(inlineMounted.state.draft.value, '1.8');
   assert.equal(inlineMounted.state.validationError.value, '');
 
   // editable 变为 false 时自动收起
@@ -5004,6 +5029,10 @@ test('FE-04/FE-05/M7 边界打磨：SERVICE 多规格继承与并发切品丢弃
       checkoutDirectPurchase: async () => ({}),
       getMyDirectPurchase: async () => ({}),
       cancelMyDirectPurchase: async () => ({}),
+      getMyRecharges: emptyPage,
+      cancelMyRecharge: async () => ({}),
+      applyMyRefund: async () => ({}),
+      cancelMyRefund: async () => ({}),
     },
     '@/api/commerce/inventory': {
       previewCards: async () => ({
@@ -5061,6 +5090,10 @@ test('FE-04/FE-05/M7 边界打磨：SERVICE 多规格继承与并发切品丢弃
       checkoutDirectPurchase: async () => ({}),
       getMyDirectPurchase: async () => ({}),
       cancelMyDirectPurchase: async () => ({}),
+      getMyRecharges: emptyPage,
+      cancelMyRecharge: async () => ({}),
+      applyMyRefund: async () => ({}),
+      cancelMyRefund: async () => ({}),
     },
     '@/api/commerce/inventory': {
       previewCards: async () => accepted,
@@ -5475,8 +5508,9 @@ test('商品卡片售罄与不可兑态渲染中性提示而不误显积分充�
     }
   );
   assert.equal(availableCard.state.isUnavailable.value, false);
-  assert.equal(availableCard.state.projected.value, '430');
+  assert.equal(availableCard.state.activePrice.value, '20');
   assert.equal(availableCard.state.ctaMeta.value.disabled, false);
+  assert.equal(availableCard.template.includes('shop-card__policy'), false);
 });
 
 test('orders.vue 第三页签退款审核权限、pending_count 角标与 ?tab=refund-review&refund_id 深链联动', async () => {
@@ -5987,43 +6021,79 @@ test('工单10：reconciliation 页签切换与 orders / orders-list 单层页�
   assert.equal(route.query.keep, '1');
 });
 
-test('工单10：settings.vue 跨子面板脏状态汇总与路由离开拦截', async () => {
-  let leaveHook = null;
+test('工单10：settings.vue 与 payment-settings.vue 跨子面板脏状态汇总与路由离开拦截', async () => {
+  let settingsLeaveHook = null;
+  let paymentLeaveHook = null;
   let confirmCalls = 0;
-  const { state } = mountSfc(
+  const confirmStub = {
+    'element-plus': {
+      ElMessage: { warning() {}, success() {}, error() {} },
+      ElMessageBox: {
+        confirm: async () => {
+          confirmCalls += 1;
+          return 'confirm';
+        },
+      },
+    },
+  };
+  const { state: settingsState } = mountSfc(
     'src/views/commerce/settings.vue',
     {
       'vue-router': {
         useRoute: () => ({ query: {} }),
         useRouter: () => ({ push() {}, replace() {} }),
         onBeforeRouteLeave: cb => {
-          leaveHook = cb;
+          settingsLeaveHook = cb;
         },
       },
-      'element-plus': {
-        ElMessage: { warning() {}, success() {}, error() {} },
-        ElMessageBox: {
-          confirm: async () => {
-            confirmCalls += 1;
-            return 'confirm';
-          },
-        },
-      },
+      ...confirmStub,
     },
     { runMounted: false }
   );
 
-  assert.equal(typeof leaveHook, 'function');
-  assert.equal(await leaveHook(), true);
+  assert.equal(typeof settingsLeaveHook, 'function');
+  assert.equal(await settingsLeaveHook(), true);
   assert.equal(confirmCalls, 0);
 
-  state.handlePaymentHeaderState({
-    ...state.paymentHeaderState.value,
+  settingsState.handlePolicySummary({
+    loaded: true,
+    loading: false,
+    saving: false,
+    dirty: true,
+    customized: true,
+    lockVersion: '1',
+    hasConflict: false,
+  });
+  assert.equal(settingsState.dirtySections.value['general-policy'], true);
+  assert.equal(await settingsLeaveHook(), true);
+  assert.equal(confirmCalls, 1);
+
+  const { state: payState } = mountSfc(
+    'src/views/commerce/payment-settings.vue',
+    {
+      'vue-router': {
+        useRoute: () => ({ query: {} }),
+        useRouter: () => ({ push() {}, replace() {} }),
+        onBeforeRouteLeave: cb => {
+          paymentLeaveHook = cb;
+        },
+      },
+      ...confirmStub,
+    },
+    { runMounted: false }
+  );
+
+  assert.equal(typeof paymentLeaveHook, 'function');
+  assert.equal(await paymentLeaveHook(), true);
+  assert.equal(confirmCalls, 1);
+
+  payState.handleHeaderState({
+    ...payState.headerState.value,
     routingDirty: true,
   });
-  assert.equal(state.dirtySections.value['payment-routing'], true);
-  assert.equal(await leaveHook(), true);
-  assert.equal(confirmCalls, 1);
+  assert.equal(payState.dirtyByTab.value.routing, true);
+  assert.equal(await paymentLeaveHook(), true);
+  assert.equal(confirmCalls, 2);
 });
 
 test('REQ-2026-044：selfServicePresentation 库存展示模式、阈值归一化、三档状态与防反推纯函数全边界', () => {
@@ -7363,4 +7433,81 @@ test('REQ-2026-047 FE-02~FE-05：格式编辑器、取货分项遮罩降级、�
   assert.equal(v2Previews.at(-1).strict_format, false);
   assert.equal(impV2.state.preview.value.skipped_duplicate_count, 1);
   assert.equal(impV2.state.preview.value.relaxed_fallback_count, 1);
+});
+
+test('H4 + M2 回归：全局路由守卫重定向纯支付管理员旧书签，且商城设置页精简跳板卡不额外请求支付接口', async () => {
+  // 1. router/views/index.ts 不得静态注册 /commerce/settings，settings.vue 保留组件内跳转兜底
+  const staticRoutesSrc = read('src/router/views/index.ts');
+  assert.equal(staticRoutesSrc.includes('/commerce/settings'), false);
+  const settingsSrc = read('src/views/commerce/settings.vue');
+  assert.equal(settingsSrc.includes('isLegacyPaymentSection(currentRaw) && perms.canViewPayment'), true);
+  assert.equal(settingsSrc.includes('paymentSummary'), false);
+  assert.equal(settingsSrc.includes('getPaymentSettings'), false);
+
+  // 2. permission.ts 守卫：纯支付管理员访问 /commerce/settings?section=payment-routing 直接重定向到 /commerce/payment-settings?tab=routing
+  let beforeEachGuard;
+  const routerStub = {
+    $dynamicRouter: {
+      isMenuInstalled: () => true,
+      formatRoutes() {},
+      generateTitle: () => 'title',
+      setTitle() {},
+    },
+    beforeEach(fn) {
+      beforeEachGuard = fn;
+    },
+    afterEach() {},
+    onError() {},
+  };
+  const userStore = {
+    hasUserInfo: true,
+    menusLoaded: true,
+    menuAll: [],
+    permission: { 'commerce:payment:settings:view': true },
+    EnsureSession: async () => {},
+    GetUserInfo: async () => {},
+    GetMenu: async () => {},
+  };
+  const { setupPermissionGuards } = evaluate(read('src/permission.ts'), {
+    nprogress: { default: { configure() {}, start() {}, done() {} } },
+    'nprogress/nprogress.css': {},
+    '@/store/common': { useCommonStore: () => ({ isLock: false, setMenuVisible() {}, setSearch() {} }) },
+    '@/store/tags': { useTagsStore: () => ({ addTag() {} }) },
+    '@/store/user': { useUserStore: () => userStore },
+    '@/utils/auth': { getToken: () => 'token-1' },
+    '@/router/dynamic-router': { clearDynamicRoutes() {} },
+    '@/views/commerce/settingsNavigation': settingsNavigation,
+  });
+  setupPermissionGuards(routerStub, {});
+
+  const redirected = await beforeEachGuard({
+    path: '/commerce/settings',
+    query: { section: 'payment-routing' },
+    meta: {},
+    matched: [],
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(redirected)), {
+    path: '/commerce/payment-settings',
+    query: { tab: 'routing' },
+    replace: true,
+  });
+
+  // 非支付旧 section（无匹配动态路由）落入 /404
+  const nonPayment = await beforeEachGuard({
+    path: '/commerce/settings',
+    query: { section: 'general-sales' },
+    meta: {},
+    matched: [],
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(nonPayment)), { path: '/404', replace: true });
+
+  // 无 commerce:payment:settings:view 权限访问旧书签落入 /404
+  userStore.permission = {};
+  const noPerm = await beforeEachGuard({
+    path: '/commerce/settings',
+    query: { section: 'payment-providers' },
+    meta: {},
+    matched: [],
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(noPerm)), { path: '/404', replace: true });
 });

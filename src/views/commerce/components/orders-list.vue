@@ -170,33 +170,40 @@
               </el-tooltip>
             </div>
             <div class="order-tags-row">
-              <el-tag
-                v-if="row.delivery_type"
-                :type="deliveryTypeMeta(row.delivery_type).tagType"
-                size="small"
-                effect="plain"
-              >
-                {{ deliveryTypeMeta(row.delivery_type).label }}
-              </el-tag>
-              <status-tag
-                :type="row.refundable ? 'success' : 'warning'"
-                :label="
-                  t(
-                    row.refundable
-                      ? 'commerce.orders.refundableTag'
-                      : 'commerce.orders.nonRefundableTag'
-                  )
-                "
-              />
-              <el-tag
-                v-if="!personal && row.failure_code"
-                type="danger"
-                size="small"
-                effect="light"
-                class="saber-mono"
-              >
-                {{ row.failure_code }}
-              </el-tag>
+              <template v-if="personal">
+                <span v-if="row.delivery_type" class="order-meta-muted">
+                  {{ deliveryTypeMeta(row.delivery_type).label }}
+                </span>
+              </template>
+              <template v-else>
+                <el-tag
+                  v-if="row.delivery_type"
+                  :type="deliveryTypeMeta(row.delivery_type).tagType"
+                  size="small"
+                  effect="plain"
+                >
+                  {{ deliveryTypeMeta(row.delivery_type).label }}
+                </el-tag>
+                <status-tag
+                  :type="row.refundable ? 'success' : 'warning'"
+                  :label="
+                    t(
+                      row.refundable
+                        ? 'commerce.orders.refundableTag'
+                        : 'commerce.orders.nonRefundableTag'
+                    )
+                  "
+                />
+                <el-tag
+                  v-if="row.failure_code"
+                  type="danger"
+                  size="small"
+                  effect="light"
+                  class="saber-mono"
+                >
+                  {{ row.failure_code }}
+                </el-tag>
+              </template>
             </div>
           </div>
         </template>
@@ -264,7 +271,11 @@
               <span class="payment-cell__amount saber-mono">
                 {{ formatBalanceMoney(row.total_points) }}
               </span>
+              <span v-if="personal" class="order-meta-muted">
+                {{ orderPaymentMethodMeta(row as Order).label }}
+              </span>
               <status-tag
+                v-else
                 :type="orderPaymentMethodMeta(row as Order).tagType || 'info'"
                 :label="orderPaymentMethodMeta(row as Order).label"
               />
@@ -279,17 +290,7 @@
               <span class="payment-cell__recharge-label">
                 {{ t('commerce.orders.rechargeIdLabel') }}:
               </span>
-              <el-button
-                v-if="effectiveCanViewRecharge"
-                link
-                type="primary"
-                size="small"
-                class="saber-mono payment-cell__recharge-btn"
-                @click.stop="emit('view-recharge', row.recharge_id)"
-              >
-                {{ row.recharge_id }}
-              </el-button>
-              <span v-else class="saber-mono payment-cell__recharge-id">{{ row.recharge_id }}</span>
+              <span class="saber-mono payment-cell__recharge-id">{{ row.recharge_id }}</span>
             </div>
           </div>
         </template>
@@ -301,25 +302,32 @@
             :type="orderFulfillmentMeta(row, personal).tagType"
             :label="orderFulfillmentMeta(row, personal).label"
           />
-          <div v-if="row.renewal_status === 'RESERVED' && row.reservation" class="saber-mono">
+          <div
+            v-if="row.renewal_status === 'RESERVED' && row.reservation"
+            class="fulfillment-subtext saber-mono"
+          >
             {{ formatEpoch(row.reservation.starts_at) }}
           </div>
-          <div v-else-if="row.renewed_expires_at" class="saber-mono">
+          <div v-else-if="row.renewed_expires_at" class="fulfillment-subtext saber-mono">
             {{ formatEpoch(row.renewed_expires_at) }}
           </div>
           <el-tag
-            v-if="settlementRefundMeta(row.settlement_status)"
+            v-if="!personal && settlementRefundMeta(row.settlement_status)"
             :type="settlementRefundMeta(row.settlement_status)?.tagType"
             size="small"
             effect="light"
           >
             {{ settlementRefundMeta(row.settlement_status)?.label }}
           </el-tag>
-          <el-tag
+          <div
+            v-else-if="personal && settlementRefundMeta(row.settlement_status)"
+            class="fulfillment-subtext"
+          >
+            {{ settlementRefundMeta(row.settlement_status)?.label }}
+          </div>
+          <div
             v-if="personal && row.delivery_type === 'CARD' && row.fulfillment_status === 'DELIVERED'"
-            :type="cardUsageProgressMeta(row.quantity, row.card_used_count).tagType"
-            size="small"
-            effect="light"
+            class="fulfillment-subtext saber-mono"
           >
             {{
               cardUsageProgressMeta(row.quantity, row.card_used_count).allUsed
@@ -329,7 +337,7 @@
                     total: cardUsageProgressMeta(row.quantity, row.card_used_count).total,
                   })
             }}
-          </el-tag>
+          </div>
         </template>
       </el-table-column>
 
@@ -341,7 +349,7 @@
 
         <el-table-column
           :label="t('common.actions')"
-          :width="personal || effectiveCanViewRecharge ? 180 : 96"
+          :width="personal ? 210 : effectiveCanViewRecharge ? 180 : 96"
           fixed="right"
           align="center"
         >
@@ -405,26 +413,33 @@
               {{ row.product_name || row.order_no }}
             </strong>
             <div class="personal-order-card__meta">
-              <el-tag
-                v-if="row.delivery_type"
-                :type="deliveryTypeMeta(row.delivery_type).tagType"
-                size="small"
-                effect="plain"
-              >
-                {{ deliveryTypeMeta(row.delivery_type).label }}
-              </el-tag>
-              <status-tag
-                :type="row.refundable ? 'success' : 'warning'"
-                :label="
-                  t(
-                    row.refundable
-                      ? 'commerce.orders.refundableTag'
-                      : 'commerce.orders.nonRefundableTag'
-                  )
-                "
-              />
+              <span v-if="row.delivery_type">{{ deliveryTypeMeta(row.delivery_type).label }}</span>
               <span>{{ row.sku_name || t('commerce.orders.defaultSku') }}</span>
               <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
+            </div>
+            <div
+              v-if="
+                settlementRefundMeta(row.settlement_status) ||
+                (row.delivery_type === 'CARD' && row.fulfillment_status === 'DELIVERED')
+              "
+              class="personal-order-card__subtext"
+            >
+              <span v-if="settlementRefundMeta(row.settlement_status)">
+                {{ settlementRefundMeta(row.settlement_status)?.label }}
+              </span>
+              <span
+                v-if="row.delivery_type === 'CARD' && row.fulfillment_status === 'DELIVERED'"
+                class="saber-mono"
+              >
+                {{
+                  cardUsageProgressMeta(row.quantity, row.card_used_count).allUsed
+                    ? t('commerce.orders.cardAllUsed')
+                    : t('commerce.orders.cardUsageProgress', {
+                        used: cardUsageProgressMeta(row.quantity, row.card_used_count).used,
+                        total: cardUsageProgressMeta(row.quantity, row.card_used_count).total,
+                      })
+                }}
+              </span>
             </div>
           </div>
 
@@ -434,10 +449,7 @@
                 <span class="payment-cell__amount saber-mono">
                   {{ formatBalanceMoney(row.total_points) }}
                 </span>
-                <status-tag
-                  :type="orderPaymentMethodMeta(row).tagType || 'info'"
-                  :label="orderPaymentMethodMeta(row).label"
-                />
+                <span class="order-meta-muted">{{ orderPaymentMethodMeta(row).label }}</span>
               </div>
               <span
                 v-if="orderPaymentMethodMeta(row).method !== 'BALANCE'"
@@ -483,6 +495,15 @@
                 @click="downloadOrderFile(row.id)"
               >
                 {{ t('commerce.orders.downloadFile') }}
+              </el-button>
+              <el-button
+                v-if="canBuyAgain(row)"
+                type="primary"
+                plain
+                size="small"
+                @click="buyAgain(row)"
+              >
+                {{ t('commerce.orders.buyAgain') }}
               </el-button>
               <el-button type="primary" plain size="small" @click="open(row.id)">
                 {{ t('commerce.orders.detailAction') }}
@@ -613,7 +634,23 @@ const effectiveCanViewRecharge = computed(
     (props.canViewRecharge ?? user.permission?.['commerce:payment:recharge:view'] === true)
 );
 const canViewSubscriptions = computed(() => user.permission?.['vpn:subscription:self'] === true);
+const canViewShop = useCommerceAction('shop:view');
 const goToSubscriptions = () => void router.push('/vpn/my-subscriptions');
+const canBuyAgain = (row: Pick<Order, 'fulfillment_status'>) =>
+  props.personal && canViewShop.value && row.fulfillment_status === 'DELIVERED';
+const buyAgain = (row: Pick<Order, 'product_id' | 'sku_id'>) => {
+  if (!canViewShop.value) return;
+  const productId = row.product_id?.trim();
+  if (!productId) {
+    void router.push('/commerce/shop');
+    return;
+  }
+  const skuId = row.sku_id?.trim();
+  void router.push({
+    path: '/commerce/shop',
+    query: skuId ? { product: productId, sku: skuId } : { product: productId },
+  });
+};
 
 type TimePreset = 'all' | 'today' | '7d' | '30d' | 'custom';
 const timePresets = computed<Array<{ value: TimePreset; label: string }>>(() => [
@@ -932,6 +969,12 @@ const orderRowActions = (row: Order): RowActionItem[] => {
       loading: Boolean(downloadingOrderMap.value[row.id]),
     });
   }
+  if (canBuyAgain(row)) {
+    actions.push({
+      key: 'buy-again',
+      label: t('commerce.orders.buyAgain'),
+    });
+  }
   actions.push({
     key: 'detail',
     label: t('commerce.orders.detailAction'),
@@ -949,6 +992,7 @@ const handleOrderRowAction = (key: string, row: Order) => {
   if (key === 'use-card') openCardUse(row.id);
   else if (key === 'subscriptions') goToSubscriptions();
   else if (key === 'download') void downloadOrderFile(row.id);
+  else if (key === 'buy-again') buyAgain(row);
   else if (key === 'detail') open(row.id);
   else if (key === 'view-recharge' && row.recharge_id) emit('view-recharge', row.recharge_id);
 };
@@ -1188,6 +1232,24 @@ defineExpose({
   overflow-wrap: anywhere;
 }
 
+.order-meta-muted,
+.fulfillment-subtext,
+.personal-order-card__subtext {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.fulfillment-subtext {
+  margin-top: var(--saber-space-1);
+}
+
+.personal-order-card__subtext {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
 .order-summary-cell {
   display: flex;
   flex-direction: column;
@@ -1251,11 +1313,6 @@ defineExpose({
 
 .payment-cell__recharge-label {
   color: var(--saber-text-tertiary);
-}
-
-.payment-cell__recharge-btn {
-  padding: 0;
-  height: auto;
 }
 
 .payment-cell__recharge-id {

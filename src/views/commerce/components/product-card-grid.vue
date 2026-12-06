@@ -96,7 +96,6 @@
           <div class="product-card__price-block">
             <span class="product-card__price saber-mono">
               {{ priceOf(row).formatted }}
-              <small v-if="priceOf(row).hasPrice">{{ t('commerce.common.pointsUnit') }}</small>
             </span>
             <span class="product-card__sku-count saber-mono">
               {{ priceOf(row).skuCountLabel }}

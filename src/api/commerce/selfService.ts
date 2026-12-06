@@ -125,8 +125,11 @@ export interface Entry {
   order_id?: string;
 }
 
+export type EntryDirection = '' | 'INCOME' | 'EXPENSE';
+
 export interface EntryListQuery {
   source_type?: string;
+  direction?: EntryDirection;
   include_direct_pass_through?: boolean;
 }
 
@@ -174,6 +177,8 @@ export interface Order {
   renewal_status?: 'PENDING_CONFIRMATION' | 'PENDING_VERIFICATION' | 'RESERVED' | 'RENEWED';
   reservation?: Reservation;
   renewed_expires_at?: number;
+  product_id?: string;
+  sku_id?: string;
   product_name?: string;
   sku_name?: string;
   quantity?: number;
@@ -233,11 +238,13 @@ export interface OrderPageResult extends PageResult<Order> {
   status_counts?: OrderStatusCounts;
 }
 
+export type OrderFulfillmentFilter = FulfillmentStatus | 'IN_PROGRESS';
+
 export interface OrderListQuery {
   order_no: string;
   from_time: string;
   to_time: string;
-  fulfillment_status?: string;
+  fulfillment_status?: OrderFulfillmentFilter | '' | string;
   buyer_id?: string;
   buyer_keyword?: string;
   settlement_method?: SettlementMethod | '';
@@ -320,6 +327,7 @@ export const getMyEntries = (current: number, size: number, query?: EntryListQue
     current,
     size,
     ...(query?.source_type ? { source_type: query.source_type } : {}),
+    ...(query?.direction ? { direction: query.direction } : {}),
     ...(query?.include_direct_pass_through ? { include_direct_pass_through: true } : {}),
   });
 

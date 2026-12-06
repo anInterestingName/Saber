@@ -122,8 +122,12 @@
             <el-input
               v-model.trim="form.discountYuan"
               class="saber-mono"
+              inputmode="decimal"
+              maxlength="14"
               :placeholder="t('commerce.promo.campaign.discountYuanPlaceholder')"
-            />
+            >
+              <template #prefix>¥</template>
+            </el-input>
           </el-form-item>
         </template>
 
@@ -132,6 +136,7 @@
             <el-input
               v-model.trim="form.discountFold"
               class="saber-mono"
+              inputmode="decimal"
               :placeholder="t('commerce.promo.campaign.discountFoldPlaceholder')"
             />
             <p class="promo-campaign-form__hint">
@@ -146,22 +151,30 @@
             <el-input
               v-model.trim="form.maxDiscountYuan"
               class="saber-mono"
+              inputmode="decimal"
+              maxlength="14"
               :placeholder="t('commerce.promo.campaign.maxDiscountYuanPlaceholder')"
-            />
+            >
+              <template #prefix>¥</template>
+            </el-input>
           </el-form-item>
         </template>
 
         <template v-else-if="form.benefit_type === 'BONUS_POINTS_FIXED'">
           <el-form-item
-            prop="bonusPoints"
+            prop="bonusYuan"
             :label="t('commerce.promo.campaign.bonusPointsLabel')"
             class="promo-campaign-form__full"
           >
             <el-input
-              v-model.trim="form.bonusPoints"
+              v-model.trim="form.bonusYuan"
               class="saber-mono"
+              inputmode="decimal"
+              maxlength="14"
               :placeholder="t('commerce.promo.campaign.bonusPointsPlaceholder')"
-            />
+            >
+              <template #prefix>¥</template>
+            </el-input>
           </el-form-item>
         </template>
 
@@ -170,6 +183,7 @@
             <el-input
               v-model.trim="form.bonusPercent"
               class="saber-mono"
+              inputmode="decimal"
               :placeholder="t('commerce.promo.campaign.bonusPercentPlaceholder')"
             />
             <p class="promo-campaign-form__hint">
@@ -178,14 +192,18 @@
           </el-form-item>
 
           <el-form-item
-            prop="maxBonusPoints"
+            prop="maxBonusYuan"
             :label="t('commerce.promo.campaign.maxBonusPointsLabel')"
           >
             <el-input
-              v-model.trim="form.maxBonusPoints"
+              v-model.trim="form.maxBonusYuan"
               class="saber-mono"
+              inputmode="decimal"
+              maxlength="14"
               :placeholder="t('commerce.promo.campaign.maxBonusPointsPlaceholder')"
-            />
+            >
+              <template #prefix>¥</template>
+            </el-input>
           </el-form-item>
         </template>
 
@@ -193,8 +211,12 @@
           <el-input
             v-model.trim="form.minOrderYuan"
             class="saber-mono"
+            inputmode="decimal"
+            maxlength="14"
             :placeholder="t('commerce.promo.campaign.minOrderYuanPlaceholder')"
-          />
+          >
+            <template #prefix>¥</template>
+          </el-input>
         </el-form-item>
 
         <el-form-item
@@ -204,8 +226,12 @@
           <el-input
             v-model.trim="form.minPayableYuan"
             class="saber-mono"
+            inputmode="decimal"
+            maxlength="14"
             :placeholder="t('commerce.promo.campaign.minPayableYuanPlaceholder')"
-          />
+          >
+            <template #prefix>¥</template>
+          </el-input>
           <p class="promo-campaign-form__hint">
             {{ t('commerce.promo.campaign.minPayableHint') }}
           </p>
@@ -291,6 +317,7 @@ import FormSection from '@/components/form-section/main.vue';
 import type { CrudMode } from '@/types/crud';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
+import { fenToYuanInput, nonNegativeYuanTextToFen, yuanTextToFen } from '../money';
 import { MAX_RECHARGE_POINTS } from '../rechargePresentation';
 import {
   DEFAULT_PROMO_MIN_PAYABLE_FEN,
@@ -298,15 +325,12 @@ import {
   bpsToPercentText,
   discountBpsToFoldText,
   discountFoldTextToBps,
-  fenToYuanInput,
   formatMinPayableSummary,
   formatPromoBenefitSummary,
   isValidMinPayableFen,
   percentTextToBps,
   promoBenefitTypeLabel,
   promoPricingModeLabel,
-  yuanTextToFen,
-  yuanTextToNonNegativeFen,
 } from '../promoPresentation';
 
 interface CampaignFormState {
@@ -318,9 +342,9 @@ interface CampaignFormState {
   discountYuan: string;
   discountFold: string;
   maxDiscountYuan: string;
-  bonusPoints: string;
+  bonusYuan: string;
   bonusPercent: string;
-  maxBonusPoints: string;
+  maxBonusYuan: string;
   minOrderYuan: string;
   minPayableYuan: string;
   allow_stack_tier_bonus: boolean;
@@ -356,9 +380,9 @@ const createEmptyForm = (): CampaignFormState => ({
   discountYuan: '',
   discountFold: '',
   maxDiscountYuan: '',
-  bonusPoints: '',
+  bonusYuan: '',
   bonusPercent: '',
-  maxBonusPoints: '',
+  maxBonusYuan: '',
   minOrderYuan: '',
   minPayableYuan: '1.00',
   allow_stack_tier_bonus: true,
@@ -423,7 +447,7 @@ const liveMinPayable = computed(() => {
 
 const liveBenefitSummary = computed(() => {
   const minOrderFen = form.value.minOrderYuan.trim()
-    ? yuanTextToNonNegativeFen(form.value.minOrderYuan) ?? '0'
+    ? nonNegativeYuanTextToFen(form.value.minOrderYuan) ?? '0'
     : '0';
   return formatPromoBenefitSummary({
     benefit_type: form.value.benefit_type,
@@ -435,35 +459,23 @@ const liveBenefitSummary = computed(() => {
         : 0,
     max_discount_fen:
       form.value.benefit_type === 'CASH_DISCOUNT' && form.value.maxDiscountYuan.trim()
-        ? yuanTextToNonNegativeFen(form.value.maxDiscountYuan) ?? '0'
+        ? nonNegativeYuanTextToFen(form.value.maxDiscountYuan) ?? '0'
         : '0',
     bonus_points:
-      form.value.benefit_type === 'BONUS_POINTS_FIXED' &&
-      UNSIGNED_INT_PATTERN.test(form.value.bonusPoints.trim())
-        ? form.value.bonusPoints.trim()
+      form.value.benefit_type === 'BONUS_POINTS_FIXED'
+        ? yuanTextToFen(form.value.bonusYuan) ?? '0'
         : '0',
     bonus_bps:
       form.value.benefit_type === 'BONUS_POINTS_PCT'
         ? percentTextToBps(form.value.bonusPercent) ?? 0
         : 0,
     max_bonus_points:
-      form.value.benefit_type === 'BONUS_POINTS_PCT' &&
-      UNSIGNED_INT_PATTERN.test(form.value.maxBonusPoints.trim())
-        ? form.value.maxBonusPoints.trim()
+      form.value.benefit_type === 'BONUS_POINTS_PCT' && form.value.maxBonusYuan.trim()
+        ? nonNegativeYuanTextToFen(form.value.maxBonusYuan) ?? '0'
         : '0',
     min_order_amount_fen: minOrderFen,
   });
 });
-
-const parsePointsBigInt = (raw: string): bigint | null => {
-  const trimmed = raw.trim();
-  if (!UNSIGNED_INT_PATTERN.test(trimmed)) return null;
-  try {
-    return BigInt(trimmed);
-  } catch {
-    return null;
-  }
-};
 
 const rules = computed<FormRules<CampaignFormState>>(() => ({
   name: [
@@ -567,7 +579,7 @@ const rules = computed<FormRules<CampaignFormState>>(() => ({
           callback();
           return;
         }
-        const fen = yuanTextToNonNegativeFen(value);
+        const fen = nonNegativeYuanTextToFen(value);
         if (fen === null) {
           callback(new Error(t('commerce.promo.campaign.validation.maxDiscountInvalid')));
           return;
@@ -581,19 +593,19 @@ const rules = computed<FormRules<CampaignFormState>>(() => ({
       trigger: 'blur',
     },
   ],
-  bonusPoints: [
+  bonusYuan: [
     {
       validator: (_rule, value: string, callback) => {
         if (form.value.benefit_type !== 'BONUS_POINTS_FIXED') {
           callback();
           return;
         }
-        const pts = parsePointsBigInt(value);
-        if (pts === null || pts <= 0n) {
+        const fen = yuanTextToFen(value);
+        if (!fen) {
           callback(new Error(t('commerce.promo.campaign.validation.bonusPointsInvalid')));
           return;
         }
-        if (pts > MAX_RECHARGE_POINTS) {
+        if (BigInt(fen) > MAX_RECHARGE_POINTS) {
           callback(new Error(t('commerce.promo.campaign.validation.pointsExceedsMax')));
           return;
         }
@@ -618,19 +630,19 @@ const rules = computed<FormRules<CampaignFormState>>(() => ({
       trigger: 'blur',
     },
   ],
-  maxBonusPoints: [
+  maxBonusYuan: [
     {
       validator: (_rule, value: string, callback) => {
         if (form.value.benefit_type !== 'BONUS_POINTS_PCT' || !value.trim()) {
           callback();
           return;
         }
-        const pts = parsePointsBigInt(value);
-        if (pts === null) {
+        const fen = nonNegativeYuanTextToFen(value);
+        if (fen === null) {
           callback(new Error(t('commerce.promo.campaign.validation.maxBonusPointsInvalid')));
           return;
         }
-        if (pts > MAX_RECHARGE_POINTS) {
+        if (BigInt(fen) > MAX_RECHARGE_POINTS) {
           callback(new Error(t('commerce.promo.campaign.validation.pointsExceedsMax')));
           return;
         }
@@ -646,7 +658,7 @@ const rules = computed<FormRules<CampaignFormState>>(() => ({
           callback();
           return;
         }
-        const fen = yuanTextToNonNegativeFen(value);
+        const fen = nonNegativeYuanTextToFen(value);
         if (fen === null) {
           callback(new Error(t('commerce.promo.campaign.validation.minOrderInvalid')));
           return;
@@ -679,16 +691,16 @@ const handleBenefitTypeChange = () => {
   form.value.discountYuan = '';
   form.value.discountFold = '';
   form.value.maxDiscountYuan = '';
-  form.value.bonusPoints = '';
+  form.value.bonusYuan = '';
   form.value.bonusPercent = '';
-  form.value.maxBonusPoints = '';
+  form.value.maxBonusYuan = '';
   formRef.value?.clearValidate([
     'discountYuan',
     'discountFold',
     'maxDiscountYuan',
-    'bonusPoints',
+    'bonusYuan',
     'bonusPercent',
-    'maxBonusPoints',
+    'maxBonusYuan',
   ]);
 };
 
@@ -741,17 +753,17 @@ const openEdit = (campaign: PromoCampaign) => {
       campaign.benefit_type === 'CASH_DISCOUNT' && isPositiveStr(campaign.max_discount_fen)
         ? fenToYuanInput(campaign.max_discount_fen)
         : '',
-    bonusPoints:
+    bonusYuan:
       campaign.benefit_type === 'BONUS_POINTS_FIXED' && isPositiveStr(campaign.bonus_points)
-        ? campaign.bonus_points
+        ? fenToYuanInput(campaign.bonus_points)
         : '',
     bonusPercent:
       campaign.benefit_type === 'BONUS_POINTS_PCT' && campaign.bonus_bps > 0
         ? bpsToPercentText(campaign.bonus_bps)
         : '',
-    maxBonusPoints:
+    maxBonusYuan:
       campaign.benefit_type === 'BONUS_POINTS_PCT' && isPositiveStr(campaign.max_bonus_points)
-        ? campaign.max_bonus_points
+        ? fenToYuanInput(campaign.max_bonus_points)
         : '',
     minOrderYuan: isPositiveStr(campaign.min_order_amount_fen)
       ? fenToYuanInput(campaign.min_order_amount_fen)
@@ -774,7 +786,7 @@ const buildSubmitPayload = (): SavePromoCampaignInput | null => {
   if (!range || !minPayableFen || !isValidMinPayableFen(minPayableFen)) return null;
 
   const minOrderFen = form.value.minOrderYuan.trim()
-    ? yuanTextToNonNegativeFen(form.value.minOrderYuan)
+    ? nonNegativeYuanTextToFen(form.value.minOrderYuan)
     : '0';
   if (minOrderFen === null) return null;
 
@@ -805,26 +817,26 @@ const buildSubmitPayload = (): SavePromoCampaignInput | null => {
       if (discountBps === null) return null;
       payload.discount_bps = discountBps;
       if (form.value.maxDiscountYuan.trim()) {
-        const capFen = yuanTextToNonNegativeFen(form.value.maxDiscountYuan);
+        const capFen = nonNegativeYuanTextToFen(form.value.maxDiscountYuan);
         if (capFen === null) return null;
         payload.max_discount_fen = capFen;
       }
       break;
     }
     case 'BONUS_POINTS_FIXED': {
-      const pts = parsePointsBigInt(form.value.bonusPoints);
-      if (pts === null || pts <= 0n) return null;
-      payload.bonus_points = pts.toString();
+      const bonusFen = yuanTextToFen(form.value.bonusYuan);
+      if (!bonusFen || BigInt(bonusFen) > MAX_RECHARGE_POINTS) return null;
+      payload.bonus_points = bonusFen;
       break;
     }
     case 'BONUS_POINTS_PCT': {
       const bonusBps = percentTextToBps(form.value.bonusPercent);
       if (bonusBps === null) return null;
       payload.bonus_bps = bonusBps;
-      if (form.value.maxBonusPoints.trim()) {
-        const capPts = parsePointsBigInt(form.value.maxBonusPoints);
-        if (capPts === null) return null;
-        payload.max_bonus_points = capPts.toString();
+      if (form.value.maxBonusYuan.trim()) {
+        const capFen = nonNegativeYuanTextToFen(form.value.maxBonusYuan);
+        if (capFen === null || BigInt(capFen) > MAX_RECHARGE_POINTS) return null;
+        payload.max_bonus_points = capFen;
       }
       break;
     }

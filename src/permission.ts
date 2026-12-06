@@ -8,6 +8,7 @@ import { useUserStore } from '@/store/user';
 import type { MenuMeta } from '@/types/menu';
 import { getToken } from '@/utils/auth';
 import { clearDynamicRoutes } from '@/router/dynamic-router';
+import { isLegacyPaymentSection, paymentSectionToTab } from '@/views/commerce/settingsNavigation';
 
 NProgress.configure({ showSpinner: false });
 const lockPage = '/lock';
@@ -55,6 +56,19 @@ export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
 
     if (commonStore.isLock && to.path !== lockPage) return { path: lockPage, replace: true };
     if (to.path === '/login') return { path: '/', replace: true };
+    if (to.path === '/commerce/settings') {
+      const rawSection = Array.isArray(to.query.section) ? to.query.section[0] : to.query.section;
+      if (
+        isLegacyPaymentSection(rawSection) &&
+        userStore.permission['commerce:payment:settings:view'] === true
+      ) {
+        return {
+          path: '/commerce/payment-settings',
+          query: { tab: paymentSectionToTab(rawSection) },
+          replace: true,
+        };
+      }
+    }
     if (!to.matched.length) return { path: '/404', replace: true };
     if (meta.target) {
       const url = String(to.query.url ?? '');

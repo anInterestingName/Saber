@@ -22,16 +22,21 @@
         </el-form-item>
 
         <el-form-item
+          required
           :label="t('commerce.product.pointsPrice')"
           prop="skus.0.points_price"
-          :rules="pointsPriceRules"
+          :rules="pointsPriceRules(skus[0])"
         >
           <el-input
-            v-model.trim="skus[0].points_price"
-            inputmode="numeric"
-            maxlength="19"
+            :model-value="yuanPriceInputFor(skus[0])"
+            class="saber-mono"
+            inputmode="decimal"
+            maxlength="14"
             :placeholder="t('commerce.product.pointsPricePlaceholder')"
-          />
+            @update:model-value="val => updateSkuYuanPrice(skus[0], String(val ?? ''))"
+          >
+            <template #prefix>¥</template>
+          </el-input>
         </el-form-item>
 
         <el-form-item v-if="isEdit" :label="t('common.status')" class="sku-single-box__status">
@@ -328,8 +333,14 @@
             v-if="skus[0].selected_version"
             :title="skus[0].selected_version.title"
             :items="entitlementItems(skus[0].selected_version, skus[0].provider_code)"
-            :points="formatPoints(skus[0].points_price)"
-          />
+            :points="positiveInt64(skus[0].points_price) ? formatBalanceMoney(skus[0].points_price) : ''"
+          >
+            <template #price>
+              <span v-if="positiveInt64(skus[0].points_price)" class="saber-mono">
+                {{ formatBalanceMoney(skus[0].points_price) }}
+              </span>
+            </template>
+          </entitlement-card>
         </template>
 
         <template v-else>
@@ -511,16 +522,21 @@
           </el-form-item>
 
           <el-form-item
+            required
             :label="t('commerce.product.pointsPrice')"
             :prop="`skus.${index}.points_price`"
-            :rules="pointsPriceRules"
+            :rules="pointsPriceRules(sku)"
           >
             <el-input
-              v-model.trim="sku.points_price"
-              inputmode="numeric"
-              maxlength="19"
+              :model-value="yuanPriceInputFor(sku)"
+              class="saber-mono"
+              inputmode="decimal"
+              maxlength="14"
               :placeholder="t('commerce.product.pointsPricePlaceholder')"
-            />
+              @update:model-value="val => updateSkuYuanPrice(sku, String(val ?? ''))"
+            >
+              <template #prefix>¥</template>
+            </el-input>
           </el-form-item>
 
           <el-form-item :label="t('commerce.common.sort')">
@@ -814,8 +830,14 @@
               v-if="sku.selected_version"
               :title="sku.selected_version.title"
               :items="entitlementItems(sku.selected_version, sku.provider_code)"
-              :points="formatPoints(sku.points_price)"
-            />
+              :points="positiveInt64(sku.points_price) ? formatBalanceMoney(sku.points_price) : ''"
+            >
+              <template #price>
+                <span v-if="positiveInt64(sku.points_price)" class="saber-mono">
+                  {{ formatBalanceMoney(sku.points_price) }}
+                </span>
+              </template>
+            </entitlement-card>
           </template>
 
           <template v-else>
@@ -937,7 +959,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive } from 'vue';
+import { computed, reactive, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, type UploadRequestOptions } from 'element-plus';
 import { Delete, Plus, Upload } from '@element-plus/icons-vue';
@@ -965,6 +987,7 @@ import {
   validateCardRedeemUrl,
 } from '../cardUsagePresentation';
 import { entitlementItems } from '../entitlementPresentation';
+import { fenToYuanInput, formatBalanceMoney, yuanTextToFen } from '../money';
 import { formatPoints } from '../selfServicePresentation';
 import CardFormatEditor from './card-format-editor.vue';
 
@@ -1065,6 +1088,53 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const manualAttachOpen = reactive<Record<string, boolean>>({});
+const MAX_INT64 = 9223372036854775807n;
+const yuanPriceInputs = reactive<Record<string, string>>({});
+const lastSyncedFenByKey = new Map<string, string>();
+
+const parseYuanToValidFen = (raw: string): string | null => {
+  const fen = yuanTextToFen(raw);
+  if (!fen) return null;
+  return BigInt(fen) <= MAX_INT64 ? fen : null;
+};
+
+const syncYuanInputsFromSkus = (list: SkuEditorDraft[]) => {
+  const activeKeys = new Set<string>();
+  for (const sku of list) {
+    activeKeys.add(sku.local_key);
+    const currentFen = (sku.points_price ?? '').trim();
+    if (
+      !lastSyncedFenByKey.has(sku.local_key) ||
+      lastSyncedFenByKey.get(sku.local_key) !== currentFen
+    ) {
+      lastSyncedFenByKey.set(sku.local_key, currentFen);
+      yuanPriceInputs[sku.local_key] = positiveInt64(currentFen)
+        ? fenToYuanInput(currentFen)
+        : currentFen;
+    }
+  }
+  for (const key of Object.keys(yuanPriceInputs)) {
+    if (!activeKeys.has(key)) {
+      delete yuanPriceInputs[key];
+      lastSyncedFenByKey.delete(key);
+    }
+  }
+};
+
+watch(() => props.skus, syncYuanInputsFromSkus, { immediate: true, deep: true });
+
+const yuanPriceInputFor = (sku: SkuEditorDraft): string =>
+  yuanPriceInputs[sku.local_key] ??
+  (positiveInt64((sku.points_price ?? '').trim()) ? fenToYuanInput(sku.points_price) : '');
+
+const updateSkuYuanPrice = (sku: SkuEditorDraft, raw: string) => {
+  const trimmed = raw.trim();
+  yuanPriceInputs[sku.local_key] = trimmed;
+  const fen = parseYuanToValidFen(trimmed);
+  const nextFen = fen ?? '';
+  lastSyncedFenByKey.set(sku.local_key, nextFen);
+  sku.points_price = nextFen;
+};
 
 const guideModeOptions = computed<Array<{ label: string; value: UsageGuideMode }>>(() => [
   { value: 'inherit', label: t('commerce.product.inheritMode') },
@@ -1229,13 +1299,15 @@ const skuNameRules = computed(() => [
   { required: true, whitespace: true, message: t('commerce.product.nameRequired') },
 ]);
 
-const pointsPriceRules = computed(() => [
+const pointsPriceRules = (sku: SkuEditorDraft) => [
   {
-    required: true,
-    validator: (_rule: object, value: string) => positiveInt64((value ?? '').trim()),
-    message: t('commerce.common.validPositiveInt'),
+    validator: (_rule: object, _value: string) => {
+      const raw = (yuanPriceInputs[sku.local_key] ?? yuanPriceInputFor(sku)).trim();
+      return Boolean(raw) && parseYuanToValidFen(raw) !== null;
+    },
+    message: t('commerce.payment.customPolicy.invalidYuanAmount'),
   },
-]);
+];
 
 const skuCodeRules = (index: number) => [
   {
