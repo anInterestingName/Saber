@@ -138,6 +138,12 @@
                 >
                   {{ t('commerce.payment.bindingMerchantDisabled') }}
                 </p>
+                <p
+                  v-else-if="item.boundMerchant && isEpayChannel(item.boundMerchant.channel)"
+                  class="payment-routing-card__hint"
+                >
+                  {{ t('commerce.payment.routing.epayMethodsHint') }}
+                </p>
               </template>
             </div>
 
@@ -249,7 +255,12 @@ import {
 } from '@/api/commerce/payment';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
-import { getTerminalDeliveryInfo, type TerminalDeliverySummary } from '../rechargePresentation';
+import {
+  channelSupportsMethod,
+  getTerminalDeliveryInfo,
+  isEpayChannel,
+  type TerminalDeliverySummary,
+} from '../rechargePresentation';
 import PaymentBrandIcon from './payment-brand-icon.vue';
 import PaymentBuyerPreview from './payment-buyer-preview.vue';
 
@@ -278,6 +289,7 @@ const emit = defineEmits<{
   saved: [binding: PaymentBinding];
   conflict: [];
   navigateProviders: [];
+  'update:dirty': [dirty: boolean];
 }>();
 
 const { t } = useI18n();
@@ -334,16 +346,16 @@ const isBindingDirty = (method: PaymentMethod) => {
   );
 };
 
+const panelDirty = computed(() => METHODS.some(method => isBindingDirty(method)));
+watch(panelDirty, value => emit('update:dirty', value), { immediate: true });
+
 const orderedCards = computed<RoutingCardView[]>(() => {
   const allMerchants = props.settings.merchants ?? [];
   const items = METHODS.map(method => {
     const draft = drafts.value[method];
     const serverBinding = serverBindings.value[method];
-    const eligibleMerchants = allMerchants.filter(
-      merchant =>
-        merchant.channel === method ||
-        merchant.channel === 'ALLINPAY' ||
-        merchant.channel === 'EPAY'
+    const eligibleMerchants = allMerchants.filter(merchant =>
+      channelSupportsMethod(merchant.channel, method)
     );
     const boundMerchant = allMerchants.find(merchant => merchant.id === draft.merchant_id);
     const fallbackChannel = boundMerchant?.channel ?? method;
@@ -501,6 +513,8 @@ const moveBinding = async (method: PaymentMethod, delta: -1 | 1) => {
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/pay-tokens';
+
 .payment-routing-panel {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(340px, 0.85fr);
@@ -680,6 +694,13 @@ const moveBinding = async (method: PaymentMethod, delta: -1 | 1) => {
   margin: 0;
   color: var(--el-color-danger);
   font-size: var(--saber-font-size-xs);
+}
+
+.payment-routing-card__hint {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
 }
 
 .payment-routing-card__traffic {

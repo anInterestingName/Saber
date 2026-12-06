@@ -11,11 +11,11 @@
     @retry="emit('retry')"
     @close="emit('close')"
   >
-    <template v-if="detail" #header-status>
+    <template v-if="detail" #status>
       <el-tag :type="deliveryTypeMeta(detail.product.delivery_type).tagType" size="small" effect="light">
         {{ deliveryTypeMeta(detail.product.delivery_type).label }}
       </el-tag>
-      <commerce-status-tag
+      <status-tag
         :type="detail.product.refundable ? 'success' : 'warning'"
         :label="
           t(
@@ -208,20 +208,12 @@
       <div v-else-if="detail" class="modal-two-col">
         <section class="modal-left-col">
           <div class="product-banner">
-            <div class="product-banner__icon" :class="`product-banner__icon--${deliveryIconTone}`">
-              <img
-                v-if="safeCoverUrl && !coverLoadFailed"
-                :src="safeCoverUrl"
-                :alt="detail.product.name"
-                class="product-banner__img"
-                @error="coverLoadFailed = true"
-              />
-              <el-icon v-else :size="24">
-                <Ticket v-if="isCard" />
-                <Connection v-else-if="isService" />
-                <Document v-else />
-              </el-icon>
-            </div>
+            <product-cover-thumb
+              :cover-url="detail.product.cover_url"
+              :delivery-type="detail.product.delivery_type"
+              :alt="detail.product.name"
+              size="lg"
+            />
             <div class="product-banner__body">
               <h3 class="product-banner__title">{{ displayTitle }}</h3>
               <p class="product-banner__meta">
@@ -298,7 +290,7 @@
                       : 'notice-refund-banner--warn'
                   "
                 >
-                  <commerce-status-tag
+                  <status-tag
                     :type="detail.product.refundable ? 'success' : 'warning'"
                     :label="
                       t(
@@ -357,7 +349,7 @@
             <div v-if="selected && canRedeem" class="checkout-qty-row">
               <span class="checkout-qty-row__label">{{ t('commerce.shop.quantityLabel') }}</span>
               <el-input-number
-                v-if="isCard && maxQuantity > 1"
+                v-if="showQuantityStepper"
                 :model-value="quantity"
                 :min="1"
                 :max="maxQuantity"
@@ -366,6 +358,9 @@
                 size="small"
                 @update:model-value="val => emit('update:quantity', Number(val) || 1)"
               />
+              <span v-else-if="isCard && maxQuantity <= 0" class="checkout-qty-row__fixed">
+                {{ t('commerce.shop.stockZero') }}
+              </span>
               <span v-else class="checkout-qty-row__fixed">
                 {{ t('commerce.shop.limitOnePerOrder') }}
               </span>
@@ -516,7 +511,7 @@
                   : 'checkout-refund-notice--warn'
               "
             >
-              <commerce-status-tag
+              <status-tag
                 :type="detail.product.refundable ? 'success' : 'warning'"
                 :label="
                   t(
@@ -602,7 +597,7 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage } from 'element-plus';
-import { Check, Connection, Document, Download, Share, Ticket } from '@element-plus/icons-vue';
+import { Check, Download, Share } from '@element-plus/icons-vue';
 import {
   getMyDelivery,
   getMyDownload,
@@ -615,26 +610,27 @@ import {
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { copyWithToast } from '@/utils/clipboard';
 import {
   composeEffectiveNotice,
   parseNoticeLines,
   parseUsageSteps,
   resolveDirectRedeemUrl,
 } from '../cardUsagePresentation';
-import { copyCommerceText } from '../clipboard';
 import { entitlementItems, formatVpnAllowance } from '../entitlementPresentation';
 import {
   deliveryTypeMeta,
+  formatCardStockTag,
   formatEpoch,
   formatPoints,
   orderFulfillmentMeta,
   pointsShortfall,
   purchaseActionText,
   purchaseReasonText,
-  resolveSafeCoverUrl,
 } from '../selfServicePresentation';
 import CardUseWorkspace from './card-use-workspace.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
+import ProductCoverThumb from './product-cover-thumb.vue';
 
 const props = defineProps<{
   modelValue: boolean;
@@ -690,7 +686,6 @@ const { t } = useI18n();
 
 const activeTab = ref<'detail' | 'guide' | 'notice'>('detail');
 const confirming = ref(false);
-const coverLoadFailed = ref(false);
 const fileDownloading = ref(false);
 
 const activeStep = computed<1 | 2 | 3>(() => {
@@ -706,7 +701,7 @@ const stepItems = computed(() => [
 
 const isCard = computed(() => props.detail?.product.delivery_type === 'CARD');
 const isService = computed(() => props.detail?.product.delivery_type === 'SERVICE');
-const deliveryIconTone = computed(() => (isCard.value ? 'card' : isService.value ? 'service' : 'file'));
+const showQuantityStepper = computed(() => isCard.value && props.maxQuantity > 1);
 
 const displayTitle = computed(() => {
   if (!props.detail) return '';
@@ -729,7 +724,6 @@ const modalSubtitle = computed(() => {
   return props.detail ? t('commerce.shop.checkoutSubtitle') : undefined;
 });
 
-const safeCoverUrl = computed(() => resolveSafeCoverUrl(props.detail?.product.cover_url));
 const highlights = computed(() => props.detail?.product.highlights ?? []);
 const usageSteps = computed(() => parseUsageSteps(props.detail?.product.usage_guide));
 const directRedeemUrl = computed(() =>
@@ -750,10 +744,7 @@ const availabilityTag = computed(() => {
   const sku = props.selected;
   if (!sku) return null;
   if (isCard.value) {
-    const stock = Number(sku.available_stock) || 0;
-    if (stock <= 0) return { label: t('commerce.shop.stockZero'), type: 'danger' as const };
-    if (stock <= 5) return { label: t('commerce.shop.stockLow', { count: stock }), type: 'warning' as const };
-    return { label: t('commerce.shop.stockRemaining', { count: stock }), type: 'success' as const };
+    return formatCardStockTag(sku);
   }
   if (isService.value) {
     if (!sku.redeemable || props.vpnQuote?.reason) {
@@ -787,7 +778,6 @@ watch(
     if (!open) {
       confirming.value = false;
       activeTab.value = 'detail';
-      coverLoadFailed.value = false;
       return;
     }
     confirming.value = false;
@@ -813,13 +803,13 @@ const handleCopyShareLink = async () => {
   } else {
     url.searchParams.delete('sku');
   }
-  await copyCommerceText(url.toString(), t('commerce.shop.shareLinkCopied'));
+  await copyWithToast(url.toString(), t('commerce.shop.shareLinkCopied'));
 };
 
 const copyOrderNo = async () => {
   const orderNo = props.completedOrder?.order.order_no;
   if (!orderNo) return;
-  await copyCommerceText(orderNo, t('commerce.orders.orderNoCopied'));
+  await copyWithToast(orderNo, t('commerce.orders.orderNoCopied'));
 };
 
 const handleDownloadCompletedFile = async () => {
@@ -930,40 +920,6 @@ const handleDownloadCompletedFile = async () => {
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface-muted);
-}
-
-.product-banner__icon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--saber-space-8);
-  height: var(--saber-space-8);
-  flex-shrink: 0;
-  overflow: hidden;
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-}
-
-.product-banner__icon--card {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-}
-
-.product-banner__icon--service {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-}
-
-.product-banner__icon--file {
-  color: var(--el-color-info);
-  background: var(--el-color-info-light-9);
-}
-
-.product-banner__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 
 .product-banner__body {

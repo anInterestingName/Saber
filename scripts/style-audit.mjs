@@ -172,7 +172,19 @@ const scanCss = (text, relativePath, blockKind, baseLine, scoped) => {
     )
   );
 
-  if (!scoped && /^(?:src\/views|src\/page)\//.test(relativePath)) {
+  if (!scoped && relativePath.startsWith('src/views/') && relativePath.endsWith('.vue')) {
+    findings.push(
+      createFinding({
+        rule: 'UI012',
+        relativePath,
+        blockKind,
+        context: 'style',
+        property: 'scoped',
+        value: 'missing-scoped',
+        line: baseLine,
+      })
+    );
+  } else if (!scoped && relativePath.startsWith('src/page/')) {
     scanMatches(text, /(^|})\s*(\.el-[\w-]+__[\w-]+[^,{]*)[,\{]/gim, match =>
       findings.push(
         createFinding({
@@ -212,6 +224,17 @@ const scanTemplate = (text, relativePath, baseLine) => {
   }
   if (relativePath !== 'src/components/detail-drawer/main.vue') {
     scanMatches(text, /<el-drawer\b/gi, match => addTagFinding('UI006', match, 'el-drawer'));
+  }
+  scanMatches(text, /<basic-container\b/gi, match =>
+    addTagFinding('UI016', match, 'basic-container')
+  );
+  if (relativePath.startsWith('src/views/')) {
+    scanMatches(text, /<el-descriptions\b/gi, match =>
+      addTagFinding('UI015', match, 'el-descriptions')
+    );
+    scanMatches(text, /<el-pagination\b/gi, match =>
+      addTagFinding('UI017', match, 'el-pagination')
+    );
   }
   scanMatches(
     text,
@@ -425,6 +448,8 @@ const run = async () => {
     exception: exceptionFor(finding),
   }));
   const active = grouped.filter(finding => !finding.exception);
+  const matchedExceptions = new Set(grouped.map(finding => finding.exception).filter(Boolean));
+  const staleExceptions = exceptions.filter(item => !matchedExceptions.has(item));
   const counts = Object.keys(ruleLevels).map(rule => ({
     rule,
     name: ruleNames[rule],
@@ -507,10 +532,19 @@ const run = async () => {
     for (const item of stale) {
       console.error(`陈旧基线 ${item.rule} ${item.path} ${item.property}=${item.value}`);
     }
+    for (const item of staleExceptions) {
+      console.error(`陈旧例外 ${item.rule} ${item.path} ${item.match}`);
+    }
   }
 
-  if (newErrors.length > 0 || (failOnStale && stale.length > 0)) process.exitCode = 1;
-  else console.log(`审计通过：无新增 error${failOnStale ? '，无陈旧基线' : ''}。`);
+  if (
+    newErrors.length > 0 ||
+    (failOnStale && (stale.length > 0 || staleExceptions.length > 0))
+  ) {
+    process.exitCode = 1;
+  } else {
+    console.log(`审计通过：无新增 error${failOnStale ? '，无陈旧基线与陈旧例外' : ''}。`);
+  }
 };
 
 run().catch(error => {

@@ -1,9 +1,14 @@
 export default {
   desk: {
     notice: {
+      pageTitle: 'Notices',
+      pageDescription:
+        'Publish and manage tenant notices with real-time updates and rich-text reading.',
       liveNotifications: 'Live Notifications',
       updatedBanner:
         'Notices may have been updated. Refresh the list to view the latest content; unsaved edits are preserved.',
+      refreshNow: 'Refresh Now',
+      viewTitle: 'Notice Details',
       title: 'Title',
       titlePlaceholder: 'Please enter notice title',
       titleRequired: 'Please enter notice title',

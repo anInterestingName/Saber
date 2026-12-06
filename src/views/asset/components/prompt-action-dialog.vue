@@ -1,67 +1,106 @@
 <template>
   <app-dialog
     v-model="visible"
-    class="prompt-action-dialog"
     :title="title"
     :size="action === 'rollback' ? 'lg' : 'sm'"
     :submitting="submitting"
+    :dirty="formDirty"
     @close="resetState"
   >
     <el-alert
       :title="consequenceTitle"
       :type="action === 'disable' ? 'error' : 'warning'"
       :closable="false"
+      show-icon
     >
       <template #default>{{ consequence }}</template>
     </el-alert>
 
-    <el-descriptions class="prompt-action-dialog__summary" :column="2" border>
-      <el-descriptions-item :label="t('asset.actionDialog.fieldName')">
-        {{ detail?.promptName || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item :label="t('asset.actionDialog.fieldCode')">
-        {{ detail?.promptCode || '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item :label="t('asset.actionDialog.currentVersion')">
-        {{ detail?.currentVersionNo ? `V${detail.currentVersionNo}` : '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item :label="t('asset.actionDialog.draftRevision')">{{
-        detail?.draftRevision || '-'
-      }}</el-descriptions-item>
-      <el-descriptions-item
+    <detail-section
+      class="prompt-action-dialog__summary"
+      variant="bordered"
+      :columns="2"
+      :divided="false"
+    >
+      <field-value :label="t('asset.actionDialog.fieldName')" :value="detail?.promptName" />
+      <field-value
+        :label="t('asset.actionDialog.fieldCode')"
+        :value="detail?.promptCode"
+        mono
+        copyable
+      />
+      <field-value
+        :label="t('asset.actionDialog.currentVersion')"
+        :value="detail?.currentVersionNo ? `V${detail.currentVersionNo}` : undefined"
+        mono
+      />
+      <field-value
+        :label="t('asset.actionDialog.draftRevision')"
+        :value="detail?.draftRevision"
+        mono
+        copyable
+      />
+      <field-value
         v-if="action === 'rollback'"
         :label="t('asset.actionDialog.targetVersion')"
-      >
-        {{ targetVersion ? `V${targetVersion.versionNo}` : '-' }}
-      </el-descriptions-item>
-      <el-descriptions-item :label="t('asset.actionDialog.expectedResult')">
-        {{ nextVersionLabel }}
-      </el-descriptions-item>
-    </el-descriptions>
+        :value="targetVersion ? `V${targetVersion.versionNo}` : undefined"
+        mono
+      />
+      <field-value :label="t('asset.actionDialog.expectedResult')" :value="nextVersionLabel" />
+    </detail-section>
 
-    <el-collapse v-if="action === 'rollback' && targetVersion">
+    <el-collapse
+      v-if="action === 'rollback' && targetVersion"
+      class="prompt-action-dialog__collapse"
+    >
       <el-collapse-item :title="t('asset.actionDialog.compareCollapseTitle')" name="comparison">
-        <el-table :data="rollbackComparison" border class="prompt-action-dialog__comparison">
+        <el-table
+          :data="rollbackComparison"
+          :row-class-name="getComparisonRowClass"
+          class="prompt-action-dialog__comparison"
+        >
           <el-table-column
             prop="field"
             :label="t('asset.actionDialog.compareFieldCol')"
             min-width="110"
           />
-          <el-table-column
-            prop="current"
-            :label="t('asset.actionDialog.compareCurrentCol')"
-            min-width="180"
-          />
-          <el-table-column
-            prop="target"
-            :label="t('asset.actionDialog.compareTargetCol')"
-            min-width="180"
-          />
+          <el-table-column :label="t('asset.actionDialog.compareChangeCol')" min-width="96">
+            <template #default="{ row }">
+              <status-tag
+                :tone="row.changed ? 'warning' : 'neutral'"
+                :label="
+                  row.changed
+                    ? t('asset.actionDialog.compareChanged')
+                    : t('asset.actionDialog.compareUnchanged')
+                "
+              />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('asset.actionDialog.compareCurrentCol')" min-width="180">
+            <template #default="{ row }">
+              <div class="prompt-action-cell" :class="{ 'saber-mono': row.mono }">
+                {{ row.current || t('asset.actionDialog.compareEmptyValue') }}
+              </div>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('asset.actionDialog.compareTargetCol')" min-width="180">
+            <template #default="{ row }">
+              <div class="prompt-action-cell" :class="{ 'saber-mono': row.mono }">
+                {{ row.target || t('asset.actionDialog.compareEmptyValue') }}
+              </div>
+            </template>
+          </el-table-column>
         </el-table>
       </el-collapse-item>
     </el-collapse>
 
-    <el-form ref="formRef" :model="form" :rules="formRules" label-position="top">
+    <el-form
+      ref="formRef"
+      class="prompt-action-dialog__form"
+      :model="form"
+      :rules="formRules"
+      label-position="top"
+    >
       <el-form-item :label="noteLabel" prop="note">
         <el-input
           v-model="form.note"
@@ -85,9 +124,9 @@
       <el-button @click="reloadContext">{{ t('asset.actionDialog.loadLatestState') }}</el-button>
     </el-alert>
 
-    <template #footer="{ cancel }">
+    <template #footer="{ close }">
       <div class="prompt-action-dialog__footer">
-        <el-button :disabled="submitting" @click="cancel">{{ t('common.cancel') }}</el-button>
+        <el-button :disabled="submitting" @click="close">{{ t('common.cancel') }}</el-button>
         <el-button
           :type="action === 'disable' ? 'danger' : 'primary'"
           :loading="submitting"
@@ -107,6 +146,10 @@ import { useI18n } from 'vue-i18n';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import {
   disablePrompt,
   publishPrompt,
@@ -117,6 +160,14 @@ import {
 } from '@/api/ai/prompt';
 
 export type PromptAction = 'publish' | 'disable' | 'rollback';
+
+interface ComparisonRow {
+  field: string;
+  current: string;
+  target: string;
+  changed: boolean;
+  mono: boolean;
+}
 
 interface PromptActionDialogProps {
   modelValue: boolean;
@@ -141,6 +192,8 @@ const formRef = ref<InstanceType<typeof ElForm>>();
 const submitting = ref(false);
 const conflict = ref(false);
 
+const { dirty: formDirty, markClean } = useFormDirty(form);
+
 const visible = computed({
   get: () => props.modelValue,
   set: value => emit('update:modelValue', value),
@@ -155,37 +208,52 @@ const actionAllowed = computed(() => {
   }
   return props.detail.actions.publishable;
 });
-const rollbackComparison = computed(() => {
+const rollbackComparison = computed<ComparisonRow[]>(() => {
   const current = props.detail?.currentVersion;
   const target = props.targetVersion;
-  return [
+  const currentVars = JSON.stringify(current?.variables ?? [], null, 2);
+  const targetVars = JSON.stringify(target?.variables ?? [], null, 2);
+  const items = [
     {
       field: t('asset.actionDialog.fieldName'),
-      current: current?.promptName || '-',
-      target: target?.promptName || '-',
+      current: current?.promptName ?? '',
+      target: target?.promptName ?? '',
+      mono: false,
     },
     {
       field: t('asset.actionDialog.fieldType'),
-      current: current?.promptType || '-',
-      target: target?.promptType || '-',
+      current: current?.promptType ?? '',
+      target: target?.promptType ?? '',
+      mono: true,
     },
     {
       field: t('asset.actionDialog.fieldFixedInstruction'),
-      current: current?.fixedInstruction || '-',
-      target: target?.fixedInstruction || '-',
+      current: current?.fixedInstruction ?? '',
+      target: target?.fixedInstruction ?? '',
+      mono: true,
     },
     {
       field: t('asset.actionDialog.fieldUserTemplate'),
-      current: current?.userTemplate || '-',
-      target: target?.userTemplate || '-',
+      current: current?.userTemplate ?? '',
+      target: target?.userTemplate ?? '',
+      mono: true,
     },
     {
       field: t('asset.actionDialog.fieldVariables'),
-      current: JSON.stringify(current?.variables ?? [], null, 2),
-      target: JSON.stringify(target?.variables ?? [], null, 2),
+      current: currentVars,
+      target: targetVars,
+      mono: true,
     },
   ];
+  return items.map(item => ({
+    ...item,
+    changed: item.current !== item.target,
+  }));
 });
+
+const getComparisonRowClass = ({ row }: { row: ComparisonRow }) =>
+  row.changed ? 'prompt-action-row--changed' : '';
+
 const reloadContext = () => emit('reload');
 watch(
   () => props.detail,
@@ -249,6 +317,7 @@ watch(
   value => {
     if (value) {
       form.value = { note: '' };
+      markClean();
       conflict.value = false;
       void nextTick(() => formRef.value?.clearValidate());
     }
@@ -290,6 +359,7 @@ const confirmAction = async () => {
       });
     }
     const mutation = response.data.data;
+    markClean();
     visible.value = false;
     ElMessage.success(
       props.action === 'disable'
@@ -308,35 +378,40 @@ const confirmAction = async () => {
 
 const resetState = () => {
   form.value = { note: '' };
+  markClean();
   conflict.value = false;
   submitting.value = false;
   formRef.value?.clearValidate();
 };
 </script>
 
-<style lang="scss">
-.prompt-action-dialog {
-  background: var(--saber-surface-elevated);
+<style scoped lang="scss">
+.prompt-action-dialog__summary,
+.prompt-action-dialog__collapse,
+.prompt-action-dialog__form {
+  margin-top: var(--saber-space-4);
 }
 
-.prompt-action-dialog__summary {
-  margin: var(--saber-space-4) 0;
+.prompt-action-dialog__comparison :deep(.prompt-action-row--changed > td) {
+  background: var(--saber-status-warning-soft);
 }
 
-.prompt-action-dialog__comparison .cell {
+.prompt-action-cell {
+  max-height: 220px;
+  overflow-y: auto;
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
-  max-height: 240px;
-  overflow-y: auto;
 }
 
 .prompt-action-dialog__footer {
   display: flex;
   justify-content: flex-end;
   gap: var(--saber-space-2);
-}
 
-.prompt-action-dialog__footer .el-button + .el-button {
-  margin-left: 0;
+  :deep(.el-button + .el-button) {
+    margin-left: 0;
+  }
 }
 </style>

@@ -6,7 +6,7 @@
     :show-breadcrumb="false"
   >
     <template v-if="canView && switchSetting" #status>
-      <commerce-status-tag
+      <status-tag
         :type="switchSetting.enabled ? 'success' : 'info'"
         :label="
           t(
@@ -206,7 +206,7 @@
 
           <el-table-column :label="t('commerce.promo.campaign.stateColumn')" min-width="115">
             <template #default="{ row }">
-              <commerce-status-tag
+              <status-tag
                 :type="promoCampaignStateMeta(row.campaign_state).tagType"
                 :label="promoCampaignStateMeta(row.campaign_state).label"
               />
@@ -274,11 +274,11 @@ import ListPagination from '@/components/list-pagination/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction, versionConflict } from './adminSupport';
-import CommerceStatusTag from './components/commerce-status-tag.vue';
 import PromoCampaignDialog from './components/promo-campaign-dialog.vue';
 import PromoCampaignDrawer from './components/promo-campaign-drawer.vue';
 import {

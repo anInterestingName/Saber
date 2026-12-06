@@ -14,7 +14,6 @@ import route from './route';
 import system from './system';
 import tool from './tool';
 import user from './user';
-import util from './util';
 import vpn from './vpn';
 import wel from './wel';
 
@@ -37,7 +36,6 @@ const zhCn = {
   ...asset,
   ...report,
   ...tool,
-  ...util,
 };
 
 export type DeepLocaleSchema<T> = {

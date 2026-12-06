@@ -2,11 +2,11 @@
 <script setup lang="ts">
 import { h, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter, type RouteLocationRaw } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { ElNotification } from 'element-plus';
-import type { InboxItem } from '@/api/desk/inbox';
 import { useInboxStore } from '@/store/inbox';
 import { useNoticeRealtimeStore } from '@/store/noticeRealtime';
+import { resolveInboxTarget } from '@/utils/inboxRoute';
 
 const { t, te } = useI18n();
 const router = useRouter();
@@ -16,32 +16,6 @@ const inbox = useInboxStore();
 type NotificationHandle = ReturnType<typeof ElNotification>;
 let noticeNotification: NotificationHandle | undefined;
 const activeInboxNotifications = new Set<NotificationHandle>();
-
-const resolveInboxTarget = (item: InboxItem): RouteLocationRaw | null => {
-  const raw = (item.action_url || '').trim();
-  if (raw.startsWith('/') && !raw.startsWith('//')) {
-    if (item.event_type === 'PAYMENT_REFUND_PENDING') {
-      const parsed = new URL(raw, 'http://localhost');
-      if (parsed.pathname === '/commerce/orders') {
-        const query: Record<string, string> = {};
-        parsed.searchParams.forEach((value, key) => {
-          query[key] = value;
-        });
-        if (!query.tab) query.tab = 'refund-review';
-        if (!query.refund_id && item.biz_id) query.refund_id = item.biz_id;
-        return { path: parsed.pathname, query };
-      }
-    }
-    return raw;
-  }
-  if (!raw && item.event_type === 'PAYMENT_REFUND_PENDING' && item.biz_id) {
-    return {
-      path: '/commerce/orders',
-      query: { tab: 'refund-review', refund_id: item.biz_id },
-    };
-  }
-  return null;
-};
 
 const formatHandleResult = (result?: string) => {
   if (!result) return t('desk.inbox.actionStatus.HANDLED');

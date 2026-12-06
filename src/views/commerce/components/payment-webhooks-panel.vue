@@ -248,6 +248,7 @@ const props = defineProps<{
 const emit = defineEmits<{
   savedAddresses: [settings: PaymentSettings];
   conflict: [];
+  'update:dirty': [dirty: boolean];
 }>();
 
 const { t } = useI18n();
@@ -371,6 +372,7 @@ const addressDirty = computed(() => {
     addressDraft.value.return_url.trim() !== (saved?.return_url ?? '').trim()
   );
 });
+watch(addressDirty, value => emit('update:dirty', value), { immediate: true });
 
 const addressValid = computed(
   () =>
@@ -425,6 +427,8 @@ const submitAddresses = async () => {
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/pay-tokens';
+
 .payment-webhooks-panel {
   display: grid;
   grid-template-columns: minmax(0, 1.25fr) minmax(300px, 0.75fr);

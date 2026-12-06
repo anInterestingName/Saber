@@ -22,7 +22,9 @@
         maxlength="254"
         :placeholder="t('login.emailPlaceholder')"
       >
-        <template #prefix><i class="icon-yonghu"></i></template>
+        <template #prefix
+          ><el-icon><User /></el-icon
+        ></template>
       </el-input>
     </el-form-item>
     <el-form-item prop="password" :label="t('login.passwordLabel')">
@@ -35,7 +37,9 @@
         autocomplete="current-password"
         :placeholder="t('login.password')"
       >
-        <template #prefix><i class="icon-mima"></i></template>
+        <template #prefix
+          ><el-icon><Lock /></el-icon
+        ></template>
       </el-input>
     </el-form-item>
     <BrowserSessionChoice

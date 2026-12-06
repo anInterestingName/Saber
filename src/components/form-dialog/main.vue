@@ -5,16 +5,23 @@
     :title="title"
     :subtitle="subtitle"
     :size="size"
-    :width="width"
     :loading="loading"
     :failed="failed"
     :submitting="submitting"
     :dirty="dirty"
+    :confirm-close-title="confirmCloseTitle"
+    :confirm-close-message="confirmCloseMessage"
     :destroy-on-close="destroyOnClose"
+    :show-close="showClose"
+    :close-on-click-modal="closeOnClickModal"
+    :close-on-press-escape="closeOnPressEscape"
     @retry="emit('retry')"
     @cancel="emit('cancel')"
+    @close="emit('close')"
   >
-    <template v-if="$slots.status" #header-status><slot name="status" /></template>
+    <template v-if="$slots.status" #status>
+      <slot name="status" />
+    </template>
 
     <slot />
 
@@ -26,8 +33,8 @@
       <slot name="footer-extra" />
     </template>
 
-    <template #footer="{ cancel }">
-      <el-button :disabled="submitting" @click="cancel">
+    <template #footer="{ close }">
+      <el-button :disabled="submitting" @click="close">
         {{ mode === 'view' ? t('common.close') : t('common.cancel') }}
       </el-button>
       <el-button
@@ -72,9 +79,13 @@ interface FormDialogProps {
   failed?: boolean;
   confirmDisabled?: boolean;
   dirty?: boolean;
+  confirmCloseTitle?: string;
+  confirmCloseMessage?: string;
   canEdit?: boolean;
-  width?: string | number;
   destroyOnClose?: boolean;
+  showClose?: boolean;
+  closeOnClickModal?: boolean;
+  closeOnPressEscape?: boolean;
 }
 
 const props = withDefaults(defineProps<FormDialogProps>(), {
@@ -85,9 +96,13 @@ const props = withDefaults(defineProps<FormDialogProps>(), {
   failed: false,
   confirmDisabled: false,
   dirty: false,
+  confirmCloseTitle: undefined,
+  confirmCloseMessage: undefined,
   canEdit: false,
-  width: undefined,
   destroyOnClose: false,
+  showClose: true,
+  closeOnClickModal: true,
+  closeOnPressEscape: true,
 });
 
 const emit = defineEmits<{
@@ -96,6 +111,7 @@ const emit = defineEmits<{
   edit: [];
   confirm: [];
   cancel: [];
+  close: [];
 }>();
 
 const { t } = useI18n();

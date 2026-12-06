@@ -8,18 +8,18 @@
           <span class="ledger-hero__unit">{{ t('commerce.common.pointsUnit') }}</span>
         </div>
         <div class="ledger-hero__chips">
-          <commerce-id-chip
-            :value="account.id"
-            :prefix="t('commerce.ledger.accountIdPrefix')"
-            shorten
-            :tooltip="t('commerce.ledger.copyAccountIdTooltip', { id: account.id })"
-          />
-          <commerce-id-chip
-            :value="account.owner_id"
-            prefix="UID"
-            shorten
-            :tooltip="t('commerce.asset.copyUidTooltip', { uid: account.owner_id })"
-          />
+          <span class="ledger-hero__chip">
+            <span class="ledger-hero__chip-label">{{ t('commerce.ledger.accountIdPrefix') }}</span>
+            <copy-chip
+              :value="account.id"
+              :label="t('commerce.ledger.accountIdPrefix')"
+              truncate
+            />
+          </span>
+          <span class="ledger-hero__chip">
+            <span class="ledger-hero__chip-label">UID</span>
+            <copy-chip :value="account.owner_id" label="UID" truncate />
+          </span>
           <span v-if="account.state_revision" class="ledger-rev-chip saber-mono">
             {{ t('commerce.asset.revisionShort', { revision: account.state_revision }) }}
           </span>
@@ -232,6 +232,7 @@ import { Refresh } from '@element-plus/icons-vue';
 import { getEntries, type Account, type Entry, type EntrySource } from '@/api/commerce/asset';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
@@ -243,7 +244,6 @@ import {
   formatSignedPointsGrouped,
   pointsSign,
 } from '../selfServicePresentation';
-import CommerceIdChip from './commerce-id-chip.vue';
 
 const { t } = useI18n();
 const props = withDefaults(
@@ -374,6 +374,17 @@ defineExpose({ refresh });
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
+}
+
+.ledger-hero__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.ledger-hero__chip-label {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
 }
 
 .ledger-rev-chip {

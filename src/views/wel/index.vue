@@ -49,9 +49,9 @@
         <section v-if="canViewAssets" class="workspace-card">
           <header class="workspace-card__header">
             <span class="workspace-card__label">{{ t('wel.workspace.pointsTitle') }}</span>
-            <commerce-status-tag
+            <status-tag
               v-if="!assetLoading && assetAccount"
-              :type="assetStatusTone"
+              :tone="assetStatusTone"
               :label="assetStatusText"
             />
           </header>
@@ -83,9 +83,9 @@
         <section v-if="canViewSubscriptions" class="workspace-card">
           <header class="workspace-card__header">
             <span class="workspace-card__label">{{ t('wel.workspace.subscriptionTitle') }}</span>
-            <vpn-status-tag
+            <status-tag
               v-if="!subscriptionLoading && activeSubscription"
-              :type="subscriptionTones[activeSubscription.state]"
+              :tone="subscriptionTones[activeSubscription.state]"
               :label="t(`vpn.subscription.states.${activeSubscription.state}`)"
             />
           </header>
@@ -254,7 +254,7 @@
               :key="order.id"
               type="button"
               class="workspace-list__item"
-              @click="goTo('/commerce/my-orders')"
+              @click="goTo('/commerce/my-orders', { orderId: order.id })"
             >
               <div class="workspace-list__main">
                 <strong class="workspace-list__title">
@@ -268,8 +268,8 @@
                 <span class="workspace-list__points saber-mono">
                   {{ formatPoints(order.total_points) }} {{ t('commerce.common.pointsUnit') }}
                 </span>
-                <commerce-status-tag
-                  :type="orderFulfillmentMeta(order, true).tagType"
+                <status-tag
+                  :tone="orderFulfillmentMeta(order, true).tagType"
                   :label="orderFulfillmentMeta(order, true).label"
                 />
               </div>
@@ -292,17 +292,30 @@
           </header>
 
           <div class="workspace-list">
-            <div v-for="notice in notices" :key="notice.id" class="workspace-list__item workspace-list__item--static">
+            <component
+              :is="canViewNoticePage ? 'button' : 'div'"
+              v-for="notice in notices"
+              :key="notice.id"
+              :type="canViewNoticePage ? 'button' : undefined"
+              class="workspace-list__item"
+              :class="{ 'workspace-list__item--static': !canViewNoticePage }"
+              @click="canViewNoticePage ? goTo('/desk/notice') : undefined"
+            >
               <div class="workspace-list__main">
                 <strong class="workspace-list__title">{{ notice.title }}</strong>
                 <span class="workspace-list__sub saber-mono">
                   {{ notice.releaseTime || notice.createTime || '—' }}
                 </span>
               </div>
-              <el-tag size="small" type="info" effect="plain">
-                {{ t('wel.workspace.noticeTag') }}
-              </el-tag>
-            </div>
+              <div class="workspace-list__aside">
+                <el-tag size="small" type="info" effect="plain">
+                  {{ t('wel.workspace.noticeTag') }}
+                </el-tag>
+                <span v-if="canViewNoticePage" class="workspace-list__action">
+                  {{ t('wel.workspace.inbox.viewResult') }}
+                </span>
+              </div>
+            </component>
           </div>
         </section>
       </div>
@@ -326,20 +339,20 @@ import {
 import { getList as getNoticeList, type NoticeRecord } from '@/api/desk/notice';
 import { listMySubscriptions, type VpnSubscription } from '@/api/vpn/subscriptions';
 import PageContainer from '@/components/page-container/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { isElementMenuIcon } from '@/router/menu';
 import { useInboxStore } from '@/store/inbox';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
+import type { StatusTone } from '@/types/primitives';
 import { validateNull } from '@/utils/validate';
 import { useCommerceAction } from '@/views/commerce/adminSupport';
-import CommerceStatusTag from '@/views/commerce/components/commerce-status-tag.vue';
 import {
   formatDateTime,
   formatPoints,
   orderFulfillmentMeta,
 } from '@/views/commerce/selfServicePresentation';
 import { dateText, expiryCountdown } from '@/views/vpn/accountPresentation';
-import VpnStatusTag from '@/views/vpn/components/vpn-status-tag.vue';
 import VpnTrafficMeter from '@/views/vpn/components/vpn-traffic-meter.vue';
 
 defineOptions({ name: 'wel' });
@@ -409,7 +422,7 @@ const quickLinksAll = computed<QuickLinkEntry[]>(() => {
 
 const quickLinks = computed(() => quickLinksAll.value.slice(0, 6));
 
-const subscriptionTones: Record<VpnSubscription['state'], TagProps['type']> = {
+const subscriptionTones: Record<VpnSubscription['state'], StatusTone> = {
   processing: 'info',
   scheduled: 'info',
   uncertain: 'warning',
@@ -519,7 +532,7 @@ const assetStatusText = computed(() => {
     : t('commerce.myAssets.statusFrozen');
 });
 
-const assetStatusTone = computed<TagProps['type']>(() => {
+const assetStatusTone = computed<StatusTone>(() => {
   if (!assetAccount.value?.id) return 'info';
   return assetAccount.value.status === 1 ? 'success' : 'danger';
 });

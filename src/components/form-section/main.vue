@@ -54,17 +54,17 @@ withDefaults(defineProps<FormSectionProps>(), {
 .form-section__title {
   margin: 0;
   color: var(--saber-text-primary);
-  font-size: 15px;
+  font-size: var(--saber-font-size-md);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: var(--saber-line-height-tight);
   letter-spacing: 0;
 }
 
 .form-section__description {
   margin: var(--saber-space-1) 0 0;
   color: var(--saber-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
 }
 
 .form-section__content {

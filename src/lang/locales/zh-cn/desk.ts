@@ -1,8 +1,12 @@
 export default {
   desk: {
     notice: {
+      pageTitle: '通知公告',
+      pageDescription: '发布与管理租户内通知公告，支持实时通知推送与富文本图文阅读。',
       liveNotifications: '实时通知',
       updatedBanner: '公告可能已更新。请刷新列表查看最新内容；正在编辑的内容会保留。',
+      refreshNow: '立即刷新',
+      viewTitle: '公告详情',
       title: '通知标题',
       titlePlaceholder: '请输入通知标题',
       titleRequired: '请输入通知标题',

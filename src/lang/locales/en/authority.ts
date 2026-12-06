@@ -25,8 +25,10 @@ export default {
     },
     apiScope: {
       title: 'API Permissions',
+      description: 'Configure API resource codes and path permission rules by menu node.',
       drawerTitle: '[{name}] API Scope Configuration',
       defaultMenuName: 'Menu',
+      basicInfo: 'Rule Details',
       scopeName: 'Scope Name',
       scopeNamePlaceholder: 'Please enter scope name',
       resourceCode: 'Resource Code',
@@ -71,7 +73,9 @@ export default {
       readOnlyAlert:
         'Your account is not a super admin or lacks role grant permission; data scope settings are read-only.',
       roleInfoSection: 'Role Information',
+      scopeConfigSection: 'Scope Configuration',
       scopeTypeLabel: 'Data Scope',
+      scopeTypePlaceholder: 'Please select data scope',
       customDeptLabel: 'Custom Depts',
       emptyDeptTree: 'No departments available in this tenant',
       invalidDeptTree: 'Invalid department tree data format',

@@ -24,19 +24,53 @@ export interface VpnPlan {
   draft?: PlanVersion;
 }
 
+export interface PlanStatusCounts {
+  all: number;
+  published: number;
+  hasDraft: number;
+  retired: number;
+}
+
+export interface PlanPageResult extends PageResult<VpnPlan> {
+  statusCounts?: PlanStatusCounts;
+}
+
+export interface PlanListQuery {
+  keyword?: string;
+  status?: string;
+}
+
 type PlanRevision = Pick<VpnPlan, 'id' | 'revision'>;
 const base = '/blade-vpn/plans';
 
-export const listPlans = (current: number, size: number, signal: AbortSignal) =>
-  request<BladeResponse<PageResult<VpnPlan>>>({
+export const listPlans = (
+  current: number,
+  size: number,
+  signal: AbortSignal,
+  query?: PlanListQuery
+) =>
+  request<BladeResponse<PlanPageResult>>({
     url: `${base}/list`,
-    params: { current, size },
+    params: {
+      current,
+      size,
+      ...(query?.keyword?.trim() ? { keyword: query.keyword.trim() } : {}),
+      ...(query?.status && query.status !== 'all' ? { status: query.status } : {}),
+    },
     signal,
     meta: { silentError: true },
   });
 
-export const getPlan = (id: string, { silentError = false } = {}) =>
-  request<BladeResponse<VpnPlan>>({ url: `${base}/detail`, params: { id }, meta: { silentError } });
+export const getPlan = (
+  id: string,
+  { silentError = false, signal }: { silentError?: boolean; signal?: AbortSignal } = {}
+) =>
+  request<BladeResponse<VpnPlan>>({
+    url: `${base}/detail`,
+    params: { id },
+    signal,
+    meta: { silentError },
+  });
 
 export const listPlanVersions = (id: string, current: number, size: number, signal: AbortSignal) =>
   request<BladeResponse<PageResult<PlanVersion>>>({

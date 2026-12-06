@@ -12,7 +12,7 @@
     @close="handleDrawerClose"
   >
     <template v-if="campaign" #status>
-      <commerce-status-tag
+      <status-tag
         :type="promoCampaignStateMeta(campaign.campaign_state).tagType"
         :label="promoCampaignStateMeta(campaign.campaign_state).label"
       />
@@ -166,7 +166,7 @@
           <el-table v-loading="codeLoading" :data="codes" row-key="id">
             <el-table-column :label="t('commerce.promo.code.codeColumn')" min-width="190">
               <template #default="{ row }">
-                <commerce-id-chip :value="(row as PromoCode).display_code" />
+                <copy-chip :value="(row as PromoCode).display_code" size="small" />
               </template>
             </el-table-column>
 
@@ -176,7 +176,7 @@
                   <span class="promo-drawer__cell-primary">
                     {{ (row as PromoCode).source_name }}
                   </span>
-                  <commerce-id-chip :value="(row as PromoCode).batch_id" shorten />
+                  <copy-chip :value="(row as PromoCode).batch_id" size="small" truncate />
                 </div>
               </template>
             </el-table-column>
@@ -222,7 +222,7 @@
 
             <el-table-column :label="t('commerce.promo.code.stateColumn')" min-width="105">
               <template #default="{ row }">
-                <commerce-status-tag
+                <status-tag
                   :type="promoCodeStateMeta((row as PromoCode).code_state).tagType"
                   :label="promoCodeStateMeta((row as PromoCode).code_state).label"
                 />
@@ -298,7 +298,7 @@
                   <span class="promo-drawer__cell-primary">
                     {{ (row as PromoBatch).source_name }}
                   </span>
-                  <commerce-id-chip :value="(row as PromoBatch).id" shorten />
+                  <copy-chip :value="(row as PromoBatch).id" size="small" truncate />
                 </div>
               </template>
             </el-table-column>
@@ -332,7 +332,7 @@
 
             <el-table-column :label="t('commerce.promo.batch.stateColumn')" min-width="100">
               <template #default="{ row }">
-                <commerce-status-tag
+                <status-tag
                   :type="promoBatchStateMeta((row as PromoBatch).batch_state).tagType"
                   :label="promoBatchStateMeta((row as PromoBatch).batch_state).label"
                 />
@@ -414,19 +414,19 @@
           <el-table v-loading="usageLoading" :data="usages" row-key="id">
             <el-table-column :label="t('commerce.promo.usage.codeColumn')" min-width="160">
               <template #default="{ row }">
-                <commerce-id-chip :value="(row as PromoUsage).display_code" />
+                <copy-chip :value="(row as PromoUsage).display_code" size="small" />
               </template>
             </el-table-column>
 
             <el-table-column :label="t('commerce.promo.usage.userColumn')" min-width="155">
               <template #default="{ row }">
-                <commerce-id-chip :value="(row as PromoUsage).user_id" shorten />
+                <copy-chip :value="(row as PromoUsage).user_id" size="small" truncate />
               </template>
             </el-table-column>
 
             <el-table-column :label="t('commerce.promo.usage.orderColumn')" min-width="165">
               <template #default="{ row }">
-                <commerce-id-chip :value="(row as PromoUsage).biz_ref_id" shorten />
+                <copy-chip :value="(row as PromoUsage).biz_ref_id" size="small" truncate />
               </template>
             </el-table-column>
 
@@ -438,12 +438,12 @@
                     :content="promoUsageStateMeta((row as PromoUsage).state).hint"
                     placement="top"
                   >
-                    <commerce-status-tag
+                    <status-tag
                       :type="promoUsageStateMeta((row as PromoUsage).state).tagType"
                       :label="promoUsageStateMeta((row as PromoUsage).state).label"
                     />
                   </el-tooltip>
-                  <commerce-status-tag
+                  <status-tag
                     v-else
                     :type="promoUsageStateMeta((row as PromoUsage).state).tagType"
                     :label="promoUsageStateMeta((row as PromoUsage).state).label"
@@ -540,19 +540,19 @@ import {
   type PromoUsageState,
 } from '@/api/commerce/promo';
 import { BladeBusinessError } from '@/axios';
+import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
 import type { PageState } from '@/types/list';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { positiveInt64 } from '../adminInput';
 import { useCommerceAction } from '../adminSupport';
-import CommerceIdChip from './commerce-id-chip.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
 import PromoCodeCreateDialog from './promo-code-create-dialog.vue';
 import {
   formatMinOrderThreshold,

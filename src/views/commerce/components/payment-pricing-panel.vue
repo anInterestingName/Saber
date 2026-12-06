@@ -27,12 +27,12 @@
           />
         </header>
 
-        <div class="payment-policy-card__body">
-          <div class="payment-policy-card__grid">
-            <div class="payment-policy-card__field">
-              <label class="payment-policy-card__label">
-                {{ t('commerce.payment.customPolicy.pointsPerYuan') }}
-              </label>
+        <el-form :model="policyDraft" label-position="top" class="payment-policy-card__body">
+          <form-section :columns="3" :divided="false">
+            <el-form-item
+              :label="t('commerce.payment.customPolicy.pointsPerYuan')"
+              :error="policyValidation.pointsPerYuanError || undefined"
+            >
               <el-input
                 v-model.trim="policyDraft.points_per_yuan"
                 class="saber-mono"
@@ -40,21 +40,15 @@
                 maxlength="8"
                 :disabled="!canEdit || busy || reloadRequired || policySaving"
               />
-              <span
-                v-if="policyValidation.pointsPerYuanError"
-                class="payment-policy-card__error"
-              >
-                {{ policyValidation.pointsPerYuanError }}
-              </span>
-              <span v-else class="payment-policy-card__hint">
+              <span v-if="!policyValidation.pointsPerYuanError" class="payment-policy-card__hint">
                 {{ t('commerce.payment.customPolicy.pointsPerYuanHint') }}
               </span>
-            </div>
+            </el-form-item>
 
-            <div class="payment-policy-card__field">
-              <label class="payment-policy-card__label">
-                {{ t('commerce.payment.customPolicy.minAmountYuan') }}
-              </label>
+            <el-form-item
+              :label="t('commerce.payment.customPolicy.minAmountYuan')"
+              :error="policyValidation.minError || undefined"
+            >
               <el-input
                 v-model.trim="policyDraft.minYuan"
                 class="saber-mono"
@@ -64,15 +58,12 @@
               >
                 <template #prefix>¥</template>
               </el-input>
-              <span v-if="policyValidation.minError" class="payment-policy-card__error">
-                {{ policyValidation.minError }}
-              </span>
-            </div>
+            </el-form-item>
 
-            <div class="payment-policy-card__field">
-              <label class="payment-policy-card__label">
-                {{ t('commerce.payment.customPolicy.maxAmountYuan') }}
-              </label>
+            <el-form-item
+              :label="t('commerce.payment.customPolicy.maxAmountYuan')"
+              :error="policyValidation.maxError || undefined"
+            >
               <el-input
                 v-model.trim="policyDraft.maxYuan"
                 class="saber-mono"
@@ -82,11 +73,8 @@
               >
                 <template #prefix>¥</template>
               </el-input>
-              <span v-if="policyValidation.maxError" class="payment-policy-card__error">
-                {{ policyValidation.maxError }}
-              </span>
-            </div>
-          </div>
+            </el-form-item>
+          </form-section>
 
           <div class="payment-policy-card__toggles">
             <div class="payment-policy-card__toggle-box">
@@ -184,7 +172,7 @@
               {{ quickAmountError || policyValidation.quickError }}
             </span>
           </div>
-        </div>
+        </el-form>
 
         <footer v-if="canEdit" class="payment-policy-card__footer">
           <span class="payment-policy-card__revision saber-mono">
@@ -211,20 +199,14 @@
           <el-tag type="info" size="small" effect="plain">
             {{ t('commerce.payment.packagePanel.count', { count: sortedPackages.length }) }}
           </el-tag>
-          <el-radio-group v-model="packageView" size="small">
-            <el-radio-button value="cards">
+          <el-segmented v-model="packageView" :options="packageViewOptions" size="small">
+            <template #default="{ item }">
               <span class="payment-pricing-panel__view-option">
-                <el-icon><Grid /></el-icon>
-                <span>{{ t('commerce.payment.packagePanel.viewCard') }}</span>
+                <el-icon><component :is="item.icon" /></el-icon>
+                <span>{{ item.label }}</span>
               </span>
-            </el-radio-button>
-            <el-radio-button value="table">
-              <span class="payment-pricing-panel__view-option">
-                <el-icon><List /></el-icon>
-                <span>{{ t('commerce.payment.packagePanel.viewTable') }}</span>
-              </span>
-            </el-radio-button>
-          </el-radio-group>
+            </template>
+          </el-segmented>
           <el-button
             v-if="canEdit"
             type="primary"
@@ -605,6 +587,7 @@ const emit = defineEmits<{
   savedPolicy: [policy: CustomRechargePolicy];
   savedPackage: [pkg: RechargePackage];
   conflict: [];
+  'update:dirty': [dirty: boolean];
 }>();
 
 const { t } = useI18n();
@@ -625,6 +608,10 @@ const quickAmountError = ref('');
 const policySaving = ref(false);
 
 const packageView = ref<'cards' | 'table'>('cards');
+const packageViewOptions = computed(() => [
+  { label: t('commerce.payment.packagePanel.viewCard'), value: 'cards', icon: Grid },
+  { label: t('commerce.payment.packagePanel.viewTable'), value: 'table', icon: List },
+]);
 const togglingPackageId = ref<string | null>(null);
 const packageDialogOpen = ref(false);
 const packageSubmitting = ref(false);
@@ -754,6 +741,7 @@ const policyDirty = computed(() => {
     JSON.stringify(draft.quickAmountsFen) !== JSON.stringify(saved.quick_amounts_fen ?? [])
   );
 });
+watch(policyDirty, value => emit('update:dirty', value), { immediate: true });
 
 const canSavePolicy = computed(
   () =>

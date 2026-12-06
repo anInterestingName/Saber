@@ -4,14 +4,15 @@
       <div class="lock-avatar">
         <el-icon><UserFilled /></el-icon>
       </div>
-      <span class="lock-user">{{ userInfo.userName }}</span>
-      <h1>{{ $t('login.locked') }}</h1>
-      <p>{{ $t('login.unlockHint') }}</p>
+      <span class="lock-user">{{ userInfo?.userName }}</span>
+      <h1>{{ t('login.locked') }}</h1>
+      <p>{{ t('login.unlockHint') }}</p>
     </div>
 
     <el-form
       class="login-form lock-form"
       :class="{ 'is-error': passwdError, 'is-leaving': pass }"
+      :disabled="unlocking"
       @submit.prevent="handleLogin"
     >
       <el-form-item>
@@ -20,7 +21,7 @@
           type="password"
           show-password
           autocomplete="current-password"
-          :placeholder="$t('login.password')"
+          :placeholder="t('login.password')"
         >
           <template #prefix>
             <el-icon><Lock /></el-icon>
@@ -28,89 +29,102 @@
         </el-input>
       </el-form-item>
       <div class="lock-actions">
-        <el-button type="primary" class="login-submit" native-type="submit">
+        <el-button
+          type="primary"
+          class="login-submit"
+          native-type="submit"
+          :loading="unlocking"
+        >
           <el-icon><Unlock /></el-icon>
-          <span>{{ $t('login.unlock') }}</span>
+          <span>{{ t('login.unlock') }}</span>
         </el-button>
-        <el-button class="lock-exit" @click="handleLogout">
+        <el-button class="lock-exit" :disabled="unlocking" @click="handleLogout">
           <el-icon><SwitchButton /></el-icon>
-          <span>{{ $t('login.exit') }}</span>
+          <span>{{ t('login.exit') }}</span>
         </el-button>
       </div>
     </el-form>
   </auth-layout>
 </template>
 
-<script>
+<script setup lang="ts">
+import { onBeforeUnmount, ref } from 'vue';
+import { storeToRefs } from 'pinia';
+import { useI18n } from 'vue-i18n';
+import { useRouter } from 'vue-router';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { Lock, SwitchButton, Unlock, UserFilled } from '@element-plus/icons-vue';
 import AuthLayout from '@/components/auth-layout/main.vue';
-import { mapActions, mapState } from 'pinia';
 import { useCommonStore } from '@/store/common';
 import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
 
-export default {
-  name: 'lock',
-  components: {
-    AuthLayout,
-    Lock,
-    SwitchButton,
-    Unlock,
-    UserFilled,
-  },
-  data() {
-    return {
-      passwd: '',
-      passwdError: false,
-      pass: false,
-    };
-  },
-  computed: {
-    ...mapState(useUserStore, {
-      userInfo: store => store.userInfo || {},
-    }),
-    ...mapState(useTagsStore, {
-      tag: store => store.currentTag,
-    }),
-    ...mapState(useCommonStore, {
-      lockPasswd: store => store.lockPassword,
-    }),
-  },
-  methods: {
-    ...mapActions(useUserStore, ['LogOut']),
-    ...mapActions(useCommonStore, ['clearLock']),
-    handleLogout() {
-      this.$confirm(this.$t('layout.lockLogoutConfirm'), this.$t('tip'), {
-        confirmButtonText: this.$t('submitText'),
-        cancelButtonText: this.$t('cancelText'),
-        type: 'warning',
-      }).then(() => {
-        this.LogOut().then(() => {
-          this.$router.push({ path: '/login' });
-        });
-      });
-    },
-    handleLogin() {
-      if (this.passwd != this.lockPasswd) {
-        this.passwd = '';
-        this.$message({
-          message: this.$t('layout.lockPasswordMismatch'),
-          type: 'error',
-        });
-        this.passwdError = true;
-        setTimeout(() => {
-          this.passwdError = false;
-        }, 1000);
-        return;
-      }
-      this.pass = true;
-      setTimeout(() => {
-        this.clearLock();
-        this.$router.push({
-          path: this.tag?.path || '/',
-        });
-      }, 1000);
-    },
-  },
+const { t } = useI18n();
+const router = useRouter();
+const userStore = useUserStore();
+const tagsStore = useTagsStore();
+const commonStore = useCommonStore();
+
+const { userInfo } = storeToRefs(userStore);
+const { currentTag } = storeToRefs(tagsStore);
+const { lockPassword } = storeToRefs(commonStore);
+
+const passwd = ref('');
+const passwdError = ref(false);
+const pass = ref(false);
+const unlocking = ref(false);
+let errorTimer: ReturnType<typeof setTimeout> | undefined;
+
+const handleLogout = async () => {
+  if (unlocking.value) return;
+  const confirmed = await ElMessageBox.confirm(t('layout.lockLogoutConfirm'), t('tip'), {
+    confirmButtonText: t('submitText'),
+    cancelButtonText: t('cancelText'),
+    type: 'warning',
+  })
+    .then(() => true)
+    .catch(() => false);
+  if (!confirmed) return;
+
+  unlocking.value = true;
+  try {
+    await userStore.LogOut();
+    passwd.value = '';
+    await router.push({ path: '/login' });
+  } finally {
+    unlocking.value = false;
+  }
 };
+
+const handleLogin = async () => {
+  if (unlocking.value) return;
+  if (passwd.value !== lockPassword.value) {
+    passwd.value = '';
+    ElMessage.error(t('layout.lockPasswordMismatch'));
+    passwdError.value = false;
+    if (errorTimer) clearTimeout(errorTimer);
+    passwdError.value = true;
+    errorTimer = setTimeout(() => {
+      passwdError.value = false;
+    }, 350);
+    return;
+  }
+
+  unlocking.value = true;
+  pass.value = true;
+  try {
+    passwd.value = '';
+    commonStore.clearLock();
+    await router.push({
+      path: currentTag.value?.path || '/',
+    });
+  } finally {
+    unlocking.value = false;
+  }
+};
+
+onBeforeUnmount(() => {
+  if (errorTimer) clearTimeout(errorTimer);
+  passwd.value = '';
+});
 </script>

@@ -1,106 +1,81 @@
 <template>
-  <template v-for="item in menu">
+  <template v-for="(item, index) in visibleMenu" :key="itemKey(item, index)">
     <el-menu-item
-      v-if="validateNull(item[childrenKey]) && validRoles(item)"
-      :index="getPath(item)"
+      v-if="validateNull(item.children)"
+      :index="itemPath(item)"
       @click="open(item)"
-      :key="item[labelKey]"
     >
-      <el-icon v-if="isElementMenuIcon(item[iconKey])" class="saber-menu-icon">
-        <component :is="item[iconKey]" />
+      <el-icon v-if="isElementMenuIcon(item.source)" class="saber-menu-icon">
+        <component :is="item.source" />
       </el-icon>
-      <i v-else class="saber-menu-icon" :class="item[iconKey]"></i>
+      <i v-else class="saber-menu-icon" :class="item.source"></i>
       <template #title>
-        <span :alt="item[pathKey]">{{ getTitle(item) }}</span>
+        <span :alt="itemPath(item)">{{ getTitle(item) }}</span>
       </template>
     </el-menu-item>
-    <el-sub-menu
-      v-else-if="!validateNull(item[childrenKey]) && validRoles(item)"
-      :index="getPath(item)"
-      :key="item[labelKey]"
-    >
+    <el-sub-menu v-else :index="itemPath(item)">
       <template #title>
-        <el-icon v-if="isElementMenuIcon(item[iconKey])" class="saber-menu-icon">
-          <component :is="item[iconKey]" />
+        <el-icon v-if="isElementMenuIcon(item.source)" class="saber-menu-icon">
+          <component :is="item.source" />
         </el-icon>
-        <i v-else class="saber-menu-icon" :class="item[iconKey]"></i>
+        <i v-else class="saber-menu-icon" :class="item.source"></i>
         <span>{{ getTitle(item) }}</span>
       </template>
-      <template v-for="(child, cindex) in item[childrenKey]" :key="child[labelKey]">
-        <el-menu-item
-          :index="getPath(child)"
-          @click="open(child)"
-          v-if="validateNull(child[childrenKey])"
-        >
-          <el-icon v-if="isElementMenuIcon(child[iconKey])" class="saber-menu-icon">
-            <component :is="child[iconKey]" />
-          </el-icon>
-          <i v-else class="saber-menu-icon" :class="child[iconKey]"></i>
-          <template #title>
-            <span>{{ getTitle(child) }}</span>
-          </template>
-        </el-menu-item>
-        <sidebar-item v-else :menu="[child]" :key="cindex"></sidebar-item>
-      </template>
+      <sidebar-item :menu="item.children" />
     </el-sub-menu>
   </template>
 </template>
-<script>
-import { mapActions, mapState } from 'pinia';
-import { validateNull } from 'utils/validate';
+
+<script setup lang="ts">
+import { computed } from 'vue';
+import { useRouter } from 'vue-router';
+import { storeToRefs } from 'pinia';
 import website from '@/config/website';
+import { isElementMenuIcon } from '@/router/menu';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
-import { isElementMenuIcon } from '@/router/menu';
-export default {
+import type { MenuItem } from '@/types/menu';
+import { validateNull } from '@/utils/validate';
+
+defineOptions({
   name: 'sidebarItem',
-  data() {
-    return {
-      props: website.menu,
-    };
-  },
-  props: {
-    menu: Array,
-  },
-  computed: {
-    ...mapState(useUserStore, ['roles']),
-    labelKey() {
-      return this.props.label;
-    },
-    pathKey() {
-      return this.props.path;
-    },
-    queryKey() {
-      return this.props.query;
-    },
-    iconKey() {
-      return this.props.icon;
-    },
-    childrenKey() {
-      return this.props.children;
-    },
-  },
-  methods: {
-    ...mapActions(useCommonStore, ['closeMobileMenu']),
-    validateNull,
-    isElementMenuIcon,
-    getPath(item) {
-      return item[this.pathKey];
-    },
-    getTitle(item) {
-      return this.$router.$dynamicRouter.generateTitle(item, this.props);
-    },
-    validRoles(item) {
-      item.meta = item.meta || {};
-      return item.meta.roles ? this.roles.some(role => item.meta.roles.includes(role)) : true;
-    },
-    open(item) {
-      this.$router.push({
-        path: item[this.pathKey],
-        query: item[this.queryKey],
-      });
-      this.closeMobileMenu();
-    },
-  },
+});
+
+const props = withDefaults(
+  defineProps<{
+    menu?: MenuItem[];
+  }>(),
+  {
+    menu: () => [],
+  }
+);
+
+const router = useRouter();
+const commonStore = useCommonStore();
+const userStore = useUserStore();
+const { roles } = storeToRefs(userStore);
+
+const validRoles = (item: MenuItem) => {
+  const allowedRoles = item.meta?.roles;
+  return Array.isArray(allowedRoles)
+    ? allowedRoles.some(role => roles.value.includes(String(role)))
+    : true;
+};
+
+const visibleMenu = computed(() => props.menu.filter(validRoles));
+
+const itemPath = (item: MenuItem) => item.path || '';
+const itemKey = (item: MenuItem, index: number) =>
+  String(item.id ?? (item.path || `${item.name ?? 'menu'}-${index}`));
+const getTitle = (item: MenuItem) =>
+  router.$dynamicRouter?.generateTitle(item, website.menu) || item.name || '';
+
+const open = (item: MenuItem) => {
+  if (!item.path) return;
+  void router.push({
+    path: item.path,
+    query: item.query,
+  });
+  commonStore.closeMobileMenu();
 };
 </script>

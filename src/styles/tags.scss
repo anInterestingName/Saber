@@ -78,39 +78,57 @@
       height: 100%;
     }
   }
+  &__label {
+    display: inline-flex;
+    align-items: center;
+  }
+
   &__contentmenu {
     position: fixed;
-    width: 120px;
+    min-width: 148px;
+    padding: var(--saber-space-1);
     background-color: var(--saber-surface-elevated);
     z-index: 1024;
     border: 1px solid var(--saber-border);
     border-radius: var(--saber-radius-overlay);
     box-shadow: var(--saber-shadow-popover);
+
     .item {
-      cursor: pointer;
-      font-size: 14px;
-      padding: var(--saber-space-2) var(--saber-space-5) var(--saber-space-2) var(--saber-space-4);
+      display: flex;
+      width: 100%;
+      align-items: center;
+      padding: var(--saber-space-2) var(--saber-space-4);
+      border: 0;
+      border-radius: var(--saber-radius-control);
       color: var(--saber-text-secondary);
-      &:first-child {
-        border-top-left-radius: var(--saber-radius-control);
-        border-top-right-radius: var(--saber-radius-control);
-      }
-      &:last-child {
-        border-bottom-left-radius: var(--saber-radius-control);
-        border-bottom-right-radius: var(--saber-radius-control);
-      }
-      &:hover {
+      font-size: var(--saber-font-size-sm);
+      text-align: left;
+      background: transparent;
+      cursor: pointer;
+      transition: background-color var(--saber-motion-fast), color var(--saber-motion-fast);
+
+      &:not(:disabled):hover,
+      &:not(:disabled):focus-visible {
         background-color: var(--saber-accent-hover);
         color: var(--el-color-primary);
+      }
+
+      &:disabled {
+        color: var(--saber-text-disabled);
+        cursor: not-allowed;
       }
     }
   }
   &__menu {
     position: absolute !important;
-    top: 3px;
+    top: 50%;
     right: 0;
-    padding: var(--saber-space-1) 0 0 var(--saber-space-4);
+    transform: translateY(-50%);
     box-sizing: border-box;
+  }
+
+  &__menu-btn {
+    color: var(--saber-text-secondary);
   }
 
   &__refresh {
@@ -122,8 +140,22 @@
     margin-left: var(--saber-space-1);
     align-items: center;
     justify-content: center;
+    border-radius: var(--saber-radius-round);
     color: inherit;
     background: transparent;
     cursor: pointer;
+
+    &.is-refreshing .el-icon {
+      animation: saber-tag-refresh-spin 500ms linear;
+    }
+  }
+}
+
+@keyframes saber-tag-refresh-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
   }
 }

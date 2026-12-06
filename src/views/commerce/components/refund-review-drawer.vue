@@ -7,13 +7,14 @@
     :loading="loading"
     :failed="failed"
     :submitting="submitting"
+    :dirty="drawerDirty"
     @retry="reloadContext"
     @close="handleDrawerClose"
   >
     <template v-if="context" #status>
-      <commerce-status-tag
+      <status-tag
         :type="refundStateTagType(context.refund.state)"
-        :label="t(`commerce.recharge.status.refund-${context.refund.state}`)"
+        :label="t(refundStateLabelKey(context.refund.state))"
       />
       <el-tag
         size="small"
@@ -41,6 +42,14 @@
         show-icon
         :closable="false"
       />
+      <el-alert
+        v-else-if="isManualConfirm"
+        :title="t('commerce.recharge.review.manualConfirmAlertTitle')"
+        :description="manualConfirmAlertDescription"
+        type="warning"
+        show-icon
+        :closable="false"
+      />
 
       <detail-section :title="t('commerce.recharge.review.sectionRecharge')" :columns="2">
         <field-value
@@ -64,6 +73,20 @@
         <field-value
           :label="t('commerce.recharge.merchantOrderNo')"
           :value="context.recharge.merchant_order_no"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="context.recharge.channel_trade_no"
+          :label="t('commerce.recharge.channelTradeNo')"
+          :value="context.recharge.channel_trade_no"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="context.refund.channel_refund_no"
+          :label="t('commerce.recharge.channelRefundNo')"
+          :value="context.refund.channel_refund_no"
           mono
           copyable
         />
@@ -98,7 +121,7 @@
           mono
         />
         <field-value :label="t('commerce.recharge.review.creditStateLabel')">
-          <commerce-status-tag
+          <status-tag
             :type="creditStateTagType(context.recharge.order.credit_state)"
             :label="creditStateLabel(context.recharge.order.credit_state)"
           />
@@ -154,7 +177,7 @@
 
       <detail-section :title="t('commerce.recharge.review.sectionAccount')" :columns="2">
         <field-value :label="t('commerce.recharge.review.accountStatus')">
-          <commerce-status-tag
+          <status-tag
             :type="context.account.account_status === 1 ? 'success' : 'danger'"
             :label="context.account.account_status === 1 ? t('common.normal') : t('common.frozen')"
           />
@@ -181,7 +204,7 @@
           mono
         />
         <field-value :label="t('commerce.recharge.review.shortfallPoints')">
-          <commerce-status-tag
+          <status-tag
             v-if="hasPositiveShortfall"
             type="danger"
             :label="formatPoints(displayShortfall)"
@@ -231,7 +254,7 @@
 
             <el-table-column :label="t('commerce.product.deliveryType')" min-width="105">
               <template #default="{ row }">
-                <commerce-status-tag
+                <status-tag
                   :type="deliveryTypeMeta(row.delivery_type).tagType"
                   :label="deliveryTypeMeta(row.delivery_type).label"
                   :dot="false"
@@ -247,7 +270,7 @@
 
             <el-table-column :label="t('commerce.recharge.review.colRefundable')" min-width="135">
               <template #default="{ row }">
-                <commerce-status-tag
+                <status-tag
                   :type="row.refundable ? 'success' : 'warning'"
                   :label="
                     t(row.refundable ? 'commerce.orders.refundableTag' : 'commerce.orders.nonRefundableTag')
@@ -261,7 +284,7 @@
               min-width="210"
             >
               <template #default="{ row }">
-                <commerce-status-tag
+                <status-tag
                   :type="consumptionTraceMeta(row as RefundReviewPostPaidOrder).tagType"
                   :label="consumptionTraceMeta(row as RefundReviewPostPaidOrder).label"
                 />
@@ -271,7 +294,104 @@
         </list-panel>
       </section>
 
-      <section class="review-section">
+      <el-form
+        v-if="isManualConfirm"
+        ref="manualFormRef"
+        :model="manualDraft"
+        :rules="manualRules"
+        label-position="top"
+        :disabled="submitting"
+        class="review-section"
+        @submit.prevent="openManualConfirmDialog"
+      >
+        <form-section
+          :columns="1"
+          :divided="false"
+          :description="t('commerce.recharge.review.manualConfirmAlertHint')"
+        >
+          <template #title>
+            <div class="review-section__header review-section__header--compact">
+              <h3 class="review-section__title">
+                {{ t('commerce.recharge.review.sectionManualResolution') }}
+              </h3>
+              <span class="review-section__revision saber-mono">
+                {{ t('commerce.recharge.review.revisionLabel') }} #{{ context.refund.revision }}
+              </span>
+            </div>
+          </template>
+
+          <el-alert
+            v-if="!canDecide"
+            :title="t('commerce.recharge.review.manualConfirmReadOnlyHint')"
+            type="info"
+            show-icon
+            :closable="false"
+          />
+
+          <template v-else>
+            <el-form-item :label="t('commerce.recharge.review.manualOutcomeLabel')" prop="outcome">
+              <el-radio-group v-model="manualDraft.outcome" class="manual-outcome-group">
+                <div
+                  class="manual-outcome-card"
+                  :class="{
+                    'manual-outcome-card--active': manualDraft.outcome === 'CONFIRMED_SUCCEEDED',
+                  }"
+                  @click="selectManualOutcome('CONFIRMED_SUCCEEDED')"
+                >
+                  <el-radio value="CONFIRMED_SUCCEEDED">
+                    {{ t('commerce.recharge.review.manualOutcomeSucceeded') }}
+                  </el-radio>
+                  <p class="manual-outcome-card__hint">
+                    {{ t('commerce.recharge.review.manualOutcomeSucceededHint') }}
+                  </p>
+                </div>
+
+                <div
+                  class="manual-outcome-card manual-outcome-card--danger"
+                  :class="{
+                    'manual-outcome-card--active': manualDraft.outcome === 'CONFIRMED_FAILED',
+                  }"
+                  @click="selectManualOutcome('CONFIRMED_FAILED')"
+                >
+                  <el-radio value="CONFIRMED_FAILED">
+                    {{ t('commerce.recharge.review.manualOutcomeFailed') }}
+                  </el-radio>
+                  <p class="manual-outcome-card__hint">
+                    {{ t('commerce.recharge.review.manualOutcomeFailedHint') }}
+                  </p>
+                </div>
+              </el-radio-group>
+            </el-form-item>
+
+            <el-form-item
+              :label="t('commerce.recharge.review.manualChannelRefundNoLabel')"
+              prop="channel_refund_no"
+            >
+              <el-input
+                v-model="manualDraft.channel_refund_no"
+                :disabled="manualDraft.outcome !== 'CONFIRMED_SUCCEEDED' || submitting"
+                maxlength="128"
+                clearable
+                class="saber-mono"
+                :placeholder="t('commerce.recharge.review.manualChannelRefundNoPlaceholder')"
+              />
+            </el-form-item>
+
+            <el-form-item :label="t('commerce.recharge.review.manualNoteLabel')" prop="note">
+              <el-input
+                v-model="manualDraft.note"
+                type="textarea"
+                :rows="3"
+                maxlength="500"
+                show-word-limit
+                :placeholder="t('commerce.recharge.review.manualNotePlaceholder')"
+              />
+            </el-form-item>
+          </template>
+        </form-section>
+      </el-form>
+
+      <section v-else class="review-section">
         <header class="review-section__header">
           <h3 class="review-section__title">
             {{ t('commerce.recharge.review.sectionDecision') }}
@@ -285,7 +405,7 @@
           v-if="!isPendingReview"
           :title="
             t('commerce.recharge.review.decisionReadOnlyHint', {
-              status: t(`commerce.recharge.status.refund-${context.refund.state}`),
+              status: t(refundStateLabelKey(context.refund.state)),
             })
           "
           type="info"
@@ -322,6 +442,40 @@
           </el-form>
         </template>
       </section>
+
+      <detail-section
+        v-if="hasManualResolutionRecord"
+        :title="t('commerce.recharge.review.sectionManualAudit')"
+        :columns="2"
+      >
+        <field-value
+          v-if="context.refund.manual_resolved_by"
+          :label="t('commerce.recharge.review.manualResolvedByLabel')"
+          :value="context.refund.manual_resolved_by"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="context.refund.manual_resolved_at"
+          :label="t('commerce.recharge.review.manualResolvedAtLabel')"
+          :value="formatDateTime(context.refund.manual_resolved_at)"
+          mono
+        />
+        <field-value
+          v-if="context.refund.channel_refund_no"
+          :label="t('commerce.recharge.channelRefundNo')"
+          :value="context.refund.channel_refund_no"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="context.refund.manual_resolution_note"
+          :label="t('commerce.recharge.review.manualResolutionNoteLabel')"
+          :value="context.refund.manual_resolution_note"
+          multiline
+          span="full"
+        />
+      </detail-section>
     </template>
 
     <template v-if="context" #footer="{ close }">
@@ -349,7 +503,7 @@
           <span class="review-footer-action">
             <el-button
               type="primary"
-              :disabled="Boolean(approveBlockedReason) || approving || rejecting"
+              :disabled="Boolean(approveBlockedReason) || submitting"
               :loading="approving"
               @click="handleApprove"
             >
@@ -358,6 +512,15 @@
           </span>
         </el-tooltip>
       </template>
+      <el-button
+        v-else-if="isManualConfirm && canDecide"
+        :type="manualDraft.outcome === 'CONFIRMED_FAILED' ? 'danger' : 'warning'"
+        :disabled="submitting"
+        :loading="resolvingManual"
+        @click="openManualConfirmDialog"
+      >
+        {{ t('commerce.recharge.review.manualSubmitButton') }}
+      </el-button>
     </template>
   </detail-drawer>
 
@@ -366,6 +529,7 @@
     :title="t('commerce.recharge.review.rejectDialogTitle')"
     size="sm"
     :submitting="rejecting"
+    :dirty="Boolean(rejectDraft.reason.trim()) && !rejecting"
     destroy-on-close
   >
     <el-form ref="rejectFormRef" :model="rejectDraft" :rules="rejectRules" label-position="top">
@@ -380,10 +544,62 @@
         />
       </el-form-item>
     </el-form>
-    <template #footer="{ cancel }">
-      <el-button :disabled="rejecting" @click="cancel">{{ t('common.cancel') }}</el-button>
+    <template #footer="{ close }">
+      <el-button :disabled="rejecting" @click="close">{{ t('common.cancel') }}</el-button>
       <el-button type="danger" :loading="rejecting" :disabled="rejecting" @click="submitReject">
         {{ t('commerce.recharge.review.confirmRejectButton') }}
+      </el-button>
+    </template>
+  </app-dialog>
+
+  <app-dialog
+    v-model="manualConfirmDialogOpen"
+    :title="t('commerce.recharge.review.manualConfirmDialogTitle')"
+    size="sm"
+    :submitting="resolvingManual"
+    destroy-on-close
+  >
+    <el-alert
+      :title="t('commerce.recharge.review.manualConfirmDialogWarning')"
+      type="warning"
+      show-icon
+      :closable="false"
+    />
+    <p class="manual-confirm-summary">{{ manualConfirmDialogSummary }}</p>
+    <detail-section v-if="context" variant="bordered" :columns="1" :divided="false">
+      <field-value
+        :label="t('commerce.recharge.review.manualOutcomeLabel')"
+        :value="
+          t(
+            manualDraft.outcome === 'CONFIRMED_SUCCEEDED'
+              ? 'commerce.recharge.review.manualOutcomeSucceeded'
+              : 'commerce.recharge.review.manualOutcomeFailed'
+          )
+        "
+      />
+      <field-value
+        v-if="
+          manualDraft.outcome === 'CONFIRMED_SUCCEEDED' && manualDraft.channel_refund_no.trim()
+        "
+        :label="t('commerce.recharge.channelRefundNo')"
+        :value="manualDraft.channel_refund_no.trim()"
+        mono
+      />
+      <field-value
+        :label="t('commerce.recharge.review.manualResolutionNoteLabel')"
+        :value="manualDraft.note.trim()"
+        multiline
+      />
+    </detail-section>
+    <template #footer="{ close }">
+      <el-button :disabled="resolvingManual" @click="close">{{ t('common.cancel') }}</el-button>
+      <el-button
+        :type="manualDraft.outcome === 'CONFIRMED_FAILED' ? 'danger' : 'warning'"
+        :loading="resolvingManual"
+        :disabled="resolvingManual"
+        @click="submitManualResolve"
+      >
+        {{ t('commerce.recharge.review.manualConfirmDialogSubmit') }}
       </el-button>
     </template>
   </app-dialog>
@@ -397,8 +613,9 @@ import {
   approveRefundReview,
   getRefundReviewContext,
   rejectRefundReview,
+  resolveManualRefund,
+  type ManualRefundResolutionOutcome,
   type RechargeCreditState,
-  type RechargeRefundState,
   type RefundHoldMode,
   type RefundReviewPostPaidOrder,
 } from '@/api/commerce/payment';
@@ -407,17 +624,22 @@ import AppDialog from '@/components/app-dialog/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import FormSection from '@/components/form-section/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
-import { formatRechargeMoney } from '../rechargePresentation';
+import {
+  formatRechargeMoney,
+  refundStateLabelKey,
+  refundStateTagType,
+} from '../rechargePresentation';
 import {
   deliveryTypeMeta,
   formatDateTime,
   formatPoints,
   fulfillmentStatusMeta,
 } from '../selfServicePresentation';
-import CommerceStatusTag from './commerce-status-tag.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -451,13 +673,49 @@ const {
   clear,
 } = useRemoteDetail(getRefundReviewContext);
 
+interface ManualResolutionDraft {
+  outcome: ManualRefundResolutionOutcome | '';
+  channel_refund_no: string;
+  note: string;
+}
+
+const emptyManualDraft = (): ManualResolutionDraft => ({
+  outcome: '',
+  channel_refund_no: '',
+  note: '',
+});
+
 const approveNote = ref('');
 const approving = ref(false);
 const rejecting = ref(false);
+const resolvingManual = ref(false);
 const rejectDialogOpen = ref(false);
 const rejectFormRef = ref<FormInstance>();
 const rejectDraft = ref({ reason: '' });
-const submitting = computed(() => approving.value || rejecting.value);
+const manualFormRef = ref<FormInstance>();
+const manualDraft = ref<ManualResolutionDraft>(emptyManualDraft());
+const manualConfirmDialogOpen = ref(false);
+const submitting = computed(() => approving.value || rejecting.value || resolvingManual.value);
+const drawerDirty = computed(
+  () =>
+    !submitting.value &&
+    Boolean(
+      approveNote.value.trim() ||
+        manualDraft.value.outcome ||
+        manualDraft.value.channel_refund_no.trim() ||
+        manualDraft.value.note.trim()
+    )
+);
+
+// eslint-disable-next-line no-control-regex
+const CONTROL_CHAR_PATTERN = /[\u0000-\u001f\u007f]/;
+const MANUAL_CONFLICT_CODES = new Set([48232, 48205]);
+
+const isValidChannelRefundNo = (raw: string): boolean => {
+  const trimmed = raw.trim();
+  if (!trimmed) return true;
+  return Array.from(trimmed).length <= 128 && !CONTROL_CHAR_PATTERN.test(trimmed);
+};
 
 const rejectRules = computed(() => ({
   reason: [
@@ -465,6 +723,51 @@ const rejectRules = computed(() => ({
       required: true,
       whitespace: true,
       message: t('commerce.recharge.review.rejectReasonRequired'),
+    },
+  ],
+}));
+
+const manualRules = computed(() => ({
+  outcome: [
+    {
+      required: true,
+      message: t('commerce.recharge.review.manualOutcomeRequired'),
+      trigger: 'change',
+    },
+  ],
+  channel_refund_no: [
+    {
+      validator: (_rule: object, value: string, callback: (err?: Error) => void) => {
+        if (manualDraft.value.outcome !== 'CONFIRMED_SUCCEEDED') {
+          callback();
+          return;
+        }
+        if (!isValidChannelRefundNo(value ?? '')) {
+          callback(new Error(t('commerce.recharge.review.manualChannelRefundNoInvalid')));
+          return;
+        }
+        callback();
+      },
+      trigger: ['blur', 'change'],
+    },
+  ],
+  note: [
+    {
+      required: true,
+      whitespace: true,
+      message: t('commerce.recharge.review.manualNoteRequired'),
+      trigger: 'blur',
+    },
+    {
+      validator: (_rule: object, value: string, callback: (err?: Error) => void) => {
+        const trimmed = (value ?? '').trim();
+        if (!trimmed || Array.from(trimmed).length > 500) {
+          callback(new Error(t('commerce.recharge.review.manualNoteRequired')));
+          return;
+        }
+        callback();
+      },
+      trigger: ['blur', 'change'],
     },
   ],
 }));
@@ -483,6 +786,37 @@ const parsePointsBigInt = (raw?: string | number | null): bigint | null => {
 };
 
 const isPendingReview = computed(() => context.value?.refund.state === 'PENDING_REVIEW');
+const isManualConfirm = computed(() => context.value?.refund.state === 'MANUAL_CONFIRM');
+const hasManualResolutionRecord = computed(() => {
+  const refund = context.value?.refund;
+  if (!refund) return false;
+  return Boolean(
+    refund.manual_resolved_by || refund.manual_resolved_at || refund.manual_resolution_note
+  );
+});
+
+const manualConfirmAlertDescription = computed(() => {
+  const ctx = context.value;
+  if (!ctx) return '';
+  return t('commerce.recharge.review.manualConfirmAlertDesc', {
+    merchantId: ctx.recharge.merchant_id || '-',
+    merchantOrderNo: ctx.recharge.merchant_order_no || '-',
+    channelTradeNo: ctx.recharge.channel_trade_no || '-',
+  });
+});
+
+const manualConfirmDialogSummary = computed(() => {
+  const ctx = context.value;
+  if (!ctx) return '';
+  const key =
+    manualDraft.value.outcome === 'CONFIRMED_SUCCEEDED'
+      ? 'commerce.recharge.review.manualConfirmDialogSucceededSummary'
+      : 'commerce.recharge.review.manualConfirmDialogFailedSummary';
+  return t(key, {
+    refundNo: ctx.refund.merchant_refund_no,
+    amount: formatRechargeMoney(ctx.recharge.order.amount_fen),
+  });
+});
 
 const displayShortfall = computed(() => {
   const ctx = context.value;
@@ -506,9 +840,6 @@ const approveBlockedReason = computed(() => {
   const ctx = context.value;
   if (!ctx || ctx.refund.state !== 'PENDING_REVIEW') return '';
 
-  if (ctx.recharge.channel === 'EPAY') {
-    return t('commerce.recharge.blockReason.EPAY_UNSUPPORTED');
-  }
   if (
     !ctx.recharge.merchant_allow_refund ||
     ctx.recharge.refund_block_reason === 'MERCHANT_DISABLED'
@@ -535,11 +866,35 @@ const reloadContext = () => {
   return loadContext(props.refundId);
 };
 
+const resetManualDraft = () => {
+  manualConfirmDialogOpen.value = false;
+  manualDraft.value = emptyManualDraft();
+  void nextTick(() => manualFormRef.value?.clearValidate());
+};
+
 const resetDecisionDrafts = () => {
   approveNote.value = '';
   rejectDialogOpen.value = false;
   rejectDraft.value = { reason: '' };
+  resetManualDraft();
 };
+
+const selectManualOutcome = (outcome: ManualRefundResolutionOutcome) => {
+  if (submitting.value) return;
+  manualDraft.value.outcome = outcome;
+};
+
+watch(
+  () => manualDraft.value.outcome,
+  outcome => {
+    if (outcome !== 'CONFIRMED_SUCCEEDED' && manualDraft.value.channel_refund_no) {
+      manualDraft.value.channel_refund_no = '';
+    }
+    if (outcome !== 'CONFIRMED_SUCCEEDED') {
+      void nextTick(() => manualFormRef.value?.clearValidate('channel_refund_no'));
+    }
+  }
+);
 
 watch(
   () => [props.modelValue, props.refundId] as const,
@@ -569,14 +924,6 @@ const holdModeTagType = (mode: RefundHoldMode): TagProps['type'] => {
   if (mode === 'POINTS') return 'success';
   if (mode === 'CREDIT_PAUSE') return 'primary';
   return 'warning';
-};
-
-const refundStateTagType = (state: RechargeRefundState): TagProps['type'] => {
-  if (state === 'SUCCEEDED') return 'success';
-  if (state === 'PENDING_REVIEW' || state === 'NEEDS_REVIEW') return 'warning';
-  if (state === 'PENDING' || state === 'UNKNOWN' || state === 'RESTORE_PENDING') return 'primary';
-  if (state === 'CANCELLED') return 'info';
-  return 'danger';
 };
 
 const creditStateLabel = (state: RechargeCreditState) => {
@@ -660,8 +1007,7 @@ const handleApprove = async () => {
     !ctx ||
     ctx.refund.state !== 'PENDING_REVIEW' ||
     Boolean(approveBlockedReason.value) ||
-    approving.value ||
-    rejecting.value
+    submitting.value
   ) {
     return;
   }
@@ -701,12 +1047,7 @@ const handleApprove = async () => {
 };
 
 const openRejectDialog = () => {
-  if (
-    !props.canDecide ||
-    !isPendingReview.value ||
-    approving.value ||
-    rejecting.value
-  ) {
+  if (!props.canDecide || !isPendingReview.value || submitting.value) {
     return;
   }
   rejectDraft.value = { reason: '' };
@@ -720,8 +1061,7 @@ const submitReject = async () => {
     !props.canDecide ||
     !ctx ||
     ctx.refund.state !== 'PENDING_REVIEW' ||
-    rejecting.value ||
-    approving.value ||
+    submitting.value ||
     !rejectFormRef.value
   ) {
     return;
@@ -754,21 +1094,135 @@ const submitReject = async () => {
   }
 };
 
+const handleManualResolveError = async (cause: object, targetId: string) => {
+  manualConfirmDialogOpen.value = false;
+  if (cause instanceof BladeBusinessError) {
+    if (MANUAL_CONFLICT_CODES.has(cause.code)) {
+      ElMessage.warning(t('commerce.recharge.review.manualResolveConflictRefreshed'));
+      await loadContext(targetId);
+      emit('updated');
+      return;
+    }
+    ElMessage.error(cause.message || t('common.operationFailed'));
+    await loadContext(targetId);
+    emit('updated');
+    return;
+  }
+  ElMessage.error(t('common.operationFailed'));
+};
+
+const openManualConfirmDialog = async () => {
+  const ctx = context.value;
+  if (
+    !props.canDecide ||
+    !ctx ||
+    ctx.refund.state !== 'MANUAL_CONFIRM' ||
+    submitting.value
+  ) {
+    return;
+  }
+  if (manualFormRef.value) {
+    const valid = await manualFormRef.value.validate().catch(() => false);
+    if (!valid) return;
+  }
+  const outcome = manualDraft.value.outcome;
+  if (outcome !== 'CONFIRMED_SUCCEEDED' && outcome !== 'CONFIRMED_FAILED') {
+    ElMessage.warning(t('commerce.recharge.review.manualOutcomeRequired'));
+    return;
+  }
+  const trimmedNote = manualDraft.value.note.trim();
+  if (!trimmedNote || Array.from(trimmedNote).length > 500) {
+    ElMessage.warning(t('commerce.recharge.review.manualNoteRequired'));
+    return;
+  }
+  if (outcome === 'CONFIRMED_SUCCEEDED' && !isValidChannelRefundNo(manualDraft.value.channel_refund_no)) {
+    ElMessage.warning(t('commerce.recharge.review.manualChannelRefundNoInvalid'));
+    return;
+  }
+  manualConfirmDialogOpen.value = true;
+};
+
+const submitManualResolve = async () => {
+  const ctx = context.value;
+  if (
+    !props.canDecide ||
+    !ctx ||
+    ctx.refund.state !== 'MANUAL_CONFIRM' ||
+    submitting.value
+  ) {
+    return;
+  }
+  const outcome = manualDraft.value.outcome;
+  const note = manualDraft.value.note.trim();
+  const channelRefundNo =
+    outcome === 'CONFIRMED_SUCCEEDED' ? manualDraft.value.channel_refund_no.trim() : '';
+  if (
+    (outcome !== 'CONFIRMED_SUCCEEDED' && outcome !== 'CONFIRMED_FAILED') ||
+    !note ||
+    Array.from(note).length > 500 ||
+    !isValidChannelRefundNo(channelRefundNo)
+  ) {
+    manualConfirmDialogOpen.value = false;
+    return;
+  }
+  const generation = getAuthSession()?.generation;
+  if (!generation) return;
+
+  resolvingManual.value = true;
+  try {
+    await resolveManualRefund({
+      id: ctx.refund.id,
+      revision: ctx.refund.revision,
+      outcome,
+      note,
+      channel_refund_no:
+        outcome === 'CONFIRMED_SUCCEEDED' && channelRefundNo ? channelRefundNo : undefined,
+    });
+    if (!isSessionCurrent(generation)) return;
+    resetManualDraft();
+    ElMessage.success(
+      t(
+        outcome === 'CONFIRMED_SUCCEEDED'
+          ? 'commerce.recharge.review.manualResolveSucceededSuccess'
+          : 'commerce.recharge.review.manualResolveFailedSuccess'
+      )
+    );
+    await loadContext(ctx.refund.id);
+    emit('updated');
+  } catch (cause) {
+    if (isSessionCurrent(generation)) {
+      await handleManualResolveError(cause as object, ctx.refund.id);
+    }
+  } finally {
+    resolvingManual.value = false;
+  }
+};
+
 defineExpose({
   context,
+  isManualConfirm,
+  hasManualResolutionRecord,
   approveBlockedReason,
   approveNote,
   rejectDialogOpen,
   rejectDraft,
   rejectFormRef,
+  manualFormRef,
+  manualDraft,
+  manualConfirmDialogOpen,
+  resolvingManual,
   handleApprove,
   openRejectDialog,
   submitReject,
+  openManualConfirmDialog,
+  submitManualResolve,
   reloadContext,
 });
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/pay-tokens';
+
 .review-section {
   min-width: 0;
   margin-top: var(--saber-section-gap, var(--saber-space-6));
@@ -783,6 +1237,10 @@ defineExpose({
   justify-content: space-between;
   gap: var(--saber-space-2);
   margin-bottom: var(--saber-space-4);
+}
+
+.review-section__header--compact {
+  margin-bottom: 0;
 }
 
 .review-section__title {
@@ -830,5 +1288,55 @@ defineExpose({
 
 .review-footer-action {
   display: inline-flex;
+}
+
+.manual-outcome-group {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  width: 100%;
+  gap: var(--saber-space-3);
+}
+
+.manual-outcome-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
+  cursor: pointer;
+  transition:
+    border-color var(--saber-motion-fast),
+    background-color var(--saber-motion-fast);
+}
+
+.manual-outcome-card--active {
+  border-color: var(--el-color-primary);
+  background: var(--saber-accent-soft);
+}
+
+.manual-outcome-card--danger.manual-outcome-card--active {
+  border-color: var(--el-color-danger);
+  background: var(--saber-pay-danger-soft);
+}
+
+.manual-outcome-card__hint {
+  margin: 0;
+  padding-left: var(--saber-space-6);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.manual-confirm-summary {
+  margin: 0 0 var(--saber-space-4);
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  line-height: var(--saber-line-height-normal);
+  overflow-wrap: anywhere;
 }
 </style>

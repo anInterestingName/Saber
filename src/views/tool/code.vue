@@ -1,5 +1,37 @@
 <template>
-  <page-container layout="immersive">
+  <page-container
+    layout="workspace"
+    :title="t('tool.code.title')"
+    :description="t('tool.code.description')"
+    :show-breadcrumb="false"
+  >
+    <template #actions>
+      <el-button
+        v-if="canAdd"
+        type="primary"
+        :icon="Plus"
+        :disabled="generating || deleting"
+        @click="openAdd"
+      >
+        {{ t('common.add') }}
+      </el-button>
+      <el-button
+        v-if="isAdmin"
+        type="primary"
+        plain
+        :icon="Cpu"
+        :loading="generating"
+        :disabled="deleting || selectedRows.length === 0"
+        @click="handleBuild"
+      >
+        {{
+          selectedRows.length > 0
+            ? t('tool.code.generateSelected', { count: selectedRows.length })
+            : t('tool.code.generate')
+        }}
+      </el-button>
+    </template>
+
     <div class="code-management-page">
       <search-panel
         :model="searchForm"
@@ -46,36 +78,24 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('tool.code.title')">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :loading="loading"
+        :failed="listFailed"
+        @clear-selection="clearTableSelection"
+        @retry="refresh"
+      >
         <template #actions>
-          <el-button
-            v-if="canAdd"
-            type="primary"
-            :icon="Plus"
-            :disabled="generating"
-            @click="openAdd"
-          >
-            {{ t('common.add') }}
-          </el-button>
           <el-button
             v-if="canDelete"
             type="danger"
             plain
             :icon="Delete"
-            :disabled="generating"
+            :loading="deleting"
+            :disabled="loading || generating || selectedRows.length === 0"
             @click="handleBatchDelete"
           >
             {{ t('common.delete') }}
-          </el-button>
-          <el-button
-            v-if="isAdmin"
-            type="primary"
-            plain
-            :icon="Cpu"
-            :loading="generating"
-            @click="handleBuild"
-          >
-            {{ t('tool.code.generate') }}
           </el-button>
         </template>
         <template #tools>
@@ -84,7 +104,7 @@
               circle
               :icon="Refresh"
               :loading="loading"
-              :disabled="generating"
+              :disabled="generating || deleting"
               :aria-label="t('common.refresh')"
               @click="refresh"
             />
@@ -125,13 +145,21 @@
             :label="t('tool.code.tableName')"
             min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.tableName || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="packageName"
             :label="t('tool.code.packageName')"
             min-width="220"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.packageName || '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="baseMode" :label="t('tool.code.baseMode')" min-width="110">
             <template #default="{ row }">
               <dict-tag code="yes_no" :value="row.baseMode" value-type="number" />
@@ -155,12 +183,12 @@
                           key: 'copy',
                           label: t('common.copy'),
                           icon: CopyDocument,
-                          disabled: generating || (copyingId !== '' && copyingId !== row.id),
+                          disabled: generating || deleting || (copyingId !== '' && copyingId !== row.id),
                         },
                       ]
                     : []
                 "
-                :disabled="generating || copyingId !== ''"
+                :disabled="generating || deleting || copyingId !== ''"
                 @view="openDetail(row as CodeEntity, 'view')"
                 @edit="openDetail(row as CodeEntity, 'edit')"
                 @delete="handleRowDelete(row as CodeEntity)"
@@ -175,7 +203,7 @@
             v-model:current-page="page.currentPage"
             v-model:page-size="page.pageSize"
             :total="page.total"
-            :disabled="loading || generating"
+            :disabled="loading || generating || deleting"
             @change="handlePageChange"
           />
         </template>
@@ -187,22 +215,75 @@
         :entity-name="t('tool.code.entityName')"
         :submitting="submitting"
         :loading="detailLoading || datasourceLoading"
+        :failed="detailFailed"
+        :dirty="formDirty"
+        :can-edit="canEdit"
         size="lg"
         destroy-on-close
         @confirm="handleSubmit"
+        @edit="switchToEdit"
+        @retry="retryDetail"
         @cancel="handleDialogCancel"
       >
-        <el-result v-if="detailFailed" icon="error" :title="t('tool.code.detailLoadFailed')">
-          <template #extra>
-            <el-button type="primary" @click="retryDetail">{{ t('tool.code.retry') }}</el-button>
-          </template>
-        </el-result>
+        <template v-if="mode === 'view'">
+          <detail-section
+            :title="t('tool.code.basicSection')"
+            variant="bordered"
+            :columns="2"
+            :divided="false"
+          >
+            <field-value
+              :label="t('tool.code.datasource')"
+              :value="getDatasourceName(form.datasourceId)"
+            />
+            <field-value :label="t('tool.code.codeName')" :value="form.codeName" />
+            <field-value :label="t('tool.code.serviceName')" :value="form.serviceName" />
+            <field-value :label="t('tool.code.tableName')" :value="form.tableName" mono copyable />
+            <field-value :label="t('tool.code.tablePrefix')" :value="form.tablePrefix" mono />
+            <field-value :label="t('tool.code.pkName')" :value="form.pkName" mono />
+            <field-value
+              :label="t('tool.code.packageName')"
+              :value="form.packageName"
+              span="full"
+              mono
+              copyable
+            />
+          </detail-section>
+          <detail-section
+            :title="t('tool.code.pathSection')"
+            variant="bordered"
+            :columns="2"
+          >
+            <field-value :label="t('tool.code.baseMode')">
+              <dict-tag code="yes_no" :value="form.baseMode" value-type="number" />
+            </field-value>
+            <field-value :label="t('tool.code.wrapMode')">
+              <dict-tag code="yes_no" :value="form.wrapMode" value-type="number" />
+            </field-value>
+            <field-value
+              :label="t('tool.code.apiPath')"
+              :value="form.apiPath"
+              span="full"
+              mono
+              multiline
+              copyable
+            />
+            <field-value
+              :label="t('tool.code.webPath')"
+              :value="form.webPath"
+              span="full"
+              mono
+              multiline
+              copyable
+            />
+          </detail-section>
+        </template>
         <el-form
           v-else
           ref="formRef"
           :model="form"
           :rules="formRules"
-          :disabled="mode === 'view' || detailLoading || datasourceLoading || datasourceFailed"
+          :disabled="detailLoading || datasourceLoading || datasourceFailed"
           label-width="auto"
         >
           <el-alert v-if="datasourceFailed" type="error" :closable="false" show-icon>
@@ -213,80 +294,62 @@
               </el-button>
             </template>
           </el-alert>
-          <el-row :gutter="24">
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.datasource')" prop="datasourceId">
-                <el-select v-model="form.datasourceId" filterable :loading="datasourceLoading">
-                  <el-option
-                    v-for="source in datasourceOptions"
-                    :key="source.id"
-                    :label="source.name"
-                    :value="source.id"
-                  />
-                </el-select>
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.codeName')" prop="codeName">
-                <el-input v-model="form.codeName" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.serviceName')" prop="serviceName">
-                <el-input v-model="form.serviceName" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.tableName')" prop="tableName">
-                <el-input v-model="form.tableName" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.tablePrefix')" prop="tablePrefix">
-                <el-input v-model="form.tablePrefix" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.pkName')" prop="pkName">
-                <el-input v-model="form.pkName" maxlength="100" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('tool.code.packageName')" prop="packageName">
-                <el-input v-model="form.packageName" maxlength="200" />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.baseMode')" prop="baseMode">
-                <dict-select
-                  v-model="form.baseMode"
-                  code="yes_no"
-                  value-type="number"
-                  :disabled="mode === 'view'"
+          <form-section :title="t('tool.code.basicSection')" :columns="2" :divided="false">
+            <el-form-item :label="t('tool.code.datasource')" prop="datasourceId">
+              <el-select v-model="form.datasourceId" filterable :loading="datasourceLoading">
+                <el-option
+                  v-for="source in datasourceOptions"
+                  :key="source.id"
+                  :label="source.name"
+                  :value="source.id"
                 />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('tool.code.wrapMode')" prop="wrapMode">
-                <dict-select
-                  v-model="form.wrapMode"
-                  code="yes_no"
-                  value-type="number"
-                  :disabled="mode === 'view'"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('tool.code.apiPath')" prop="apiPath">
-                <el-input v-model="form.apiPath" type="textarea" :rows="2" />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('tool.code.webPath')" prop="webPath">
-                <el-input v-model="form.webPath" type="textarea" :rows="2" />
-              </el-form-item>
-            </el-col>
-          </el-row>
+              </el-select>
+            </el-form-item>
+            <el-form-item :label="t('tool.code.codeName')" prop="codeName">
+              <el-input v-model="form.codeName" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="t('tool.code.serviceName')" prop="serviceName">
+              <el-input v-model="form.serviceName" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="t('tool.code.tableName')" prop="tableName">
+              <el-input v-model="form.tableName" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="t('tool.code.tablePrefix')" prop="tablePrefix">
+              <el-input v-model="form.tablePrefix" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="t('tool.code.pkName')" prop="pkName">
+              <el-input v-model="form.pkName" maxlength="100" />
+            </el-form-item>
+            <el-form-item
+              :label="t('tool.code.packageName')"
+              prop="packageName"
+              class="form-section-span-full"
+            >
+              <el-input v-model="form.packageName" maxlength="200" />
+            </el-form-item>
+          </form-section>
+          <form-section :title="t('tool.code.pathSection')" :columns="2">
+            <el-form-item :label="t('tool.code.baseMode')" prop="baseMode">
+              <dict-select v-model="form.baseMode" code="yes_no" value-type="number" />
+            </el-form-item>
+            <el-form-item :label="t('tool.code.wrapMode')" prop="wrapMode">
+              <dict-select v-model="form.wrapMode" code="yes_no" value-type="number" />
+            </el-form-item>
+            <el-form-item
+              :label="t('tool.code.apiPath')"
+              prop="apiPath"
+              class="form-section-span-full"
+            >
+              <el-input v-model="form.apiPath" type="textarea" :rows="2" />
+            </el-form-item>
+            <el-form-item
+              :label="t('tool.code.webPath')"
+              prop="webPath"
+              class="form-section-span-full"
+            >
+              <el-input v-model="form.webPath" type="textarea" :rows="2" />
+            </el-form-item>
+          </form-section>
         </el-form>
       </form-dialog>
     </div>
@@ -304,10 +367,14 @@ import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
 import { useUserStore } from '@/store/user';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
@@ -315,7 +382,6 @@ import { useTableSelection } from '@/composables/useTableSelection';
 import { add, build, copy, getCode, getList, remove, update } from '@/api/tool/code';
 import { getDatasourceSelect, type DatasourceOption } from '@/api/tool/datasource';
 import type { CrudMode } from '@/types/crud';
-import type { PaginationChange } from '@/types/list';
 
 interface CodeEntity {
   id: string;
@@ -364,10 +430,14 @@ const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
 const generating = ref(false);
+const deleting = ref(false);
 const copyingId = ref('');
 const detailId = ref<string>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
+const { dirty: formDirty, markClean } = useFormDirty(form, {
+  enabled: () => dialogVisible.value && mode.value !== 'view',
+});
 
 const formRules = computed<FormRules>(() => ({
   datasourceId: [
@@ -391,11 +461,17 @@ const formRules = computed<FormRules>(() => ({
   webPath: [{ required: true, message: t('tool.code.webPathPlaceholder'), trigger: 'blur' }],
 }));
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  CodeEntity,
-  CodeQuery,
-  CodeListResponse
->({
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange,
+} = usePagedList<CodeEntity, CodeQuery, CodeListResponse>({
   fetcher: (current, size, query) => getList<CodeEntity>(current, size, query),
   resolveResponse: response => ({
     records: response.data.data.records,
@@ -403,7 +479,7 @@ const { data, page, loading, load, search, reset, refresh } = usePagedList<
   }),
   createInitialQuery,
 });
-const selection = useTableSelection<CodeEntity>();
+const selection = useTableSelection<CodeEntity>(undefined, tableRef);
 const { selectedRows, ids, handleSelectionChange, clearSelection } = selection;
 const { add: canAdd, view: canView, edit: canEdit, delete: canDelete } = useCrudPermission('code');
 const detail = useRemoteDetail<CodeEntity, string>(async id => {
@@ -423,27 +499,24 @@ const {
 const { data: detailData, loading: detailLoading, failed: detailFailed } = detail;
 
 const clearTableSelection = () => {
-  clearSelection();
-  tableRef.value?.clearSelection();
+  clearSelection(tableRef.value);
 };
 watch(data, clearTableSelection, { flush: 'post' });
 
 const getDatasourceName = (id?: string) =>
-  datasourceOptions.value.find(item => item.id === id)?.name ?? id ?? '-';
+  datasourceOptions.value.find(item => item.id === id)?.name ?? (id || '—');
 const handleSearch = () => void search({ ...searchForm.value });
 const handleReset = () => {
   searchForm.value = createInitialQuery();
   void reset();
 };
-const handlePageChange = (nextPage: PaginationChange) => {
-  page.value = { ...page.value, ...nextPage };
-  void load();
-};
 
 const resetDialogState = () => {
   detail.clear();
   detailId.value = undefined;
+  form.value = createInitialForm();
   formRef.value?.clearValidate();
+  markClean();
 };
 const openAdd = () => {
   resetDialogState();
@@ -451,7 +524,10 @@ const openAdd = () => {
   form.value = createInitialForm();
   dialogVisible.value = true;
   if (datasourceOptions.value.length === 0) void loadDatasourceOptions();
-  nextTick(() => formRef.value?.clearValidate());
+  nextTick(() => {
+    formRef.value?.clearValidate();
+    markClean();
+  });
 };
 const requestDetail = async () => {
   if (!detailId.value) return;
@@ -460,6 +536,7 @@ const requestDetail = async () => {
   if (entity) form.value = { ...entity };
   await nextTick();
   formRef.value?.clearValidate();
+  markClean();
 };
 const openDetail = (row: CodeEntity, dialogMode: 'edit' | 'view') => {
   resetDialogState();
@@ -469,6 +546,12 @@ const openDetail = (row: CodeEntity, dialogMode: 'edit' | 'view') => {
   dialogVisible.value = true;
   if (datasourceOptions.value.length === 0) void loadDatasourceOptions();
   void requestDetail();
+};
+const switchToEdit = async () => {
+  mode.value = 'edit';
+  await nextTick();
+  formRef.value?.clearValidate();
+  markClean();
 };
 const retryDetail = () => void requestDetail();
 const handleDialogCancel = () => resetDialogState();
@@ -491,6 +574,7 @@ const handleSubmit = async () => {
   try {
     const submit = mode.value === 'add' ? add : update;
     await submit({ ...form.value });
+    markClean();
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
@@ -504,19 +588,22 @@ const handleSubmit = async () => {
 };
 
 const confirmDelete = async (deleteIds: string) => {
-  if (generating.value) return;
+  if (generating.value || deleting.value) return;
   try {
     await ElMessageBox.confirm(t('tool.code.confirmDelete'), {
       confirmButtonText: t('common.confirm'),
       cancelButtonText: t('common.cancel'),
       type: 'warning',
     });
+    deleting.value = true;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
     ElMessage.success(t('tool.code.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保留当前列表和选择。
+  } finally {
+    deleting.value = false;
   }
 };
 const handleRowDelete = (row: CodeEntity) => void confirmDelete(row.id);
@@ -529,7 +616,7 @@ const handleBatchDelete = () => {
 };
 
 const handleCopy = async (row: CodeEntity) => {
-  if (copyingId.value || generating.value) return;
+  if (copyingId.value || generating.value || deleting.value) return;
   copyingId.value = row.id;
   try {
     await copy(row.id);

@@ -33,17 +33,21 @@
           <div class="prompt-variable-editor__title">
             <span class="prompt-variable-editor__index">{{ index + 1 }}</span>
             <strong>{{ variable.name || t('asset.variableEditor.unnamed') }}</strong>
-            <el-tag size="small" type="info">{{ getTypeLabel(variable.type) }}</el-tag>
-            <el-tag v-if="variable.required" size="small" type="warning">
-              {{ t('asset.variableEditor.requiredTag') }}
-            </el-tag>
-            <el-tag v-if="getIssues(variable.name).length" size="small" type="danger">
-              {{
+            <status-tag tone="neutral" :dot="false" :label="getTypeLabel(variable.type)" />
+            <status-tag
+              v-if="variable.required"
+              tone="warning"
+              :label="t('asset.variableEditor.requiredTag')"
+            />
+            <status-tag
+              v-if="getIssues(variable.name).length"
+              tone="danger"
+              :label="
                 t('asset.variableEditor.issueCount', {
                   count: getIssues(variable.name).length,
                 })
-              }}
-            </el-tag>
+              "
+            />
           </div>
         </template>
 
@@ -257,6 +261,7 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue';
 import { ElMessageBox } from 'element-plus';
+import StatusTag from '@/components/status-tag/main.vue';
 import type {
   PromptValidationIssue,
   PromptValue,
@@ -521,13 +526,13 @@ const handleTypeChange = async (index: number, type: PromptVariableType) => {
 
 .prompt-variable-editor__issues {
   padding: var(--saber-space-2) var(--saber-space-3);
-  border: 1px solid var(--el-color-danger-light-7);
+  border: 1px solid var(--saber-status-danger-border);
   border-radius: var(--saber-radius-xs);
   margin-bottom: var(--saber-space-4);
-  color: var(--el-color-danger);
-  background: var(--el-color-danger-light-9);
-  font-size: 13px;
-  line-height: 20px;
+  color: var(--saber-status-danger-text);
+  background: var(--saber-status-danger-soft);
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
 }
 
 .prompt-variable-editor__actions {

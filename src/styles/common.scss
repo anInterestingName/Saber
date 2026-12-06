@@ -47,9 +47,6 @@ a {
 .saber-main {
   transition: width var(--saber-nav-duration) var(--saber-nav-ease);
 }
-.login-logo {
-  transition: all 0.3s;
-}
 .saber-layout {
   display: flex;
   height: 100%;
@@ -353,25 +350,6 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
-.saber-footer {
-  width: 100%;
-  position: absolute;
-  bottom: 0;
-  text-align: center;
-  .copyright {
-    color: var(--saber-text-secondary);
-    font-size: 12px;
-  }
-}
-.mac_bg {
-  background-image: url('/img/bg.jpg');
-  background-color: var(--el-color-black);
-  position: fixed;
-  left: 0;
-  right: 0;
-  top: 0;
-  bottom: 0;
-}
 // ele样式覆盖
 @include meta.load-css('./element-plus');
 // 顶部右侧显示

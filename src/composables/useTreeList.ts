@@ -1,4 +1,4 @@
-import { ref, type Ref } from 'vue';
+import { computed, ref, type Ref } from 'vue';
 import type { TreeKey, TreeListOptions, TreeNode } from '@/types/tree';
 
 const collectTreeKeys = <T extends TreeNode>(
@@ -13,6 +13,20 @@ const collectTreeKeys = <T extends TreeNode>(
   return keys;
 };
 
+const collectExpandableKeys = <T extends TreeNode>(
+  rows: T[],
+  getRowKey: (row: T) => TreeKey,
+  keys = new Set<TreeKey>()
+) => {
+  rows.forEach(row => {
+    if (row.children?.length) {
+      keys.add(getRowKey(row));
+      collectExpandableKeys(row.children as T[], getRowKey, keys);
+    }
+  });
+  return keys;
+};
+
 export const useTreeList = <T extends TreeNode, Q extends object, R>(
   options: TreeListOptions<T, Q, R>
 ) => {
@@ -23,6 +37,13 @@ export const useTreeList = <T extends TreeNode, Q extends object, R>(
   const expandedRowKeys = ref<TreeKey[]>([]);
   const getRowKey = options.getRowKey ?? ((row: T) => row.id);
   let latestRequest = 0;
+
+  const isAllExpanded = computed(() => {
+    const expandable = collectExpandableKeys(data.value, getRowKey);
+    if (expandable.size === 0) return false;
+    const expandedSet = new Set(expandedRowKeys.value);
+    return [...expandable].every(key => expandedSet.has(key));
+  });
 
   const load = async (clearBeforeLoad = false) => {
     const request = ++latestRequest;
@@ -65,16 +86,33 @@ export const useTreeList = <T extends TreeNode, Q extends object, R>(
     expandedRowKeys.value = [...keys];
   };
 
+  const expandAll = () => {
+    expandedRowKeys.value = [...collectExpandableKeys(data.value, getRowKey)];
+  };
+
+  const collapseAll = () => {
+    expandedRowKeys.value = [];
+  };
+
+  const toggleExpandAll = () => {
+    if (isAllExpanded.value) collapseAll();
+    else expandAll();
+  };
+
   return {
     data,
     query,
     loading,
     failed,
     expandedRowKeys,
+    isAllExpanded,
     load,
     search,
     reset,
     refresh,
     handleExpandChange,
+    expandAll,
+    collapseAll,
+    toggleExpandAll,
   };
 };

@@ -11,6 +11,7 @@ export default {
     param: '参数管理',
     post: '岗位管理',
     tenant: '租户管理',
+    mailSettings: '邮件设置',
     base: '基础管理',
     region: '行政区划',
     monitor: '系统监控',

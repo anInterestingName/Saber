@@ -1,6 +1,7 @@
 import type {
   CustomRechargePolicy,
   PaymentChannel,
+  PaymentCredentialField,
   PaymentMerchant,
   PaymentMethod,
   RechargeCheckout,
@@ -215,6 +216,14 @@ export type ChannelCategory = 'direct' | 'aggregator';
 export type TerminalDeliveryKind = 'QR' | 'REDIRECT' | 'QR_OR_REDIRECT' | 'NONE';
 export type ReconcileMode = 'BILL_AND_QUERY' | 'QUERY_ONLY';
 
+export const PAYMENT_CHANNELS: readonly PaymentChannel[] = [
+  'ALIPAY',
+  'WECHAT',
+  'ALLINPAY',
+  'EPAY',
+  'EPAY_V2',
+];
+
 export interface ChannelCapabilities {
   channel: PaymentChannel;
   category: ChannelCategory;
@@ -225,6 +234,8 @@ export interface ChannelCapabilities {
   desktopDelivery: TerminalDeliveryKind;
   mobileDelivery: TerminalDeliveryKind;
   refund: boolean;
+  refundQuery: boolean;
+  activeClose: boolean;
   reconcile: boolean;
   reconcileMode: ReconcileMode;
 }
@@ -237,7 +248,13 @@ export interface TerminalDeliverySummary {
 }
 
 /**
- * 返回指定支付渠道与商户实例的能力矩阵，严格对齐后端 channel.Supports / SupportsMerchant 契约。
+ * 判断支付通道是否属于易支付系列（V1 或 V2，均采用 PID + 自定义公网 HTTPS 网关）。
+ */
+export const isEpayChannel = (channel?: PaymentChannel | string | null): boolean =>
+  channel === 'EPAY' || channel === 'EPAY_V2';
+
+/**
+ * 返回指定支付渠道与商户实例的能力矩阵，严格对齐后端 channel.Supports / SupportsMerchant / SupportsRefundQuery 契约。
  */
 export const getChannelCapabilities = (
   channel: PaymentChannel,
@@ -256,6 +273,8 @@ export const getChannelCapabilities = (
         desktopDelivery: 'REDIRECT',
         mobileDelivery: mobile ? 'REDIRECT' : 'NONE',
         refund: true,
+        refundQuery: true,
+        activeClose: true,
         reconcile: true,
         reconcileMode: 'BILL_AND_QUERY',
       };
@@ -271,6 +290,8 @@ export const getChannelCapabilities = (
         desktopDelivery: 'QR',
         mobileDelivery: 'NONE',
         refund: true,
+        refundQuery: true,
+        activeClose: true,
         reconcile: true,
         reconcileMode: 'BILL_AND_QUERY',
       };
@@ -285,6 +306,8 @@ export const getChannelCapabilities = (
         desktopDelivery: 'QR',
         mobileDelivery: 'NONE',
         refund: true,
+        refundQuery: true,
+        activeClose: true,
         reconcile: false,
         reconcileMode: 'QUERY_ONLY',
       };
@@ -298,10 +321,57 @@ export const getChannelCapabilities = (
         mobileConfigurable: false,
         desktopDelivery: 'QR_OR_REDIRECT',
         mobileDelivery: 'REDIRECT',
-        refund: false,
+        refund: true,
+        refundQuery: false,
+        activeClose: false,
         reconcile: false,
         reconcileMode: 'QUERY_ONLY',
       };
+    case 'EPAY_V2':
+      return {
+        channel,
+        category: 'aggregator',
+        methods: ['ALIPAY', 'WECHAT'],
+        desktop: true,
+        mobile: true,
+        mobileConfigurable: false,
+        desktopDelivery: 'QR_OR_REDIRECT',
+        mobileDelivery: 'REDIRECT',
+        refund: true,
+        refundQuery: true,
+        activeClose: true,
+        reconcile: false,
+        reconcileMode: 'QUERY_ONLY',
+      };
+  }
+};
+
+/**
+ * 判断支付通道是否支持自动退款查询（EPAY V1 无退款查询，超时需人工核实结案）。
+ */
+export const supportsRefundQuery = (channel: PaymentChannel): boolean =>
+  getChannelCapabilities(channel).refundQuery;
+
+/**
+ * 判断指定支付通道是否可承接目标支付方式（用于路由编排过滤，避免散落硬编码）。
+ */
+export const channelSupportsMethod = (channel: PaymentChannel, method: PaymentMethod): boolean =>
+  getChannelCapabilities(channel).methods.includes(method);
+
+/**
+ * 返回指定支付通道在凭据配置/轮换表单中需要填写的敏感字段清单。
+ */
+export const getChannelCredentialFields = (channel: PaymentChannel): PaymentCredentialField[] => {
+  switch (channel) {
+    case 'EPAY':
+      return ['merchant_key'];
+    case 'WECHAT':
+      return ['merchant_serial', 'platform_serial', 'api_v3_key', 'private_key', 'public_key'];
+    case 'ALLINPAY':
+      return ['org_id', 'private_key', 'public_key'];
+    case 'ALIPAY':
+    case 'EPAY_V2':
+      return ['private_key', 'public_key'];
   }
 };
 
@@ -378,6 +448,20 @@ export const getTerminalDeliveryInfo = (
             labelKey: 'commerce.payment.delivery.mobileRedirect',
             hintKey: 'commerce.payment.delivery.epayMobileHint',
           };
+    case 'EPAY_V2':
+      return terminal === 'DESKTOP'
+        ? {
+            supported: true,
+            kind: 'QR_OR_REDIRECT',
+            labelKey: 'commerce.payment.delivery.desktopQrOrRedirect',
+            hintKey: 'commerce.payment.delivery.epayV2DesktopHint',
+          }
+        : {
+            supported: true,
+            kind: 'REDIRECT',
+            labelKey: 'commerce.payment.delivery.mobileRedirect',
+            hintKey: 'commerce.payment.delivery.epayV2MobileHint',
+          };
   }
 };
 
@@ -415,6 +499,45 @@ export const buildMerchantNotifyUrl = (
   return `${origin}/blade-commerce/payment/notify/${channel}/${id}`;
 };
 
+export type RefundStateTagType = 'success' | 'warning' | 'primary' | 'info' | 'danger';
+
+/**
+ * 运营端退款工单状态标签语义色映射（MANUAL_CONFIRM 与待审核/待核实统一标为 warning）。
+ */
+export const refundStateTagType = (state: RechargeRefundState): RefundStateTagType => {
+  if (state === 'SUCCEEDED') return 'success';
+  if (state === 'PENDING_REVIEW' || state === 'NEEDS_REVIEW' || state === 'MANUAL_CONFIRM') {
+    return 'warning';
+  }
+  if (state === 'PENDING' || state === 'UNKNOWN' || state === 'RESTORE_PENDING') return 'primary';
+  if (state === 'CANCELLED') return 'info';
+  return 'danger';
+};
+
+/**
+ * 运营端退款工单状态文案键（MANUAL_CONFIRM 对应「待人工核实」）。
+ */
+export const refundStateLabelKey = (state: RechargeRefundState): string =>
+  `commerce.recharge.status.refund-${state}`;
+
+/**
+ * 将买家侧不可见的通道异常或人工核实退款态统一脱敏映射为处理中态（PENDING）。
+ */
+export const sanitizeBuyerRefundState = (
+  state?: RechargeRefundState
+): RechargeRefundState | undefined => {
+  if (!state) return undefined;
+  if (
+    state === 'MANUAL_CONFIRM' ||
+    state === 'NEEDS_REVIEW' ||
+    state === 'UNKNOWN' ||
+    state === 'RESTORE_PENDING'
+  ) {
+    return 'PENDING';
+  }
+  return state;
+};
+
 export const rechargeStatus = (order: RechargeOrder) => {
   if (order.refund_state && order.refund_state !== 'FAILED') return `refund-${order.refund_state}`;
   if (order.credit_state === 'REFUND_HELD') return 'refund-PENDING';
@@ -424,6 +547,14 @@ export const rechargeStatus = (order: RechargeOrder) => {
   if (order.payment_state === 'PAID') return 'creditPending';
   if (order.payment_state === 'PENDING') return 'paymentPending';
   return 'checking';
+};
+
+/**
+ * 面向买家端的脱敏充值/退款状态键：将 MANUAL_CONFIRM 等内部态收敛为通用退款处理中态，绝不泄露渠道异常细节。
+ */
+export const buyerRechargeStatus = (order: RechargeOrder): string => {
+  const sanitized = sanitizeBuyerRefundState(order.refund_state ?? order.user_refund_ticket?.state);
+  return rechargeStatus({ ...order, refund_state: sanitized });
 };
 
 export const formatRechargeMoney = (fen: string) => {
@@ -497,8 +628,12 @@ const resolveBuyerRefundProgressState = (
   order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
 ): RechargeRefundState | undefined => {
   if (!order) return undefined;
-  if (order.user_refund_ticket?.state) return order.user_refund_ticket.state;
-  if (order.refund_state && order.refund_state !== 'FAILED') return order.refund_state;
+  if (order.user_refund_ticket?.state) {
+    return sanitizeBuyerRefundState(order.user_refund_ticket.state);
+  }
+  if (order.refund_state && order.refund_state !== 'FAILED') {
+    return sanitizeBuyerRefundState(order.refund_state);
+  }
   if (order.credit_state === 'REFUND_HELD') return 'PENDING';
   if (order.credit_state === 'CANCELLED') return 'SUCCEEDED';
   if (order.refund_state === 'FAILED') return 'FAILED';

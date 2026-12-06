@@ -55,6 +55,13 @@
   </search-panel>
 
   <list-panel title="">
+    <status-tabs
+      v-if="!personal"
+      :model-value="statusTabValue"
+      :items="orderStatusTabItems"
+      class="orders-list-status-tabs"
+      @update:model-value="handleStatusTabChange"
+    />
     <div v-if="personal" class="personal-orders-shell">
       <section class="personal-orders-filters" :aria-label="t('commerce.orders.filterAria')">
         <div class="time-presets" role="group" :aria-label="t('commerce.orders.timeRangeAria')">
@@ -155,7 +162,7 @@
               >
                 {{ deliveryTypeMeta(row.delivery_type).label }}
               </el-tag>
-              <commerce-status-tag
+              <status-tag
                 :type="row.refundable ? 'success' : 'warning'"
                 :label="
                   t(
@@ -245,7 +252,7 @@
 
       <el-table-column :label="t('commerce.orders.fulfillmentStatus')" min-width="140">
         <template #default="{ row }">
-          <commerce-status-tag
+          <status-tag
             :type="orderFulfillmentMeta(row, personal).tagType"
             :label="orderFulfillmentMeta(row, personal).label"
           />
@@ -289,49 +296,19 @@
 
         <el-table-column
           :label="t('common.actions')"
-          :width="personal ? 168 : 96"
+          :width="personal ? 180 : 96"
           fixed="right"
           align="center"
         >
           <template #default="{ row }">
-            <div class="order-row-actions">
-              <el-button
-                v-if="isPersonalCardDelivered(row)"
-                link
-                type="primary"
-                @click.stop="openCardUse(row.id)"
-              >
-                {{
-                  cardUsageProgressMeta(row.quantity, row.card_used_count).allUsed
-                    ? t('commerce.orders.viewCardAction')
-                    : t('commerce.orders.useCardAction')
-                }}
-              </el-button>
-              <el-button
-                v-else-if="
-                  personal &&
-                  canViewSubscriptions &&
-                  row.delivery_type === 'SERVICE' &&
-                  row.fulfillment_status === 'DELIVERED'
-                "
-                link
-                type="primary"
-                @click.stop="goToSubscriptions"
-              >
-                {{ t('commerce.orders.goToVpnSubscriptionsShort') }}
-              </el-button>
-              <el-button
-                v-else-if="isPersonalFileDelivered(row)"
-                link
-                type="primary"
-                :loading="Boolean(downloadingOrderMap[row.id])"
-                @click.stop="downloadOrderFile(row.id)"
-              >
-                {{ t('commerce.orders.downloadFile') }}
-              </el-button>
-              <el-button link type="primary" @click.stop="open(row.id)">
-                {{ t('commerce.orders.detailAction') }}
-              </el-button>
+            <div @click.stop>
+              <row-actions
+                :show-edit="false"
+                :show-delete="false"
+                :max-inline="2"
+                :actions="orderRowActions(row as Order)"
+                @action="key => handleOrderRowAction(key, row as Order)"
+              />
             </div>
           </template>
         </el-table-column>
@@ -372,7 +349,7 @@
                 @click.stop="copyOrderNo(row.order_no)"
               />
             </div>
-            <commerce-status-tag
+            <status-tag
               :type="orderFulfillmentMeta(row, true).tagType"
               :label="orderFulfillmentMeta(row, true).label"
             />
@@ -391,7 +368,7 @@
               >
                 {{ deliveryTypeMeta(row.delivery_type).label }}
               </el-tag>
-              <commerce-status-tag
+              <status-tag
                 :type="row.refundable ? 'success' : 'warning'"
                 :label="
                   t(
@@ -520,14 +497,16 @@ import {
 import DisplayLabel from '@/components/display-label/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
+import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
+import { copyText } from '@/utils/clipboard';
 import type { TranslationItem } from '@/utils/displayLabels';
 import { useCommerceAction } from '../adminSupport';
-import { copyCommerceText } from '../clipboard';
 import {
   deliveryTypeMeta,
   formatDateTime,
@@ -535,10 +514,11 @@ import {
   orderFulfillmentMeta,
   formatEpoch,
   settlementRefundMeta,
+  toOrderStatusTabs,
 } from '../selfServicePresentation';
+import StatusTabs from '@/components/status-tabs/main.vue';
 import { cardUsageProgressMeta } from '../cardUsagePresentation';
 import CardUseDialog from './card-use-dialog.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
 import OrderDetailDrawer from './order-detail-drawer.vue';
 
 const props = withDefaults(
@@ -726,6 +706,14 @@ const selectStatus = (status: string) => {
   return searchOrders();
 };
 
+const statusTabValue = computed(() => filters.value.fulfillment_status || 'ALL');
+const orderStatusTabItems = computed(() => toOrderStatusTabs(statusCounts.value));
+const handleStatusTabChange = (tab: string) => {
+  const next = tab === 'ALL' ? '' : tab;
+  if (next === filters.value.fulfillment_status) return;
+  void selectStatus(next);
+};
+
 const selectTimePreset = (preset: TimePreset) => {
   timePreset.value = preset;
   if (preset !== 'custom') {
@@ -830,37 +818,103 @@ const clearDrawer = () => {
   tableRef.value?.setCurrentRow(undefined);
 };
 
+const orderRowActions = (row: Order): RowActionItem[] => {
+  const actions: RowActionItem[] = [];
+  if (isPersonalCardDelivered(row)) {
+    actions.push({
+      key: 'use-card',
+      label: cardUsageProgressMeta(row.quantity, row.card_used_count).allUsed
+        ? t('commerce.orders.viewCardAction')
+        : t('commerce.orders.useCardAction'),
+    });
+  } else if (
+    props.personal &&
+    canViewSubscriptions.value &&
+    row.delivery_type === 'SERVICE' &&
+    row.fulfillment_status === 'DELIVERED'
+  ) {
+    actions.push({
+      key: 'subscriptions',
+      label: t('commerce.orders.goToVpnSubscriptionsShort'),
+    });
+  } else if (isPersonalFileDelivered(row)) {
+    actions.push({
+      key: 'download',
+      label: t('commerce.orders.downloadFile'),
+      loading: Boolean(downloadingOrderMap.value[row.id]),
+    });
+  }
+  actions.push({
+    key: 'detail',
+    label: t('commerce.orders.detailAction'),
+  });
+  return actions;
+};
+
+const handleOrderRowAction = (key: string, row: Order) => {
+  if (key === 'use-card') openCardUse(row.id);
+  else if (key === 'subscriptions') goToSubscriptions();
+  else if (key === 'download') void downloadOrderFile(row.id);
+  else if (key === 'detail') open(row.id);
+};
+
 const open = (id: string) => {
   selectedId.value = id;
   visible.value = true;
   tableRef.value?.setCurrentRow(data.value.find(item => item.id === id));
 };
 
+const clearRouteOrderId = () => {
+  const rawOrderId = Array.isArray(route.query.orderId)
+    ? route.query.orderId[0]
+    : route.query.orderId;
+  if (!rawOrderId) return;
+  const nextQuery = { ...route.query };
+  delete nextQuery.orderId;
+  void router.replace({ query: nextQuery });
+};
+
 watch(visible, isOpen => {
   if (!isOpen) {
     selectedId.value = '';
     tableRef.value?.setCurrentRow(undefined);
+    if (props.personal) {
+      clearRouteOrderId();
+    }
   }
 });
+
+watch(
+  () => route.query.orderId,
+  rawOrderId => {
+    if (!props.personal) return;
+    const queryOrderId = (Array.isArray(rawOrderId) ? rawOrderId[0] : rawOrderId)?.trim() || '';
+    if (queryOrderId && queryOrderId !== selectedId.value) {
+      open(queryOrderId);
+    }
+  }
+);
 
 const handleRowClick = (row: Order) => {
   if (row?.id) open(row.id);
 };
 
 const copyOrderNo = async (orderNo: string) => {
-  await copyCommerceText(
-    orderNo,
-    t('commerce.orders.orderNoCopied'),
-    t('commerce.orders.clipboardUnavailable')
-  );
+  const copied = await copyText(orderNo);
+  if (copied) {
+    ElMessage.success(t('commerce.orders.orderNoCopied'));
+  } else {
+    ElMessage.error(t('commerce.orders.clipboardUnavailable'));
+  }
 };
 
 const copyBuyerId = async (buyerId: string) => {
-  await copyCommerceText(
-    buyerId,
-    t('commerce.orders.buyerIdCopied'),
-    t('commerce.orders.clipboardUnavailable')
-  );
+  const copied = await copyText(buyerId);
+  if (copied) {
+    ElMessage.success(t('commerce.orders.buyerIdCopied'));
+  } else {
+    ElMessage.error(t('commerce.orders.clipboardUnavailable'));
+  }
 };
 
 const filterByBuyer = (row: Order) => {
@@ -922,6 +976,10 @@ defineExpose({
 </script>
 
 <style scoped>
+.orders-list-status-tabs {
+  margin-bottom: var(--saber-space-3);
+}
+
 .orders-date-range {
   width: 100%;
 }
@@ -1076,17 +1134,6 @@ defineExpose({
 .points-amount__unit {
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-xs);
-}
-
-.order-row-actions {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: var(--saber-space-2);
-}
-
-.order-row-actions .el-button + .el-button {
-  margin-left: 0;
 }
 
 .personal-order-cards {

@@ -66,6 +66,10 @@ export default {
         CHANNEL_REFUND: 'Channel reported a refund. Reconciliation is pending.',
         CHANNEL_UNCONFIRMED: 'Channel result unconfirmed',
         CHANNEL_DECLINED: 'Channel confirmed refund failure',
+        CHANNEL_SUBMITTED: 'Refund submitted to channel, awaiting confirmation',
+        EPAY_MANUAL_CONFIRM_REQUIRED:
+          'EasyPay V1 refund outcome unconfirmed; manual resolution required',
+        MANUAL_CONFIRMED_FAILED: 'Operator confirmed refund did not succeed',
         RETRY: 'Awaiting system retry',
       },
       discrepancies: 'Payment discrepancies',
@@ -95,6 +99,7 @@ export default {
         'refund-NEEDS_REVIEW': 'Refund needs review',
         'refund-PENDING': 'Refund in progress',
         'refund-UNKNOWN': 'Verifying refund',
+        'refund-MANUAL_CONFIRM': 'Pending manual confirmation',
         'refund-SUCCEEDED': 'Refunded',
         'refund-RESTORE_PENDING': 'Refund failed, restoring points',
         'refund-FAILED': 'Refund failed',
@@ -275,6 +280,55 @@ export default {
           'You have read-only access. Approving or rejecting requires the Refund permission.',
         decisionReadOnlyHint:
           'This ticket is currently "{status}" and can only be viewed in read-only mode.',
+        manualConfirmBadge: 'Manual Confirm {count}',
+        manualConfirmBanner:
+          '{count} refund ticket(s) require manual confirmation. Verify actual settlement in the payment provider console before resolving.',
+        manualConfirmQuickFilter: 'View Manual Confirmations',
+        manualResolveAction: 'Resolve',
+        sectionManualResolution: '4. Manual Verification & Resolution',
+        sectionManualAudit: 'Manual Resolution Record',
+        manualConfirmAlertTitle: 'Manual verification required before closing this refund',
+        manualConfirmAlertDesc:
+          'The channel did not return a definitive refund result. Automatic retries are paused to prevent duplicate payouts and points remain held. Log in to the EasyPay merchant console to verify actual settlement for merchant {merchantId}, order {merchantOrderNo} (channel trade no.: {channelTradeNo}) before resolving.',
+        manualConfirmAlertHint:
+          'Automatic retries are paused and points remain held. Verify the actual refund status in the payment provider console before submitting manual resolution.',
+        manualConfirmReadOnlyHint:
+          'You have read-only access. Resolving manual confirmation tickets requires the Refund permission.',
+        manualOutcomeLabel: 'Verification Outcome',
+        manualOutcomeRequired: 'Please select a verification outcome',
+        manualOutcomeSucceeded: 'Confirmed Refund Succeeded',
+        manualOutcomeSucceededHint:
+          'Verified in the provider console that funds were refunded. Marks the ticket Succeeded and finalizes held points or cancelled credit.',
+        manualOutcomeFailed: 'Confirmed Refund Failed (Not Paid Out)',
+        manualOutcomeFailedHint:
+          'Verified in the provider console that no refund was paid out. Marks the ticket Failed and restores held points or resumes pending credit.',
+        manualChannelRefundNoLabel: 'Channel Refund Reference (Optional)',
+        manualChannelRefundNoPlaceholder:
+          'Optional refund reference from the provider console (max 128 chars)',
+        manualChannelRefundNoInvalid:
+          'Channel refund reference must be at most 128 characters without control characters',
+        manualNoteLabel: 'Verification Note (Required)',
+        manualNotePlaceholder:
+          'Record verification source, timestamp, and settlement evidence (1–500 chars)',
+        manualNoteRequired: 'Verification note is required (1–500 chars)',
+        manualSubmitButton: 'Submit Manual Resolution',
+        manualConfirmDialogTitle: 'Confirm Manual Refund Resolution',
+        manualConfirmDialogWarning:
+          'Verify the actual fund flow in the EasyPay merchant console first! Manual resolution immediately finalizes this ticket and settles or restores points, and cannot be undone.',
+        manualConfirmDialogSucceededSummary:
+          'Resolve refund {refundNo} ({amount}) as Refunded? Held points or paused credit will be permanently settled.',
+        manualConfirmDialogFailedSummary:
+          'Resolve refund {refundNo} ({amount}) as Failed? Held points will be released or pending credit will resume.',
+        manualConfirmDialogSubmit: 'Confirm & Resolve',
+        manualResolveSucceededSuccess:
+          'Refund confirmed as succeeded and resolved; pending alerts cleared',
+        manualResolveFailedSuccess:
+          'Refund confirmed as failed and resolved; points hold or credit state restored',
+        manualResolveConflictRefreshed:
+          'This ticket has already been handled by another operator. Refreshed to the latest state.',
+        manualResolvedByLabel: 'Manually Resolved By',
+        manualResolvedAtLabel: 'Manually Resolved At',
+        manualResolutionNoteLabel: 'Manual Verification Note',
       },
     },
     payment: {
@@ -331,6 +385,7 @@ export default {
         WECHAT: 'WeChat Pay',
         ALLINPAY: 'Allinpay Cashier',
         EPAY: 'EasyPay (V1)',
+        EPAY_V2: 'EasyPay (V2)',
       },
       merchantRef: 'Channel merchant ID',
       appRef: 'Channel application ID',
@@ -414,6 +469,11 @@ export default {
         h5Optional: 'Mobile (Optional)',
         refund: 'Refunds',
         refundUnsupported: 'No Online Refund',
+        refundManualVerify: 'Refunds (Manual Confirm on Timeout)',
+        refundAutoQuery: 'Auto Refund & Query',
+        activeClose: 'Order Close',
+        epayV1Summary: 'Supports checkout & refunds; no refund query (manual confirm on timeout)',
+        epayV2Summary: 'Supports checkout, close, idempotent refunds & refund query',
         refundAdminAndUser: 'Admin & Buyer Refunds',
         refundAdminOnly: 'Admin Refund Only',
         refundDisabled: 'Refunds Disabled',
@@ -443,6 +503,9 @@ export default {
           'Allinpay aggregator adapter currently supports desktop QR only',
         epayDesktopHint: 'EasyPay V1 prefers QR code on desktop with web redirect fallback',
         epayMobileHint: 'EasyPay V1 redirects mobile buyers to the channel cashier page',
+        epayV2DesktopHint:
+          'EasyPay V2 (RSA2) prefers QR code on desktop with web redirect fallback',
+        epayV2MobileHint: 'EasyPay V2 (RSA2) redirects mobile buyers to the channel cashier page',
       },
       providerHub: {
         configuredTitle: 'Configured Providers',
@@ -477,7 +540,10 @@ export default {
             'Official WeChat Pay API v3 Native QR integration with public-key verification, refunds, and bill reconciliation.',
           ALLINPAY:
             'Allinpay aggregator supporting both Alipay and WeChat desktop QR payments and refunds with one RSA credential set.',
-          EPAY: 'EasyPay V1 protocol (PID + shared key) supporting Alipay and WeChat on both desktop and mobile.',
+          EPAY:
+            'EasyPay V1 protocol (PID + shared key) supporting Alipay & WeChat desktop/mobile checkout and refunds (no refund query; manual confirmation on timeout).',
+          EPAY_V2:
+            'EasyPay V2 standard protocol (PID + RSA2 key pair) supporting Alipay & WeChat desktop/mobile checkout, close, idempotent refunds, and refund query.',
         },
       },
       merchantDrawer: {
@@ -521,6 +587,15 @@ export default {
           'Requires Allow Refunds. Lets eligible buyers submit refund requests for operator review.',
         epayRefundHint:
           'EasyPay (V1) does not support automated online refunds; refund switches remain disabled.',
+        epayV1RefundWarningTitle: 'EasyPay (V1) Refund Notice',
+        epayV1RefundWarning:
+          'Before enabling, confirm the Order Refund API is enabled in your EasyPay console. EasyPay V1 lacks a refund query API; timeouts or unknown outcomes are never retried automatically and move to Manual Confirmation for operator verification.',
+        epayV2PrivateKeyLabel: 'Merchant RSA Private Key (PEM)',
+        epayV2PublicKeyLabel: 'Platform RSA Public Key (PEM)',
+        epayV2CredentialsHint:
+          'EasyPay V2 uses SHA256WithRSA (sign_type=RSA) signing and a ±300s timestamp window. Provide your ≥2048-bit merchant RSA private key and the EasyPay platform RSA public key.',
+        epayV2RefundHint:
+          'EasyPay V2 supports idempotent original-method refunds and automated refund queries. Refund switches default to off; run diagnostics before enabling.',
       },
       diagnostic: {
         title: 'Read-Only Connectivity Diagnostics',
@@ -559,6 +634,7 @@ export default {
         saveRouting: 'Save Routing',
         routingSaved: 'Payment routing saved',
         sortSaved: 'Display order updated',
+        epayMethodsHint: 'Supports Alipay & WeChat Pay per routing policy',
       },
       customPolicy: {
         title: 'Custom Amount Recharge Policy',
@@ -1378,6 +1454,8 @@ export default {
         pendingBadge: 'Pending',
         enabledBadge: '{enabled}/{total} On',
         versionBadge: 'v{version}',
+        stockExactBadge: 'Exact · ≤{threshold}',
+        stockLevelBadge: 'Level · ≤{threshold}',
         providerCountBadge: '{count} providers',
         routingCountBadge: '{bound}/{total}',
         pricingCustomBadge: 'Custom+{count}',
@@ -1394,6 +1472,10 @@ export default {
         generalPolicy: {
           label: 'Default Exchange Notice',
           shortDesc: 'Manage default redemption notice lines and buyer preview',
+        },
+        generalStock: {
+          label: 'Stock Display',
+          shortDesc: 'Configure buyer card stock display mode and low-stock threshold',
         },
         paymentProviders: {
           label: 'Providers & Channels',
@@ -1421,6 +1503,10 @@ export default {
         policyCustomized: 'Custom · v{version}',
         policyFallback: 'Fallback · v{version}',
         policyLoading: 'Loading…',
+        stockLabel: 'Buyer Stock Display',
+        stockExactValue: 'Exact · ≤{threshold}',
+        stockLevelValue: 'Status · ≤{threshold}',
+        stockLoading: 'Loading…',
         checkoutLabel: 'Checkout Status',
         checkoutOpen: 'Open',
         checkoutPaused: 'Paused',
@@ -1553,6 +1639,72 @@ export default {
           noticeHeading: 'Exchange Notice',
           agreeHint: 'Confirming agrees to the notice above',
           confirmButton: 'Confirm Redemption',
+        },
+      },
+      stockDisplay: {
+        title: 'Buyer Stock Display Policy',
+        desc: 'Control how card stock is presented across the buyer shop, redemption modal, and admin preview, including API masking.',
+        readOnlyHint:
+          'Your account has read-only access and cannot modify buyer stock display settings.',
+        lockVersionBadge: 'lock_version {version}',
+        syncedBadge: 'Synced',
+        unsavedBadge: 'Unsaved Changes',
+        conflictAlert:
+          'Stock display settings were updated by someone else. Load the latest version first.',
+        reloadLatestBtn: 'Load Latest',
+        loadFailed: 'Failed to load stock display settings. Please retry.',
+        modeLabel: 'Display Mode',
+        modeAriaLabel: 'Select buyer stock display mode',
+        modeOptions: {
+          exact: {
+            title: 'Exact Count',
+            badge: 'Default',
+            desc: 'Show actual available counts to buyers (e.g. "24 left", "Only 3 left"), with quantity capped at available stock.',
+          },
+          level: {
+            title: 'Status Level',
+            badge: 'Masked',
+            desc: 'Show only "In stock / Low stock / Sold out" to buyers. Exact stock is stripped from buyer APIs and in-stock quantity allows up to 100.',
+          },
+        },
+        thresholdLabel: 'Low-Stock Threshold',
+        thresholdUnit: 'units',
+        thresholdHint:
+          'Integer between {min} and {max} (default {default}). Card stock at or below this threshold displays the yellow low-stock badge.',
+        thresholdInvalid: 'Enter an integer threshold between {min} and {max}',
+        tierRulesTitle: 'Active 3-Tier Stock Ranges',
+        tierOutOfStockRange: '0 units',
+        tierLowRange: '1–{threshold} units',
+        tierLowRangeSingle: '1 unit',
+        tierSufficientRange: '> {threshold} units',
+        tierExactLowSample: 'Only N left',
+        tierExactSufficientSample: 'N left',
+        scopeTag: 'Scope',
+        scopeHint:
+          'Applies only to buyer-facing Card Code (CARD) products. Admin exact stock counts, catalog health alerts (threshold 5), File Download (FILE), and Auto-Provisioning (SERVICE) products are unaffected.',
+        restoreDefaultBtn: 'Restore Defaults',
+        resetBtn: 'Discard Changes',
+        saveBtn: 'Save & Apply',
+        restoredDefaultToast: 'Loaded default settings (Exact / threshold 5); save to apply',
+        revertedToast: 'Unsaved stock display changes reverted',
+        savedWithVersionToast: 'Buyer stock display policy saved (lock_version {version})',
+        saveFailed: 'Failed to save stock display policy. Please retry.',
+        preview: {
+          title: 'Live 3-Tier Buyer Preview',
+          modeExactTag: 'Exact Count',
+          modeLevelTag: 'Status Level',
+          subtitle: 'Updates live with your draft mode and threshold (current: {threshold})',
+          cardSlotLabel: 'Shelf Card Tag',
+          modalSlotLabel: 'Redemption Modal Tag',
+          actualStockNote: 'Simulated stock: {count}',
+          sampleSufficientName: 'Pro Monthly Pass (Sufficient)',
+          sampleLowName: 'Boost Code Pack (Low Stock)',
+          sampleOutOfStockName: 'Limited Gift Card (Sold Out)',
+          samplePrice: '200 pts',
+          levelPrivacyNote:
+            'In Status Level mode, exact stock is omitted from buyer APIs and the modal quantity stepper allows up to 100.',
+          exactLimitNote:
+            'In Exact Count mode, the modal quantity stepper is capped at the lesser of actual stock and 100.',
         },
       },
       policyTitle: 'Platform Default Exchange Notice',
@@ -1834,6 +1986,8 @@ export default {
       stockRemaining: '{count} left',
       stockLow: 'Only {count} left',
       stockZero: 'Sold out',
+      stockLevelSufficient: 'In stock',
+      stockLevelLow: 'Low stock',
       fileImmediateDownload: 'Instant download',
       fileSingleLimit: 'Unlock download immediately · Limit 1 per order',
       fileLimitRuleLabel: 'Limit',
@@ -2117,7 +2271,7 @@ export default {
           'Enabled by default. When off, custom amount tier bonuses are excluded when using this promo.',
         allowEpayLabel: 'Allow EasyPay Channel',
         allowEpayHint:
-          'EasyPay V1 lacks active close; unpaid reservations release after 30 minutes. Disable for high-value offers if needed.',
+          'Applies to both EasyPay (V1) and EasyPay (V2). When active close is unavailable, unpaid reservations release after 30 minutes; disable for high-value offers if needed.',
         previewLabel: 'Offer Preview',
         epayDisabledTag: 'No EasyPay',
         tierBonusNoStackTag: 'No tier stack',

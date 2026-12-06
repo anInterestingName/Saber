@@ -6,6 +6,11 @@
     :description="t('authority.role.description')"
     :show-breadcrumb="false"
   >
+    <template v-if="canList && canAdd" #actions>
+      <el-button type="primary" :icon="Plus" :disabled="deleting" @click="openAdd">
+        {{ t('common.add') }}
+      </el-button>
+    </template>
     <el-result
       v-if="!canList"
       icon="warning"
@@ -39,23 +44,21 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('authority.role.listTitle')">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :failed="listFailed"
+        :loading="loading"
+        @clear-selection="clearTableSelection"
+        @retry="refreshAll"
+      >
         <template #actions>
-          <el-button
-            v-if="canAdd"
-            type="primary"
-            :icon="Plus"
-            :disabled="deleting"
-            @click="openAdd"
-          >
-            {{ t('common.add') }}
-          </el-button>
           <el-button
             v-if="canDelete"
             type="danger"
             plain
             :icon="Delete"
             :loading="deleting"
+            :disabled="deleting || selectedRows.length === 0"
             @click="handleBatchDelete"
           >
             {{ t('common.delete') }}
@@ -63,7 +66,7 @@
           <el-button
             v-if="canGrant"
             :icon="Key"
-            :disabled="deleting"
+            :disabled="deleting || selectedRows.length !== 1"
             @click="openGrantFromSelection"
           >
             {{ t('authority.role.permissionSetting') }}
@@ -101,7 +104,15 @@
             :label="t('authority.role.roleAlias')"
             min-width="160"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <copy-chip
+                :value="(row as RoleEntity).roleAlias"
+                :label="t('authority.role.roleAlias')"
+                plain
+              />
+            </template>
+          </el-table-column>
           <el-table-column
             :label="t('authority.role.parentRole')"
             min-width="160"
@@ -118,19 +129,23 @@
             min-width="140"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{ (row as RoleEntity).tenantId || '-' }}</template>
+            <template #default="{ row }">
+              <span class="saber-mono">{{ (row as RoleEntity).tenantId || '—' }}</span>
+            </template>
           </el-table-column>
           <el-table-column :label="t('authority.role.dataScope')" min-width="160">
             <template #default="{ row }">
-              <el-tag
-                size="small"
-                :type="getDataScopeTypeOption((row as RoleEntity).dataScopeType).tagType"
-              >
-                {{ getDataScopeLabel(row as RoleEntity) }}
-              </el-tag>
+              <status-tag
+                :tone="getDataScopeTone((row as RoleEntity).dataScopeType)"
+                :label="getDataScopeLabel(row as RoleEntity)"
+              />
             </template>
           </el-table-column>
-          <el-table-column prop="sort" :label="t('authority.role.sort')" min-width="110" />
+          <el-table-column prop="sort" :label="t('authority.role.sort')" min-width="110">
+            <template #default="{ row }">
+              <span class="saber-mono">{{ (row as RoleEntity).sort ?? '—' }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             v-if="canView || canEdit || canDelete || canGrant"
             :label="t('common.actions')"
@@ -184,9 +199,19 @@
         @cancel="handleDialogCancel"
         @retry="retryFormLoad"
       >
-        <detail-section v-if="mode === 'view'" :title="t('authority.role.basicInfo')" :columns="1">
+        <detail-section
+          v-if="mode === 'view'"
+          :title="t('authority.role.basicInfo')"
+          variant="bordered"
+          :columns="1"
+        >
           <field-value :label="t('authority.role.roleName')" :value="form.roleName" />
-          <field-value :label="t('authority.role.roleAlias')" :value="form.roleAlias" copyable />
+          <field-value
+            :label="t('authority.role.roleAlias')"
+            :value="form.roleAlias"
+            mono
+            copyable
+          />
           <field-value
             :label="t('authority.role.parentRole')"
             :value="getParentRoleName(form.parentId)"
@@ -194,13 +219,19 @@
           <field-value
             v-if="website.tenantMode"
             :label="t('authority.role.tenant')"
-            :value="form.tenantId || '-'"
+            :value="form.tenantId"
+            mono
           />
           <field-value
             :label="t('authority.role.dataScope')"
             :value="getDataScopeLabel(form)"
-          />
-          <field-value :label="t('authority.role.sort')" :value="form.sort" />
+          >
+            <status-tag
+              :tone="getDataScopeTone(form.dataScopeType)"
+              :label="getDataScopeLabel(form)"
+            />
+          </field-value>
+          <field-value :label="t('authority.role.sort')" :value="form.sort" mono />
         </detail-section>
         <el-form
           v-else
@@ -251,12 +282,19 @@
         :subtitle="t('authority.role.grantSubtitle')"
         size="md"
         :submitting="grantSubmitting"
+        :dirty="grantDirty"
         destroy-on-close
         @cancel="closeGrant"
       >
         <div class="role-grant-dialog">
           <el-tabs v-model="activeGrantTab" @tab-change="handleGrantTabChange">
-            <el-tab-pane :label="t('authority.role.menuTab')" name="menu">
+            <el-tab-pane name="menu">
+              <template #label>
+                <span class="role-grant-tab__label">
+                  <span>{{ t('authority.role.menuTab') }}</span>
+                  <span v-if="menuDirty" class="role-grant-tab__dot" aria-hidden="true" />
+                </span>
+              </template>
               <div v-loading="menuGrantLoading" class="role-grant-pane">
                 <el-result
                   v-if="menuGrantFailed"
@@ -286,7 +324,13 @@
               </div>
             </el-tab-pane>
 
-            <el-tab-pane :label="t('authority.role.dataScopeTab')" name="dataScope">
+            <el-tab-pane name="dataScope">
+              <template #label>
+                <span class="role-grant-tab__label">
+                  <span>{{ t('authority.role.dataScopeTab') }}</span>
+                  <span v-if="dataScopeDirty" class="role-grant-tab__dot" aria-hidden="true" />
+                </span>
+              </template>
               <div v-loading="dataScopeLoading" class="role-grant-pane">
                 <el-alert
                   v-if="!isAdmin"
@@ -355,8 +399,8 @@
             </el-tab-pane>
           </el-tabs>
         </div>
-        <template #footer="{ cancel }">
-          <el-button :disabled="grantSubmitting" @click="cancel">{{ t('common.cancel') }}</el-button>
+        <template #footer="{ close }">
+          <el-button :disabled="grantSubmitting" @click="close">{{ t('common.cancel') }}</el-button>
           <el-button
             type="primary"
             :loading="grantSubmitting"
@@ -394,9 +438,12 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
 import { useUserStore } from '@/store/user';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
@@ -425,7 +472,7 @@ import {
 } from '@/api/system/role';
 import website from '@/config/website';
 import type { CrudMode } from '@/types/crud';
-import type { PaginationChange } from '@/types/list';
+import type { StatusTone } from '@/types/primitives';
 import type { TreeKey, TreeNode } from '@/types/tree';
 
 type RoleEntity = RoleRecord;
@@ -473,7 +520,6 @@ const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
 const deleting = ref(false);
-const dirty = ref(false);
 const initialFormSnapshot = ref('');
 const detailRow = ref<RoleEntity>();
 const formRef = ref<InstanceType<typeof ElForm>>();
@@ -490,11 +536,17 @@ const formRules = computed<FormRules>(() => ({
   sort: [{ required: true, message: t('authority.role.sortPlaceholder'), trigger: 'change' }],
 }));
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  RoleEntity,
-  RoleQuery,
-  RoleListResponse
->({
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange: onListPageChange,
+} = usePagedList<RoleEntity, RoleQuery, RoleListResponse>({
   fetcher: (current, size, query) => getList(current, size, query),
   resolveResponse: response => ({
     records: response.data.data.records,
@@ -504,7 +556,7 @@ const { data, page, loading, load, search, reset, refresh } = usePagedList<
 });
 
 const { selectedRows, ids, handleSelectionChange, clearSelection } =
-  useTableSelection<RoleEntity>();
+  useTableSelection<RoleEntity>(undefined, tableRef);
 
 const detail = useRemoteDetail<RoleRecord, string>(async id => {
   const response = await getDetail(id);
@@ -537,6 +589,11 @@ const roleNameMap = computed(() => {
 const getParentRoleName = (parentId?: string) => {
   if (!parentId || parentId === '0') return t('authority.role.topRole');
   return roleNameMap.value.get(parentId) ?? parentId;
+};
+
+const getDataScopeTone = (type?: number): StatusTone => {
+  const tagType = getDataScopeTypeOption(type).tagType;
+  return tagType === 'info' ? 'neutral' : tagType;
 };
 
 const getDataScopeLabel = (role?: Partial<RoleRecord>) => {
@@ -580,7 +637,6 @@ const parentTreeProps = computed(() => ({
 
 const clearTableSelection = () => {
   clearSelection();
-  tableRef.value?.clearSelection();
 };
 watch(data, clearTableSelection, { flush: 'post' });
 
@@ -593,16 +649,10 @@ const serializeForm = (value: RoleForm) =>
     sort: Number(value.sort ?? 0),
   });
 
-watch(
-  form,
-  value => {
-    dirty.value =
-      dialogVisible.value &&
-      mode.value !== 'view' &&
-      serializeForm(value) !== initialFormSnapshot.value;
-  },
-  { deep: true }
-);
+const { dirty, markClean: markFormClean } = useFormDirty(form, {
+  enabled: () => dialogVisible.value && mode.value !== 'view',
+  serialize: serializeForm,
+});
 
 const loadAllRolesForLookup = async () => {
   if (!canList.value) return;
@@ -629,10 +679,9 @@ const handleReset = () => {
   void reset();
 };
 
-const handlePageChange = (nextPage: PaginationChange) => {
+const handlePageChange = (nextPage: Parameters<typeof onListPageChange>[0]) => {
   if (!canList.value) return;
-  page.value = { ...page.value, ...nextPage };
-  void load();
+  void onListPageChange(nextPage);
 };
 
 const normalizeFormFromRecord = (record: RoleRecord): RoleForm => ({
@@ -650,8 +699,8 @@ const resetDialogState = () => {
   detail.clear();
   parentState.clear();
   detailRow.value = undefined;
-  dirty.value = false;
   initialFormSnapshot.value = '';
+  markFormClean();
   formRef.value?.clearValidate();
 };
 
@@ -664,7 +713,7 @@ const loadFormContext = async (row?: RoleEntity) => {
   if (!entity || !dialogVisible.value) return;
   form.value = normalizeFormFromRecord(entity);
   initialFormSnapshot.value = serializeForm(form.value);
-  dirty.value = false;
+  markFormClean();
   await nextTick();
   formRef.value?.clearValidate();
 };
@@ -679,6 +728,7 @@ const openAdd = () => {
   mode.value = 'add';
   form.value = createInitialForm();
   initialFormSnapshot.value = serializeForm(form.value);
+  markFormClean();
   dialogVisible.value = true;
   nextTick(() => formRef.value?.clearValidate());
   void loadFormContext();
@@ -691,6 +741,7 @@ const openDetail = (row: RoleEntity, dialogMode: 'edit' | 'view') => {
   mode.value = dialogMode;
   form.value = createInitialForm();
   initialFormSnapshot.value = serializeForm(form.value);
+  markFormClean();
   dialogVisible.value = true;
   nextTick(() => formRef.value?.clearValidate());
   void loadFormContext(row);
@@ -702,7 +753,7 @@ const handleViewEdit = async () => {
   if (formFailed.value || !dialogVisible.value) return;
   mode.value = 'edit';
   initialFormSnapshot.value = serializeForm(form.value);
-  dirty.value = false;
+  markFormClean();
   nextTick(() => formRef.value?.clearValidate());
 };
 
@@ -742,9 +793,9 @@ const handleSubmit = async () => {
         return;
       }
     }
-    const submit = mode.value === 'add' ? add : update;
-    await submit({ ...form.value });
-    dirty.value = false;
+    const submitFn = mode.value === 'add' ? add : update;
+    await submitFn({ ...form.value });
+    markFormClean();
     dialogVisible.value = false;
     resetDialogState();
     clearTableSelection();
@@ -800,6 +851,7 @@ const menuLinked = ref(false);
 const menuGrantLoading = ref(false);
 const menuGrantFailed = ref(false);
 const menuGrantLoaded = ref(false);
+const initialMenuSnapshot = ref('');
 
 const dataScopeType = ref<number>(1);
 const dataScopeDeptKeys = ref<TreeKey[]>([]);
@@ -810,7 +862,29 @@ const deptTreeLoaded = ref(false);
 const dataScopeLoading = ref(false);
 const dataScopeFailed = ref(false);
 const dataScopeLoaded = ref(false);
+const initialDataScopeSnapshot = ref('');
 let grantRequestVersion = 0;
+
+const serializeMenuKeys = (keys: TreeKey[]) =>
+  JSON.stringify([...new Set(keys.map(String))].sort());
+
+const serializeDataScope = (type: number, keys: TreeKey[]) =>
+  JSON.stringify({
+    type,
+    deptIds: type === 2 ? splitDeptIds(keys).sort() : [],
+  });
+
+const menuDirty = computed(
+  () => menuGrantLoaded.value && serializeMenuKeys(menuKeys.value) !== initialMenuSnapshot.value
+);
+const dataScopeDirty = computed(
+  () =>
+    isAdmin.value &&
+    dataScopeLoaded.value &&
+    serializeDataScope(dataScopeType.value, dataScopeDeptKeys.value) !==
+      initialDataScopeSnapshot.value
+);
+const grantDirty = computed(() => menuDirty.value || dataScopeDirty.value);
 
 const grantDialogTitle = computed(() =>
   grantTargetRole.value
@@ -830,19 +904,27 @@ const collectTreeKeySet = (nodes: TreeNode[], target = new Set<string>()) => {
   return target;
 };
 
+const menuGrantReady = computed(
+  () => !menuGrantLoading.value && !menuGrantFailed.value && menuGrantLoaded.value
+);
+const dataScopeGrantReady = computed(
+  () =>
+    isAdmin.value &&
+    !dataScopeLoading.value &&
+    !deptTreeLoading.value &&
+    !dataScopeFailed.value &&
+    dataScopeLoaded.value &&
+    (dataScopeType.value !== 2 || deptTreeLoaded.value)
+);
+
 const grantConfirmDisabled = computed(() => {
   if (grantSubmitting.value) return true;
-  if (activeGrantTab.value === 'menu') {
-    return menuGrantLoading.value || menuGrantFailed.value || !menuGrantLoaded.value;
+  if (menuDirty.value && !menuGrantReady.value) return true;
+  if (dataScopeDirty.value && !dataScopeGrantReady.value) return true;
+  if (!menuDirty.value && !dataScopeDirty.value) {
+    return activeGrantTab.value === 'menu' ? !menuGrantReady.value : !dataScopeGrantReady.value;
   }
-  return (
-    !isAdmin.value ||
-    dataScopeLoading.value ||
-    deptTreeLoading.value ||
-    dataScopeFailed.value ||
-    !dataScopeLoaded.value ||
-    (dataScopeType.value === 2 && !deptTreeLoaded.value)
-  );
+  return false;
 });
 
 const clearGrant = () => {
@@ -855,6 +937,7 @@ const clearGrant = () => {
   menuGrantLoading.value = false;
   menuGrantFailed.value = false;
   menuGrantLoaded.value = false;
+  initialMenuSnapshot.value = '';
 
   dataScopeType.value = 1;
   dataScopeDeptKeys.value = [];
@@ -865,6 +948,7 @@ const clearGrant = () => {
   dataScopeLoading.value = false;
   dataScopeFailed.value = false;
   dataScopeLoaded.value = false;
+  initialDataScopeSnapshot.value = '';
 };
 
 const loadMenuGrant = async (roleId: string) => {
@@ -877,11 +961,13 @@ const loadMenuGrant = async (roleId: string) => {
     if (version !== grantRequestVersion || !grantVisible.value) return;
     menuTree.value = tree;
     menuKeys.value = keys;
+    initialMenuSnapshot.value = serializeMenuKeys(keys);
     menuGrantLoaded.value = true;
   } catch {
     if (version === grantRequestVersion) {
       menuTree.value = [];
       menuKeys.value = [];
+      initialMenuSnapshot.value = '';
       menuGrantFailed.value = true;
     }
   } finally {
@@ -924,8 +1010,10 @@ const loadDataScopeGrant = async (roleId: string) => {
     const freshRole = await getFreshRole(roleId);
     if (version !== grantRequestVersion || !grantVisible.value) return;
     if (!freshRole) throw new Error(t('authority.role.roleNotFoundSimple'));
+    const initialDeptIds = splitDeptIds(freshRole.dataScopeDeptIds);
     dataScopeType.value = freshRole.dataScopeType;
-    dataScopeDeptKeys.value = splitDeptIds(freshRole.dataScopeDeptIds);
+    dataScopeDeptKeys.value = initialDeptIds;
+    initialDataScopeSnapshot.value = serializeDataScope(freshRole.dataScopeType, initialDeptIds);
     dataScopeLoaded.value = true;
     if (freshRole.dataScopeType === 2 || activeGrantTab.value === 'dataScope') {
       await loadDeptTreeOptions(version);
@@ -935,6 +1023,7 @@ const loadDataScopeGrant = async (roleId: string) => {
       dataScopeFailed.value = true;
       dataScopeLoaded.value = false;
       dataScopeDeptKeys.value = [];
+      initialDataScopeSnapshot.value = '';
     }
   } finally {
     if (version === grantRequestVersion) {
@@ -998,47 +1087,55 @@ const submitGrant = async () => {
   const role = grantTargetRole.value;
   if (!role || grantConfirmDisabled.value) return;
 
-  if (activeGrantTab.value === 'menu') {
-    grantSubmitting.value = true;
-    try {
-      const fullMenuIds = expandMenuKeysWithAncestors(menuTree.value, menuKeys.value);
-      await grantRoleMenus([role.id], fullMenuIds);
-      grantVisible.value = false;
-      clearGrant();
-      await refreshAll();
-      ElMessage.success(t('authority.role.menuGrantSaved'));
-    } catch {
-      // Axios 已处理错误提示，保留当前勾选供重试。
-    } finally {
-      grantSubmitting.value = false;
+  const saveMenu = menuDirty.value || (!dataScopeDirty.value && activeGrantTab.value === 'menu');
+  const saveDataScope =
+    dataScopeDirty.value || (!menuDirty.value && activeGrantTab.value === 'dataScope');
+
+  let selectedDeptIds: string[] = [];
+  if (saveDataScope) {
+    if (!isAdmin.value) {
+      ElMessage.warning(t('authority.role.adminOnlySubmit'));
+      return;
     }
-    return;
-  }
-
-  if (!isAdmin.value) {
-    ElMessage.warning(t('authority.role.adminOnlySubmit'));
-    return;
-  }
-
-  const validTreeIds = collectTreeKeySet(deptTree.value);
-  const selectedDeptIds =
-    dataScopeType.value === 2
-      ? splitDeptIds(dataScopeDeptKeys.value).filter(id => validTreeIds.has(id))
-      : [];
-  if (dataScopeType.value === 2 && selectedDeptIds.length === 0) {
-    ElMessage.warning(t('authority.role.customDeptRequired'));
-    return;
+    const validTreeIds = collectTreeKeySet(deptTree.value);
+    selectedDeptIds =
+      dataScopeType.value === 2
+        ? splitDeptIds(dataScopeDeptKeys.value).filter(id => validTreeIds.has(id))
+        : [];
+    if (dataScopeType.value === 2 && selectedDeptIds.length === 0) {
+      activeGrantTab.value = 'dataScope';
+      ElMessage.warning(t('authority.role.customDeptRequired'));
+      return;
+    }
   }
 
   grantSubmitting.value = true;
   try {
-    await grantRoleDataScope(role.id, dataScopeType.value, selectedDeptIds);
+    if (saveMenu) {
+      const fullMenuIds = expandMenuKeysWithAncestors(menuTree.value, menuKeys.value);
+      await grantRoleMenus([role.id], fullMenuIds);
+      initialMenuSnapshot.value = serializeMenuKeys(menuKeys.value);
+    }
+    if (saveDataScope) {
+      await grantRoleDataScope(role.id, dataScopeType.value, selectedDeptIds);
+      initialDataScopeSnapshot.value = serializeDataScope(dataScopeType.value, selectedDeptIds);
+    }
     grantVisible.value = false;
     clearGrant();
     await refreshAll();
-    ElMessage.success(t('authority.role.dataScopeSaved'));
+    if (saveMenu && saveDataScope) {
+      ElMessage.success(t('authority.role.operationSuccess'));
+    } else if (saveMenu) {
+      ElMessage.success(t('authority.role.menuGrantSaved'));
+    } else {
+      ElMessage.success(t('authority.role.dataScopeSaved'));
+    }
   } catch {
-    // Axios 已处理错误提示，保留当前配置供重试。
+    if (saveMenu && saveDataScope && !menuDirty.value) {
+      activeGrantTab.value = 'dataScope';
+      void refreshAll();
+    }
+    // Axios 已处理错误提示，保留未成功页签的当前配置供重试。
   } finally {
     grantSubmitting.value = false;
   }
@@ -1074,6 +1171,19 @@ watch(canList, allowed => {
 
 .role-grant-dialog {
   min-height: 320px;
+}
+
+.role-grant-tab__label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.role-grant-tab__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--saber-radius-round);
+  background: var(--el-color-warning);
 }
 
 .role-grant-pane {

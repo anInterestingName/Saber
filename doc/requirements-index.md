@@ -20,7 +20,7 @@
 
 | 年份 | 下一个编号 | 最后分配日期 | 维护人 |
 | --- | --- | --- | --- |
-| 2026 | `REQ-2026-043` | 2026-12-05 | Antigravity |
+| `2026` | `REQ-2026-046` | 2026-12-06 | Antigravity |
 
 > 分配需求编号后，立即将“下一个编号”加一。例如分配 `REQ-2026-002` 后，本表更新为 `REQ-2026-003`。
 
@@ -72,6 +72,9 @@
 | [REQ-2026-040](requirements/REQ-2026-040-commerce-catalog-ux-v2.md) | Commerce 商品管理交互重构 (Catalog UX v2) | Commerce、Gateway、Saber | 0.1 | 开发中 | BE-01~BE-05 与 FE-01~FE-06 全部开发与自动化验证完成，待目标环境人工验收 | [需求 0.1](requirements/REQ-2026-040-commerce-catalog-ux-v2.md) | 不涉及 | [详细设计 0.1](design/DESIGN-REQ-2026-040-commerce-catalog-ux-v2.md)；[测试 0.1（工程自动化通过，手工用例待执行）](test/TEST-REQ-2026-040-commerce-catalog-ux-v2.md) | Antigravity | 2026-12-03 |
 | [REQ-2026-041](requirements/REQ-2026-041-commerce-recharge-promo.md) | Commerce 充值优惠码与营销活动 | Commerce、System、Gateway、Saber | 0.2 | 开发中 | BE-01~BE-05 与 FE-01~FE-05 全部开发与工程自动化验证完成，待目标环境人工验收 | [需求 0.2](requirements/REQ-2026-041-commerce-recharge-promo.md) | [数据库 0.2](database/DB-REQ-2026-041-commerce-recharge-promo.md) | [设计 0.2](design/DESIGN-REQ-2026-041-commerce-recharge-promo.md)；[测试 0.1（工程自动化通过，11 项手工用例待执行）](test/TEST-REQ-2026-041-commerce-recharge-promo.md) | Antigravity | 2026-12-05 |
 | [REQ-2026-042](requirements/REQ-2026-042-commerce-refund-review-and-revocation.md) | 服务商退款策略、买家充值退款审核与工作台定向通知（含二期兑换单退分回收规划） | Commerce、Desk、System、VPN、Gateway、Saber | 0.1 | 开发中 | Phase 1（开发与自动化门禁已完成，待环境集成验收）；Phase 2（独立兑换单退分与权益回收，已规划工单） | [需求 0.1](requirements/REQ-2026-042-commerce-refund-review-and-revocation.md) | [数据库 0.1（Phase 1 迁移 000020 + Phase 2 边界）](database/DB-REQ-2026-042-commerce-refund-review-and-revocation.md) | [设计 0.1（Phase 1 详设 + 两期工单）](design/DESIGN-REQ-2026-042-commerce-refund-review-and-revocation.md)；[测试 0.1（17 项手工用例待执行）](test/TEST-REQ-2026-042-commerce-refund-review-and-revocation.md) | Antigravity | 2026-12-05 |
+| [REQ-2026-043](requirements/REQ-2026-043-commerce-epay-v1-refund-and-v2.md) | 易支付 V1 退款协议完善与易支付 V2 完整标准协议接入 | Commerce、Gateway、Saber | 0.2 | 开发中 | BE-01~BE-06 与 FE-01~FE-04 全部开发与工程自动化/PG 18 集成验证完成，待目标环境人工验收 | [需求 0.2](requirements/REQ-2026-043-commerce-epay-v1-refund-and-v2.md) | [数据库 0.2（迁移 000021 已验）](database/DB-REQ-2026-043-commerce-epay-v1-refund-and-v2.md) | [设计 0.2（协议详设与实现对齐）](design/DESIGN-REQ-2026-043-commerce-epay-v1-refund-and-v2.md)；[测试 0.1（工程自动化通过，14 项手工用例待执行）](test/TEST-REQ-2026-043-commerce-epay-v1-refund-and-v2.md) | Antigravity | 2026-12-05 |
+| [REQ-2026-044](requirements/REQ-2026-044-commerce-stock-display-policy.md) | 商城买家端库存展示模式设置 | Commerce、Gateway、Saber | 0.2 | 开发中 | BE-01~BE-03 与 FE-01~FE-04 全部开发与工程自动化验证完成，待目标环境人工验收 | [需求 0.2](requirements/REQ-2026-044-commerce-stock-display-policy.md) | [数据库 0.2（迁移 000022 已验）](database/DB-REQ-2026-044-commerce-stock-display-policy.md) | [设计 0.2（契约与实现对齐）](design/DESIGN-REQ-2026-044-commerce-stock-display-policy.md)；[测试 0.1（工程自动化通过，10 项手工用例待执行）](test/TEST-REQ-2026-044-commerce-stock-display-policy.md) | Antigravity | 2026-12-06 |
+| [REQ-2026-045](requirements/REQ-2026-045-mail-configuration-and-templates.md) | 邮件服务配置中心与发送格式模板管理 | System、Auth、Gateway、Desk(P2)、Saber | 0.2 | 开发中 | Phase 1（BE-01~BE-06 与 FE-01~FE-05 全部开发与双仓自动化门禁完成，待目标环境人工验收与实库 PG 18 集成联调）；Phase 2（Desk 通知邮件与扩展驱动，P2-BE-01/P2-FE-01 已规划） | [需求 0.2](requirements/REQ-2026-045-mail-configuration-and-templates.md) | [数据库 0.2（迁移 000024 已落盘，待实库 PG 18 集成执行）](database/DB-REQ-2026-045-mail-configuration-and-templates.md) | [设计 0.2（契约与全端实现对齐）](design/DESIGN-REQ-2026-045-mail-configuration-and-templates.md)；[测试 0.1（双仓自动化门禁通过，12 项手工用例待执行）](test/TEST-REQ-2026-045-mail-configuration-and-templates.md) | Antigravity | 2026-12-06 |
 
 ## 状态说明
 

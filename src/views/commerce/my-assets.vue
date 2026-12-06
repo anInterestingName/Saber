@@ -39,7 +39,7 @@
         <div class="points-overview__main">
           <div class="points-overview__label-row">
             <span class="points-overview__label">{{ t('commerce.myAssets.availablePoints') }}</span>
-            <commerce-status-tag :type="accountStatusTone" :label="accountStatusText" />
+            <status-tag :type="accountStatusTone" :label="accountStatusText" />
           </div>
           <div class="points-overview__balance-row">
             <span class="points-overview__balance saber-mono">
@@ -106,7 +106,7 @@
           <el-table v-loading="loading" :data="data" row-key="id">
             <el-table-column :label="t('commerce.myAssets.source')" min-width="130">
               <template #default="{ row }">
-                <commerce-status-tag
+                <status-tag
                   :type="entrySourceMeta(row.source_type).tagType"
                   :label="entrySourceMeta(row.source_type).label"
                 />
@@ -180,7 +180,7 @@
           <template v-if="data.length">
             <article v-for="row in data" :key="`m-${row.id}`" class="ledger-mobile-card">
               <div class="ledger-mobile-card__top">
-                <commerce-status-tag
+                <status-tag
                   :type="entrySourceMeta(row.source_type).tagType"
                   :label="entrySourceMeta(row.source_type).label"
                 />
@@ -256,12 +256,12 @@ import { getMyAsset, getMyEntries } from '@/api/commerce/selfService';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { useCommerceAction } from './adminSupport';
-import CommerceStatusTag from './components/commerce-status-tag.vue';
 import RechargeDialog from './components/recharge-dialog.vue';
 import {
   entrySourceMeta,

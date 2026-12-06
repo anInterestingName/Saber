@@ -193,7 +193,7 @@
         v-model="captchaVisible"
         :title="t('login.securityTitle')"
         :subtitle="t('login.securityHint')"
-        width="var(--saber-dialog-size-auth)"
+        size="sm"
         :submitting="busy"
         destroy-on-close
         @close="handleCaptchaClosed"
@@ -244,23 +244,23 @@
         </template>
       </app-dialog>
     </template>
-    <div v-if="purpose === 'bind'" class="email-binding-status" aria-live="polite">
-      <p v-if="bindingLoading" role="status">{{ t('login.emailBindingLoading') }}</p>
+    <div
+      v-if="purpose === 'bind' && (bindingLoading || bindingFailed)"
+      class="email-binding-status"
+      aria-live="polite"
+    >
+      <p v-if="bindingLoading" class="auth-field-hint" role="status">
+        {{ t('login.emailBindingLoading') }}
+      </p>
       <template v-else-if="bindingFailed">
         <el-alert :title="t('login.emailBindingFailed')" type="error" :closable="false" />
         <el-button :disabled="busy" @click="loadBinding">{{ t('login.emailRetry') }}</el-button>
       </template>
-      <el-alert
-        v-else
-        :title="binding ? t('login.emailBound', { email: binding }) : t('login.emailNotBound')"
-        :closable="false"
-        type="info"
-      />
     </div>
     <el-form
       v-if="!anonymous"
       ref="formRef"
-      :class="{ 'login-form': purpose === 'login' }"
+      :class="{ 'login-form': purpose === 'login', 'auth-bind-form': purpose === 'bind' }"
       :model="form"
       :rules="rules"
       :validate-on-rule-change="false"
@@ -268,7 +268,11 @@
       :disabled="busy || bindingLoading || !bindingReady || !active"
       @submit.prevent="verify"
     >
-      <el-form-item v-if="purpose !== 'bind' && website.tenantMode" prop="tenantId">
+      <el-form-item
+        v-if="purpose !== 'bind' && website.tenantMode"
+        :label="t('login.tenantLabel')"
+        prop="tenantId"
+      >
         <el-input
           v-model.trim="form.tenantId"
           maxlength="12"
@@ -276,7 +280,9 @@
           :placeholder="t('login.tenantId')"
           :aria-label="t('login.tenantId')"
         >
-          <template #prefix><i class="icon-quanxian"></i></template>
+          <template #prefix
+            ><el-icon><OfficeBuilding /></el-icon
+          ></template>
         </el-input>
       </el-form-item>
       <el-form-item v-if="strict && purpose !== 'bind'" prop="account">
@@ -321,9 +327,17 @@
           show-password
           autocomplete="current-password"
           :placeholder="t('login.password')"
-        />
+        >
+          <template #prefix
+            ><el-icon><Lock /></el-icon
+          ></template>
+        </el-input>
       </el-form-item>
-      <el-form-item prop="captchaCode" :class="{ 'login-code': purpose === 'login' }">
+      <el-form-item
+        prop="captchaCode"
+        :label="purpose === 'bind' ? t('login.securityCodeLabel') : undefined"
+        :class="{ 'login-code': purpose === 'login', 'auth-bind-code': purpose === 'bind' }"
+      >
         <el-input
           v-model.trim="form.captchaCode"
           maxlength="4"
@@ -332,7 +346,9 @@
           :placeholder="t('login.emailCaptcha')"
           :aria-label="t('login.emailCaptcha')"
         >
-          <template #prefix><i class="icon-yanzhengma"></i></template>
+          <template #prefix
+            ><el-icon><Key /></el-icon
+          ></template>
           <template #append>
             <CaptchaImage
               :src="image"
@@ -343,8 +359,8 @@
           </template>
         </el-input>
       </el-form-item>
-      <div class="email-code-row">
-        <el-form-item prop="code">
+      <el-form-item prop="code" :label="purpose === 'bind' ? t('login.emailCode') : undefined">
+        <div class="email-code-row">
           <el-input
             v-model.trim="form.code"
             inputmode="numeric"
@@ -353,19 +369,22 @@
             :placeholder="t('login.emailCodePlaceholder')"
             :aria-label="t('login.emailCode')"
           >
-            <template #prefix><i class="icon-yanzhengma"></i></template>
+            <template #prefix
+              ><el-icon><Key /></el-icon
+            ></template>
           </el-input>
-        </el-form-item>
-        <el-button
-          class="email-send"
-          :disabled="busy || !form.captchaKey || captchaLoading || cooldown > 0"
-          :loading="operation === 'send'"
-          @click="send"
-        >
-          {{ cooldown > 0 ? t('login.emailResend', { seconds: cooldown }) : t('login.emailSend') }}
-        </el-button>
-      </div>
-      <el-form-item>
+          <el-button
+            class="email-send"
+            :disabled="busy || !form.captchaKey || captchaLoading || cooldown > 0"
+            :loading="operation === 'send'"
+            @click="send"
+          >
+            {{ cooldown > 0 ? t('login.emailResend', { seconds: cooldown }) : t('login.emailSend') }}
+          </el-button>
+        </div>
+      </el-form-item>
+      <button v-if="hideFooterActions" type="submit" hidden aria-hidden="true" tabindex="-1"></button>
+      <el-form-item v-if="!hideFooterActions">
         <el-button
           type="primary"
           :class="{ 'login-submit': purpose === 'login' }"
@@ -382,16 +401,16 @@
         </el-button>
       </el-form-item>
       <el-button
-        v-if="purpose === 'bind' && binding && !strict"
+        v-if="!hideFooterActions && purpose === 'bind' && binding && !strict"
         type="danger"
         :loading="operation === 'unbind'"
         @click="unbind"
         >{{ t('login.emailUnbind') }}</el-button
       >
-      <p v-if="purpose === 'login'" class="email-login-hint">
+      <p v-if="purpose === 'login'" class="auth-field-hint">
         {{ strict ? t('login.jointHint') : t('login.emailLoginHint') }}
       </p>
-      <p v-if="accepted" class="email-login-hint" role="status">
+      <p v-if="accepted" class="auth-field-hint auth-send-hint" role="status">
         {{
           nextAction === 'verify_original'
             ? t('login.jointVerifyOriginal')
@@ -433,15 +452,18 @@ const props = withDefaults(
     purpose: 'login' | 'bind' | 'enroll';
     active?: boolean;
     strict?: boolean;
+    hideFooterActions?: boolean;
     loginChallenge?: string;
     prefill?: { tenantId?: string; account?: string };
   }>(),
   {
     active: true,
+    hideFooterActions: false,
   }
 );
 const emit = defineEmits<{
   'busy-change': [busy: boolean];
+  bound: [];
   enrolled: [account: string, tenantId: string];
   'enrollment-required': [account: string, tenantId: string];
 }>();
@@ -793,6 +815,7 @@ const verify = async () => {
         form.value.transaction = '';
       }
       if (props.purpose === 'enroll') emit('enrolled', form.value.account, form.value.tenantId);
+      if (props.purpose === 'bind') emit('bound');
       accepted.value = false;
       await loadBinding();
     }
@@ -906,6 +929,24 @@ const startOidc = async () => {
     operation.value = '';
   }
 };
+const submitLabel = computed(() =>
+  props.purpose === 'login'
+    ? t('login.submit')
+    : nextAction.value === 'verify_original'
+    ? t('login.jointVerifyOriginalButton')
+    : t('login.emailBind')
+);
+const canSubmit = computed(() => !busy.value && bindingReady.value && !bindingLoading.value);
+defineExpose({
+  verify,
+  unbind,
+  submitLabel,
+  canSubmit,
+  operation,
+  binding,
+  bindingReady,
+  bindingLoading,
+});
 onMounted(() => {
   if (props.active && !anonymous.value) void loadCaptcha();
   void loadBinding();
@@ -968,15 +1009,6 @@ onBeforeUnmount(() => {
   width: 36px;
   height: 1px;
   background: var(--saber-border);
-}
-.auth-field-hint {
-  margin: var(--saber-space-2) 0 0;
-  color: var(--el-text-color-regular);
-  font-size: 12px;
-  line-height: 1.7;
-}
-.auth-send-hint {
-  margin-top: var(--saber-space-3);
 }
 .auth-action-icon {
   margin-left: var(--saber-space-2);
@@ -1045,40 +1077,30 @@ onBeforeUnmount(() => {
 }
 .email-code-row {
   display: flex;
-  align-items: flex-start;
+  width: 100%;
+  align-items: center;
   gap: var(--saber-space-3);
   min-width: 0;
 }
-.email-code-row .el-form-item {
+.email-code-row .el-input {
   flex: 1;
   min-width: 0;
 }
 .email-send {
   flex: none;
-  min-height: 32px;
+  min-height: 36px;
 }
 .login-form .email-send {
   min-height: 48px;
   border-radius: var(--saber-radius-control);
 }
-.email-login-hint {
-  margin: 0 0 var(--saber-space-3);
-  color: var(--el-text-color-secondary);
-  font-size: 13px;
-  line-height: 1.6;
-  overflow-wrap: anywhere;
-}
 @media screen and (max-width: 400px) {
   .email-code-row {
-    flex-wrap: wrap;
-    gap: 0;
-  }
-  .email-code-row .el-form-item {
-    flex-basis: 100%;
+    flex-direction: column;
+    align-items: stretch;
   }
   .email-send {
     width: 100%;
-    margin-bottom: var(--saber-space-4);
   }
 }
 </style>

@@ -1,7 +1,7 @@
 import request from '@/axios';
 
 export type PaymentMethod = 'ALIPAY' | 'WECHAT';
-export type PaymentChannel = PaymentMethod | 'ALLINPAY' | 'EPAY';
+export type PaymentChannel = PaymentMethod | 'ALLINPAY' | 'EPAY' | 'EPAY_V2';
 export type PaymentPricingMode = 'PACKAGE' | 'CUSTOM';
 export type DiagnosticCheckCode = 'CREDENTIAL' | 'GATEWAY' | 'WEBHOOK' | 'PROTOCOL';
 
@@ -106,9 +106,11 @@ export type RechargeRefundState =
   | 'NEEDS_REVIEW'
   | 'PENDING'
   | 'UNKNOWN'
+  | 'MANUAL_CONFIRM'
   | 'SUCCEEDED'
   | 'RESTORE_PENDING'
   | 'FAILED';
+export type RefundState = RechargeRefundState;
 export type RefundInitiatorType = 'ADMIN' | 'USER';
 export type RefundHoldMode = 'NONE' | 'POINTS' | 'CREDIT_PAUSE';
 
@@ -198,6 +200,9 @@ export interface RechargeRefund {
   review_note?: string;
   cancelled_at?: string;
   created_at: string;
+  manual_resolved_by?: string;
+  manual_resolved_at?: string;
+  manual_resolution_note?: string;
 }
 
 export interface AdminRechargeOrder {
@@ -251,7 +256,9 @@ export interface RefundReviewRecord {
 
 export interface RefundReviewPage extends RechargePage<RefundReviewRecord> {
   pending_count: string | number;
+  manual_confirm_count: string | number;
 }
+export type RefundReviewList = RefundReviewPage;
 
 export interface RefundReviewAccountSnapshot {
   account_status: number;
@@ -297,6 +304,16 @@ export interface RejectRefundReviewInput {
   id: string;
   revision: string;
   reason: string;
+}
+
+export type ManualRefundResolutionOutcome = 'CONFIRMED_SUCCEEDED' | 'CONFIRMED_FAILED';
+
+export interface ResolveManualRefundInput {
+  id: string;
+  revision: string;
+  outcome: ManualRefundResolutionOutcome;
+  note: string;
+  channel_refund_no?: string;
 }
 
 export type PaymentDiscrepancyState = 'OPEN' | 'RESOLVED';
@@ -490,6 +507,10 @@ export const approveRefundReview = async (data: ApproveRefundReviewInput) =>
 
 export const rejectRefundReview = async (data: RejectRefundReviewInput) =>
   (await request.post<{ data: RechargeRefund }>(`${base}/refund/review/reject`, data, quiet)).data
+    .data;
+
+export const resolveManualRefund = async (data: ResolveManualRefundInput) =>
+  (await request.post<{ data: RechargeRefund }>(`${base}/refund/manual-resolve`, data, quiet)).data
     .data;
 
 export const getPaymentDiscrepancies = async (

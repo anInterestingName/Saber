@@ -4,80 +4,76 @@
     :mode="internalMode"
     :entity-name="t('system.tag.categoryEntityName')"
     :loading="detailLoading"
+    :failed="loadFailed"
     :submitting="submitting"
     :confirm-disabled="loadFailed || !canSaveCurrentMode"
+    :dirty="isDirty"
+    :can-edit="canEdit"
     :size="internalMode === 'view' ? 'lg' : 'sm'"
     destroy-on-close
+    @edit="handleViewEdit"
     @confirm="handleSubmit"
     @cancel="resetDialog"
+    @close="resetDialog"
+    @retry="loadDetail"
   >
-    <el-result
-      v-if="loadFailed"
-      icon="error"
-      :title="t('system.tag.categoryLoadFailedTitle')"
-      :sub-title="t('system.tag.detailLoadFailedHint')"
-    >
-      <template #extra>
-        <el-button type="primary" :disabled="!localCategoryId" @click="loadDetail">
-          {{ t('common.reload') }}
-        </el-button>
-      </template>
-    </el-result>
+    <template #failed="{ retry }">
+      <el-result
+        status="error"
+        :title="t('system.tag.categoryLoadFailedTitle')"
+        :sub-title="t('system.tag.detailLoadFailedHint')"
+      >
+        <template #extra>
+          <el-button type="primary" :disabled="!localCategoryId || detailLoading" @click="retry">
+            {{ t('common.reload') }}
+          </el-button>
+        </template>
+      </el-result>
+    </template>
 
-    <template v-else-if="internalMode === 'view'">
-      <section
+    <template v-if="internalMode === 'view'">
+      <detail-section
         v-if="detailData"
-        class="tag-category-detail"
+        :title="t('system.common.basicInfo')"
+        :columns="2"
         :aria-label="t('system.tag.categoryDetailAria')"
       >
-        <dl class="tag-category-detail__grid">
-          <div class="tag-category-detail__item">
-            <dt>{{ t('system.tag.categoryName') }}</dt>
-            <dd>{{ detailData.categoryName }}</dd>
-          </div>
-          <div class="tag-category-detail__item">
-            <dt>{{ t('system.tag.categoryCode') }}</dt>
-            <dd>
-              <code>{{ detailData.categoryCode }}</code>
-            </dd>
-          </div>
-          <div class="tag-category-detail__item">
-            <dt>{{ t('system.tag.selectionRule') }}</dt>
-            <dd>{{ selectionRuleText }}</dd>
-          </div>
-          <div class="tag-category-detail__item">
-            <dt>{{ t('common.status') }}</dt>
-            <dd>
-              <el-tag :type="detailData.status === 1 ? 'success' : 'info'" effect="light">
-                {{
-                  detailData.statusName ||
-                  (detailData.status === 1 ? t('common.enabled') : t('common.disabled'))
-                }}
-              </el-tag>
-            </dd>
-          </div>
-          <div class="tag-category-detail__item">
-            <dt>{{ t('system.tag.tagCount') }}</dt>
-            <dd>{{ detailData.tagCount }}</dd>
-          </div>
-          <div class="tag-category-detail__item">
-            <dt>{{ t('system.tag.sort') }}</dt>
-            <dd>{{ detailData.sort }}</dd>
-          </div>
-          <div class="tag-category-detail__item">
-            <dt>{{ t('system.tag.createTime') }}</dt>
-            <dd>{{ formatTime(detailData.createTime) }}</dd>
-          </div>
-          <div class="tag-category-detail__item">
-            <dt>{{ t('system.tag.updateTime') }}</dt>
-            <dd>{{ formatTime(detailData.updateTime) }}</dd>
-          </div>
-          <div class="tag-category-detail__item tag-category-detail__item--remark">
-            <dt>{{ t('system.tag.remark') }}</dt>
-            <dd>{{ detailData.remark || '-' }}</dd>
-          </div>
-        </dl>
-      </section>
+        <field-value :label="t('system.tag.categoryName')" :value="detailData.categoryName" />
+        <field-value
+          :label="t('system.tag.categoryCode')"
+          :value="detailData.categoryCode"
+          mono
+          copyable
+        />
+        <field-value :label="t('system.tag.selectionRule')" :value="selectionRuleText" />
+        <field-value :label="t('common.status')" :value="detailData.status">
+          <status-tag
+            :tone="detailData.status === 1 ? 'success' : 'neutral'"
+            :label="
+              detailData.statusName ||
+              (detailData.status === 1 ? t('common.enabled') : t('common.disabled'))
+            "
+          />
+        </field-value>
+        <field-value :label="t('system.tag.tagCount')" :value="detailData.tagCount" mono />
+        <field-value :label="t('system.tag.sort')" :value="detailData.sort" mono />
+        <field-value
+          :label="t('system.tag.createTime')"
+          :value="formatTime(detailData.createTime)"
+          mono
+        />
+        <field-value
+          :label="t('system.tag.updateTime')"
+          :value="formatTime(detailData.updateTime)"
+          mono
+        />
+        <field-value
+          :label="t('system.tag.remark')"
+          :value="detailData.remark"
+          span="full"
+          multiline
+        />
+      </detail-section>
     </template>
 
     <el-form
@@ -105,59 +101,61 @@
         </template>
       </el-alert>
 
-      <el-form-item :label="t('system.tag.categoryName')" prop="categoryName">
-        <el-input
-          v-model="form.categoryName"
-          maxlength="100"
-          :placeholder="t('system.tag.filterNamePlaceholder')"
-        />
-      </el-form-item>
-      <el-form-item :label="t('system.tag.categoryCode')" prop="categoryCode">
-        <el-input
-          v-model="form.categoryCode"
-          :disabled="internalMode !== 'add'"
-          maxlength="64"
-          :placeholder="t('system.tag.codeInputPlaceholder')"
-          @blur="normalizeCode"
-        />
-      </el-form-item>
-      <el-form-item :label="t('system.tag.selectionMode')" prop="selectionMode">
-        <el-segmented v-model="form.selectionMode" :options="selectionOptions" />
-      </el-form-item>
-      <el-row :gutter="16">
-        <el-col :xs="24" :sm="12">
-          <el-form-item :label="t('system.tag.maxSelectCount')" prop="maxSelectCount">
-            <el-input-number
-              v-model="form.maxSelectCount"
-              :min="1"
-              :max="100"
-              :precision="0"
-              :disabled="form.selectionMode === 1"
-              controls-position="right"
-            />
-          </el-form-item>
-        </el-col>
-        <el-col :xs="24" :sm="12">
-          <el-form-item :label="t('system.tag.sort')" prop="sort">
-            <el-input-number
-              v-model="form.sort"
-              :min="0"
-              :precision="0"
-              controls-position="right"
-            />
-          </el-form-item>
-        </el-col>
-      </el-row>
-      <el-form-item :label="t('system.tag.remark')" prop="remark">
-        <el-input
-          v-model="form.remark"
-          type="textarea"
-          :rows="4"
-          maxlength="500"
-          show-word-limit
-          :placeholder="t('system.tag.remarkPlaceholder')"
-        />
-      </el-form-item>
+      <form-section :title="t('system.common.basicInfo')" :columns="1">
+        <el-form-item :label="t('system.tag.categoryName')" prop="categoryName">
+          <el-input
+            v-model="form.categoryName"
+            maxlength="100"
+            :placeholder="t('system.tag.filterNamePlaceholder')"
+          />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.categoryCode')" prop="categoryCode">
+          <el-input
+            v-model="form.categoryCode"
+            :disabled="internalMode !== 'add'"
+            maxlength="64"
+            :placeholder="t('system.tag.codeInputPlaceholder')"
+            @blur="normalizeCode"
+          />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.selectionMode')" prop="selectionMode">
+          <el-segmented v-model="form.selectionMode" :options="selectionOptions" />
+        </el-form-item>
+      </form-section>
+
+      <form-section :divided="false" :columns="2">
+        <el-form-item :label="t('system.tag.maxSelectCount')" prop="maxSelectCount">
+          <el-input-number
+            v-model="form.maxSelectCount"
+            :min="1"
+            :max="100"
+            :precision="0"
+            :disabled="form.selectionMode === 1"
+            controls-position="right"
+          />
+        </el-form-item>
+        <el-form-item :label="t('system.tag.sort')" prop="sort">
+          <el-input-number
+            v-model="form.sort"
+            :min="0"
+            :precision="0"
+            controls-position="right"
+          />
+        </el-form-item>
+      </form-section>
+
+      <form-section :divided="false" :columns="1">
+        <el-form-item :label="t('system.tag.remark')" prop="remark">
+          <el-input
+            v-model="form.remark"
+            type="textarea"
+            :rows="4"
+            maxlength="500"
+            show-word-limit
+            :placeholder="t('system.tag.remarkPlaceholder')"
+          />
+        </el-form-item>
+      </form-section>
     </el-form>
   </form-dialog>
 </template>
@@ -168,7 +166,12 @@ import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { BladeBusinessError } from '@/axios';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import {
   createTagCategory,
@@ -243,8 +246,17 @@ const detail = useRemoteDetail<TagCategoryDetail, string>(async id => {
   return response.data.data;
 });
 const { data: detailData, loading: detailLoading, failed: loadFailed } = detail;
+
+const { dirty: isDirty, markClean } = useFormDirty(form, {
+  enabled: () =>
+    props.modelValue &&
+    internalMode.value !== 'view' &&
+    !detailLoading.value &&
+    !loadFailed.value,
+});
+
 const selectionRuleText = computed(() => {
-  if (!detailData.value) return '-';
+  if (!detailData.value) return '—';
   return detailData.value.selectionMode === 1
     ? t('system.tag.singleSelect')
     : t('system.tag.multiSelectLimit', { count: detailData.value.maxSelectCount });
@@ -279,12 +291,12 @@ watch(
   }
 );
 
-const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : '-');
+const formatTime = (value?: string) => (value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : undefined);
 const normalizeCode = () => {
   form.value.categoryCode = form.value.categoryCode.trim().toLowerCase();
 };
 const applyDetail = (value: TagCategoryDetail) => {
-  form.value = {
+  const next: CategoryForm = {
     id: value.id,
     categoryCode: value.categoryCode,
     categoryName: value.categoryName,
@@ -294,6 +306,8 @@ const applyDetail = (value: TagCategoryDetail) => {
     remark: value.remark ?? '',
     lockVersion: value.lockVersion,
   };
+  form.value = next;
+  markClean(next);
 };
 
 const loadDetail = async () => {
@@ -301,6 +315,15 @@ const loadDetail = async () => {
   conflict.value = false;
   const value = await detail.load(localCategoryId.value);
   if (value) applyDetail(value);
+  await nextTick(() => formRef.value?.clearValidate());
+};
+
+const handleViewEdit = async () => {
+  if (!props.canEdit || !localCategoryId.value) return;
+  await loadDetail();
+  if (loadFailed.value || !props.modelValue) return;
+  internalMode.value = 'edit';
+  markClean(form.value);
   await nextTick(() => formRef.value?.clearValidate());
 };
 
@@ -351,6 +374,7 @@ const handleSubmit = async () => {
         lockVersion: form.value.lockVersion,
       });
     }
+    markClean(form.value);
     ElMessage.success(t('common.saveSuccess'));
     emit('saved');
     visible.value = false;
@@ -363,7 +387,9 @@ const handleSubmit = async () => {
 
 function resetDialog() {
   detail.clear();
-  form.value = createInitialForm();
+  const initial = createInitialForm();
+  form.value = initial;
+  markClean(initial);
   internalMode.value = 'add';
   localCategoryId.value = '';
   submitting.value = false;
@@ -377,95 +403,8 @@ function resetDialog() {
   margin-bottom: var(--saber-space-5);
 }
 
-.tag-category-detail__grid {
-  display: grid;
-  padding: 0;
-  margin: 0;
-  gap: var(--saber-space-3) var(--saber-space-4);
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.tag-category-detail__item {
-  display: grid;
-  min-height: 64px;
-  overflow: hidden;
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface);
-  grid-template-columns: 112px minmax(0, 1fr);
-
-  dt,
-  dd {
-    display: flex;
-    min-width: 0;
-    align-items: center;
-    padding: var(--saber-space-3) var(--saber-space-4);
-    margin: 0;
-    line-height: 1.6;
-  }
-
-  dt {
-    border-right: 1px solid var(--saber-border);
-    color: var(--saber-text-secondary);
-    background: var(--saber-surface-muted);
-    font-weight: 600;
-  }
-
-  dd {
-    color: var(--saber-text-primary);
-    overflow-wrap: anywhere;
-  }
-
-  code {
-    color: var(--saber-text-primary);
-  }
-}
-
-.tag-category-detail__item--remark {
-  min-height: 112px;
-  grid-column: 1 / -1;
-  grid-template-columns: 1fr;
-
-  dt {
-    padding-bottom: var(--saber-space-2);
-    border-right: 0;
-  }
-
-  dd {
-    align-items: flex-start;
-    padding-top: var(--saber-space-3);
-    white-space: pre-wrap;
-  }
-}
-
 :deep(.el-input-number),
 :deep(.el-segmented) {
   width: 100%;
-}
-
-@media (max-width: 767px) {
-  .tag-category-detail__grid {
-    grid-template-columns: 1fr;
-  }
-
-  .tag-category-detail__item--remark {
-    grid-column: auto;
-  }
-}
-
-@media (max-width: 479px) {
-  .tag-category-detail__item {
-    grid-template-columns: 96px minmax(0, 1fr);
-
-    dt,
-    dd {
-      padding-right: var(--saber-space-3);
-      padding-left: var(--saber-space-3);
-    }
-  }
-
-  .tag-category-detail__item--remark {
-    grid-template-columns: 1fr;
-  }
 }
 </style>

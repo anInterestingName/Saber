@@ -1,3 +1,18 @@
 $sidebar_width: 240px;
 $sidebar_collapse: 64px;
 $top_height: 50px;
+
+// 统一响应式断点尺度
+$breakpoint_xs: 480px;
+$breakpoint_sm: 768px;
+$breakpoint_md: 992px;
+$breakpoint_lg: 1024px;
+$breakpoint_xl: 1440px;
+
+$breakpoints: (
+  xs: $breakpoint_xs,
+  sm: $breakpoint_sm,
+  md: $breakpoint_md,
+  lg: $breakpoint_lg,
+  xl: $breakpoint_xl,
+);

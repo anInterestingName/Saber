@@ -1,66 +1,47 @@
 <template>
   <el-button
-    ref="triggerRef"
     class="app-setting-trigger"
-    :class="[
-      `app-setting-trigger--${triggerMode}`,
-      {
-        'is-dragging': isDragging,
-        'is-snapping': isSnapping,
-        'is-snapped-left': snappedSide === 'left',
-      },
-    ]"
-    :style="floatingStyle"
-    :type="isFloating ? 'primary' : undefined"
-    :text="!isFloating"
-    :circle="!isFloating"
+    text
+    circle
     :icon="Setting"
     :aria-label="t('layout.settingTriggerAria')"
-    @pointerdown="handlePointerDown"
-    @pointermove="handlePointerMove"
-    @pointerup="handlePointerUp"
-    @pointercancel="handlePointerUp"
-    @click="handleTriggerClick"
+    @click="show = true"
   />
 
   <detail-drawer
     v-model="show"
     class="app-setting-drawer"
     :title="t('layout.settingTitle')"
-    size="320px"
+    size="xs"
     padding="none"
   >
     <div class="app-setting">
       <section class="app-setting__section">
         <h3 class="app-setting__title">{{ t('layout.settingStyleTitle') }}</h3>
         <div class="app-setting__choices app-setting__choices--theme">
-          <el-tooltip
+          <button
             v-for="item in themeOptions"
             :key="item.value"
-            :content="item.label"
-            placement="top"
+            type="button"
+            class="app-setting__choice"
+            :class="{ 'is-active': themeMode === item.value }"
+            :aria-label="item.label"
+            :aria-pressed="themeMode === item.value"
+            @click="setThemeMode(item.value)"
           >
-            <button
-              type="button"
-              class="app-setting__choice"
-              :class="{ 'is-active': themeMode === item.value }"
-              :aria-label="item.label"
-              :aria-pressed="themeMode === item.value"
-              @click="setThemeMode(item.value)"
+            <span
+              class="app-setting__theme-preview"
+              :class="`app-setting__theme-preview--${item.value}`"
             >
-              <span
-                class="app-setting__theme-preview"
-                :class="`app-setting__theme-preview--${item.value}`"
-              >
-                <i class="app-setting__theme-sidebar" />
-                <i class="app-setting__theme-header" />
-                <i class="app-setting__theme-content" />
-                <el-icon v-if="themeMode === item.value" class="app-setting__check">
-                  <Check />
-                </el-icon>
-              </span>
-            </button>
-          </el-tooltip>
+              <i class="app-setting__theme-sidebar" />
+              <i class="app-setting__theme-header" />
+              <i class="app-setting__theme-content" />
+              <el-icon v-if="themeMode === item.value" class="app-setting__check">
+                <Check />
+              </el-icon>
+            </span>
+            <span class="app-setting__choice-label">{{ item.label }}</span>
+          </button>
         </div>
 
         <h3 class="app-setting__title app-setting__title--spaced">
@@ -93,33 +74,29 @@
       <section class="app-setting__section">
         <h3 class="app-setting__title">{{ t('layout.settingLayoutTitle') }}</h3>
         <div class="app-setting__choices app-setting__choices--layout">
-          <el-tooltip
+          <button
             v-for="item in layoutOptions"
             :key="item.value"
-            :content="item.label"
-            placement="top"
+            type="button"
+            class="app-setting__choice"
+            :class="{ 'is-active': setting.layout === item.value }"
+            :aria-label="item.label"
+            :aria-pressed="setting.layout === item.value"
+            @click="setLayout(item.value)"
           >
-            <button
-              type="button"
-              class="app-setting__choice"
-              :class="{ 'is-active': setting.layout === item.value }"
-              :aria-label="item.label"
-              :aria-pressed="setting.layout === item.value"
-              @click="setLayout(item.value)"
+            <span
+              class="app-setting__layout-preview"
+              :class="`app-setting__layout-preview--${item.value}`"
             >
-              <span
-                class="app-setting__layout-preview"
-                :class="`app-setting__layout-preview--${item.value}`"
-              >
-                <i class="app-setting__layout-header" />
-                <i class="app-setting__layout-sidebar" />
-                <i class="app-setting__layout-content" />
-                <el-icon v-if="setting.layout === item.value" class="app-setting__check">
-                  <Check />
-                </el-icon>
-              </span>
-            </button>
-          </el-tooltip>
+              <i class="app-setting__layout-header" />
+              <i class="app-setting__layout-sidebar" />
+              <i class="app-setting__layout-content" />
+              <el-icon v-if="setting.layout === item.value" class="app-setting__check">
+                <Check />
+              </el-icon>
+            </span>
+            <span class="app-setting__choice-label">{{ item.label }}</span>
+          </button>
         </div>
       </section>
 
@@ -175,7 +152,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { Check, RefreshLeft, Setting } from '@element-plus/icons-vue';
@@ -192,12 +169,12 @@ interface SettingOption {
   key: BooleanSettingKey;
 }
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
-    triggerMode?: 'floating' | 'inline';
+    triggerMode?: 'inline';
   }>(),
   {
-    triggerMode: 'floating',
+    triggerMode: 'inline',
   }
 );
 
@@ -206,8 +183,6 @@ const commonStore = useCommonStore();
 const { setting } = storeToRefs(commonStore);
 const show = ref(false);
 
-const triggerMode = computed(() => props.triggerMode);
-const isFloating = computed(() => triggerMode.value === 'floating');
 const themeMode = computed<ThemeMode>(() => setting.value.theme);
 
 const themeOptions = computed<Array<{ label: string; value: ThemeMode }>>(() => [
@@ -266,180 +241,27 @@ const resetSetting = () => {
   applyTheme(setting.value);
   ElMessage.success(t('layout.settingResetSuccess'));
 };
-
-// 悬浮触发器支持拖拽并自动吸附到最近的左右边缘，吸附后保持完整可见、不做隐藏
-const DRAG_THRESHOLD = 4;
-const SNAP_DURATION = 220;
-const triggerRef = ref<{ $el?: HTMLElement } | null>(null);
-const customPosition = ref(false);
-const isDragging = ref(false);
-const isSnapping = ref(false);
-const snappedSide = ref<'left' | 'right'>('right');
-const position = ref({ x: 0, y: 0 });
-let snapTimer = 0;
-let dragOrigin = { x: 0, y: 0, pointerX: 0, pointerY: 0 };
-let dragMoved = false;
-let dragEndedAt = 0;
-
-const triggerElement = () => triggerRef.value?.$el;
-const triggerSize = () => {
-  const el = triggerElement();
-  return { width: el?.offsetWidth || 44, height: el?.offsetHeight || 44 };
-};
-
-const floatingStyle = computed(() => {
-  if (!isFloating.value || !customPosition.value) return undefined;
-  return {
-    left: `${position.value.x}px`,
-    top: `${position.value.y}px`,
-    right: 'auto',
-    transform: 'none',
-  };
-});
-
-const clampToViewport = (x: number, y: number) => {
-  const { width, height } = triggerSize();
-  return {
-    x: Math.min(Math.max(x, 0), Math.max(window.innerWidth - width, 0)),
-    y: Math.min(Math.max(y, 0), Math.max(window.innerHeight - height, 0)),
-  };
-};
-
-// 吸附到最近的左右边缘；水平方向保持完整可见，纵向限制在视口内
-const snapToNearestEdge = () => {
-  const { width, height } = triggerSize();
-  const centerX = position.value.x + width / 2;
-  snappedSide.value = centerX < window.innerWidth / 2 ? 'left' : 'right';
-  const target = snappedSide.value === 'left' ? 0 : Math.max(window.innerWidth - width, 0);
-  const targetY = Math.min(Math.max(position.value.y, 0), Math.max(window.innerHeight - height, 0));
-
-  isSnapping.value = true;
-  position.value = { x: target, y: targetY };
-  window.clearTimeout(snapTimer);
-  snapTimer = window.setTimeout(() => {
-    isSnapping.value = false;
-  }, SNAP_DURATION);
-};
-
-const handlePointerDown = (event: PointerEvent) => {
-  if (!isFloating.value) return;
-  const el = triggerElement();
-  if (el && !customPosition.value) {
-    // 首次拖拽时把当前的 CSS 定位换算成绝对坐标，避免起手跳动
-    const rect = el.getBoundingClientRect();
-    position.value = { x: rect.left, y: rect.top };
-    snappedSide.value = rect.left + rect.width / 2 < window.innerWidth / 2 ? 'left' : 'right';
-    customPosition.value = true;
-  }
-  el?.setPointerCapture?.(event.pointerId);
-  dragMoved = false;
-  isSnapping.value = false;
-  isDragging.value = true;
-  dragOrigin = {
-    x: position.value.x,
-    y: position.value.y,
-    pointerX: event.clientX,
-    pointerY: event.clientY,
-  };
-};
-
-const handlePointerMove = (event: PointerEvent) => {
-  if (!isDragging.value) return;
-  const dx = event.clientX - dragOrigin.pointerX;
-  const dy = event.clientY - dragOrigin.pointerY;
-  if (!dragMoved && Math.abs(dx) + Math.abs(dy) < DRAG_THRESHOLD) return;
-  dragMoved = true;
-  position.value = clampToViewport(dragOrigin.x + dx, dragOrigin.y + dy);
-};
-
-const handlePointerUp = (event: PointerEvent) => {
-  if (!isDragging.value) return;
-  isDragging.value = false;
-  triggerElement()?.releasePointerCapture?.(event.pointerId);
-  if (dragMoved) {
-    dragEndedAt = Date.now();
-    snapToNearestEdge();
-  }
-};
-
-// 拖拽结束紧接着触发的 click 不打开抽屉（用时间窗判断，避免重复派发导致误开）
-const handleTriggerClick = () => {
-  if (Date.now() - dragEndedAt < 300) return;
-  show.value = true;
-};
-
-const handleViewportResize = () => {
-  if (!isFloating.value || !customPosition.value) return;
-  const { width, height } = triggerSize();
-  position.value = {
-    x: snappedSide.value === 'left' ? 0 : Math.max(window.innerWidth - width, 0),
-    y: Math.min(Math.max(position.value.y, 0), Math.max(window.innerHeight - height, 0)),
-  };
-};
-
-onMounted(() => window.addEventListener('resize', handleViewportResize));
-onBeforeUnmount(() => {
-  window.removeEventListener('resize', handleViewportResize);
-  window.clearTimeout(snapTimer);
-});
 </script>
 
 <style lang="scss">
 .app-setting-trigger {
   flex: 0 0 auto;
-  transition: color 0.2s, background-color 0.2s;
+  width: 100%;
+  height: 100%;
+  margin-left: 0;
+  padding: 0;
+  color: inherit;
+  font-size: var(--saber-font-size-lg);
+  background: transparent;
+  border: 0;
+  transition:
+    color var(--saber-motion-fast),
+    background-color var(--saber-motion-fast);
 
-  &--floating {
-    position: fixed;
-    // 中心点落在视口高度 40% 处（略高于正中），比原来上移一档；拖拽后改为内联 left/top 定位
-    top: 40%;
-    right: 0;
-    z-index: 2048;
-    transform: translateY(-50%);
-    // 边长取视口高度的 4.8%，限制在 44px（点击可达性下限）到 56px（不与主操作抢视觉）
-    width: clamp(44px, 4.8vh, 56px);
-    height: clamp(44px, 4.8vh, 56px);
-    font-size: clamp(17px, 1.9vh, 21px);
-    border-radius: var(--saber-radius-control) 0 0 var(--saber-radius-control);
-    box-shadow: var(--saber-shadow-popover);
-    cursor: grab;
-    touch-action: none;
-    user-select: none;
-
-    .el-icon {
-      font-size: inherit;
-    }
-
-    &.is-dragging {
-      cursor: grabbing;
-    }
-
-    // 吸附动作本身带过渡，拖拽过程中不加过渡以免跟手延迟
-    &.is-snapping {
-      transition: left 220ms var(--saber-nav-ease), top 220ms var(--saber-nav-ease);
-    }
-
-    // 吸附到左侧时圆角镜像
-    &.is-snapped-left {
-      border-radius: 0 var(--saber-radius-control) var(--saber-radius-control) 0;
-    }
-  }
-
-  &--inline {
-    width: 100%;
-    height: 100%;
-    margin-left: 0;
-    padding: 0;
-    color: inherit;
-    font-size: 16px;
-    background: transparent;
-    border: 0;
-
-    &:hover,
-    &:focus-visible {
-      color: var(--el-color-primary);
-      background-color: transparent;
-    }
+  &:hover,
+  &:focus-visible {
+    color: var(--el-color-primary);
+    background-color: transparent;
   }
 }
 
@@ -471,24 +293,48 @@ onBeforeUnmount(() => {
   }
 
   &__choices {
-    display: flex;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
     gap: var(--saber-space-3);
   }
 
   &__choice {
     position: relative;
-    width: 56px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--saber-space-2);
+    width: 100%;
     padding: 0;
     background: transparent;
     border: 0;
     border-radius: var(--saber-radius-xs);
     cursor: pointer;
-    transition: transform 0.2s;
+    transition: transform var(--saber-motion-fast);
 
     &:hover {
       transform: translateY(-1px);
     }
+
+    &.is-active {
+      .app-setting__theme-preview,
+      .app-setting__layout-preview {
+        outline: 2px solid var(--el-color-primary);
+        outline-offset: 2px;
+      }
+
+      .app-setting__choice-label {
+        color: var(--el-color-primary);
+        font-weight: 600;
+      }
+    }
+  }
+
+  &__choice-label {
+    color: var(--saber-text-secondary);
+    font-size: var(--saber-font-size-xs);
+    line-height: var(--saber-line-height-tight);
+    text-align: center;
   }
 
   &__check {
@@ -506,46 +352,46 @@ onBeforeUnmount(() => {
     width: 56px;
     height: 44px;
     overflow: hidden;
-    background: #f5f5f5;
+    background: var(--saber-preview-light-bg);
     border-radius: var(--saber-radius-xs);
     box-shadow: var(--saber-shadow-popover);
   }
 
   &__theme-preview {
     &--light {
-      background: #f5f5f5;
+      background: var(--saber-preview-light-bg);
 
       .app-setting__theme-sidebar,
       .app-setting__theme-header {
-        background: #ffffff;
+        background: var(--saber-preview-light-surface);
       }
 
       .app-setting__theme-sidebar {
-        border-right: 1px solid #e5e7eb;
+        border-right: 1px solid var(--saber-preview-light-border);
       }
 
       .app-setting__theme-header {
-        border-bottom: 1px solid #e5e7eb;
+        border-bottom: 1px solid var(--saber-preview-light-border);
       }
 
       .app-setting__theme-content {
-        background: #ffffff;
+        background: var(--saber-preview-light-surface);
       }
     }
 
     &--dark {
-      background: #0f1115;
+      background: var(--saber-preview-dark-bg);
 
       .app-setting__theme-sidebar {
-        background: #171a21;
+        background: var(--saber-preview-dark-surface);
       }
 
       .app-setting__theme-header {
-        background: #1d2028;
+        background: var(--saber-preview-dark-header);
       }
 
       .app-setting__theme-content {
-        background: #242832;
+        background: var(--saber-preview-dark-card);
       }
     }
 
@@ -630,6 +476,7 @@ onBeforeUnmount(() => {
     }
 
     &.is-active {
+      color: var(--saber-text-on-primary);
       box-shadow: 0 0 0 2px var(--saber-surface), 0 0 0 4px var(--swatch-color);
     }
   }

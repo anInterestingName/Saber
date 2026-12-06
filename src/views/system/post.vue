@@ -42,20 +42,10 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('system.post.listTitle')">
-        <template #actions>
-          <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
+      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+        <template v-if="canAdd" #actions>
+          <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
-          </el-button>
-          <el-button
-            v-if="canDelete"
-            type="danger"
-            plain
-            :icon="Delete"
-            :loading="deleting"
-            @click="handleBatchDelete"
-          >
-            {{ t('common.delete') }}
           </el-button>
         </template>
         <template #tools>
@@ -68,6 +58,45 @@
               @click="refresh"
             />
           </el-tooltip>
+        </template>
+        <template v-if="canDelete" #selection>
+          <div class="post-selection-bar">
+            <div class="post-selection-bar__meta">
+              <template v-if="selectedRows.length > 0">
+                <span class="post-selection-bar__count saber-mono">
+                  {{ t('system.common.selectedCount', { count: selectedRows.length }) }}
+                </span>
+                <el-button type="primary" link @click="clearTableSelection">
+                  {{ t('common.listPanel.clearSelection') }}
+                </el-button>
+              </template>
+              <span v-else class="post-selection-bar__hint">
+                {{ t('system.common.noSelectionHint') }}
+              </span>
+            </div>
+            <el-tooltip
+              v-if="selectedRows.length === 0"
+              :content="t('system.common.selectAtLeastOne')"
+              placement="top"
+            >
+              <span class="post-selection-bar__tooltip-wrap">
+                <el-button size="small" type="danger" plain :icon="Delete" disabled>
+                  {{ t('system.common.batchDelete') }}
+                </el-button>
+              </span>
+            </el-tooltip>
+            <el-button
+              v-else
+              size="small"
+              type="danger"
+              plain
+              :icon="Delete"
+              :loading="deleting"
+              @click="handleBatchDelete"
+            >
+              {{ t('system.common.batchDelete') }}
+            </el-button>
+          </div>
         </template>
 
         <el-table
@@ -83,22 +112,23 @@
             v-if="website.tenantMode"
             prop="tenantId"
             :label="t('system.common.tenant')"
-            min-width="160"
+            min-width="150"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{ row.tenantId || '-' }}</template>
+            <template #default="{ row }">
+              <span class="saber-mono">{{ row.tenantId || '—' }}</span>
+            </template>
           </el-table-column>
           <el-table-column prop="category" :label="t('system.post.category')" min-width="130">
             <template #default="{ row }">
               <dict-tag code="post_category" :value="row.category" value-type="number" />
             </template>
           </el-table-column>
-          <el-table-column
-            prop="postCode"
-            :label="t('system.post.postCode')"
-            min-width="160"
-            show-overflow-tooltip
-          />
+          <el-table-column :label="t('system.post.postCode')" min-width="160">
+            <template #default="{ row }">
+              <copy-chip :value="row.postCode" :label="t('system.post.postCode')" plain mono />
+            </template>
+          </el-table-column>
           <el-table-column
             prop="postName"
             :label="t('system.post.postName')"
@@ -106,36 +136,17 @@
             show-overflow-tooltip
           />
           <el-table-column prop="sort" :label="t('system.post.sort')" min-width="110" />
-          <el-table-column :label="t('common.actions')" fixed="right" width="200" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="180" align="center">
             <template #default="{ row }">
-              <el-button
-                type="primary"
-                link
-                :icon="View"
-                @click="openDetail(row as PostEntity, 'view')"
-              >
-                {{ t('common.view') }}
-              </el-button>
-              <el-button
-                v-if="canEdit"
-                type="primary"
-                link
-                :icon="Edit"
+              <row-actions
+                :show-view="true"
+                :show-edit="canEdit"
+                :show-delete="canDelete"
                 :disabled="deleting"
-                @click="openDetail(row as PostEntity, 'edit')"
-              >
-                {{ t('common.edit') }}
-              </el-button>
-              <el-button
-                v-if="canDelete"
-                type="danger"
-                link
-                :icon="Delete"
-                :disabled="deleting"
-                @click="handleRowDelete(row as PostEntity)"
-              >
-                {{ t('common.delete') }}
-              </el-button>
+                @view="openDetail(row as PostEntity, 'view')"
+                @edit="openDetail(row as PostEntity, 'edit')"
+                @delete="handleRowDelete(row as PostEntity)"
+              />
             </template>
           </el-table-column>
         </el-table>
@@ -157,95 +168,103 @@
         :entity-name="t('system.post.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
-        :confirm-disabled="detailFailed"
+        :failed="detailFailed"
         :dirty="dirty"
         :can-edit="canEdit"
         destroy-on-close
         @edit="handleViewEdit"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
+        @retry="retryDetail"
       >
-        <el-alert
-          v-if="detailFailed"
-          class="dialog-error-alert"
-          type="error"
-          :closable="false"
-          show-icon
-        >
-          <template #title>
-            <div class="dialog-error-alert__content">
-              <span>{{ detailErrorMessage || t('system.post.loadFailed') }}</span>
-              <el-button type="primary" link :disabled="detailLoading" @click="retryDetail">
+        <template #failed="{ retry }">
+          <el-result
+            status="error"
+            :title="detailErrorMessage || t('system.post.loadFailed')"
+            :sub-title="t('system.common.loadFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :disabled="detailLoading" @click="retry">
                 {{ t('common.reload') }}
               </el-button>
-            </div>
-          </template>
-        </el-alert>
+            </template>
+          </el-result>
+        </template>
+
+        <detail-section v-if="mode === 'view'" :title="t('system.common.basicInfo')" :columns="2">
+          <field-value
+            v-if="website.tenantMode"
+            :label="t('system.common.tenant')"
+            :value="form.tenantId"
+            mono
+          />
+          <field-value :label="t('system.post.category')" :value="form.category">
+            <dict-tag code="post_category" :value="form.category" value-type="number" />
+          </field-value>
+          <field-value :label="t('system.post.postCode')" :value="form.postCode" mono copyable />
+          <field-value :label="t('system.post.postName')" :value="form.postName" />
+          <field-value :label="t('system.post.sort')" :value="form.sort" mono />
+          <field-value
+            :label="t('system.post.remark')"
+            :value="form.remark"
+            span="full"
+            multiline
+          />
+        </detail-section>
+
         <el-form
+          v-else
           ref="formRef"
           :model="form"
           :rules="formRules"
-          :disabled="mode === 'view' || detailLoading || detailFailed"
+          :disabled="detailLoading || detailFailed"
           label-width="auto"
         >
-          <el-row :gutter="24">
-            <el-col v-if="website.tenantMode && mode === 'view'" :xs="24" :sm="12">
-              <el-form-item :label="t('system.common.tenant')">
-                <el-input :model-value="form.tenantId || '-'" disabled />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.post.category')" prop="category">
-                <dict-select
-                  v-model="form.category"
-                  code="post_category"
-                  value-type="number"
-                  :disabled="mode === 'view' || detailLoading || detailFailed"
-                  :placeholder="t('system.post.categoryPlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.post.postCode')" prop="postCode">
-                <el-input
-                  v-model="form.postCode"
-                  maxlength="100"
-                  :placeholder="t('system.post.postCodePlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.post.postName')" prop="postName">
-                <el-input
-                  v-model="form.postName"
-                  maxlength="100"
-                  :placeholder="t('system.post.postNamePlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :xs="24" :sm="12">
-              <el-form-item :label="t('system.post.sort')" prop="sort">
-                <el-input-number
-                  v-model="form.sort"
-                  :min="0"
-                  :max="9999"
-                  controls-position="right"
-                />
-              </el-form-item>
-            </el-col>
-            <el-col :span="24">
-              <el-form-item :label="t('system.post.remark')" prop="remark">
-                <el-input
-                  v-model="form.remark"
-                  type="textarea"
-                  :rows="4"
-                  maxlength="500"
-                  show-word-limit
-                  :placeholder="t('system.post.remarkPlaceholder')"
-                />
-              </el-form-item>
-            </el-col>
-          </el-row>
+          <form-section :title="t('system.common.basicInfo')" :columns="2">
+            <el-form-item :label="t('system.post.category')" prop="category">
+              <dict-select
+                v-model="form.category"
+                code="post_category"
+                value-type="number"
+                :disabled="detailLoading || detailFailed"
+                :placeholder="t('system.post.categoryPlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.post.postCode')" prop="postCode">
+              <el-input
+                v-model="form.postCode"
+                maxlength="100"
+                :placeholder="t('system.post.postCodePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.post.postName')" prop="postName">
+              <el-input
+                v-model="form.postName"
+                maxlength="100"
+                :placeholder="t('system.post.postNamePlaceholder')"
+              />
+            </el-form-item>
+            <el-form-item :label="t('system.post.sort')" prop="sort">
+              <el-input-number
+                v-model="form.sort"
+                :min="0"
+                :max="9999"
+                controls-position="right"
+              />
+            </el-form-item>
+          </form-section>
+          <form-section :divided="false" :columns="1">
+            <el-form-item :label="t('system.post.remark')" prop="remark">
+              <el-input
+                v-model="form.remark"
+                type="textarea"
+                :rows="4"
+                maxlength="500"
+                show-word-limit
+                :placeholder="t('system.post.remarkPlaceholder')"
+              />
+            </el-form-item>
+          </form-section>
         </el-form>
       </form-dialog>
     </div>
@@ -255,16 +274,22 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Delete, Edit, Plus, Refresh, View } from '@element-plus/icons-vue';
+import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
+import RowActions from '@/components/row-actions/main.vue';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
@@ -313,8 +338,6 @@ const mode = ref<CrudMode>('add');
 const dialogVisible = ref(false);
 const submitting = ref(false);
 const deleting = ref(false);
-const dirty = ref(false);
-const initialFormSnapshot = ref('');
 const loadedRecordSnapshot = ref('');
 const detailRow = ref<PostRecord>();
 const detailErrorMessage = ref('');
@@ -364,23 +387,17 @@ const detail = useRemoteDetail<PostRecord, PostRecord>(async row => {
 });
 const { loading: detailLoading, failed: detailFailed } = detail;
 
+const { dirty, markClean } = useFormDirty(form, {
+  enabled: () =>
+    dialogVisible.value && mode.value !== 'view' && !detailLoading.value && !detailFailed.value,
+});
+
 const clearTableSelection = () => {
   clearSelection();
   tableRef.value?.clearSelection();
 };
 
 watch(data, clearTableSelection, { flush: 'post' });
-watch(
-  form,
-  value => {
-    dirty.value =
-      dialogVisible.value &&
-      mode.value !== 'view' &&
-      !detailFailed.value &&
-      JSON.stringify(value) !== initialFormSnapshot.value;
-  },
-  { deep: true }
-);
 
 const handleSearch = () => {
   void search({
@@ -404,9 +421,10 @@ const resetDialogState = () => {
   detail.clear();
   detailRow.value = undefined;
   detailErrorMessage.value = '';
-  dirty.value = false;
-  initialFormSnapshot.value = '';
   loadedRecordSnapshot.value = '';
+  const initial = createInitialForm();
+  form.value = initial;
+  markClean(initial);
   formRef.value?.clearValidate();
 };
 
@@ -425,11 +443,12 @@ const loadDetail = async (row: PostRecord) => {
       remark: record.remark ?? '',
       status: record.status ?? 1,
     };
-    initialFormSnapshot.value = JSON.stringify(form.value);
     loadedRecordSnapshot.value = serializeSnapshot(record);
-    dirty.value = false;
+    markClean(form.value);
   } else {
-    form.value = createInitialForm();
+    const initial = createInitialForm();
+    form.value = initial;
+    markClean(initial);
   }
   await nextTick();
   formRef.value?.clearValidate();
@@ -443,8 +462,6 @@ const openAdd = () => {
   if (!canAdd.value || deleting.value) return;
   resetDialogState();
   mode.value = 'add';
-  form.value = createInitialForm();
-  initialFormSnapshot.value = JSON.stringify(form.value);
   dialogVisible.value = true;
   nextTick(() => formRef.value?.clearValidate());
 };
@@ -454,8 +471,6 @@ const openDetail = async (row: PostEntity, dialogMode: 'edit' | 'view') => {
   resetDialogState();
   detailRow.value = row;
   mode.value = dialogMode;
-  form.value = createInitialForm();
-  initialFormSnapshot.value = JSON.stringify(form.value);
   dialogVisible.value = true;
   await loadDetail(row);
 };
@@ -465,8 +480,7 @@ const handleViewEdit = async () => {
   await loadDetail(detailRow.value);
   if (detailFailed.value || !dialogVisible.value) return;
   mode.value = 'edit';
-  initialFormSnapshot.value = JSON.stringify(form.value);
-  dirty.value = false;
+  markClean(form.value);
   nextTick(() => formRef.value?.clearValidate());
 };
 
@@ -501,7 +515,7 @@ const handleSubmit = async () => {
     delete payload.tenantId;
     const submit = mode.value === 'add' ? add : update;
     await submit(payload);
-    dirty.value = false;
+    markClean(form.value);
     dialogVisible.value = false;
     resetDialogState();
     ElMessage.success(t('system.common.operationSuccess'));
@@ -514,11 +528,14 @@ const handleSubmit = async () => {
   }
 };
 
-const confirmDelete = async (deleteIds: string) => {
+const confirmDelete = async (deleteIds: string, targetName?: string) => {
   if (!canDelete.value || deleting.value || submitting.value || !deleteIds) return;
   deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('system.common.confirmDelete'), {
+    const message = targetName
+      ? t('system.common.confirmDeleteNamed', { name: targetName })
+      : t('system.common.confirmBatchDeleteCount', { count: selectedRows.value.length });
+    await ElMessageBox.confirm(message, {
       confirmButtonText: t('common.confirm'),
       cancelButtonText: t('common.cancel'),
       type: 'warning',
@@ -536,7 +553,7 @@ const confirmDelete = async (deleteIds: string) => {
 };
 
 const handleRowDelete = (row: PostEntity) => {
-  void confirmDelete(row.id);
+  void confirmDelete(row.id, row.postName || row.postCode);
 };
 
 const handleBatchDelete = () => {
@@ -557,19 +574,35 @@ onMounted(() => {
   min-width: 0;
 }
 
-.dialog-error-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
-.dialog-error-alert__content {
+.post-selection-bar {
   display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--saber-space-3);
+  width: 100%;
 }
 
-:deep(.el-table .el-button + .el-button) {
-  margin-left: var(--saber-space-1);
+.post-selection-bar__meta {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.post-selection-bar__count {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.post-selection-bar__hint {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+}
+
+.post-selection-bar__tooltip-wrap {
+  display: inline-flex;
 }
 
 :deep(.el-input-number) {

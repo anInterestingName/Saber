@@ -11,25 +11,30 @@
     @close="resetDrawer"
   >
     <template v-if="category">
-      <el-descriptions class="tag-tree-summary" :column="summaryColumns" border>
-        <el-descriptions-item :label="t('system.tag.categoryCode')">
-          <code>{{ category.categoryCode }}</code>
-        </el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.selectionRule')">{{
-          selectionRuleText
-        }}</el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.categoryStatus')">
-          <el-tag :type="category.status === 1 ? 'success' : 'info'">
-            {{
+      <detail-section
+        class="tag-tree-summary"
+        :title="t('system.tag.summaryTitle')"
+        variant="bordered"
+        :columns="2"
+      >
+        <field-value
+          :label="t('system.tag.categoryCode')"
+          :value="category.categoryCode"
+          mono
+          copyable
+        />
+        <field-value :label="t('system.tag.selectionRule')" :value="selectionRuleText" />
+        <field-value :label="t('system.tag.categoryStatus')" :value="category.status">
+          <status-tag
+            :tone="category.status === 1 ? 'success' : 'neutral'"
+            :label="
               category.statusName ||
               (category.status === 1 ? t('common.enabled') : t('common.disabled'))
-            }}
-          </el-tag>
-        </el-descriptions-item>
-        <el-descriptions-item :label="t('system.tag.tagCount')">{{
-          displayedTagCount
-        }}</el-descriptions-item>
-      </el-descriptions>
+            "
+          />
+        </field-value>
+        <field-value :label="t('system.tag.tagCount')" :value="displayedTagCount" mono />
+      </detail-section>
 
       <div class="tag-tree-toolbar">
         <el-form class="tag-tree-toolbar__filters" :model="filterForm" inline>
@@ -59,6 +64,13 @@
           </el-form-item>
         </el-form>
         <div class="tag-tree-toolbar__actions">
+          <el-button
+            :icon="isAllExpanded ? Fold : Expand"
+            :disabled="loading || isFiltered || !data.length"
+            @click="toggleExpandAll"
+          >
+            {{ isAllExpanded ? t('system.common.collapseAll') : t('system.common.expandAll') }}
+          </el-button>
           <el-button :icon="RefreshLeft" :disabled="!isFiltered" @click="resetFilter">
             {{ t('system.tag.resetFilter') }}
           </el-button>
@@ -84,107 +96,116 @@
         </div>
       </div>
 
-      <el-result
-        v-if="failed"
-        icon="error"
-        :title="t('system.tag.treeLoadFailedTitle')"
-        :sub-title="t('system.tag.treeLoadFailedHint')"
-      >
-        <template #extra>
-          <el-button type="primary" @click="loadTree">{{ t('common.reload') }}</el-button>
+      <list-panel compact :failed="failed" :loading="loading" @retry="loadTree">
+        <template #failed="{ retry }">
+          <el-result
+            status="error"
+            :title="t('system.tag.treeLoadFailedTitle')"
+            :sub-title="t('system.tag.treeLoadFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :disabled="loading" @click="retry">
+                {{ t('common.reload') }}
+              </el-button>
+            </template>
+          </el-result>
         </template>
-      </el-result>
 
-      <el-table
-        v-else
-        :data="filteredTree"
-        row-key="id"
-        :expand-row-keys="tableExpandedRowKeys"
-        :tree-props="{ children: 'children' }"
-        @expand-change="handleTableExpandChange"
-      >
-        <el-table-column
-          prop="tagName"
-          :label="t('system.tag.tagName')"
-          min-width="190"
-          show-overflow-tooltip
-        />
-        <el-table-column
-          prop="tagCode"
-          :label="t('system.tag.tagCode')"
-          min-width="170"
-          show-overflow-tooltip
+        <el-table
+          :data="filteredTree"
+          row-key="id"
+          :expand-row-keys="tableExpandedRowKeys"
+          :tree-props="{ children: 'children' }"
+          @expand-change="handleTableExpandChange"
         >
-          <template #default="{ row }">
-            <code>{{ row.tagCode }}</code>
-          </template>
-        </el-table-column>
-        <el-table-column :label="t('system.tag.depth')" min-width="90">
-          <template #default="{ row }">{{
-            t('system.tag.depthValue', { depth: row.depth })
-          }}</template>
-        </el-table-column>
-        <el-table-column prop="sort" :label="t('system.tag.sort')" min-width="90" />
-        <el-table-column :label="t('common.status')" min-width="110">
-          <template #default="{ row }">
-            <el-switch
-              v-if="canStatus"
-              :model-value="row.status === 1"
-              :loading="tagActionId === row.id"
-              :disabled="Boolean(tagActionId) && tagActionId !== row.id"
-              inline-prompt
-              :active-text="t('system.tag.switchOn')"
-              :inactive-text="t('system.tag.switchOff')"
-              @change="value => handleStatusChange(row as TagTreeNode, Boolean(value))"
-            />
-            <el-tag v-else :type="row.status === 1 ? 'success' : 'info'">
-              {{ row.statusName || (row.status === 1 ? t('common.enabled') : t('common.disabled')) }}
-            </el-tag>
-          </template>
-        </el-table-column>
-        <el-table-column
-          v-if="hasAnyRowAction"
-          :label="t('common.actions')"
-          fixed="right"
-          width="320"
-          align="center"
-        >
-          <template #default="{ row }">
-            <row-actions
-              :show-view="canView"
-              :show-edit="canEdit"
-              :show-delete="canDelete"
-              :actions="
-                canCreate ? [{ key: 'add-child', label: t('system.tag.addChildTag'), icon: Plus }] : []
-              "
-              :disabled="Boolean(tagActionId)"
-              @view="openView(row as TagTreeNode)"
-              @edit="openEdit(row as TagTreeNode)"
-              @delete="handleDelete(row as TagTreeNode)"
-              @action="openAddChild(row as TagTreeNode)"
-            />
-          </template>
-        </el-table-column>
+          <el-table-column
+            prop="tagName"
+            :label="t('system.tag.tagName')"
+            min-width="190"
+            show-overflow-tooltip
+          />
+          <el-table-column :label="t('system.tag.tagCode')" min-width="170">
+            <template #default="{ row }">
+              <copy-chip :value="row.tagCode" :label="t('system.tag.tagCode')" plain mono />
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('system.tag.depth')" min-width="90">
+            <template #default="{ row }">{{
+              t('system.tag.depthValue', { depth: row.depth })
+            }}</template>
+          </el-table-column>
+          <el-table-column prop="sort" :label="t('system.tag.sort')" min-width="90" />
+          <el-table-column :label="t('common.status')" min-width="110">
+            <template #default="{ row }">
+              <el-switch
+                v-if="canStatus"
+                :model-value="row.status === 1"
+                :loading="tagActionId === row.id"
+                :disabled="Boolean(tagActionId) && tagActionId !== row.id"
+                inline-prompt
+                :active-text="t('system.tag.switchOn')"
+                :inactive-text="t('system.tag.switchOff')"
+                @change="value => handleStatusChange(row as TagTreeNode, Boolean(value))"
+              />
+              <status-tag
+                v-else
+                :tone="row.status === 1 ? 'success' : 'neutral'"
+                :label="
+                  row.statusName || (row.status === 1 ? t('common.enabled') : t('common.disabled'))
+                "
+              />
+            </template>
+          </el-table-column>
+          <el-table-column
+            v-if="hasAnyRowAction"
+            :label="t('common.actions')"
+            fixed="right"
+            width="195"
+            align="center"
+          >
+            <template #default="{ row }">
+              <row-actions
+                :show-view="canView"
+                :show-edit="canEdit"
+                :show-delete="canDelete"
+                :delete-disabled="Boolean(row.children?.length)"
+                :delete-disabled-reason="
+                  row.children?.length ? t('system.tag.deleteDisabledHasChildren') : undefined
+                "
+                :actions="
+                  canCreate
+                    ? [{ key: 'add-child', label: t('system.tag.addChildTag'), icon: Plus }]
+                    : []
+                "
+                :disabled="Boolean(tagActionId)"
+                @view="openView(row as TagTreeNode)"
+                @edit="openEdit(row as TagTreeNode)"
+                @delete="handleDelete(row as TagTreeNode)"
+                @action="openAddChild(row as TagTreeNode)"
+              />
+            </template>
+          </el-table-column>
 
-        <template #empty>
-          <div class="tag-tree-empty">
-            <el-empty
-              :description="
-                isFiltered ? t('system.tag.emptyFilteredTags') : t('system.tag.emptyCategoryTags')
-              "
-              :image-size="88"
-            />
-            <el-button
-              v-if="canCreate && !isFiltered"
-              type="primary"
-              :icon="Plus"
-              @click="openAddRoot"
-            >
-              {{ t('system.tag.addRootTag') }}
-            </el-button>
-          </div>
-        </template>
-      </el-table>
+          <template #empty>
+            <div class="tag-tree-empty">
+              <el-empty
+                :description="
+                  isFiltered ? t('system.tag.emptyFilteredTags') : t('system.tag.emptyCategoryTags')
+                "
+                :image-size="88"
+              />
+              <el-button
+                v-if="canCreate && !isFiltered"
+                type="primary"
+                :icon="Plus"
+                @click="openAddRoot"
+              >
+                {{ t('system.tag.addRootTag') }}
+              </el-button>
+            </div>
+          </template>
+        </el-table>
+      </list-panel>
     </template>
   </detail-drawer>
 
@@ -206,11 +227,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Plus, Refresh, RefreshLeft } from '@element-plus/icons-vue';
+import { Expand, Fold, Plus, Refresh, RefreshLeft } from '@element-plus/icons-vue';
 import { ElMessage, ElMessageBox } from 'element-plus';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import ListPanel from '@/components/list-panel/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import TagEditorDialog from './tag-editor-dialog.vue';
 import { BladeBusinessError } from '@/axios';
@@ -267,20 +293,14 @@ const editorVisible = ref(false);
 const editorMode = ref<CrudMode>('add');
 const editorTagId = ref<string>();
 const editorParentId = ref('0');
-const viewportWidth = ref(window.innerWidth);
 let latestTreeRequest = 0;
 
 const visible = computed({
   get: () => props.modelValue,
   set: value => emit('update:modelValue', value),
 });
-const summaryColumns = computed(() => {
-  if (viewportWidth.value < 768) return 1;
-  if (viewportWidth.value < 1200) return 2;
-  return 4;
-});
 const selectionRuleText = computed(() => {
-  if (!props.category) return '-';
+  if (!props.category) return '—';
   return props.category.selectionMode === 1
     ? t('system.tag.singleSelect')
     : t('system.tag.multiSelectLimit', { count: props.category.maxSelectCount });
@@ -290,11 +310,17 @@ const hasAnyRowAction = computed(
 );
 
 type TagTreeResponse = Awaited<ReturnType<typeof getTagTree>>;
-const { data, query, loading, failed, expandedRowKeys, search, handleExpandChange } = useTreeList<
-  TagTreeNode,
-  TagTreeQuery,
-  TagTreeResponse
->({
+const {
+  data,
+  query,
+  loading,
+  failed,
+  expandedRowKeys,
+  isAllExpanded,
+  search,
+  handleExpandChange,
+  toggleExpandAll,
+} = useTreeList<TagTreeNode, TagTreeQuery, TagTreeResponse>({
   fetcher: treeQuery => getTagTree(treeQuery.categoryId),
   resolveResponse: response => response.data.data,
   createInitialQuery: () => ({ categoryId: '' }),
@@ -308,10 +334,6 @@ const tableExpandedRowKeys = computed(() =>
 const displayedTagCount = computed(() =>
   treeReady.value ? countTagTreeNodes(data.value) : props.category?.tagCount ?? 0
 );
-
-const handleResize = () => {
-  viewportWidth.value = window.innerWidth;
-};
 
 const loadTree = async () => {
   if (!props.category) return;
@@ -458,9 +480,6 @@ function resetDrawer() {
   expandedRowKeys.value = [];
   treeReady.value = false;
 }
-
-onMounted(() => window.addEventListener('resize', handleResize));
-onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
 </script>
 
 <style scoped lang="scss">
@@ -494,6 +513,7 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
 .tag-tree-toolbar__actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
 
@@ -518,10 +538,6 @@ onBeforeUnmount(() => window.removeEventListener('resize', handleResize));
 
   .tag-tree-toolbar__filters,
   .tag-tree-toolbar__actions {
-    width: 100%;
-  }
-
-  .tag-tree-toolbar__filters :deep(.el-form-item) {
     width: 100%;
   }
 }

@@ -32,9 +32,26 @@ export interface AccountPreview {
   version: string;
 }
 
-interface AccountPage {
+export interface AccountStatusCounts {
+  all: number;
+  active: number;
+  warn: number;
+  abnormal: number;
+}
+
+export interface AccountPage {
   records: VpnAccount[];
   total: number;
+  statusCounts?: AccountStatusCounts;
+  panelKeys?: string[];
+}
+
+export interface AccountListQuery {
+  panelId?: string;
+  panelKey?: string;
+  keyword?: string;
+  status?: string;
+  includeSummary?: boolean;
 }
 
 interface AccountUsage {
@@ -48,15 +65,25 @@ export const listAccounts = (
   current: number,
   size: number,
   signal: AbortSignal,
-  panelId?: string
-) =>
-  request<BladeResponse<AccountPage>>({
+  query?: string | AccountListQuery
+) => {
+  const options: AccountListQuery = typeof query === 'string' ? { panelId: query } : query ?? {};
+  return request<BladeResponse<AccountPage>>({
     url: `${base}/list`,
-    params: { current, size, panelId },
+    params: {
+      current,
+      size,
+      ...(options.panelId ? { panelId: options.panelId } : {}),
+      ...(options.panelKey ? { panelKey: options.panelKey } : {}),
+      ...(options.keyword?.trim() ? { keyword: options.keyword.trim() } : {}),
+      ...(options.status && options.status !== 'all' ? { status: options.status } : {}),
+      ...(options.includeSummary ? { includeSummary: true } : {}),
+    },
     timeout,
     signal,
     meta: { silentError: true },
   });
+};
 
 export const getAccount = (id: string, signal: AbortSignal) =>
   request<BladeResponse<VpnAccount>>({

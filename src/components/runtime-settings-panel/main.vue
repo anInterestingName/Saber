@@ -6,68 +6,6 @@
     :sub-title="t('common.runtimeSettings.noPermissionDesc')"
   />
   <div v-else class="runtime-settings">
-    <header class="runtime-settings__header">
-      <div class="runtime-settings__intro">
-        <div class="runtime-settings__title-row">
-          <h1 v-if="!hideTitle" class="runtime-settings__title">{{ title }}</h1>
-          <div v-if="cards.length > 0" class="runtime-settings__stats">
-            <el-tag size="small" effect="plain" type="info">
-              {{ t('common.runtimeSettings.totalCount', { count: cards.length }) }}
-            </el-tag>
-            <el-tag size="small" effect="plain" type="success">
-              {{ t('common.runtimeSettings.enabledCount', { count: enabledCount }) }}
-            </el-tag>
-            <el-tag size="small" effect="plain" type="info">
-              {{ t('common.runtimeSettings.disabledCount', { count: disabledCount }) }}
-            </el-tag>
-            <el-tag v-if="dirtyCount > 0" size="small" effect="light" type="warning">
-              {{ t('common.runtimeSettings.pendingCount', { count: dirtyCount }) }}
-            </el-tag>
-          </div>
-        </div>
-        <p v-if="description && !hideTitle" class="runtime-settings__desc">{{ description }}</p>
-        <div class="runtime-settings__env">
-          <span>{{ t('common.runtimeSettings.tenantLabel', { tenant: tenantLabel }) }}</span>
-          <span v-if="cacheWindowSeconds > 0">
-            {{ t('common.runtimeSettings.cacheWindow', { seconds: cacheWindowSeconds }) }}
-          </span>
-          <span v-if="lastSyncAt">
-            {{
-              t('common.runtimeSettings.syncWithMode', {
-                time: lastSyncAt,
-                mode:
-                  lastSyncMode === 'authoritative'
-                    ? t('common.runtimeSettings.modeAuthoritative')
-                    : t('common.runtimeSettings.modeCached'),
-              })
-            }}
-          </span>
-        </div>
-      </div>
-
-      <div class="runtime-settings__actions">
-        <el-button
-          :icon="Refresh"
-          :loading="loading && activeReadMode === 'cached'"
-          :disabled="loading || saving"
-          @click="load('cached')"
-        >
-          {{ t('common.runtimeSettings.refresh') }}
-        </el-button>
-        <el-tooltip :content="t('common.runtimeSettings.authoritativeTooltip')" placement="bottom">
-          <el-button
-            plain
-            :icon="RefreshRight"
-            :loading="loading && activeReadMode === 'authoritative'"
-            :disabled="loading || saving"
-            @click="load('authoritative')"
-          >
-            {{ t('common.runtimeSettings.authoritativeRefresh') }}
-          </el-button>
-        </el-tooltip>
-      </div>
-    </header>
-
     <div v-if="!canEdit || loadError" class="runtime-settings__banners">
       <el-alert
         v-if="!canEdit"
@@ -85,195 +23,294 @@
       </el-alert>
     </div>
 
-    <div v-if="loading && cards.length === 0" class="runtime-settings__panel">
-      <div v-for="index in 2" :key="index" class="runtime-settings__skeleton">
-        <el-skeleton :rows="2" animated />
-      </div>
-    </div>
-
-    <div v-else-if="!loading && !loadError && cards.length === 0" class="runtime-settings__panel">
-      <el-empty :description="t('common.runtimeSettings.emptySwitches')" />
-    </div>
-
-    <div v-else v-loading="loading && cards.length > 0" class="runtime-settings__groups">
-      <section v-for="section in sections" :key="section.id" class="runtime-settings__group">
-        <header v-if="section.title" class="runtime-settings__group-header">
-          <h2 class="runtime-settings__group-title">{{ section.title }}</h2>
-          <p v-if="section.description" class="runtime-settings__group-desc">
-            {{ section.description }}
-          </p>
-        </header>
-
-        <div class="runtime-settings__panel">
-          <article
-            v-for="card in section.items"
-            :key="card.value.key"
-            class="runtime-settings__item"
-            :class="{
-              'runtime-settings__item--dirty': dirty(card) && !card.conflict,
-              'runtime-settings__item--conflict': card.conflict,
-            }"
-          >
-            <div class="runtime-settings__row">
-              <div class="runtime-settings__body">
-                <div class="runtime-settings__heading">
-                  <span
-                    class="runtime-settings__dot"
-                    :class="
-                      card.value.enabled
-                        ? 'runtime-settings__dot--on'
-                        : 'runtime-settings__dot--off'
-                    "
-                    aria-hidden="true"
-                  />
-                  <h3 class="runtime-settings__name">{{ card.value.displayName }}</h3>
-                  <el-tag
-                    :type="card.value.enabled ? 'success' : 'info'"
-                    size="small"
-                    effect="light"
-                  >
-                    {{
-                      card.value.enabled
-                        ? t('common.runtimeSettings.statusEnabled')
-                        : t('common.runtimeSettings.statusDisabled')
-                    }}
-                  </el-tag>
-                  <el-tag v-if="dirty(card)" type="warning" size="small" effect="light">
-                    {{
-                      card.draftEnabled
-                        ? t('common.runtimeSettings.pendingEnable')
-                        : t('common.runtimeSettings.pendingDisable')
-                    }}
-                  </el-tag>
-                </div>
-                <p class="runtime-settings__note">{{ card.value.description }}</p>
-              </div>
-
-              <div v-if="canEdit" class="runtime-settings__control">
-                <div v-if="dirty(card) || card.submitting" class="runtime-settings__item-actions">
-                  <el-button
-                    size="small"
-                    :disabled="loading || card.submitting"
-                    @click="revert(card)"
-                  >
-                    {{ t('common.runtimeSettings.revert') }}
-                  </el-button>
-                  <el-button
-                    size="small"
-                    type="primary"
-                    :loading="card.submitting"
-                    :disabled="loading || card.conflict || !dirty(card)"
-                    @click="save(card)"
-                  >
-                    {{ t('common.runtimeSettings.save') }}
-                  </el-button>
-                </div>
-                <el-switch
-                  v-model="card.draftEnabled"
-                  :aria-label="card.value.displayName"
-                  :disabled="loading || card.submitting || card.conflict"
-                  inline-prompt
-                  :active-text="t('common.runtimeSettings.switchOn')"
-                  :inactive-text="t('common.runtimeSettings.switchOff')"
-                  @change="card.error = ''"
-                />
-              </div>
+    <div
+      class="runtime-settings__shell"
+      :class="{ 'runtime-settings__shell--single': !showRail }"
+    >
+      <settings-rail
+        v-if="showRail"
+        v-model="activeSectionId"
+        :groups="railGroups"
+        :aria-label="title"
+      >
+        <template #footer>
+          <section class="runtime-settings__snapshot" :aria-label="t('common.runtimeSettings.title')">
+            <header class="runtime-settings__snapshot-title">
+              {{ t('common.runtimeSettings.title') }}
+            </header>
+            <div class="runtime-settings__snapshot-tags">
+              <status-tag tone="neutral" :dot="false" :label="t('common.runtimeSettings.totalCount', { count: cards.length })" />
+              <status-tag tone="success" :label="t('common.runtimeSettings.enabledCount', { count: enabledCount })" />
+              <status-tag tone="info" :label="t('common.runtimeSettings.disabledCount', { count: disabledCount })" />
+              <status-tag
+                v-if="dirtyCount > 0"
+                tone="warning"
+                :label="t('common.runtimeSettings.pendingCount', { count: dirtyCount })"
+              />
             </div>
+            <div v-if="cacheWindowSeconds > 0 || lastSyncAt" class="runtime-settings__snapshot-meta saber-mono">
+              <span v-if="cacheWindowSeconds > 0">
+                {{ t('common.runtimeSettings.cacheWindow', { seconds: cacheWindowSeconds }) }}
+              </span>
+              <span v-if="lastSyncAt">
+                {{
+                  t('common.runtimeSettings.syncWithMode', {
+                    time: lastSyncAt,
+                    mode:
+                      lastSyncMode === 'authoritative'
+                        ? t('common.runtimeSettings.modeAuthoritative')
+                        : t('common.runtimeSettings.modeCached'),
+                  })
+                }}
+              </span>
+            </div>
+          </section>
+        </template>
+      </settings-rail>
 
-            <el-alert
-              v-if="card.conflict"
-              :title="t('common.runtimeSettings.conflictTitle')"
-              type="warning"
-              show-icon
-              :closable="false"
-            >
-              <template #default>
-                <el-button
-                  link
-                  type="primary"
-                  :disabled="loading || saving"
-                  @click="load('authoritative', card.value.key)"
+      <main class="runtime-settings__main">
+        <section class="runtime-settings__ribbon" role="status">
+          <div class="runtime-settings__ribbon-left">
+            <span
+              class="runtime-settings__ribbon-dot"
+              :class="
+                loadError
+                  ? 'runtime-settings__ribbon-dot--danger'
+                  : dirtyCount > 0
+                    ? 'runtime-settings__ribbon-dot--warning'
+                    : 'runtime-settings__ribbon-dot--success'
+              "
+              aria-hidden="true"
+            />
+            <span class="runtime-settings__ribbon-text">
+              {{
+                loadError
+                  ? t('common.runtimeSettings.loadFailed')
+                  : dirtyCount > 0
+                    ? t('common.runtimeSettings.pendingCount', { count: dirtyCount })
+                    : `${t('common.runtimeSettings.enabledCount', { count: enabledCount })} · ${t('common.runtimeSettings.disabledCount', { count: disabledCount })}`
+              }}
+            </span>
+          </div>
+
+          <div class="runtime-settings__ribbon-meta saber-mono">
+            <span v-if="cacheWindowSeconds > 0">
+              {{ t('common.runtimeSettings.cacheWindow', { seconds: cacheWindowSeconds }) }}
+            </span>
+            <span v-if="cacheWindowSeconds > 0 && lastSyncAt" aria-hidden="true">·</span>
+            <span v-if="lastSyncAt">
+              {{
+                t('common.runtimeSettings.syncWithMode', {
+                  time: lastSyncAt,
+                  mode:
+                    lastSyncMode === 'authoritative'
+                      ? t('common.runtimeSettings.modeAuthoritative')
+                      : t('common.runtimeSettings.modeCached'),
+                })
+              }}
+            </span>
+          </div>
+        </section>
+
+        <div v-if="loading && cards.length === 0" class="runtime-settings__panel">
+          <div v-for="index in 2" :key="index" class="runtime-settings__skeleton">
+            <el-skeleton :rows="2" animated />
+          </div>
+        </div>
+
+        <div v-else-if="!loading && !loadError && cards.length === 0" class="runtime-settings__panel">
+          <el-empty :description="t('common.runtimeSettings.emptySwitches')" />
+        </div>
+
+        <div v-else v-loading="loading && cards.length > 0" class="runtime-settings__groups">
+          <section
+            v-for="section in sections"
+            v-show="!showRail || activeSectionId === section.id"
+            :key="section.id"
+            class="runtime-settings__group"
+          >
+            <header v-if="section.title" class="runtime-settings__group-header">
+              <div class="runtime-settings__group-title-row">
+                <h2 class="runtime-settings__group-title">{{ section.title }}</h2>
+                <span class="runtime-settings__group-count saber-mono">
+                  {{ t('common.runtimeSettings.totalCount', { count: section.items.length }) }}
+                </span>
+              </div>
+              <p v-if="section.description" class="runtime-settings__group-desc">
+                {{ section.description }}
+              </p>
+            </header>
+
+            <div class="runtime-settings__cards">
+              <article
+                v-for="card in section.items"
+                :key="card.value.key"
+                class="runtime-settings__item"
+                :class="{
+                  'runtime-settings__item--dirty': dirty(card) && !card.conflict,
+                  'runtime-settings__item--conflict': card.conflict,
+                }"
+              >
+                <div class="runtime-settings__row">
+                  <div class="runtime-settings__body">
+                    <div class="runtime-settings__heading">
+                      <span
+                        class="runtime-settings__dot"
+                        :class="
+                          card.value.enabled
+                            ? 'runtime-settings__dot--on'
+                            : 'runtime-settings__dot--off'
+                        "
+                        aria-hidden="true"
+                      />
+                      <h3 class="runtime-settings__name">{{ card.value.displayName }}</h3>
+                      <status-tag
+                        :tone="card.value.enabled ? 'success' : 'info'"
+                        :label="
+                          card.value.enabled
+                            ? t('common.runtimeSettings.statusEnabled')
+                            : t('common.runtimeSettings.statusDisabled')
+                        "
+                      />
+                      <status-tag
+                        v-if="dirty(card)"
+                        tone="warning"
+                        :label="
+                          card.draftEnabled
+                            ? t('common.runtimeSettings.pendingEnable')
+                            : t('common.runtimeSettings.pendingDisable')
+                        "
+                      />
+                    </div>
+                    <p class="runtime-settings__note">{{ card.value.description }}</p>
+                  </div>
+
+                  <div v-if="canEdit" class="runtime-settings__control">
+                    <div
+                      v-if="dirty(card) || card.submitting"
+                      class="runtime-settings__item-actions"
+                    >
+                      <el-button
+                        size="small"
+                        :disabled="loading || card.submitting"
+                        @click="revert(card)"
+                      >
+                        {{ t('common.runtimeSettings.revert') }}
+                      </el-button>
+                      <el-button
+                        size="small"
+                        type="primary"
+                        :loading="card.submitting"
+                        :disabled="loading || card.conflict || !dirty(card)"
+                        @click="save(card)"
+                      >
+                        {{ t('common.runtimeSettings.save') }}
+                      </el-button>
+                    </div>
+                    <el-switch
+                      v-model="card.draftEnabled"
+                      :aria-label="card.value.displayName"
+                      :disabled="loading || card.submitting || card.conflict"
+                      inline-prompt
+                      :active-text="t('common.runtimeSettings.switchOn')"
+                      :inactive-text="t('common.runtimeSettings.switchOff')"
+                      @change="card.error = ''"
+                    />
+                  </div>
+                </div>
+
+                <el-alert
+                  v-if="card.conflict"
+                  :title="t('common.runtimeSettings.conflictTitle')"
+                  type="warning"
+                  show-icon
+                  :closable="false"
                 >
-                  {{ t('common.runtimeSettings.loadAuthoritative') }}
-                </el-button>
-              </template>
-            </el-alert>
-            <el-alert
-              v-else-if="card.error"
-              :title="card.error"
-              type="warning"
-              show-icon
-              :closable="false"
-            />
-            <el-alert
-              v-else-if="card.notice"
-              :title="card.notice"
-              type="info"
-              show-icon
-              :closable="false"
-            />
-
-            <dl class="runtime-settings__meta">
-              <div class="runtime-settings__meta-item">
-                <dt>{{ t('common.runtimeSettings.sourceLabel') }}</dt>
-                <dd>{{ sourceLabels[card.value.source] }}</dd>
-              </div>
-              <div class="runtime-settings__meta-item">
-                <dt>{{ t('common.runtimeSettings.versionLabel') }}</dt>
-                <dd>v{{ card.value.version }}</dd>
-              </div>
-              <div class="runtime-settings__meta-item">
-                <dt>{{ t('common.runtimeSettings.updatedAtLabel') }}</dt>
-                <dd>{{ formatTime(card.value.updatedAt) }}</dd>
-              </div>
-              <div class="runtime-settings__meta-item">
-                <dt>{{ t('common.runtimeSettings.updatedByLabel') }}</dt>
-                <dd>{{ card.value.updatedBy === '0' ? '—' : card.value.updatedBy }}</dd>
-              </div>
-              <div class="runtime-settings__meta-item">
-                <dt>{{ t('common.runtimeSettings.keyLabel') }}</dt>
-                <dd class="runtime-settings__key-wrap">
-                  <code class="runtime-settings__key">{{ card.value.key }}</code>
-                  <el-tooltip :content="t('common.fieldValue.copy')" placement="top">
+                  <template #default>
                     <el-button
                       link
                       type="primary"
-                      size="small"
-                      :icon="CopyDocument"
-                      :aria-label="t('common.fieldValue.copyAria', { label: t('common.runtimeSettings.keyLabel') })"
-                      @click="copySettingKey(card.value.key)"
-                    />
-                  </el-tooltip>
-                </dd>
-              </div>
-            </dl>
-          </article>
-        </div>
-      </section>
+                      :disabled="loading || saving"
+                      @click="load('authoritative', card.value.key)"
+                    >
+                      {{ t('common.runtimeSettings.loadAuthoritative') }}
+                    </el-button>
+                  </template>
+                </el-alert>
+                <el-alert
+                  v-else-if="card.error"
+                  :title="card.error"
+                  type="warning"
+                  show-icon
+                  :closable="false"
+                />
+                <el-alert
+                  v-else-if="card.notice"
+                  :title="card.notice"
+                  type="info"
+                  show-icon
+                  :closable="false"
+                />
 
-      <div v-if="canEdit && dirtyCount > 0" class="runtime-settings__dirty-bar" role="status">
-        <div class="runtime-settings__dirty-info">
-          <strong class="runtime-settings__dirty-title">
-            {{ t('common.runtimeSettings.dirtyBarTitle', { count: dirtyCount }) }}
-          </strong>
-          <span class="runtime-settings__dirty-hint">
-            {{ t('common.runtimeSettings.dirtyBarHint') }}
-          </span>
+                <div class="runtime-settings__meta">
+                  <detail-section variant="plain" :columns="2" :divided="false">
+                    <field-value
+                      :label="t('common.runtimeSettings.sourceLabel')"
+                      :value="sourceLabels[card.value.source]"
+                    />
+                    <field-value
+                      :label="t('common.runtimeSettings.versionLabel')"
+                      :value="`v${card.value.version}`"
+                      mono
+                    />
+                    <field-value
+                      :label="t('common.runtimeSettings.updatedAtLabel')"
+                      :value="formatTime(card.value.updatedAt)"
+                      mono
+                    />
+                    <field-value
+                      :label="t('common.runtimeSettings.updatedByLabel')"
+                      :value="card.value.updatedBy === '0' ? '—' : card.value.updatedBy"
+                      mono
+                    />
+                    <field-value
+                      :label="t('common.runtimeSettings.keyLabel')"
+                      :value="card.value.key"
+                      mono
+                      copyable
+                      :span="2"
+                    />
+                  </detail-section>
+                </div>
+              </article>
+            </div>
+          </section>
+
+          <div v-if="canEdit && dirtyCount > 0" class="runtime-settings__dirty-bar" role="status">
+            <div class="runtime-settings__dirty-info">
+              <strong class="runtime-settings__dirty-title">
+                {{ t('common.runtimeSettings.dirtyBarTitle', { count: dirtyCount }) }}
+              </strong>
+              <span class="runtime-settings__dirty-hint">
+                {{ t('common.runtimeSettings.dirtyBarHint') }}
+              </span>
+            </div>
+            <div class="runtime-settings__dirty-actions">
+              <el-button :disabled="loading || saving" @click="revertAll">
+                {{ t('common.runtimeSettings.revertAll') }}
+              </el-button>
+              <el-button
+                type="primary"
+                :loading="saving"
+                :disabled="loading || dirtyCards.length === 0"
+                @click="saveAll"
+              >
+                {{ t('common.runtimeSettings.saveAll') }}
+              </el-button>
+            </div>
+          </div>
         </div>
-        <div class="runtime-settings__dirty-actions">
-          <el-button :disabled="loading || saving" @click="revertAll">
-            {{ t('common.runtimeSettings.revertAll') }}
-          </el-button>
-          <el-button
-            type="primary"
-            :loading="saving"
-            :disabled="loading || dirtyCards.length === 0"
-            @click="saveAll"
-          >
-            {{ t('common.runtimeSettings.saveAll') }}
-          </el-button>
-        </div>
-      </div>
+      </main>
     </div>
   </div>
 </template>
@@ -281,12 +318,35 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { CopyDocument, Refresh, RefreshRight } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import dayjs from 'dayjs';
 import { BladeBusinessError } from '@/axios';
 import type { RuntimeSetting, RuntimeSettingsAPI, SettingReadMode } from '@/api/runtimeSettings';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import SettingsRail from '@/components/settings-rail/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
+import type { SettingsRailGroup } from '@/types/primitives';
+
+export interface RuntimeSettingsSummary {
+  canView: boolean;
+  canEdit: boolean;
+  loaded: boolean;
+  loading: boolean;
+  saving: boolean;
+  activeReadMode: SettingReadMode | null;
+  lastSyncMode: SettingReadMode | null;
+  lastSyncAt: string;
+  cacheWindowSeconds: number;
+  totalCount: number;
+  enabledCount: number;
+  disabledCount: number;
+  dirtyCount: number;
+  hasConflict: boolean;
+  loadError: string;
+  tenantLabel: string;
+}
 
 interface SettingGroupConfig {
   id: string;
@@ -298,11 +358,14 @@ interface SettingGroupConfig {
 const props = defineProps<{
   title: string;
   description?: string;
-  hideTitle?: boolean;
   viewPermission: string;
   editPermission: string;
   api: RuntimeSettingsAPI;
   groups?: SettingGroupConfig[];
+}>();
+
+const emit = defineEmits<{
+  'update:summary': [summary: RuntimeSettingsSummary];
 }>();
 
 interface SettingCard {
@@ -330,12 +393,14 @@ const user = useUserStore();
 const canView = computed(() => user.permission[props.viewPermission] === true);
 const canEdit = computed(() => user.permission[props.editPermission] === true);
 const cards = ref<SettingCard[]>([]);
+const loaded = ref(false);
 const loading = ref(false);
 const activeReadMode = ref<SettingReadMode | null>(null);
 const lastSyncMode = ref<SettingReadMode | null>(null);
 const lastSyncAt = ref('');
 const saving = computed(() => cards.value.some(card => card.submitting));
 const loadError = ref('');
+const activeSectionId = ref('');
 let read: AbortController | undefined;
 const writes = new Map<string, AbortController>();
 
@@ -357,13 +422,10 @@ const dirtyCards = computed(() =>
   cards.value.filter(card => dirty(card) && !card.conflict)
 );
 const dirtyCount = computed(() => cards.value.filter(card => dirty(card)).length);
-const cacheWindowSeconds = computed(() => {
-  const maxAge = cards.value.reduce(
-    (max, card) => Math.max(max, card.value.cacheMaxAgeSeconds || 0),
-    0
-  );
-  return maxAge;
-});
+const hasConflict = computed(() => cards.value.some(card => card.conflict));
+const cacheWindowSeconds = computed(() =>
+  cards.value.reduce((max, card) => Math.max(max, card.value.cacheMaxAgeSeconds || 0), 0)
+);
 
 const sections = computed<SettingSection[]>(() => {
   if (cards.value.length === 0) return [];
@@ -402,12 +464,78 @@ const sections = computed<SettingSection[]>(() => {
   return result;
 });
 
+const showRail = computed(
+  () => Boolean(props.groups && props.groups.length > 0 && sections.value.length > 0)
+);
+
+const railGroups = computed<SettingsRailGroup[]>(() => {
+  if (!showRail.value) return [];
+  return [
+    {
+      id: 'runtime-settings',
+      title: props.title || t('common.runtimeSettings.title'),
+      description: props.description,
+      items: sections.value.map(section => {
+        const sectionEnabled = section.items.filter(item => item.value.enabled).length;
+        const sectionDirty = section.items.filter(item => dirty(item)).length;
+        return {
+          key: section.id,
+          label: section.title || props.title,
+          description: section.description,
+          dirty: sectionDirty > 0,
+          dirtyCount: sectionDirty,
+          badge: {
+            text: `${sectionEnabled}/${section.items.length}`,
+            tone: sectionDirty > 0 ? 'warning' : sectionEnabled > 0 ? 'success' : 'neutral',
+          },
+        };
+      }),
+    },
+  ];
+});
+
+watch(
+  sections,
+  next => {
+    if (next.length === 0) {
+      activeSectionId.value = '';
+      return;
+    }
+    if (!next.some(section => section.id === activeSectionId.value)) {
+      activeSectionId.value = next[0].id;
+    }
+  },
+  { immediate: true }
+);
+
+const summary = computed<RuntimeSettingsSummary>(() => ({
+  canView: canView.value,
+  canEdit: canEdit.value,
+  loaded: loaded.value,
+  loading: loading.value,
+  saving: saving.value,
+  activeReadMode: activeReadMode.value,
+  lastSyncMode: lastSyncMode.value,
+  lastSyncAt: lastSyncAt.value,
+  cacheWindowSeconds: cacheWindowSeconds.value,
+  totalCount: cards.value.length,
+  enabledCount: enabledCount.value,
+  disabledCount: disabledCount.value,
+  dirtyCount: dirtyCount.value,
+  hasConflict: hasConflict.value,
+  loadError: loadError.value,
+  tenantLabel: tenantLabel.value,
+}));
+
+watch(summary, value => emit('update:summary', value), { immediate: true });
+
 const clear = () => {
   read?.abort();
   read = undefined;
   for (const request of writes.values()) request.abort();
   writes.clear();
   cards.value = [];
+  loaded.value = false;
   loadError.value = '';
   loading.value = false;
   activeReadMode.value = null;
@@ -426,27 +554,6 @@ const revertAll = () => {
   if (loading.value || saving.value) return;
   for (const card of cards.value) {
     if (dirty(card)) revert(card);
-  }
-};
-
-const copySettingKey = async (key: string) => {
-  try {
-    if (navigator.clipboard && window.isSecureContext) {
-      await navigator.clipboard.writeText(key);
-    } else {
-      const textarea = document.createElement('textarea');
-      textarea.value = key;
-      textarea.style.position = 'fixed';
-      textarea.style.opacity = '0';
-      document.body.appendChild(textarea);
-      textarea.select();
-      const copied = document.execCommand('copy');
-      textarea.remove();
-      if (!copied) throw new Error('copy failed');
-    }
-    ElMessage.success(t('common.fieldValue.copied'));
-  } catch {
-    ElMessage.error(t('common.fieldValue.copyFailed'));
   }
 };
 
@@ -473,11 +580,15 @@ const load = async (mode: SettingReadMode, resetKey?: string) => {
       }
       return newCard(value);
     });
+    loaded.value = true;
     lastSyncMode.value = mode;
     lastSyncAt.value = dayjs().format('HH:mm:ss');
   } catch (error) {
     if (read !== request || request.signal.aborted) return;
-    if (!resetKey) cards.value = [];
+    if (!resetKey) {
+      cards.value = [];
+      loaded.value = false;
+    }
     loadError.value =
       error instanceof BladeBusinessError
         ? error.message
@@ -555,86 +666,24 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 onScopeDispose(clear);
+
+defineExpose({
+  load,
+  saveAll,
+  revertAll,
+  summary,
+});
 </script>
 
 <style scoped lang="scss">
+@use '@/styles/variables' as vars;
+
 .runtime-settings {
   width: 100%;
-  max-width: 960px;
-  min-width: 0;
-  padding: var(--saber-space-5) 0 var(--saber-space-4);
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-5);
-}
-
-.runtime-settings__header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--saber-space-5);
-  padding-bottom: var(--saber-space-4);
-  border-bottom: 1px solid var(--saber-border);
-}
-
-.runtime-settings__intro {
-  flex: 1 1 auto;
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--saber-space-2);
-}
-
-.runtime-settings__title-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--saber-space-3);
-}
-
-.runtime-settings__title {
-  margin: 0;
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-2xl);
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.runtime-settings__stats {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2);
-}
-
-.runtime-settings__desc {
-  margin: 0;
-  max-width: 68ch;
-  color: var(--saber-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
-}
-
-.runtime-settings__env {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--saber-space-1) var(--saber-space-4);
-  color: var(--saber-text-tertiary);
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-}
-
-.runtime-settings__actions {
-  display: flex;
-  flex: 0 0 auto;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2);
-
-  :deep(.el-button + .el-button) {
-    margin-left: 0;
-  }
+  gap: var(--saber-space-4);
 }
 
 .runtime-settings__banners {
@@ -643,10 +692,115 @@ onScopeDispose(clear);
   gap: var(--saber-space-3);
 }
 
+.runtime-settings__shell {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: var(--saber-space-6);
+  align-items: start;
+  min-width: 0;
+}
+
+.runtime-settings__shell--single {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.runtime-settings__main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-4);
+}
+
+.runtime-settings__snapshot {
+  background: var(--saber-settings-snapshot-surface);
+  border: 1px solid var(--saber-settings-snapshot-border);
+  border-radius: var(--saber-radius-surface);
+  padding: var(--saber-space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-3);
+}
+
+.runtime-settings__snapshot-title {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.runtime-settings__snapshot-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-1);
+}
+
+.runtime-settings__snapshot-meta {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  padding-top: var(--saber-space-2);
+  border-top: 1px solid var(--saber-border);
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.runtime-settings__ribbon {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+}
+
+.runtime-settings__ribbon-left {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
+.runtime-settings__ribbon-dot {
+  width: var(--saber-space-2);
+  height: var(--saber-space-2);
+  border-radius: var(--saber-radius-round);
+  flex: 0 0 auto;
+}
+
+.runtime-settings__ribbon-dot--success {
+  background: var(--saber-settings-dot-success);
+}
+
+.runtime-settings__ribbon-dot--warning {
+  background: var(--saber-settings-dot-warning);
+}
+
+.runtime-settings__ribbon-dot--danger {
+  background: var(--saber-settings-dot-danger);
+}
+
+.runtime-settings__ribbon-text {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  color: var(--saber-text-primary);
+}
+
+.runtime-settings__ribbon-meta {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+}
+
 .runtime-settings__groups {
   display: flex;
   flex-direction: column;
-  gap: var(--saber-space-6);
+  gap: var(--saber-space-5);
 }
 
 .runtime-settings__group {
@@ -661,19 +815,38 @@ onScopeDispose(clear);
   gap: var(--saber-space-1);
 }
 
+.runtime-settings__group-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
 .runtime-settings__group-title {
   margin: 0;
   color: var(--saber-text-primary);
-  font-size: 15px;
+  font-size: var(--saber-font-size-md);
   font-weight: 600;
-  line-height: 1.5;
+  line-height: var(--saber-line-height-tight);
+}
+
+.runtime-settings__group-count {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 var(--saber-space-2);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-relaxed);
 }
 
 .runtime-settings__group-desc {
   margin: 0;
   color: var(--saber-text-secondary);
-  font-size: 13px;
-  line-height: 1.5;
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
 }
 
 .runtime-settings__panel {
@@ -691,40 +864,37 @@ onScopeDispose(clear);
   border-top: 1px solid var(--saber-border);
 }
 
+.runtime-settings__cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-4);
+}
+
 .runtime-settings__item {
   display: flex;
   flex-direction: column;
-  gap: var(--saber-space-3);
+  gap: var(--saber-space-4);
   padding: var(--saber-space-5);
-  border-left: 3px solid transparent;
-  transition: background-color var(--saber-motion-fast) ease,
-    border-color var(--saber-motion-fast) ease;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  transition:
+    border-color var(--saber-motion-fast) ease,
+    box-shadow var(--saber-motion-fast) ease;
 
   &:hover {
-    background: var(--saber-surface-muted);
+    border-color: var(--saber-settings-accent-border);
   }
-}
-
-.runtime-settings__item + .runtime-settings__item {
-  border-top: 1px solid var(--saber-border);
 }
 
 .runtime-settings__item--dirty {
-  border-left-color: var(--el-color-primary);
-  background: var(--saber-accent-soft);
-
-  &:hover {
-    background: var(--saber-accent-soft);
-  }
+  border-color: var(--saber-settings-dirty-border);
+  box-shadow: var(--saber-settings-dirty-shadow);
 }
 
 .runtime-settings__item--conflict {
-  border-left-color: var(--el-color-warning);
-  background: var(--el-color-warning-light-9);
-
-  &:hover {
-    background: var(--el-color-warning-light-9);
-  }
+  border-color: var(--saber-settings-danger-border);
+  background: var(--saber-status-warning-soft);
 }
 
 .runtime-settings__row {
@@ -750,34 +920,34 @@ onScopeDispose(clear);
 }
 
 .runtime-settings__dot {
-  width: 8px;
-  height: 8px;
+  width: var(--saber-space-2);
+  height: var(--saber-space-2);
   flex: 0 0 auto;
   border-radius: var(--saber-radius-round);
 }
 
 .runtime-settings__dot--on {
-  background: var(--el-color-success);
+  background: var(--saber-settings-dot-success);
 }
 
 .runtime-settings__dot--off {
-  background: var(--el-color-info);
+  background: var(--saber-settings-dot-muted);
 }
 
 .runtime-settings__name {
   margin: 0;
   color: var(--saber-text-primary);
-  font-size: 15px;
+  font-size: var(--saber-font-size-base);
   font-weight: 600;
-  line-height: 1.4;
+  line-height: var(--saber-line-height-tight);
 }
 
 .runtime-settings__note {
   margin: 0;
   max-width: 68ch;
   color: var(--saber-text-secondary);
-  font-size: 13px;
-  line-height: 1.6;
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
 }
 
 .runtime-settings__control {
@@ -792,56 +962,14 @@ onScopeDispose(clear);
   align-items: center;
   gap: var(--saber-space-2);
 
-  :deep(.el-button + .el-button) {
+  .el-button + .el-button {
     margin-left: 0;
   }
 }
 
 .runtime-settings__meta {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2) var(--saber-space-5);
-  margin: 0;
   padding-top: var(--saber-space-3);
   border-top: 1px dashed var(--saber-border);
-  overflow-wrap: anywhere;
-}
-
-.runtime-settings__meta-item {
-  display: inline-flex;
-  align-items: baseline;
-  gap: var(--saber-space-1);
-  font-size: 12px;
-  line-height: 1.5;
-}
-
-.runtime-settings__meta-item dt {
-  color: var(--saber-text-tertiary);
-
-  &::after {
-    content: '：';
-  }
-}
-
-.runtime-settings__meta-item dd {
-  margin: 0;
-  color: var(--saber-text-secondary);
-  font-variant-numeric: tabular-nums;
-}
-
-.runtime-settings__key-wrap {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-1);
-}
-
-.runtime-settings__key {
-  padding: 0 var(--saber-space-1);
-  border-radius: var(--saber-radius-xs);
-  background: var(--saber-surface-subtle);
-  color: var(--saber-text-secondary);
-  font-family: var(--saber-font-mono);
-  font-size: var(--saber-font-size-xs);
 }
 
 .runtime-settings__dirty-bar {
@@ -854,7 +982,7 @@ onScopeDispose(clear);
   justify-content: space-between;
   gap: var(--saber-space-3);
   padding: var(--saber-space-3) var(--saber-space-4);
-  border: 1px solid var(--el-color-primary-light-5);
+  border: 1px solid var(--saber-settings-accent-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface-overlay);
   box-shadow: var(--saber-shadow-popover);
@@ -882,27 +1010,19 @@ onScopeDispose(clear);
   align-items: center;
   gap: var(--saber-space-2);
 
-  :deep(.el-button + .el-button) {
+  .el-button + .el-button {
     margin-left: 0;
   }
 }
 
-@media (max-width: 768px) {
-  .runtime-settings {
-    padding: var(--saber-space-4) 0;
+@media (max-width: #{vars.$breakpoint_lg - 1px}) {
+  .runtime-settings__shell {
+    grid-template-columns: minmax(0, 1fr);
     gap: var(--saber-space-4);
   }
+}
 
-  .runtime-settings__header {
-    flex-direction: column;
-    gap: var(--saber-space-3);
-  }
-
-  .runtime-settings__actions {
-    width: 100%;
-    justify-content: flex-start;
-  }
-
+@media (max-width: #{vars.$breakpoint_sm - 1px}) {
   .runtime-settings__item {
     padding: var(--saber-space-4);
   }

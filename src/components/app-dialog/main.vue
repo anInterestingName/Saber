@@ -16,8 +16,8 @@
       <div class="app-dialog__header">
         <div class="app-dialog__title-row">
           <span :id="titleId" :class="[titleClass, 'app-dialog__title']">{{ title }}</span>
-          <div v-if="$slots['header-status']" class="app-dialog__status">
-            <slot name="header-status" />
+          <div v-if="$slots.status" class="app-dialog__status">
+            <slot name="status" />
           </div>
         </div>
         <div v-if="subtitle" class="app-dialog__subtitle">{{ subtitle }}</div>
@@ -44,7 +44,9 @@
     <template v-if="$slots.footer || $slots['footer-extra']" #footer>
       <div class="app-dialog__footer">
         <div class="app-dialog__footer-extra"><slot name="footer-extra" /></div>
-        <div class="app-dialog__buttons"><slot name="footer" :cancel="handleCancel" /></div>
+        <div class="app-dialog__buttons">
+          <slot name="footer" :close="handleCancel" />
+        </div>
       </div>
     </template>
   </el-dialog>
@@ -62,11 +64,12 @@ interface AppDialogProps {
   title: string;
   subtitle?: string;
   size?: DialogSize;
-  width?: string | number;
   loading?: boolean;
   failed?: boolean;
   submitting?: boolean;
   dirty?: boolean;
+  confirmCloseTitle?: string;
+  confirmCloseMessage?: string;
   destroyOnClose?: boolean;
   showClose?: boolean;
   closeOnClickModal?: boolean;
@@ -76,11 +79,12 @@ interface AppDialogProps {
 const props = withDefaults(defineProps<AppDialogProps>(), {
   subtitle: undefined,
   size: 'md',
-  width: undefined,
   loading: false,
   failed: false,
   submitting: false,
   dirty: false,
+  confirmCloseTitle: undefined,
+  confirmCloseMessage: undefined,
   destroyOnClose: false,
   showClose: true,
   closeOnClickModal: true,
@@ -98,8 +102,10 @@ const { t } = useI18n();
 const { canClose } = useOverlayCloseGuard({
   submitting: () => props.submitting,
   dirty: () => props.dirty,
+  title: () => props.confirmCloseTitle,
+  message: () => props.confirmCloseMessage,
 });
-const dialogWidth = computed(() => props.width ?? `var(--saber-dialog-size-${props.size})`);
+const dialogWidth = computed(() => `var(--saber-dialog-size-${props.size})`);
 const visible = computed({
   get: () => props.modelValue,
   set: value => {

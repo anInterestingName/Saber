@@ -91,6 +91,24 @@ export default {
       copyAria: '复制{label}',
       copied: '已复制',
       copyFailed: '复制失败，请手动复制',
+      reveal: '显示内容',
+      hide: '隐藏内容',
+      revealAria: '显示{label}',
+      hideAria: '隐藏{label}',
+    },
+    listPanel: {
+      selectedCount: '已选 {count} 项',
+      clearSelection: '清空选择',
+    },
+    searchPanel: {
+      hiddenActiveBadge: '{count} 个已折叠筛选条件生效',
+    },
+    qrCode: {
+      ariaLabel: '二维码',
+    },
+    settingsRail: {
+      ariaLabel: '设置导航',
+      unsaved: '未保存',
     },
     iconSelect: {
       placeholder: '请选择图标',
@@ -105,6 +123,10 @@ export default {
       strictly: '节点联动',
       strictlyTooltip: '开启后勾选父节点会联动子节点',
       empty: '暂无可选数据',
+      filterPlaceholder: '输入关键字过滤',
+      expandAll: '展开全部',
+      collapseAll: '折叠全部',
+      selectedCount: '已选 {count} 项',
     },
     errorPage: {
       forbiddenTitle: '无权限访问',

@@ -18,6 +18,10 @@ export default {
   tagsView: {
     search: 'Search',
     menu: 'More',
+    refresh: 'Refresh Page',
+    closeCurrent: 'Close Tab',
+    closeLeft: 'Close Left',
+    closeRight: 'Close Right',
     closeOthers: 'Close Others',
     closeAll: 'Close All',
   },
@@ -48,6 +52,7 @@ export default {
     searchEmpty: 'No matching pages or actions found',
     searchShortcutTooltip: 'Quick Search (Ctrl / ⌘ + K)',
     commandPagesGroup: 'Pages',
+    commandRecentGroup: 'Recent',
     commandActionsGroup: 'Quick Actions',
     commandActionNavigate: 'Navigate',
     commandActionTheme: 'Appearance',

@@ -1,7 +1,7 @@
 <template>
   <div class="nav-user-actions" :class="`nav-user-actions--${placement}`">
     <div class="nav-user-actions__tools">
-      <el-tooltip :content="searchTooltip" :placement="tooltipPlacement">
+      <el-tooltip v-if="setting.search" :content="searchTooltip" :placement="tooltipPlacement">
         <button
           type="button"
           class="nav-user-actions__tool"
@@ -158,9 +158,18 @@ const accountSubtitle = computed(() => {
 const avatarUrl = computed(() => userInfo.value?.avatar || '');
 const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
 const searchTooltip = computed(() => t('layout.searchShortcutTooltip'));
-const tooltipPlacement = computed(() => (props.placement === 'sidebar' ? 'top' : 'bottom'));
+const isCollapsedSidebar = computed(
+  () => props.placement === 'sidebar' && commonStore.isCollapse && !commonStore.isMobile
+);
+const tooltipPlacement = computed(() =>
+  isCollapsedSidebar.value ? 'right' : props.placement === 'sidebar' ? 'top' : 'bottom'
+);
 const dropdownPlacement = computed(() =>
-  props.placement === 'sidebar' ? 'top-start' : 'bottom-end'
+  isCollapsedSidebar.value
+    ? 'right-end'
+    : props.placement === 'sidebar'
+      ? 'top-start'
+      : 'bottom-end'
 );
 const isPrimaryInboxHost = computed(() => {
   const expectedPlacement: UserActionsPlacement =

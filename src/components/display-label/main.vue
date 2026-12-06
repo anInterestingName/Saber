@@ -2,8 +2,8 @@
   <span v-if="!labels.length">—</span>
   <span v-else-if="variant === 'tag'" class="display-label__tags">
     <el-tag
-      v-for="(item, index) in labels"
-      :key="index"
+      v-for="item in labels"
+      :key="item.value"
       size="small"
       :type="typeMap?.[item.value]"
     >

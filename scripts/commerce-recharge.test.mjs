@@ -856,11 +856,34 @@ test('getChannelCapabilities、getTerminalDeliveryInfo 与 buildMerchantNotifyUr
   assert.deepEqual(Array.from(epay.methods), ['ALIPAY', 'WECHAT']);
   assert.equal(epay.desktop, true);
   assert.equal(epay.mobile, true);
-  assert.equal(epay.refund, false);
+  assert.equal(epay.refund, true);
+  assert.equal(epay.refundQuery, false);
+  assert.equal(epay.activeClose, false);
   assert.equal(epay.reconcileMode, 'QUERY_ONLY');
+  assert.equal(rechargePresentation.supportsRefundQuery('EPAY'), false);
+
+  const epayV2 = rechargePresentation.getChannelCapabilities('EPAY_V2');
+  assert.equal(epayV2.category, 'aggregator');
+  assert.deepEqual(Array.from(epayV2.methods), ['ALIPAY', 'WECHAT']);
+  assert.equal(epayV2.desktop, true);
+  assert.equal(epayV2.mobile, true);
+  assert.equal(epayV2.desktopDelivery, 'QR_OR_REDIRECT');
+  assert.equal(epayV2.mobileDelivery, 'REDIRECT');
+  assert.equal(epayV2.refund, true);
+  assert.equal(epayV2.refundQuery, true);
+  assert.equal(epayV2.activeClose, true);
+  assert.equal(epayV2.reconcile, false);
+  assert.equal(epayV2.reconcileMode, 'QUERY_ONLY');
+  assert.equal(rechargePresentation.supportsRefundQuery('EPAY_V2'), true);
+  assert.equal(rechargePresentation.channelSupportsMethod('EPAY_V2', 'ALIPAY'), true);
+  assert.equal(rechargePresentation.channelSupportsMethod('EPAY_V2', 'WECHAT'), true);
+  assert.deepEqual(
+    Array.from(rechargePresentation.getChannelCredentialFields('EPAY_V2')),
+    ['private_key', 'public_key']
+  );
 
   // 所有终端交付文案键在双语词典中均有定义
-  for (const channel of ['ALIPAY', 'WECHAT', 'ALLINPAY', 'EPAY']) {
+  for (const channel of ['ALIPAY', 'WECHAT', 'ALLINPAY', 'EPAY', 'EPAY_V2']) {
     for (const terminal of ['DESKTOP', 'MOBILE']) {
       for (const merchant of [undefined, { wap_enabled: true }, { wap_enabled: false }]) {
         const info = rechargePresentation.getTerminalDeliveryInfo(channel, terminal, merchant);
@@ -1032,6 +1055,7 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
     },
     '@/composables/usePagedList': pagedList,
     '@/composables/useRemoteDetail': remoteDetail,
+    '@/utils/clipboard': { copyText: async () => true, copyWithToast: async () => true },
     '@/utils/qrCode': qrCode,
     '@/utils/session': {
       getAuthSession: () => session,
@@ -1417,6 +1441,9 @@ test('shop 积分不足时按 commerce:me:recharge 精确权限开放原位充�
   const modalTemplate = read('src/views/commerce/components/shop-redemption-modal.vue');
   assert.match(modalTemplate, /t\('commerce\.recharge\.rechargeNow'\)/);
   const dialogTemplate = read('src/views/commerce/components/recharge-dialog.vue');
+  const cashierTemplate = read('src/views/commerce/components/recharge-cashier-panel.vue');
+  const historyTemplate = read('src/views/commerce/components/recharge-history-panel.vue');
+  const checkoutTemplates = `${dialogTemplate}\n${cashierTemplate}\n${historyTemplate}`;
   for (const key of [
     'commerce.recharge.openCashier',
     'commerce.recharge.discardPending',
@@ -1427,7 +1454,7 @@ test('shop 积分不足时按 commerce:me:recharge 精确权限开放原位充�
     'commerce.recharge.pollFailed',
     'commerce.recharge.qrUnavailable',
   ]) {
-    assert.ok(dialogTemplate.includes(`t('${key}')`), `recharge-dialog 模板应引用 ${key}`);
+    assert.ok(checkoutTemplates.includes(`t('${key}')`), `充值弹窗与收银台模板应引用 ${key}`);
   }
 });
 
@@ -2205,7 +2232,11 @@ test('recharge-dialog 支持主动取消未支付订单释放优惠码，及渠�
   assert.match(messages.info[0], /已完成支付|同步到账/);
 
   // 4. 模板关键契约核对（买家收银台 & 运营充值订单页）
-  const dialogTpl = read('src/views/commerce/components/recharge-dialog.vue');
+  const dialogTpl = [
+    read('src/views/commerce/components/recharge-dialog.vue'),
+    read('src/views/commerce/components/recharge-promo-panel.vue'),
+    read('src/views/commerce/components/recharge-cashier-panel.vue'),
+  ].join('\n');
   for (const key of [
     'commerce.promo.checkout.toggleAdd',
     'commerce.promo.checkout.recalculating',
@@ -2664,10 +2695,27 @@ test('recharge-dialog 支持买家退款申请 sessionStorage 幂等保护、撤
   assert.equal(state.started.value.order.refund_state, 'REJECTED');
   assert.equal(state.detailDisabledReasonKey.value, 'commerce.recharge.userDisabledReason.REJECTED_LIMIT_REACHED');
 
-  // 7. 模板契约校验：严禁裸 el-dialog、强制 <app-dialog size="sm">、严禁暴露商户/通道/缺口字段
+  // 7. 模板契约校验：严禁裸 el-dialog/el-drawer、禁止三层嵌套弹窗、退款抽屉强制 <detail-drawer size="sm">、严禁暴露商户/通道/缺口字段
   const dialogTemplate = read('src/views/commerce/components/recharge-dialog.vue');
-  assert.equal(/<el-dialog\b/i.test(dialogTemplate), false);
-  assert.match(dialogTemplate, /<app-dialog[\s\S]*size="sm"/);
+  const cashierTemplate = read('src/views/commerce/components/recharge-cashier-panel.vue');
+  const historyTemplate = read('src/views/commerce/components/recharge-history-panel.vue');
+  const refundDrawerTemplate = read('src/views/commerce/components/recharge-refund-drawer.vue');
+  const offerPickerTemplate = read('src/views/commerce/components/recharge-offer-picker.vue');
+  const methodPickerTemplate = read('src/views/commerce/components/recharge-method-picker.vue');
+  const promoPanelTemplate = read('src/views/commerce/components/recharge-promo-panel.vue');
+  const allBuyerTemplates = [
+    dialogTemplate,
+    cashierTemplate,
+    historyTemplate,
+    refundDrawerTemplate,
+    offerPickerTemplate,
+    methodPickerTemplate,
+    promoPanelTemplate,
+  ].join('\n');
+  assert.equal(/<el-dialog\b|<el-drawer\b/i.test(allBuyerTemplates), false);
+  assert.equal((dialogTemplate.match(/<app-dialog\b/gi) ?? []).length, 1);
+  assert.match(dialogTemplate, /<app-dialog[\s\S]*:dirty="dialogDirty"/);
+  assert.match(refundDrawerTemplate, /<detail-drawer[\s\S]*size="sm"/);
   for (const key of [
     'commerce.recharge.userRefund.applyButton',
     'commerce.recharge.userRefund.cancelButton',
@@ -2676,7 +2724,7 @@ test('recharge-dialog 支持买家退款申请 sessionStorage 幂等保护、撤
     'commerce.recharge.userRefund.progressTitle',
     'commerce.recharge.userRefund.reviewNoteLabel',
   ]) {
-    assert.ok(dialogTemplate.includes(`t('${key}')`), `recharge-dialog 模板应引用 ${key}`);
+    assert.ok(allBuyerTemplates.includes(`t('${key}')`), `买家充值组件应引用 ${key}`);
   }
   for (const forbidden of [
     'merchant_id',
@@ -2686,7 +2734,7 @@ test('recharge-dialog 支持买家退款申请 sessionStorage 幂等保护、撤
     'channel_refund_no',
     'shortfall_points',
   ]) {
-    assert.equal(dialogTemplate.includes(forbidden), false, `买家组件绝不可包含敏感字段 ${forbidden}`);
+    assert.equal(allBuyerTemplates.includes(forbidden), false, `买家组件绝不可包含敏感字段 ${forbidden}`);
   }
 
   props.modelValue = false;
@@ -2732,4 +2780,502 @@ test('my-assets 响应 ?recharge_id=<id> 深链自动打开订单详情并在关
   // my-assets 模板监听 refund-updated 同步刷新余额与流水
   const assetsTemplate = read('src/views/commerce/my-assets.vue');
   assert.match(assetsTemplate, /@refund-updated="reload"/);
+});
+
+// ---------- 9. 易支付 V1 退款解禁、MANUAL_CONFIRM 人工核实与 EPAY_V2 回归测试 (REQ-2026-043) ----------
+
+test('REQ-2026-043: MANUAL_CONFIRM 运营态 warning、买家端脱敏及 resolveManualRefund API 契约', async () => {
+  assert.equal(rechargePresentation.refundStateTagType('MANUAL_CONFIRM'), 'warning');
+  assert.equal(
+    rechargePresentation.refundStateLabelKey('MANUAL_CONFIRM'),
+    'commerce.recharge.status.refund-MANUAL_CONFIRM'
+  );
+  assert.equal(
+    resolveLocaleKey(zhLocale, 'commerce.recharge.status.refund-MANUAL_CONFIRM'),
+    '待人工核实'
+  );
+  assert.equal(
+    typeof resolveLocaleKey(enLocale, 'commerce.recharge.status.refund-MANUAL_CONFIRM'),
+    'string'
+  );
+
+  const manualOrder = {
+    id: '2026043',
+    package_name: '基础档',
+    amount_fen: '1000',
+    currency: 'CNY',
+    points: '1000',
+    method: 'ALIPAY',
+    payment_state: 'PAID',
+    credit_state: 'CREDITED',
+    refund_state: 'MANUAL_CONFIRM',
+    created_at: '2026-12-05T08:00:00Z',
+    expires_at: '2026-12-05T08:15:00Z',
+    bonus_points: '0',
+    pricing_mode: 'PACKAGE',
+    user_refundable: false,
+    user_refund_ticket: {
+      id: '92001',
+      state: 'MANUAL_CONFIRM',
+      reason: '充值错误',
+      revision: '2',
+      created_at: '2026-12-05T08:05:00Z',
+      reviewed_at: '2026-12-05T08:06:00Z',
+    },
+  };
+  assert.equal(rechargePresentation.rechargeStatus(manualOrder), 'refund-MANUAL_CONFIRM');
+  assert.equal(rechargePresentation.buyerRechargeStatus(manualOrder), 'refund-PENDING');
+  assert.equal(rechargePresentation.canCancelUserRefundTicket(manualOrder), false);
+  assert.equal(rechargePresentation.isUserRechargeCreditedView(manualOrder), false);
+  const steps = rechargePresentation.buildUserRefundProgress(manualOrder);
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(steps.map(s => [s.key, s.status, s.labelKey]))),
+    [
+      ['submitted', 'finish', 'commerce.recharge.userRefund.stepSubmitted'],
+      ['reviewing', 'finish', 'commerce.recharge.userRefund.stepReviewing'],
+      ['processing', 'process', 'commerce.recharge.userRefund.stepApprovedProcessing'],
+      ['succeeded', 'wait', 'commerce.recharge.userRefund.stepSucceeded'],
+    ]
+  );
+
+  // resolveManualRefund 请求路径与载荷契约
+  const posts = [];
+  const paymentApi = evaluate(read('src/api/commerce/payment.ts'), {
+    '@/axios': {
+      default: {
+        get: async () => ({ data: { data: null } }),
+        post: async (url, body, cfg) => {
+          posts.push({ url, body, cfg });
+          return { data: { data: { id: body.id, state: 'SUCCEEDED' } } };
+        },
+      },
+    },
+  });
+  await paymentApi.resolveManualRefund({
+    id: '92001',
+    revision: '2',
+    outcome: 'CONFIRMED_SUCCEEDED',
+    note: '已在易支付商户后台核实原路退回',
+    channel_refund_no: 'EP-REF-001',
+  });
+  assert.equal(posts.length, 1);
+  assert.equal(posts[0].url, '/blade-commerce/payment/refund/manual-resolve');
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].body)), {
+    id: '92001',
+    revision: '2',
+    outcome: 'CONFIRMED_SUCCEEDED',
+    note: '已在易支付商户后台核实原路退回',
+    channel_refund_no: 'EP-REF-001',
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(posts[0].cfg)), { meta: { silentError: true } });
+});
+
+test('REQ-2026-043: 商户抽屉与行内启停解禁 EPAY 退款开关、支持 EPAY_V2 与路由绑定及订单页角标同步', async () => {
+  // 1. payment-merchant-drawer 支持 EPAY V1 开关保存与 EPAY_V2 RSA 表单
+  const savedPayloads = [];
+  const drawerProps = vue.reactive({
+    modelValue: true,
+    merchant: {
+      id: '10',
+      channel: 'EPAY',
+      merchant_ref: '1001',
+      app_ref: 'hash',
+      gateway_url: 'https://pay.example.com',
+      notify_url: '',
+      name: 'V1 商户',
+      enabled: true,
+      revision: '2',
+      credential_configured: true,
+      credential_version: '1',
+      wap_enabled: false,
+      identity_locked: false,
+      allow_refund: true,
+      allow_user_refund: true,
+    },
+    initialChannel: 'ALIPAY',
+    notifyOrigin: 'https://api.example.com',
+    encryptionReady: true,
+    reloadRequired: false,
+  });
+  const { state: drawer } = setupComponent(
+    'components/payment-merchant-drawer.vue',
+    {
+      '../adminSupport': { versionConflict: () => false },
+      '@/api/commerce/payment': {
+        savePaymentMerchant: async payload => {
+          savedPayloads.push(payload);
+          return { ...payload, id: payload.id || '99', revision: '3' };
+        },
+      },
+    },
+    {},
+    drawerProps
+  );
+  assert.equal(drawer.draft.value.allow_refund, true);
+  assert.equal(drawer.draft.value.allow_user_refund, true);
+  drawer.formRef.value = { validate: async () => true, clearValidate() {} };
+  await drawer.handleSubmit();
+  assert.equal(savedPayloads[0].allow_refund, true);
+  assert.equal(savedPayloads[0].allow_user_refund, true);
+
+  drawerProps.merchant = null;
+  drawerProps.initialChannel = 'EPAY_V2';
+  await vue.nextTick();
+  assert.equal(drawer.draft.value.channel, 'EPAY_V2');
+  assert.equal(drawer.draft.value.allow_refund, false);
+  assert.deepEqual(Array.from(drawer.credentialFields.value), ['private_key', 'public_key']);
+
+  // 2. payment-configuration 行内启停透传 EPAY allow_refund / allow_user_refund
+  const togglePayloads = [];
+  const { state: cfg } = setupComponent(
+    'components/payment-configuration.vue',
+    {
+      '../adminSupport': { versionConflict: () => false },
+      '@/store/user': { useUserStore: () => ({ permission: { 'commerce:payment:settings:edit': true } }) },
+      '@/api/commerce/payment': {
+        getPaymentSettings: async () => ({
+          enabled: true,
+          revision: '1',
+          merchants: [],
+          bindings: [],
+          packages: [],
+          addresses: { notify_origin: '', return_url: '', revision: '0' },
+          encryption_ready: true,
+          readiness_issues: [],
+          custom_policy: { enabled: false },
+        }),
+        savePaymentMerchant: async payload => {
+          togglePayloads.push(payload);
+          return payload;
+        },
+        savePaymentSettings: async payload => payload,
+        deletePaymentMerchant: async payload => payload,
+        testPaymentMerchant: async payload => payload,
+      },
+    },
+    {}
+  );
+  await cfg.load();
+  const epayMerchant = {
+    id: '10',
+    channel: 'EPAY',
+    merchant_ref: '1001',
+    app_ref: 'hash',
+    gateway_url: 'https://pay.example.com',
+    notify_url: '',
+    name: 'V1 商户',
+    enabled: true,
+    revision: '3',
+    credential_configured: true,
+    credential_version: '1',
+    wap_enabled: false,
+    identity_locked: false,
+    allow_refund: true,
+    allow_user_refund: true,
+  };
+  cfg.settings.value.merchants = [epayMerchant];
+  await cfg.handleToggleMerchantEnabled(epayMerchant, false);
+  assert.equal(togglePayloads[0].allow_refund, true);
+  assert.equal(togglePayloads[0].allow_user_refund, true);
+
+  // 3. orders.vue 预取并同步 manual_confirm_count 角标
+  const { state: orders } = setupComponent('orders.vue', {
+    './adminSupport': { useCommerceAction: () => vue.ref(true) },
+    '@/store/user': {
+      useUserStore: () => ({
+        permission: {
+          'commerce:payment:recharge:view': true,
+          'commerce:payment:refund': true,
+        },
+      }),
+    },
+    '@/api/commerce/payment': {
+      listRefundReviews: async () => ({
+        records: [],
+        total: '0',
+        current: 1,
+        size: 1,
+        pending_count: 1,
+        manual_confirm_count: 3,
+      }),
+    },
+  });
+  await orders.loadPendingReviewCount();
+  assert.equal(orders.pendingReviewCount.value, 1);
+  assert.equal(orders.manualConfirmCount.value, 3);
+  const ordersTemplate = read('src/views/commerce/orders.vue');
+  assert.match(ordersTemplate, /@update:manual-confirm-count/);
+});
+
+test('Ticket 06: 商城头部直达充值入口、dialogDirty 护栏、HTTP 剪贴板兜底与预览复用', async () => {
+  // 1. shop.vue 积分胶囊包含直达充值入口
+  const shopTemplate = read('src/views/commerce/shop.vue');
+  assert.match(
+    shopTemplate,
+    /class="balance-pill__actions"[\s\S]*v-if="canRecharge"[\s\S]*@click="openRecharge"[\s\S]*commerce\.recharge\.rechargeNow/
+  );
+
+  // 2. HTTP/HTTPS 剪贴板统一复用 @/utils/clipboard
+  const detailDrawerSrc = read('src/views/commerce/components/order-detail-drawer.vue');
+  const dialogSrc = read('src/views/commerce/components/recharge-dialog.vue');
+  const previewSrc = read('src/views/commerce/components/payment-buyer-preview.vue');
+  const selfServiceSrc = read('src/views/commerce/selfServicePresentation.ts');
+  assert.match(detailDrawerSrc, /from '@\/utils\/clipboard'/);
+  assert.match(dialogSrc, /from '@\/utils\/clipboard'/);
+  assert.equal(selfServiceSrc.includes('navigator.clipboard'), false);
+  assert.match(previewSrc, /RechargeOfferPicker/);
+  assert.match(previewSrc, /RechargeMethodPicker/);
+
+  // 3. recharge-dialog dialogDirty 关闭护栏行为校验
+  const storage = createMemoryStorage();
+  const timers = createFakeTimers();
+  let orderState = 'PENDING';
+  let creditState = 'UNPAID';
+  const props = vue.reactive({
+    modelValue: false,
+    initialId: undefined,
+    frozen: false,
+    availablePoints: '0',
+  });
+  const { state, unmount } = setupComponent(
+    'components/recharge-dialog.vue',
+    {
+      '@/api/commerce/payment': {
+        getRechargeOptions: async () => ({
+          enabled: true,
+          promo_enabled: true,
+          methods: ['WECHAT'],
+          packages: [
+            {
+              id: '101',
+              name: '入门档',
+              amount_fen: '1000',
+              points: '1000',
+              sort: 1,
+              enabled: true,
+              revision: '1',
+              badge: '',
+            },
+          ],
+          custom_policy: {
+            enabled: true,
+            points_per_yuan: '100',
+            min_amount_fen: '100',
+            max_amount_fen: '50000',
+            integer_yuan_only: true,
+            apply_tier_bonus: false,
+            quick_amounts_fen: ['1000'],
+            revision: '1',
+          },
+        }),
+        checkoutRecharge: async () => ({
+          order: {
+            id: '777001',
+            package_name: '入门档',
+            amount_fen: '1000',
+            currency: 'CNY',
+            points: '1000',
+            bonus_points: '0',
+            method: 'WECHAT',
+            pricing_mode: 'PACKAGE',
+            payment_state: orderState,
+            credit_state: creditState,
+            created_at: new Date().toISOString(),
+            expires_at: new Date(Date.now() + 600_000).toISOString(),
+          },
+          instruction: { kind: 'QR', value: 'weixin://wxpay/bizpayurl?pr=dirty01' },
+        }),
+        getMyRecharge: async () => ({
+          order: {
+            id: '777001',
+            package_name: '入门档',
+            amount_fen: '1000',
+            currency: 'CNY',
+            points: '1000',
+            bonus_points: '0',
+            method: 'WECHAT',
+            pricing_mode: 'PACKAGE',
+            payment_state: orderState,
+            credit_state: creditState,
+            created_at: new Date().toISOString(),
+            expires_at: new Date(Date.now() + 600_000).toISOString(),
+          },
+        }),
+        getMyRecharges: async () => ({ records: [], total: '0' }),
+      },
+    },
+    {
+      sessionStorage: storage.api,
+      window: {
+        setInterval: timers.setInterval,
+        clearInterval: timers.clearInterval,
+        setTimeout: timers.setTimeout,
+        clearTimeout: timers.clearTimeout,
+        location: { assign() {} },
+      },
+      document: { hidden: false },
+      navigator: { userAgent: 'Mozilla/5.0' },
+      crypto: { randomUUID: () => 'dirty-guard-req-0001' },
+    },
+    props,
+    (event, val) => {
+      if (event === 'update:modelValue') props.modelValue = val;
+    }
+  );
+
+  const flushMicrotasks = async () => {
+    for (let i = 0; i < 6; i++) await Promise.resolve();
+  };
+
+  props.modelValue = true;
+  await vue.nextTick();
+  await flushMicrotasks();
+
+  // 初始浏览档位未输入：不应触发脏关闭拦截
+  assert.equal(state.dialogDirty.value, false);
+
+  // 切到自定义金额并输入内容：触发脏保护
+  state.selectOffer('CUSTOM');
+  state.customYuanInput.value = '88';
+  assert.equal(state.dialogDirty.value, true);
+
+  // 切回套餐档位但输入优惠码：仍受脏保护
+  state.selectOffer('101');
+  state.promoInput.value = 'SAVE10';
+  assert.equal(state.dialogDirty.value, true);
+
+  // 清空优惠码恢复干净态，提交后进入待支付收银台：开启离开提醒
+  state.promoInput.value = '';
+  assert.equal(state.dialogDirty.value, false);
+  state.confirm();
+  await flushMicrotasks();
+  assert.equal(state.dialogDirty.value, true);
+
+  // 切到历史记录 tab 不阻塞关闭；切回且订单已到账后解除保护
+  state.switchTab('history');
+  assert.equal(state.dialogDirty.value, false);
+  state.switchTab('checkout');
+  orderState = 'PAID';
+  creditState = 'CREDITED';
+  await state.refreshDetail(false);
+  assert.equal(state.dialogDirty.value, false);
+
+  props.modelValue = false;
+  await vue.nextTick();
+  unmount();
+});
+
+test('recharge-offer-picker 仅自定义金额时直出输入框且防御性同步选中态，共存时保留方案切换并移除冗余角标', async () => {
+  const customPolicy = {
+    enabled: true,
+    points_per_yuan: '1',
+    min_amount_fen: '100',
+    max_amount_fen: '500000',
+    integer_yuan_only: true,
+    apply_tier_bonus: true,
+    quick_amounts_fen: ['2000', '5000', '10000'],
+    revision: '2',
+  };
+  const baseQuote = {
+    valid: false,
+    errorKey: 'commerce.recharge.customAmountRequired',
+    amountFen: '',
+    basePoints: '0',
+    bonusPoints: '0',
+    bonusPercent: 0,
+    matchedPackageName: '',
+    totalPoints: '0',
+  };
+  const pkg = {
+    id: '101',
+    name: '测试充值',
+    amount_fen: '100',
+    points: '1',
+    sort: 0,
+    enabled: true,
+    revision: '2',
+    badge: '',
+  };
+
+  // 1. 仅自定义金额模式（packages 为空、customPolicy.enabled 为 true）
+  const emitted = [];
+  const props = vue.reactive({
+    packages: [],
+    packageBonuses: {},
+    customPolicy,
+    selectedKey: '',
+    customSelectionKey: 'CUSTOM',
+    customYuan: '',
+    customQuote: baseQuote,
+    customRangeLabel: '单笔范围 ¥1.00 – ¥5000.00',
+    customInputPlaceholder: '输入金额，范围 ¥1.00 – ¥5000.00',
+    customBonusHeadline: '',
+    baseRateText: '基础汇率 ¥1 = 1 积分',
+    quickAmounts: ['2000', '5000'],
+    columns: 2,
+    compactMobile: false,
+    inputSize: 'default',
+    emptyText: '',
+  });
+  const { state, unmount } = setupComponent(
+    'components/recharge-offer-picker.vue',
+    {},
+    {},
+    props,
+    (event, ...args) => {
+      emitted.push([event, ...args]);
+    }
+  );
+
+  assert.equal(state.isCustomOnly.value, true);
+  assert.equal(state.showOfferGrid.value, false);
+  assert.equal(state.isCustomSelected.value, true);
+  assert.equal(state.showCustomPanel.value, true);
+  assert.equal(state.showCustomPanelHeader.value, true);
+
+  // 即使父组件 selectedKey 暂为空，输入金额或点击快捷胶囊也会自动先 emit selectOffer('CUSTOM')
+  state.handleCustomYuanUpdate('50');
+  state.handleApplyQuickAmount('2000');
+  assert.deepEqual(emitted, [
+    ['selectOffer', 'CUSTOM'],
+    ['update:customYuan', '50'],
+    ['selectOffer', 'CUSTOM'],
+    ['applyQuickAmount', '2000'],
+  ]);
+
+  // 2. 固定档位 + 自定义金额共存模式
+  props.packages = [pkg];
+  props.selectedKey = '101';
+  await vue.nextTick();
+  assert.equal(state.isCustomOnly.value, false);
+  assert.equal(state.showOfferGrid.value, true);
+  assert.equal(state.showCustomPanel.value, false);
+
+  props.selectedKey = 'CUSTOM';
+  await vue.nextTick();
+  assert.equal(state.isCustomOnly.value, false);
+  assert.equal(state.showOfferGrid.value, true);
+  assert.equal(state.showCustomPanel.value, true);
+
+  // 3. 仅固定档位模式
+  props.customPolicy = { ...customPolicy, enabled: false };
+  props.selectedKey = '101';
+  await vue.nextTick();
+  assert.equal(state.isCustomOnly.value, false);
+  assert.equal(state.showOfferGrid.value, true);
+  assert.equal(state.showCustomPanel.value, false);
+
+  unmount();
+
+  // 4. 模板断言：隐藏空余卡片网格、仅自定义时标题直出 customInputLabel、移除冗余 customBadge 与 show-custom-badge
+  const offerPickerSrc = read('src/views/commerce/components/recharge-offer-picker.vue');
+  const buyerPreviewSrc = read('src/views/commerce/components/payment-buyer-preview.vue');
+  assert.match(offerPickerSrc, /v-if="showOfferGrid"/);
+  assert.match(
+    offerPickerSrc,
+    /v-if="isCustomOnly"[\s\S]*t\('commerce\.recharge\.customInputLabel'\)/
+  );
+  assert.equal(offerPickerSrc.includes('commerce.recharge.customBadge'), false);
+  assert.equal(offerPickerSrc.includes('showCustomBadge'), false);
+  assert.equal(buyerPreviewSrc.includes('show-custom-badge'), false);
 });

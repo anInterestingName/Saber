@@ -33,9 +33,9 @@
           }}</el-button>
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.recharge.buyerId')" min-width="140">
+      <el-table-column :label="t('commerce.recharge.buyerId')" min-width="175">
         <template #default="{ row }">
-          <span class="saber-mono">{{ row.buyer_id }}</span>
+          <copy-chip :value="row.buyer_id" size="small" plain />
         </template>
       </el-table-column>
       <el-table-column :label="t('commerce.payment.name')" min-width="160">
@@ -91,11 +91,21 @@
         </template>
       </el-table-column>
       <el-table-column :label="t('common.status')" min-width="150">
-        <template #default="{ row }">{{ status(row.order) }}</template>
+        <template #default="{ row }">
+          <status-tag :type="statusTagType(row.order)" :label="status(row.order)" />
+        </template>
       </el-table-column>
       <el-table-column :label="t('commerce.myAssets.createdAt')" min-width="175">
         <template #default="{ row }">
           <span class="saber-mono">{{ formatDateTime(row.order.created_at) }}</span>
+        </template>
+      </el-table-column>
+      <el-table-column :label="t('common.actions')" width="130" fixed="right" align="center">
+        <template #default="{ row }">
+          <row-actions
+            :actions="getOrderActions()"
+            @action="() => openOrder(row.order.id)"
+          />
         </template>
       </el-table-column>
     </el-table>
@@ -132,8 +142,8 @@
           mono
           copyable
         />
-        <field-value :label="t('commerce.recharge.buyerId')" :value="order.buyer_id" mono />
-        <field-value :label="t('commerce.payment.merchant')" :value="order.merchant_id" mono />
+        <field-value :label="t('commerce.recharge.buyerId')" :value="order.buyer_id" mono copyable />
+        <field-value :label="t('commerce.payment.merchant')" :value="order.merchant_id" mono copyable />
         <field-value
           :label="t('commerce.payment.channel')"
           :value="t(`commerce.payment.channelName.${order.channel}`)"
@@ -148,6 +158,7 @@
           :label="t('commerce.recharge.channelTradeNo')"
           :value="order.channel_trade_no"
           mono
+          copyable
         />
         <field-value
           :label="t('commerce.payment.price')"
@@ -164,6 +175,7 @@
           :label="t('commerce.recharge.creditEntry')"
           :value="order.order.credit_entry_id"
           mono
+          copyable
         />
         <field-value
           v-if="order.credit_failure_code"
@@ -217,32 +229,60 @@
           :label="t('commerce.recharge.refundNo')"
           :value="refund.merchant_refund_no"
           mono
+          copyable
         />
         <field-value
           :label="t('commerce.recharge.channelRefundNo')"
           :value="refund.channel_refund_no"
           mono
+          copyable
         />
         <field-value
           :label="t('common.status')"
-          :value="t(`commerce.recharge.status.refund-${refund.state}`)"
+          :value="t(refundStateLabelKey(refund.state))"
         />
         <field-value
           :label="t('commerce.recharge.heldPoints')"
           :value="formatPoints(refund.held_points)"
           mono
         />
-        <field-value :label="t('commerce.recharge.holdEntry')" :value="refund.hold_entry_id" mono />
+        <field-value
+          :label="t('commerce.recharge.holdEntry')"
+          :value="refund.hold_entry_id"
+          mono
+          copyable
+        />
         <field-value
           :label="t('commerce.recharge.releaseEntry')"
           :value="refund.release_entry_id"
           mono
+          copyable
         />
         <field-value :label="t('commerce.recharge.reason')" :value="refund.reason" />
         <field-value
           v-if="refund.failure_code"
           :label="t('commerce.recharge.failure')"
           :value="failure(refund.failure_code)"
+        />
+        <field-value
+          v-if="refund.manual_resolved_by"
+          :label="t('commerce.recharge.review.manualResolvedByLabel')"
+          :value="refund.manual_resolved_by"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="refund.manual_resolved_at"
+          :label="t('commerce.recharge.review.manualResolvedAtLabel')"
+          :value="formatDateTime(refund.manual_resolved_at)"
+          mono
+        />
+        <field-value
+          v-if="refund.manual_resolution_note"
+          :label="t('commerce.recharge.review.manualResolutionNoteLabel')"
+          :value="refund.manual_resolution_note"
+          multiline
+          span="full"
         />
       </detail-section>
     </template>
@@ -271,6 +311,7 @@
     v-model="refundOpen"
     :title="t(reviewRefund ? 'commerce.recharge.retryRefund' : 'commerce.recharge.refund')"
     :submitting="saving"
+    :dirty="Boolean(draft.reason.trim()) && !draft.request_id && !saving"
     size="sm"
     destroy-on-close
   >
@@ -298,8 +339,8 @@
         />
       </el-form-item>
     </el-form>
-    <template #footer="{ cancel }">
-      <el-button :disabled="saving" @click="cancel">{{ t('common.cancel') }}</el-button>
+    <template #footer="{ close }">
+      <el-button :disabled="saving" @click="close">{{ t('common.cancel') }}</el-button>
       <el-button type="danger" :loading="saving" :disabled="saving" @click="submitRefund">
         {{ t('commerce.recharge.confirmRefund') }}
       </el-button>
@@ -323,19 +364,27 @@ import {
 } from '@/api/commerce/payment';
 import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
+import type { StatusTone } from '@/types/primitives';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { hasPromoApplied, hasPromoBonusPoints, hasPromoDiscount } from '../promoPresentation';
-import { formatRechargeMoney, rechargeStatus } from '../rechargePresentation';
+import {
+  formatRechargeMoney,
+  rechargeStatus,
+  refundStateLabelKey,
+} from '../rechargePresentation';
 import { formatDateTime, formatPoints } from '../selfServicePresentation';
 
 const emit = defineEmits<{
@@ -364,6 +413,23 @@ const resetSearch = () => {
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
 const status = (row: RechargeOrder) => t(`commerce.recharge.status.${rechargeStatus(row)}`);
+const statusTagType = (row: RechargeOrder): StatusTone => {
+  const key = rechargeStatus(row);
+  if (key === 'credited') return 'success';
+  if (key === 'creditPending') return 'primary';
+  if (key === 'paymentPending') return 'warning';
+  if (key === 'refund-FAILED' || key === 'refund-REJECTED') return 'danger';
+  if (
+    key === 'checking' ||
+    key === 'closed' ||
+    key === 'refund-SUCCEEDED' ||
+    key === 'refund-CANCELLED'
+  ) {
+    return 'info';
+  }
+  return 'warning';
+};
+const getOrderActions = () => [{ key: 'view', label: t('commerce.orders.viewDetails') }];
 const failure = (code: string) =>
   te(`commerce.recharge.failureName.${code}`) ? t(`commerce.recharge.failureName.${code}`) : code;
 
@@ -387,7 +453,6 @@ const refundBlockReason = computed(() => {
   const current = order.value;
   if (!current) return '';
   if (current.refund_block_reason) return current.refund_block_reason;
-  if (current.channel === 'EPAY') return 'EPAY_UNSUPPORTED';
   if (current.merchant_allow_refund === false) return 'MERCHANT_DISABLED';
   return '';
 });

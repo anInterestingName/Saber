@@ -22,6 +22,15 @@
             :title="t('commerce.shop.refreshBalanceAria')"
             @click="readBalance"
           />
+          <el-button
+            v-if="canRecharge"
+            link
+            type="primary"
+            :disabled="submitting"
+            @click="openRecharge"
+          >
+            {{ t('commerce.recharge.rechargeNow') }}
+          </el-button>
           <el-button link type="primary" @click="goTo('/commerce/my-assets')">
             {{ t('commerce.shop.pointsLedgerLink') }}
           </el-button>
@@ -129,7 +138,12 @@
           <span class="shop-toolbar__divider" aria-hidden="true" />
 
           <label class="shop-redeemable-switch">
-            <el-switch v-model="onlyRedeemable" size="small" :disabled="loading" />
+            <el-switch
+              v-model="onlyRedeemable"
+              size="small"
+              :disabled="loading"
+              @change="handleOnlyRedeemableChange"
+            />
             <span>{{ t('commerce.shop.onlyRedeemable') }}</span>
           </label>
         </div>
@@ -237,7 +251,7 @@
       <el-empty
         v-if="!loading && !visibleShelfItems.length"
         :description="
-          onlyRedeemable && shelfItems.length
+          onlyRedeemable
             ? t('commerce.shop.emptyOnlyRedeemable')
             : hasActiveFilters
               ? t('commerce.shop.emptyFiltered')
@@ -266,7 +280,7 @@
       :detail-failed="detailFailed"
       :selected="selected"
       :category-name="detail ? categoryNames.get(detail.product.category_id) ?? '' : ''"
-      :default-notice="shopPolicy?.default_exchange_notice ?? ''"
+      :default-notice="shopPolicy?.effective_exchange_notice || shopPolicy?.default_exchange_notice || ''"
       :quantity="quantity"
       :max-quantity="maxQuantity"
       :active-unit-price="activeUnitPrice"
@@ -359,11 +373,13 @@ import {
   flattenShopShelfItems,
   formatEpoch,
   formatPoints,
+  isCardSkuInStock,
   orderFulfillmentMeta,
   pointsShortfall,
   purchaseActionText,
   purchaseReasonText,
   remainingPoints,
+  resolveCardMaxQuantity,
   resolveCategoryTotalCount,
   settlementRefundMeta,
   shopSortOptions,
@@ -493,15 +509,21 @@ const initialQuery = (): {
   category_id: string;
   delivery_type: string;
   sort_by: ShopSortOption;
-} => ({ keyword: '', category_id: '', delivery_type: '', sort_by: 'default' });
+  only_redeemable: boolean;
+} => ({ keyword: '', category_id: '', delivery_type: '', sort_by: 'default', only_redeemable: false });
 const filters = ref(initialQuery());
-const onlyRedeemable = ref(false);
+const onlyRedeemable = computed({
+  get: () => filters.value.only_redeemable,
+  set: value => {
+    filters.value.only_redeemable = value;
+  },
+});
 const hasActiveFilters = computed(
   () =>
     filters.value.keyword !== '' ||
     filters.value.category_id !== '' ||
     filters.value.delivery_type !== '' ||
-    onlyRedeemable.value
+    filters.value.only_redeemable
 );
 const deliveryFilterOptions = computed(() => [
   { value: '', label: t('commerce.shop.allDeliveryTypes') },
@@ -521,7 +543,7 @@ const productSkus = (product: Product): Sku[] =>
   product.skus?.length ? product.skus : product.service_skus ?? [];
 
 const isCardSkuSelectable = (product: Product, sku: Sku): boolean => {
-  if (product.delivery_type === 'CARD') return (Number(sku.available_stock) || 0) > 0;
+  if (product.delivery_type === 'CARD') return isCardSkuInStock(sku);
   if (product.delivery_type === 'SERVICE') return sku.redeemable !== false;
   return true;
 };
@@ -539,34 +561,14 @@ const isItemAvailableOnShelf = (product: Product, sku: Sku): boolean => {
   return true;
 };
 
-const isSkuAffordable = (product: Product, sku: Sku): boolean => {
-  if (!isItemAvailableOnShelf(product, sku)) return false;
-  if (!balance.value) return true;
-  try {
-    return BigInt(balance.value.available) >= BigInt(cardPrice(sku));
-  } catch {
-    return true;
-  }
-};
-
-const visibleShelfItems = computed(() => {
-  const base = onlyRedeemable.value
-    ? shelfItems.value.filter(item => item.sku && isSkuAffordable(item.product, item.sku))
-    : shelfItems.value;
-  return sortShopShelfItems(
-    base,
+const visibleShelfItems = computed(() =>
+  sortShopShelfItems(
+    shelfItems.value,
     filters.value.sort_by,
     item => (item.sku ? cardPrice(item.sku) : undefined),
     item => Boolean(item.sku && isItemAvailableOnShelf(item.product, item.sku))
-  );
-});
-
-const visibleProducts = computed(() => {
-  if (!onlyRedeemable.value) return data.value;
-  return data.value.filter(product =>
-    productSkus(product).some(sku => isSkuAffordable(product, sku))
-  );
-});
+  )
+);
 
 const fetchCardSkuPreview = async (sku: Sku, signal?: AbortSignal) => {
   if (!canRedeem.value || !storageKey.value || !sku.vpn_purchase_preview || !sku.redeemable) {
@@ -625,12 +627,6 @@ const activeFilterChips = computed(() =>
   })
 );
 const shelfSummaryText = computed(() => {
-  if (onlyRedeemable.value) {
-    return t('commerce.shop.shelfFilteredSummary', {
-      visible: visibleShelfItems.value.length,
-      total: shelfItems.value.length,
-    });
-  }
   if (hasActiveFilters.value && allCategoryCount.value !== undefined) {
     return t('commerce.shop.shelfFilteredSummary', {
       visible: page.value.total,
@@ -675,6 +671,11 @@ const handleSortChange = (value: ShopSortOption) => {
     void selectSort(value);
   }
 };
+const handleOnlyRedeemableChange = (value: boolean | string | number) => {
+  window.clearTimeout(keywordTimer);
+  filters.value.only_redeemable = Boolean(value);
+  return search(filters.value);
+};
 const triggerImmediateSearch = () => {
   window.clearTimeout(keywordTimer);
   return search(filters.value);
@@ -682,10 +683,7 @@ const triggerImmediateSearch = () => {
 const removeActiveFilter = (key: ShopActiveFilterChip['key']) => {
   if (key === 'category') return selectCategory('');
   if (key === 'delivery') return selectDeliveryType('');
-  if (key === 'redeemable') {
-    onlyRedeemable.value = false;
-    return;
-  }
+  if (key === 'redeemable') return handleOnlyRedeemableChange(false);
   if (key === 'keyword') {
     window.clearTimeout(keywordTimer);
     suppressKeywordWatch = true;
@@ -713,7 +711,6 @@ onScopeDispose(() => {
 const resetFilters = () => {
   window.clearTimeout(keywordTimer);
   suppressKeywordWatch = filters.value.keyword !== '';
-  onlyRedeemable.value = false;
   filters.value = initialQuery();
   return reset();
 };
@@ -756,7 +753,7 @@ const isService = computed(() => detail.value?.product.delivery_type === 'SERVIC
 
 const maxQuantity = computed(() => {
   if (isVpnPurchase.value) return 1;
-  if (isCard.value) return Math.min(100, Number(selected.value?.available_stock) || 0);
+  if (isCard.value) return resolveCardMaxQuantity(selected.value);
   if (isService.value) {
     return selected.value?.redeemable ? selected.value.entitlement_version?.max_quantity ?? 0 : 0;
   }
@@ -803,7 +800,12 @@ const canConfirm = computed(
     quantity.value >= 1 &&
     quantity.value <= maxQuantity.value
 );
+let suppressQuantityErrorReset = false;
 watch(quantity, () => {
+  if (suppressQuantityErrorReset) {
+    suppressQuantityErrorReset = false;
+    return;
+  }
   redeemError.value = '';
 });
 
@@ -896,6 +898,36 @@ const redemptionMessages = computed<Partial<Record<number, string>>>(() => ({
   48209: t('commerce.shop.errAccountFrozen'),
   48210: t('commerce.shop.errInsufficientStock'),
 }));
+const refreshAfterInsufficientStock = async (draft: PendingRedemption, key: string) => {
+  const shouldRefreshDetail = visible.value && productId.value === draft.productId;
+  const [latest] = await Promise.all([
+    shouldRefreshDetail ? loadDetail(draft.productId) : Promise.resolve(null),
+    load(),
+  ]);
+  if (
+    !shouldRefreshDetail ||
+    storageKey.value !== key ||
+    !visible.value ||
+    productId.value !== draft.productId
+  ) {
+    return;
+  }
+  if (latest) {
+    const updated =
+      latest.skus.find(sku => sku.id === draft.request.sku_id) ??
+      latest.skus.find(sku => isCardSkuSelectable(latest.product, sku)) ??
+      latest.skus[0] ??
+      null;
+    selected.value = updated;
+    if (latest.product.delivery_type === 'CARD' && updated) {
+      const nextMax = resolveCardMaxQuantity(updated);
+      if (nextMax >= 1 && quantity.value > nextMax) {
+        suppressQuantityErrorReset = true;
+        quantity.value = nextMax;
+      }
+    }
+  }
+};
 const submit = async (draft: PendingRedemption, key: string) => {
   submitting.value = true;
   completedResult.value = null;
@@ -939,7 +971,11 @@ const submit = async (draft: PendingRedemption, key: string) => {
         }
       } else {
         redeemError.value = redemptionMessages.value[error.code] ?? error.message;
-        if (error.code === 48208 && selected.value) void readBalance();
+        if (error.code === 48208 && selected.value) {
+          void readBalance();
+        } else if (error.code === 48210) {
+          await refreshAfterInsufficientStock(draft, key);
+        }
       }
     } else {
       needsRecovery.value = true;
@@ -1065,6 +1101,7 @@ onMounted(async () => {
 
 .balance-pill__actions {
   display: inline-flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
 }

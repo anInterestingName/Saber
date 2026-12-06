@@ -57,17 +57,6 @@
       </el-tabs>
 
       <div class="inbox-drawer__toolbar">
-        <span class="inbox-drawer__summary">
-          <template v-if="activeTab === 'open'">
-            {{ t('desk.inbox.openCountBadge', { count: openCount }) }}
-          </template>
-          <template v-else-if="activeTab === 'all'">
-            {{ t('desk.inbox.unreadBadge', { count: unreadCount }) }}
-          </template>
-          <template v-else>
-            {{ t('desk.inbox.preferencesTab') }}
-          </template>
-        </span>
         <div class="inbox-drawer__toolbar-actions">
           <el-button
             v-if="activeTab !== 'preferences' && unreadCount > 0"
@@ -224,7 +213,7 @@
         <div v-if="total > pageSize" class="inbox-drawer__pagination">
           <el-pagination
             background
-            small
+            size="small"
             layout="total, prev, pager, next"
             :current-page="current"
             :page-size="pageSize"
@@ -242,7 +231,7 @@
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
-import { useRouter, type RouteLocationRaw } from 'vue-router';
+import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import { Bell, Refresh } from '@element-plus/icons-vue';
 import { ElMessage, type TabPaneName, type TagProps } from 'element-plus';
@@ -253,6 +242,7 @@ import type {
 } from '@/api/desk/inbox';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import { useInboxStore } from '@/store/inbox';
+import { resolveInboxTarget } from '@/utils/inboxRoute';
 
 type InboxDrawerTab = 'open' | 'all' | 'preferences';
 
@@ -324,31 +314,7 @@ const formatResolvedSummary = (name?: string, result?: string) => {
   return t('desk.inbox.handledGenericSummary', { result: resultLabel });
 };
 
-const resolveTarget = (item: InboxItem): RouteLocationRaw | null => {
-  const raw = (item.action_url || '').trim();
-  if (raw.startsWith('/') && !raw.startsWith('//')) {
-    if (item.event_type === 'PAYMENT_REFUND_PENDING') {
-      const parsed = new URL(raw, 'http://localhost');
-      if (parsed.pathname === '/commerce/orders') {
-        const query: Record<string, string> = {};
-        parsed.searchParams.forEach((value, key) => {
-          query[key] = value;
-        });
-        if (!query.tab) query.tab = 'refund-review';
-        if (!query.refund_id && item.biz_id) query.refund_id = item.biz_id;
-        return { path: parsed.pathname, query };
-      }
-    }
-    return raw;
-  }
-  if (!raw && item.event_type === 'PAYMENT_REFUND_PENDING' && item.biz_id) {
-    return {
-      path: '/commerce/orders',
-      query: { tab: 'refund-review', refund_id: item.biz_id },
-    };
-  }
-  return null;
-};
+const resolveTarget = (item: InboxItem) => resolveInboxTarget(item);
 
 const loadInboxPage = async (page = 1) => {
   listFailed.value = false;
@@ -505,13 +471,8 @@ onBeforeUnmount(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   gap: var(--saber-space-2);
-}
-
-.inbox-drawer__summary {
-  color: var(--saber-text-tertiary);
-  font-size: var(--saber-font-size-xs);
 }
 
 .inbox-drawer__toolbar-actions {

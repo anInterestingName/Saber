@@ -36,24 +36,26 @@
               >
                 {{ pendingReviewCount }}
               </el-tag>
+              <el-tag
+                v-if="manualConfirmCount > 0"
+                size="small"
+                type="danger"
+                :effect="orderKind === 'refund-review' ? 'dark' : 'plain'"
+                round
+                class="saber-mono"
+              >
+                {{ t('commerce.recharge.review.manualConfirmBadge', { count: manualConfirmCount }) }}
+              </el-tag>
             </span>
           </template>
         </el-tab-pane>
       </el-tabs>
-      <orders-status-tabs
-        v-if="showRedemption"
-        v-model="activeTab"
-        :counts="statusCounts"
-      />
     </template>
 
     <orders-list
       v-if="showRedemption"
       ref="ordersListRef"
       :personal="false"
-      :status="activeStatus"
-      @update:status="handleStatusUpdate"
-      @update:status-counts="counts => (statusCounts = counts)"
       @update:loading="val => (ordersLoading = val)"
     />
     <recharge-orders
@@ -67,6 +69,7 @@
       :can-decide="canRefund"
       @update:loading="val => (reviewLoading = val)"
       @update:pending-count="count => (pendingReviewCount = count)"
+      @update:manual-confirm-count="count => (manualConfirmCount = count)"
       @drawer-close="handleReviewDrawerClose"
     />
     <el-result v-else icon="warning" :title="t('common.errorPage.forbiddenTitle')" />
@@ -79,12 +82,10 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Refresh } from '@element-plus/icons-vue';
 import { listRefundReviews } from '@/api/commerce/payment';
-import type { OrderStatusCounts } from '@/api/commerce/selfService';
 import PageContainer from '@/components/page-container/main.vue';
 import { useUserStore } from '@/store/user';
 import { useCommerceAction } from './adminSupport';
 import OrdersList from './components/orders-list.vue';
-import OrdersStatusTabs from './components/orders-status-tabs.vue';
 import RechargeOrders from './components/recharge-orders.vue';
 import RefundReviewList from './components/refund-review-list.vue';
 
@@ -126,7 +127,6 @@ const ordersListRef = ref<InstanceType<typeof OrdersList>>();
 const rechargeOrders = ref<InstanceType<typeof RechargeOrders>>();
 const refundReviewListRef = ref<InstanceType<typeof RefundReviewList>>();
 
-const activeTab = ref('ALL');
 const ordersLoading = ref(false);
 const rechargeLoading = ref(false);
 const reviewLoading = ref(false);
@@ -135,8 +135,8 @@ const activeLoading = computed(() => {
   if (showRecharge.value) return rechargeLoading.value;
   return ordersLoading.value;
 });
-const statusCounts = ref<OrderStatusCounts>();
 const pendingReviewCount = ref(0);
+const manualConfirmCount = ref(0);
 const pendingOpenRefundId = ref('');
 
 const isKindAccessible = (kind: OrderKind) => {
@@ -213,11 +213,13 @@ const handleReviewDrawerClose = () => {
 const loadPendingReviewCount = async () => {
   if (!canViewRefundReview.value) {
     pendingReviewCount.value = 0;
+    manualConfirmCount.value = 0;
     return;
   }
   try {
     const res = await listRefundReviews(1, 1, { state: 'PENDING_REVIEW' });
     pendingReviewCount.value = Number(res.pending_count ?? 0);
+    manualConfirmCount.value = Number(res.manual_confirm_count ?? 0);
   } catch {
     // 角标预取失败不阻断默认页签展示
   }
@@ -229,10 +231,6 @@ onMounted(() => {
   }
 });
 
-const activeStatus = computed(() => (activeTab.value === 'ALL' ? '' : activeTab.value));
-const handleStatusUpdate = (status: string) => {
-  activeTab.value = status || 'ALL';
-};
 const refreshOrders = () => {
   if (activeLoading.value) return;
   if (showRefundReview.value) {

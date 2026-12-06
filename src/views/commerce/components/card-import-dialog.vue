@@ -5,9 +5,10 @@
     :title="dialogTitle"
     :subtitle="dialogSubtitle"
     :submitting="importing"
+    :dirty="importDirty"
     @close="clearImport"
   >
-    <template v-if="uncertain" #header-status>
+    <template v-if="uncertain" #status>
       <el-tag type="warning" size="small" effect="light">
         {{ t('commerce.inventory.resumeImport') }}
       </el-tag>
@@ -289,8 +290,8 @@
       </section>
     </div>
 
-    <template #footer="{ cancel }">
-      <el-button :disabled="importing" @click="cancel">{{ t('common.close') }}</el-button>
+    <template #footer="{ close }">
+      <el-button :disabled="importing" @click="close">{{ t('common.close') }}</el-button>
       <el-button
         v-if="!preview?.valid"
         :loading="previewing"
@@ -512,6 +513,15 @@ const manualLineCount = computed(() => {
 });
 const canPreview = computed(() =>
   importMode.value === 'csv' ? Boolean(file.value) : manualText.value.trim().length > 0
+);
+const importDirty = computed(
+  () =>
+    !importing.value &&
+    Boolean(
+      uncertain.value ||
+        preview.value ||
+        (importMode.value === 'csv' ? file.value : manualText.value.trim())
+    )
 );
 const idRules = computed(() => [
   {

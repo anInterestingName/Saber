@@ -1,565 +1,442 @@
 <template>
-  <page-container layout="workspace"
-    ><div class="user-management-page">
-      <search-panel
-        :model="searchForm"
-        :loading="loading"
-        @search="handleSearch"
-        @reset="handleReset"
-      >
-        <el-col :xs="24" :sm="12"
-          ><el-form-item :label="t('system.user.account')"
-            ><el-input v-model="searchForm.account" clearable /></el-form-item
-        ></el-col>
-        <el-col :xs="24" :sm="12"
-          ><el-form-item :label="t('system.user.realName')"
-            ><el-input v-model="searchForm.realName" clearable /></el-form-item
-        ></el-col>
-      </search-panel>
-      <list-panel :title="t('system.user.listTitle')">
-        <template #actions>
-          <el-button v-if="canAdd" type="primary" :disabled="busy" @click="openForm()">{{
-            t('common.add')
-          }}</el-button>
-          <el-button v-if="canDelete" type="danger" plain :disabled="busy" @click="deleteUsers(ids)">{{
-            t('common.delete')
-          }}</el-button>
-          <el-button v-if="canGrant" :disabled="busy || !canSelectRoles" @click="openGrant">{{
-            t('system.user.roleConfig')
-          }}</el-button>
-          <el-button v-if="canReset" :disabled="busy" @click="resetSelected">{{
-            t('system.user.resetPassword')
-          }}</el-button>
-          <el-button v-if="canUnlock" :disabled="busy" @click="unlockSelected">{{
-            t('system.user.unlockAccount')
-          }}</el-button>
-          <el-button
-            v-if="userStore.isAdmin && emailSenderReady"
-            :disabled="busy || selectedRows.length !== 1"
-            @click="openEmailRecovery"
-            >{{ t('system.user.recoverEmail') }}</el-button
-          >
-          <el-button v-if="canImport" :disabled="busy" @click="openImport">{{
-            t('system.user.importCsv')
-          }}</el-button>
-          <el-button v-if="canExport" :loading="exporting" :disabled="busy" @click="exportSelected">{{
-            t('system.user.exportCsv')
-          }}</el-button>
-        </template>
-        <template #tools
-          ><el-button :loading="loading" @click="refresh">{{
-            t('common.refresh')
-          }}</el-button></template
-        >
-        <el-table
-          ref="tableRef"
-          v-loading="loading"
-          :data="data"
-          row-key="id"
-          @selection-change="handleSelectionChange"
-        >
-          <el-table-column type="selection" width="48" />
-          <el-table-column prop="account" :label="t('system.user.account')" min-width="140" />
-          <el-table-column prop="name" :label="t('system.user.nickname')" min-width="130" />
-          <el-table-column prop="realName" :label="t('system.user.realName')" min-width="130" />
-          <el-table-column :label="t('system.user.dept')" min-width="190" show-overflow-tooltip>
-            <template #default="{ row }">
-              <display-label
-                :value="departmentReference(row.deptId)"
-                :items="row.translations?.dept_id?.items"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column
-            :label="t('system.user.role')"
-            min-width="190"
-            show-overflow-tooltip
-          >
-            <template #default="{ row }">
-              <display-label
-                :value="splitUserIds(row.roleId)"
-                :items="row.translations?.role_id?.items"
-              />
-            </template>
-          </el-table-column>
-          <el-table-column prop="phone" :label="t('system.user.phone')" min-width="140" />
-          <el-table-column :label="t('common.status')" min-width="90">
-            <template #default="{ row }">{{ userStatusLabel(row.status) }}</template>
-          </el-table-column>
-          <el-table-column :label="t('common.actions')" fixed="right" width="170" align="center"
-            ><template #default="{ row }">
-              <row-actions
-                :show-view="canView"
-                :show-edit="canEdit"
-                :show-delete="canDelete"
-                :disabled="busy"
-                @view="openForm(row.id, 'view')"
-                @edit="openForm(row.id, 'edit')"
-                @delete="deleteUsers(row.id)"
-              /> </template
-          ></el-table-column>
-        </el-table>
-        <template #footer
-          ><list-pagination
-            v-model:current-page="page.currentPage"
-            v-model:page-size="page.pageSize"
-            :total="page.total"
-            :disabled="loading || busy"
-            @change="changePage"
-        /></template>
-      </list-panel>
-      <email-recovery-dialog v-model="emailRecoveryVisible" :user-id="emailRecoveryUser" />
-      <form-dialog
-        v-model="dialogVisible"
-        :mode="mode"
-        :entity-name="t('system.user.entityName')"
-        :loading="detailLoading"
-        :submitting="saving"
-        @confirm="save"
-        @cancel="clearForm"
-      >
-        <el-alert
-          v-if="detailFailed"
-          type="error"
-          :title="t('system.user.loadFailed')"
-          :closable="false"
-        />
-        <detail-section v-else-if="mode === 'view' && viewedUser">
-          <field-value :label="t('system.user.currentTenant')" :value="viewedUser.tenantId" />
-          <field-value :label="t('system.user.account')" :value="viewedUser.account" />
-          <field-value :label="t('system.user.nickname')" :value="viewedUser.name" />
-          <field-value :label="t('system.user.realName')" :value="viewedUser.realName" />
-          <field-value :label="t('system.user.email')" :value="viewedUser.email" />
-          <field-value :label="t('system.user.phone')" :value="viewedUser.phone" />
-          <field-value
-            v-for="field in viewedRelations"
-            :key="field.key"
-            :label="field.label"
-            :value="field.raw"
-            copyable
-          >
-            <display-label
-              :value="field.value"
-              :items="viewedUser.translations?.[field.key]?.items"
-            />
-          </field-value>
-          <field-value
-            :label="t('system.user.accountStatus')"
-            :value="userStatusLabel(viewedUser.status)"
-          />
-        </detail-section>
-        <el-form
-          v-if="mode !== 'view'"
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-width="auto"
-          :disabled="detailLoading || detailFailed"
-        >
-          <el-form-item :label="t('system.user.currentTenant')"
-            ><el-input :model-value="form.tenantId || sessionTenant" disabled
-          /></el-form-item>
-          <el-form-item v-if="mode === 'add'" :label="t('system.user.password')"
-            ><el-input
-              v-model="form.password"
-              type="password"
-              show-password
-              autocomplete="new-password"
-              :placeholder="t('system.user.passwordPlaceholder')"
-          /></el-form-item>
-          <el-form-item :label="t('system.user.nickname')" prop="name"
-            ><el-input v-model="form.name"
-          /></el-form-item>
-          <el-form-item :label="t('system.user.realName')"
-            ><el-input v-model="form.realName"
-          /></el-form-item>
-          <el-form-item :label="t('system.user.email')" :prop="mode === 'add' ? 'email' : undefined">
-            <el-input
-              v-model.trim="form.email"
-              :disabled="mode !== 'add'"
-              maxlength="254"
-              inputmode="email"
-            />
-          </el-form-item>
-          <el-form-item :label="t('system.user.phone')"
-            ><el-input v-model="form.phone"
-          /></el-form-item>
-          <el-form-item :label="t('system.user.dept')"
-            ><el-tree-select
-              v-model="form.deptId"
-              :data="deptOptions"
-              node-key="id"
-              :props="{ label: 'title', children: 'children' }"
-              check-strictly
-              clearable
-          /></el-form-item>
-          <el-form-item :label="t('system.user.post')"
-            ><el-select v-model="form.postId" multiple clearable filterable
-              ><el-option
-                v-for="post in postOptions"
-                :key="post.id"
-                :label="post.postName"
-                :value="post.id" /></el-select
-          ></el-form-item>
-          <el-form-item :label="t('system.user.role')">
-            <el-tree-select
-              v-if="canSelectRoles"
-              v-model="form.roleId"
-              :data="roleOptions"
-              node-key="id"
-              :props="{ label: 'title', children: 'children' }"
-              multiple
-              check-strictly
-              show-checkbox
-              clearable
-            />
-            <el-input v-else :model-value="splitUserIds(form.roleId).join(',')" disabled />
-          </el-form-item>
-          <el-form-item :label="t('system.user.accountStatus')"
-            ><el-select v-model="form.status"
-              ><el-option :label="t('common.normal')" :value="1" /><el-option
-                :label="t('common.frozen')"
-                :value="2" /></el-select
-          ></el-form-item>
-        </el-form>
-      </form-dialog>
-      <app-dialog
-        v-model="grantVisible"
-        :title="t('system.user.grantTitle')"
-        :loading="grantLoading"
-        :submitting="grantSaving"
-        @cancel="closeGrant"
-      >
-        <el-alert
-          type="warning"
-          :closable="false"
-          :title="t('system.user.grantWarning')"
-        />
-        <el-alert
-          v-if="grantFailed"
-          type="error"
-          :title="t('system.user.grantFailed')"
-          :closable="false"
-        />
-        <tree-check-panel
-          v-model="grantKeys"
-          :linked="false"
-          :data="roleOptions"
-          :disabled="grantLoading || grantSaving || grantFailed"
-        />
-        <el-table v-if="grantResults.length" :data="grantResults"
-          ><el-table-column prop="id" :label="t('system.user.userId')" min-width="160" /><el-table-column
-            prop="message"
-            :label="t('system.user.result')"
-            min-width="200"
-        /></el-table>
-        <template #footer
-          ><el-button :disabled="grantSaving" @click="closeGrant">{{ t('common.close') }}</el-button
-          ><el-button
-            type="primary"
-            :loading="grantSaving"
-            :disabled="grantLoading || grantFailed || !pendingGrantIds.length"
-            @click="saveGrant"
-            >{{ grantResults.length ? t('system.user.retryFailed') : t('common.save') }}</el-button
-          ></template
-        >
-      </app-dialog>
-      <app-dialog
-        v-model="importVisible"
-        :title="t('system.user.importTitle')"
-        :submitting="importing"
-        @cancel="closeImport"
-      >
-        <el-alert type="info" :closable="false" :title="t('system.user.importInfo')" />
-        <el-upload
-          v-model:file-list="importFiles"
-          accept=".csv"
-          :limit="1"
-          :auto-upload="false"
-          :disabled="importing"
-          @change="importResult = undefined"
-          ><el-button>{{ t('system.user.selectCsv') }}</el-button></el-upload
-        >
-        <el-button @click="templateDownload">{{ t('system.user.downloadTemplate') }}</el-button>
-        <template v-if="importResult"
-          ><p>
-            {{
-              t('system.user.importSummary', {
-                imported: importResult.imported,
-                failed: importResult.errors.length,
-              })
-            }}
-          </p>
-          <p v-if="importResult.ids.length">
-            {{ t('system.user.successIds', { ids: importResult.ids.join(', ') }) }}
-          </p>
-          <el-table :data="importResult.errors"
-            ><el-table-column
-              prop="row"
-              :label="t('system.user.importRowNumber')"
-              min-width="120"
-            /><el-table-column
-              prop="message"
-              :label="t('system.user.importReason')"
-              min-width="200"
-          /></el-table>
-        </template>
-        <template #footer
-          ><el-button :disabled="importing" @click="closeImport">{{ t('common.close') }}</el-button
-          ><el-button
-            type="primary"
-            :loading="importing"
-            :disabled="!importFiles.length || !!importResult"
-            @click="startImport"
-            >{{ t('system.user.startImport') }}</el-button
-          ></template
-        >
-      </app-dialog>
-    </div></page-container
+  <page-container
+    layout="workspace"
+    :title="t('route.user')"
+    :description="t('system.user.pageDescription')"
+    :show-breadcrumb="false"
   >
+    <template v-if="canAdd || canImport || canExport" #actions>
+      <el-dropdown
+        v-if="canImport || canExport"
+        trigger="click"
+        :disabled="busy || exporting"
+        @command="handleTransferCommand"
+      >
+        <el-button :loading="exporting" :disabled="busy">
+          {{ t('system.user.importExport') }}
+          <el-icon class="user-workbench__dropdown-icon"><ArrowDown /></el-icon>
+        </el-button>
+        <template #dropdown>
+          <el-dropdown-menu>
+            <el-dropdown-item v-if="canImport" command="import" :icon="Upload">
+              {{ t('system.user.importCsv') }}
+            </el-dropdown-item>
+            <el-dropdown-item v-if="canExport" command="export" :icon="Download">
+              {{ t('system.user.exportCsv') }}
+            </el-dropdown-item>
+          </el-dropdown-menu>
+        </template>
+      </el-dropdown>
+
+      <el-button v-if="canAdd" type="primary" :icon="Plus" :disabled="busy" @click="openForm()">
+        {{ t('common.add') }}
+      </el-button>
+    </template>
+
+    <div
+      class="user-workbench"
+      :class="{ 'user-workbench--dept-collapsed': deptCollapsed }"
+    >
+      <user-dept-tree
+        ref="deptTreeRef"
+        v-model="selectedDeptId"
+        v-model:collapsed="deptCollapsed"
+        @select="handleDeptSelect"
+      />
+
+      <div class="user-workbench__main">
+        <search-panel
+          :model="searchForm"
+          :loading="loading"
+          @search="handleSearch"
+          @reset="handleReset"
+        >
+          <el-col :xs="24" :sm="12">
+            <el-form-item :label="t('system.user.account')">
+              <el-input v-model="searchForm.account" clearable />
+            </el-form-item>
+          </el-col>
+          <el-col :xs="24" :sm="12">
+            <el-form-item :label="t('system.user.realName')">
+              <el-input v-model="searchForm.realName" clearable />
+            </el-form-item>
+          </el-col>
+        </search-panel>
+
+        <list-panel
+          :selected-count="selectedRows.length"
+          :failed="listFailed"
+          :loading="loading"
+          @clear-selection="clearTableSelection"
+          @retry="refresh"
+        >
+          <template v-if="selectedDeptName" #actions>
+            <el-tag
+              closable
+              type="info"
+              :aria-label="t('system.user.clearDeptFilter')"
+              @close="handleDeptSelect(undefined)"
+            >
+              {{ t('system.user.currentDeptFilter', { name: selectedDeptName }) }}
+            </el-tag>
+          </template>
+
+          <template #tools>
+            <el-tooltip :content="t('common.refresh')" placement="top">
+              <el-button
+                circle
+                :icon="Refresh"
+                :loading="loading"
+                :aria-label="t('common.refresh')"
+                @click="refresh"
+              />
+            </el-tooltip>
+          </template>
+
+          <template v-if="bulkActions.length" #selection>
+            <div class="user-workbench__selection-bar">
+              <div class="user-workbench__selection-meta">
+                <template v-if="selectedRows.length > 0">
+                  <span class="user-workbench__selection-count saber-mono">
+                    {{ t('system.user.selectedUsersCount', { count: selectedRows.length }) }}
+                  </span>
+                  <el-button type="primary" link @click="clearTableSelection">
+                    {{ t('common.listPanel.clearSelection') }}
+                  </el-button>
+                </template>
+                <span v-else class="user-workbench__selection-hint">
+                  {{ t('system.user.noSelectionHint') }}
+                </span>
+              </div>
+
+              <div class="user-workbench__bulk-actions">
+                <template v-for="action in bulkActions" :key="action.key">
+                  <el-tooltip
+                    v-if="action.disabled && action.disabledReason"
+                    :content="action.disabledReason"
+                    placement="top"
+                  >
+                    <span class="user-workbench__tooltip-wrap">
+                      <el-button
+                        size="small"
+                        :type="action.danger ? 'danger' : 'default'"
+                        :plain="action.danger"
+                        :icon="action.icon"
+                        :loading="action.loading"
+                        disabled
+                      >
+                        {{ action.label }}
+                      </el-button>
+                    </span>
+                  </el-tooltip>
+                  <el-button
+                    v-else
+                    size="small"
+                    :type="action.danger ? 'danger' : 'default'"
+                    :plain="action.danger"
+                    :icon="action.icon"
+                    :loading="action.loading"
+                    :disabled="action.disabled"
+                    @click="action.handler()"
+                  >
+                    {{ action.label }}
+                  </el-button>
+                </template>
+              </div>
+            </div>
+          </template>
+
+          <el-table
+            ref="tableRef"
+            v-loading="loading"
+            :data="data"
+            row-key="id"
+            @selection-change="handleSelectionChange"
+          >
+            <el-table-column type="selection" width="48" />
+            <el-table-column :label="t('system.user.account')" min-width="150">
+              <template #default="{ row }">
+                <copy-chip :value="row.account" :label="t('system.user.account')" plain mono />
+              </template>
+            </el-table-column>
+            <el-table-column
+              prop="name"
+              :label="t('system.user.nickname')"
+              min-width="120"
+              show-overflow-tooltip
+            />
+            <el-table-column
+              prop="realName"
+              :label="t('system.user.realName')"
+              min-width="120"
+              show-overflow-tooltip
+            />
+            <el-table-column :label="t('system.user.dept')" min-width="170" show-overflow-tooltip>
+              <template #default="{ row }">
+                <display-label
+                  :value="departmentReference(row.deptId)"
+                  :items="row.translations?.dept_id?.items"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('system.user.role')" min-width="170" show-overflow-tooltip>
+              <template #default="{ row }">
+                <display-label
+                  :value="splitUserIds(row.roleId)"
+                  :items="row.translations?.role_id?.items"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('system.user.email')" min-width="180">
+              <template #default="{ row }">
+                <copy-chip :value="row.email" :label="t('system.user.email')" plain mono />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('system.user.phone')" min-width="140">
+              <template #default="{ row }">
+                <copy-chip :value="row.phone" :label="t('system.user.phone')" plain mono />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('common.status')" min-width="96">
+              <template #default="{ row }">
+                <status-tag
+                  :tone="row.status === 1 ? 'success' : 'danger'"
+                  :label="userStatusLabel(row.status)"
+                />
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('common.actions')" fixed="right" width="190" align="center">
+              <template #default="{ row }">
+                <row-actions
+                  :show-view="canView"
+                  :show-edit="canEdit"
+                  :show-delete="canDelete"
+                  :actions="getRowCustomActions()"
+                  :disabled="busy"
+                  @view="openForm(row.id, 'view')"
+                  @edit="openForm(row.id, 'edit')"
+                  @delete="deleteUsers(row.id)"
+                  @action="key => handleRowAction(key, row.id)"
+                />
+              </template>
+            </el-table-column>
+          </el-table>
+
+          <template #footer>
+            <list-pagination
+              v-model:current-page="page.currentPage"
+              v-model:page-size="page.pageSize"
+              :total="page.total"
+              :disabled="loading || busy"
+              @change="changePage"
+            />
+          </template>
+        </list-panel>
+      </div>
+    </div>
+
+    <email-recovery-dialog v-model="emailRecoveryVisible" :user-id="emailRecoveryUser" />
+
+    <user-form-dialog
+      v-model="dialogVisible"
+      :mode="dialogMode"
+      :user-id="activeUserId"
+      :default-dept-id="selectedDeptId"
+      :can-add="canAdd"
+      :can-edit="canEdit"
+      :can-select-roles="canSelectRoles"
+      @switch-mode="dialogMode = $event"
+      @saved="refresh"
+    />
+
+    <user-grant-dialog
+      v-model="grantVisible"
+      :user-ids="grantTargetIds"
+      :can-grant="canGrant"
+      :can-select-roles="canSelectRoles"
+      @saved="refresh"
+    />
+
+    <user-import-dialog
+      v-model="importVisible"
+      :can-import="canImport"
+      @imported="refresh"
+    />
+  </page-container>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
-  ElForm,
-  ElMessage,
-  ElMessageBox,
-  type FormRules,
-  type TableInstance,
-  type UploadUserFile,
-} from 'element-plus';
+  ArrowDown,
+  Delete,
+  Download,
+  Key,
+  Message,
+  Plus,
+  Refresh,
+  RefreshRight,
+  Unlock,
+  Upload,
+} from '@element-plus/icons-vue';
+import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
-import EmailRecoveryDialog from '@/components/email-recovery-dialog/main.vue';
-import { useEmailLoginConfig } from '@/composables/useEmailLoginConfig';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
-import FormDialog from '@/components/form-dialog/main.vue';
-import DetailSection from '@/components/detail-section/main.vue';
-import FieldValue from '@/components/field-value/main.vue';
 import DisplayLabel from '@/components/display-label/main.vue';
-import AppDialog from '@/components/app-dialog/main.vue';
-import RowActions from '@/components/row-actions/main.vue';
-import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
+import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
+import EmailRecoveryDialog from '@/components/email-recovery-dialog/main.vue';
+import UserDeptTree from './components/user-dept-tree.vue';
+import UserFormDialog from './components/user-form-dialog.vue';
+import UserGrantDialog from './components/user-grant-dialog.vue';
+import UserImportDialog from './components/user-import-dialog.vue';
+import { useEmailLoginConfig } from '@/composables/useEmailLoginConfig';
+import { useCrudPermission } from '@/composables/useCrudPermission';
 import { usePagedList } from '@/composables/usePagedList';
-import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
 import {
-  getList,
-  getUser,
-  add,
-  update,
-  remove,
-  grant,
-  resetPassword,
-  unlock,
-  importUsers,
   exportUsers,
-  downloadUserTemplate,
+  getList,
+  remove,
+  resetPassword,
   splitUserIds,
-  type UserRecord,
-  type UserInput,
+  unlock,
   type UserQuery,
-  type UserImportResult,
-  type UserGrantResult,
+  type UserRecord,
 } from '@/api/system/user';
-import { getDeptTree } from '@/api/system/dept';
-import { getRoleTree } from '@/api/system/role';
-import { getPostList, type PostRecord } from '@/api/system/post';
 import { useUserStore } from '@/store/user';
 import { hasActionPermission } from '@/utils/permission';
-import { getAuthSession } from '@/utils/session';
 import { downloadBlob } from '@/utils/download';
-import type { TreeNode, TreeKey } from '@/types/tree';
 import type { CrudMode } from '@/types/crud';
 import type { PaginationChange } from '@/types/list';
 
+interface BulkActionItem {
+  key: string;
+  label: string;
+  icon: Component;
+  danger?: boolean;
+  loading?: boolean;
+  disabled: boolean;
+  disabledReason?: string;
+  handler: () => void;
+}
+
 const { t } = useI18n();
 const userStore = useUserStore();
-const { enabled: emailSenderReady } =
-  useEmailLoginConfig();
-const emailRecoveryVisible = ref(false);
-const emailRecoveryUser = ref('');
-const openEmailRecovery = () => {
-  if (!userStore.isAdmin || selectedRows.value.length !== 1) return;
-  emailRecoveryUser.value = String(selectedRows.value[0].id);
-  emailRecoveryVisible.value = true;
-};
-const allowed = (action: string) =>
-  hasActionPermission(userStore.permission, action, userStore.isAdmin);
-const canAdd = computed(() => allowed('user:add'));
-const canEdit = computed(() => allowed('user:edit'));
-const canView = computed(() => allowed('user:list') || canEdit.value);
-const canDelete = computed(() => allowed('user:delete'));
-const canReset = computed(() => allowed('user:reset'));
-const canUnlock = computed(() => canEdit.value || canReset.value);
-const canImport = canAdd;
-const canExport = computed(() => allowed('user:export'));
-const canGrant = computed(() => canEdit.value && allowed('role:grant'));
-const canSelectRoles = computed(() => allowed('role:grant') && allowed('role:list'));
-const sessionTenant = getAuthSession()?.tenantId;
-const searchForm = ref<UserQuery>({});
-const { data, query, page, loading, load, search, reset, refresh } = usePagedList<
-  UserRecord,
-  UserQuery,
-  Awaited<ReturnType<typeof getList>>
->({
-  fetcher: getList,
-  resolveResponse: res => res.data.data,
-  createInitialQuery: () => ({}),
+const { enabled: emailSenderReady } = useEmailLoginConfig();
+
+const crudPerm = useCrudPermission('user', {
+  list: 'user:list',
+  add: 'user:add',
+  view: 'user:list',
+  edit: 'user:edit',
+  delete: 'user:delete',
 });
+const hasPerm = (action: string) =>
+  hasActionPermission(userStore.permission, action, userStore.isAdmin);
+
+const canAdd = crudPerm.add;
+const canEdit = crudPerm.edit;
+const canView = computed(() => crudPerm.view.value || canEdit.value);
+const canDelete = crudPerm.delete;
+const canImport = canAdd;
+const canReset = computed(() => hasPerm('user:reset'));
+const canUnlock = computed(() => canEdit.value || canReset.value);
+const canExport = computed(() => hasPerm('user:export'));
+const canGrant = computed(() => canEdit.value && hasPerm('role:grant'));
+const canSelectRoles = computed(() => hasPerm('role:grant') && hasPerm('role:list'));
+
+const deptTreeRef = ref<InstanceType<typeof UserDeptTree>>();
+const deptCollapsed = ref(false);
+const selectedDeptId = ref<string | undefined>();
+const selectedDeptName = computed(() => deptTreeRef.value?.selectedDeptName);
+
+const searchForm = ref<UserQuery>({});
+const { data, query, page, loading, failed: listFailed, load, search, reset, refresh } =
+  usePagedList<UserRecord, UserQuery, Awaited<ReturnType<typeof getList>>>({
+    fetcher: getList,
+    resolveResponse: res => res.data.data,
+    createInitialQuery: () => ({}),
+  });
+
 const { ids, selectedRows, handleSelectionChange, clearSelection } =
   useTableSelection<UserRecord>();
 const tableRef = ref<TableInstance>();
+const clearTableSelection = () => clearSelection(tableRef.value);
+
 watch(data, () => {
-  clearSelection();
-  tableRef.value?.clearSelection();
+  clearTableSelection();
 });
-const handleSearch = () => void search({ ...searchForm.value });
+
+const handleSearch = () => {
+  void search({ ...searchForm.value, deptId: selectedDeptId.value });
+};
+
 const handleReset = () => {
   searchForm.value = {};
+  selectedDeptId.value = undefined;
   void reset();
 };
+
+const handleDeptSelect = (deptId: string | undefined) => {
+  selectedDeptId.value = deptId || undefined;
+  searchForm.value.deptId = selectedDeptId.value;
+  void search({ ...searchForm.value, deptId: selectedDeptId.value });
+};
+
 const changePage = (value: PaginationChange) => {
   page.value = { ...page.value, ...value };
   void load();
 };
-const saving = ref(false),
-  deleting = ref(false),
-  resetting = ref(false),
-  unlocking = ref(false),
-  exporting = ref(false);
-const grantSaving = ref(false),
-  importing = ref(false);
-const busy = computed(
-  () =>
-    saving.value ||
-    deleting.value ||
-    resetting.value ||
-    unlocking.value ||
-    exporting.value ||
-    grantSaving.value ||
-    importing.value
-);
-const dialogVisible = ref(false),
-  mode = ref<CrudMode>('add');
-const form = ref<UserInput & { tenantId?: string }>({});
-const formRef = ref<InstanceType<typeof ElForm>>();
-const rules = computed<FormRules>(() => ({
-  name: [{ required: true, message: t('system.user.nicknameRequired') }],
-  email: [
-    {
-      validator: (_rule, value, callback) => {
-        if (mode.value === 'add' && !value) return callback(new Error(t('system.user.emailRequired')));
-        callback();
-      },
-    },
-    { type: 'email', max: 254, message: t('system.user.emailInvalid') },
-  ],
-}));
-const deptOptions = ref<TreeNode[]>([]),
-  roleOptions = ref<TreeNode[]>([]),
-  postOptions = ref<PostRecord[]>([]);
-interface FormData {
-  user: UserRecord | null;
-  depts: TreeNode[];
-  posts: PostRecord[];
-  roles: TreeNode[];
-}
-const detail = useRemoteDetail<FormData, { id?: string; mode: CrudMode }>(async ({ id, mode }) => {
-  if (mode === 'view' && id) {
-    const user = (await getUser(id)).data.data;
-    return { user, depts: [], posts: [], roles: [] };
-  }
-  const [depts, posts, roles, user] = await Promise.all([
-    getDeptTree(),
-    getPostList(),
-    canSelectRoles.value ? getRoleTree() : Promise.resolve(null),
-    id ? getUser(id) : Promise.resolve(null),
-  ]);
-  return {
-    depts: depts.data.data,
-    posts: posts.data.data,
-    roles: roles?.data.data || [],
-    user: user?.data.data || null,
-  };
-});
-const { loading: detailLoading, failed: detailFailed } = detail;
-const viewedUser = computed(() => detail.data.value?.user);
-const departmentReference = (id: string) => (id === '0' ? undefined : id);
-const userStatusLabel = (status: number) => t(status === 1 ? 'common.normal' : 'common.frozen');
-const viewedRelations = computed(() => {
-  const user = viewedUser.value;
-  if (!user) return [];
-  const dept = departmentReference(user.deptId);
-  return [
-    { key: 'dept_id', label: t('system.user.dept'), raw: dept, value: dept },
-    { key: 'role_id', label: t('system.user.role'), raw: user.roleId, value: splitUserIds(user.roleId) },
-    { key: 'post_id', label: t('system.user.post'), raw: user.postId, value: splitUserIds(user.postId) },
-  ];
-});
-const clearForm = () => {
-  detail.clear();
-  form.value = {};
-  deptOptions.value = [];
-  postOptions.value = [];
-  roleOptions.value = [];
-};
-const openForm = async (id?: string, nextMode: CrudMode = 'add') => {
+
+const deleting = ref(false);
+const resetting = ref(false);
+const unlocking = ref(false);
+const exporting = ref(false);
+const busy = computed(() => deleting.value || resetting.value || unlocking.value || exporting.value);
+
+const dialogVisible = ref(false);
+const dialogMode = ref<CrudMode>('add');
+const activeUserId = ref<string | undefined>();
+
+const openForm = (id?: string, nextMode: CrudMode = 'add') => {
   if (
     busy.value ||
     (nextMode === 'add' ? !canAdd.value : nextMode === 'edit' ? !canEdit.value : !id || !canView.value)
-  )
+  ) {
     return;
-  clearForm();
-  mode.value = nextMode;
-  dialogVisible.value = true;
-  form.value = { status: 1, deptId: undefined, roleId: [], postId: [] };
-  const loaded = await detail.load({ id, mode: nextMode });
-  if (!loaded || !dialogVisible.value || nextMode === 'view') return;
-  deptOptions.value = loaded.depts;
-  postOptions.value = loaded.posts;
-  roleOptions.value = loaded.roles;
-  const user = loaded.user;
-  if (id && user)
-    form.value = {
-      ...user,
-      deptId: user.deptId === '0' ? undefined : user.deptId,
-      roleId: splitUserIds(user.roleId),
-      postId: splitUserIds(user.postId),
-    };
-  await nextTick();
-  formRef.value?.clearValidate();
-};
-const save = async () => {
-  if (
-    busy.value ||
-    detailLoading.value ||
-    detailFailed.value ||
-    mode.value === 'view' ||
-    (mode.value === 'add' ? !canAdd.value : !canEdit.value)
-  )
-    return;
-  if (!(await formRef.value?.validate().catch(() => false))) return;
-  saving.value = true;
-  try {
-    if (mode.value === 'add') {
-      await add({ ...form.value, email: form.value.email?.toLowerCase() });
-    } else {
-      const { account: _account, email: _email, ...profile } = form.value;
-      await update(profile);
-    }
-    dialogVisible.value = false;
-    clearForm();
-    await refresh();
-    ElMessage.success(t('common.saveSuccess'));
-  } catch {
-    /* 保留输入供重试。 */
-  } finally {
-    saving.value = false;
   }
+  activeUserId.value = id;
+  dialogMode.value = nextMode;
+  dialogVisible.value = true;
 };
+
+const grantVisible = ref(false);
+const grantTargetIds = ref<string[]>([]);
+
+const openGrant = (targetIds: string[]) => {
+  if (!canGrant.value || !canSelectRoles.value || busy.value || !targetIds.length) return;
+  grantTargetIds.value = [...targetIds];
+  grantVisible.value = true;
+};
+
+const importVisible = ref(false);
+const openImport = () => {
+  if (!canImport.value || busy.value) return;
+  importVisible.value = true;
+};
+
+const emailRecoveryVisible = ref(false);
+const emailRecoveryUser = ref('');
+const openEmailRecovery = () => {
+  if (!userStore.isAdmin || !emailSenderReady.value || selectedRows.value.length !== 1) return;
+  emailRecoveryUser.value = String(selectedRows.value[0].id);
+  emailRecoveryVisible.value = true;
+};
+
 const deleteUsers = async (targetIds: string) => {
   if (!canDelete.value || busy.value || !targetIds) return;
   deleting.value = true;
@@ -570,14 +447,14 @@ const deleteUsers = async (targetIds: string) => {
     await refresh();
     ElMessage.success(t('common.deleteSuccess'));
   } catch {
-    /* 取消或失败保留选择。 */
+    /* 取消或失败保留当前选择以便重试。 */
   } finally {
     deleting.value = false;
   }
 };
-const resetSelected = async () => {
-  if (!canReset.value || busy.value || !ids.value) return;
-  const targetIds = ids.value;
+
+const resetUserPasswords = async (targetIds: string) => {
+  if (!canReset.value || busy.value || !targetIds) return;
   resetting.value = true;
   try {
     await ElMessageBox.confirm(t('system.user.confirmResetPwdMsg'), t('tip'), { type: 'warning' });
@@ -585,18 +462,18 @@ const resetSelected = async () => {
     const result = await resetPassword(targetIds);
     ElMessage.success(t('system.user.resetPwdSuccess', { affected: result.data.data.affected }));
   } catch {
-    /* 保留选择供重试。 */
+    /* 保留当前选择以便重试。 */
   } finally {
     resetting.value = false;
   }
 };
-const unlockSelected = async () => {
+
+const unlockUsers = async (targetIds: string) => {
   if (!canUnlock.value || busy.value) return;
-  if (!ids.value) {
+  if (!targetIds) {
     ElMessage.warning(t('system.user.selectUnlockUser'));
     return;
   }
-  const targetIds = ids.value;
   unlocking.value = true;
   try {
     await ElMessageBox.confirm(
@@ -611,9 +488,7 @@ const unlockSelected = async () => {
       ? t('system.user.unlockFrozenNote', { count: frozenIds.length })
       : '';
     if (unlocked > 0) {
-      ElMessage.success(
-        t('system.user.unlockSuccessMsg', { affected, unlocked, frozenNote })
-      );
+      ElMessage.success(t('system.user.unlockSuccessMsg', { affected, unlocked, frozenNote }));
     } else {
       ElMessage.info(t('system.user.unlockNoneMsg', { affected, frozenNote }));
     }
@@ -623,95 +498,7 @@ const unlockSelected = async () => {
     unlocking.value = false;
   }
 };
-const grantVisible = ref(false),
-  grantLoading = ref(false),
-  grantFailed = ref(false);
-const grantKeys = ref<TreeKey[]>([]),
-  pendingGrantIds = ref<string[]>([]),
-  grantResults = ref<UserGrantResult[]>([]);
-let grantVersion = 0;
-const closeGrant = () => {
-  if (grantSaving.value) return;
-  grantVersion++;
-  grantVisible.value = false;
-  grantKeys.value = [];
-  pendingGrantIds.value = [];
-  grantResults.value = [];
-};
-const openGrant = async () => {
-  if (!canGrant.value || !canSelectRoles.value || busy.value || !selectedRows.value.length) return;
-  const targets = selectedRows.value.map(row => row.id);
-  const version = ++grantVersion;
-  grantKeys.value = [];
-  grantResults.value = [];
-  pendingGrantIds.value = targets;
-  grantVisible.value = true;
-  grantFailed.value = false;
-  grantLoading.value = true;
-  try {
-    const [roles, user] = await Promise.all([
-      getRoleTree(),
-      targets.length === 1 ? getUser(targets[0]) : Promise.resolve(null),
-    ]);
-    if (version !== grantVersion) return;
-    roleOptions.value = roles.data.data;
-    grantKeys.value = user ? splitUserIds(user.data.data.roleId) : [];
-  } catch {
-    if (version === grantVersion) grantFailed.value = true;
-  } finally {
-    if (version === grantVersion) grantLoading.value = false;
-  }
-};
-const saveGrant = async () => {
-  if (!canGrant.value || grantLoading.value || grantFailed.value || busy.value) return;
-  grantSaving.value = true;
-  try {
-    const results = await grant(
-      pendingGrantIds.value.join(','),
-      grantKeys.value.map(String).join(',')
-    );
-    grantResults.value = [...grantResults.value.filter(row => row.success), ...results];
-    pendingGrantIds.value = results.filter(row => !row.success).map(row => row.id);
-    await refresh();
-    if (!pendingGrantIds.value.length) ElMessage.success(t('system.user.grantAllSaved'));
-  } catch {
-    /* 会话失效交由全局处理，保留逐项结果。 */
-  } finally {
-    grantSaving.value = false;
-  }
-};
-const importVisible = ref(false),
-  importFiles = ref<UploadUserFile[]>([]),
-  importResult = ref<UserImportResult>();
-const openImport = () => {
-  importFiles.value = [];
-  importResult.value = undefined;
-  importVisible.value = true;
-};
-const closeImport = () => {
-  if (!importing.value) importVisible.value = false;
-};
-const startImport = async () => {
-  const file = importFiles.value[0]?.raw;
-  if (!canImport.value || busy.value || importResult.value || !file) return;
-  if (!/\.csv$/i.test(file.name)) {
-    ElMessage.warning(t('system.user.selectCsvWarning'));
-    return;
-  }
-  importing.value = true;
-  try {
-    importResult.value = await importUsers(file);
-    importFiles.value = [];
-    if (importResult.value.imported) await refresh();
-  } catch {
-    /* 请求失败可重试，收到行级结果后禁止整批重放。 */
-  } finally {
-    importing.value = false;
-  }
-};
-const templateDownload = async () => {
-  await downloadBlob(await downloadUserTemplate(), t('system.user.importTemplateFileName'));
-};
+
 const exportSelected = async () => {
   if (!canExport.value || busy.value) return;
   exporting.value = true;
@@ -720,22 +507,190 @@ const exportSelected = async () => {
     if (!canExport.value) return;
     await downloadBlob(await exportUsers(query.value), t('system.user.exportFileName'));
   } catch {
-    /* 取消或统一错误提示。 */
+    /* 取消或由全局错误提示处理。 */
   } finally {
     exporting.value = false;
   }
 };
+
+const handleTransferCommand = (command: string | number | object) => {
+  if (command === 'import') openImport();
+  else if (command === 'export') void exportSelected();
+};
+
+const bulkActions = computed<BulkActionItem[]>(() => {
+  const count = selectedRows.value.length;
+  const noSelectionReason = count === 0 ? t('system.user.selectAtLeastOne') : undefined;
+  const items: BulkActionItem[] = [];
+
+  if (canGrant.value) {
+    items.push({
+      key: 'grant',
+      label: t('system.user.roleConfig'),
+      icon: Key,
+      disabled: busy.value || !canSelectRoles.value || count === 0,
+      disabledReason: !canSelectRoles.value
+        ? t('system.user.noRoleSelectPermission')
+        : noSelectionReason,
+      handler: () => openGrant(selectedRows.value.map(row => row.id)),
+    });
+  }
+  if (canReset.value) {
+    items.push({
+      key: 'reset',
+      label: t('system.user.resetPassword'),
+      icon: RefreshRight,
+      loading: resetting.value,
+      disabled: busy.value || count === 0,
+      disabledReason: noSelectionReason,
+      handler: () => void resetUserPasswords(ids.value),
+    });
+  }
+  if (canUnlock.value) {
+    items.push({
+      key: 'unlock',
+      label: t('system.user.unlockAccount'),
+      icon: Unlock,
+      loading: unlocking.value,
+      disabled: busy.value || count === 0,
+      disabledReason: noSelectionReason,
+      handler: () => void unlockUsers(ids.value),
+    });
+  }
+  if (userStore.isAdmin && emailSenderReady.value) {
+    items.push({
+      key: 'recover-email',
+      label: t('system.user.recoverEmail'),
+      icon: Message,
+      disabled: busy.value || count !== 1,
+      disabledReason:
+        count === 0
+          ? t('system.user.selectExactlyOne')
+          : count > 1
+            ? t('system.user.singleSelectionOnly')
+            : undefined,
+      handler: openEmailRecovery,
+    });
+  }
+  if (canDelete.value) {
+    items.push({
+      key: 'delete',
+      label: t('system.user.batchDelete'),
+      icon: Delete,
+      danger: true,
+      loading: deleting.value,
+      disabled: busy.value || count === 0,
+      disabledReason: noSelectionReason,
+      handler: () => void deleteUsers(ids.value),
+    });
+  }
+  return items;
+});
+
+const getRowCustomActions = (): RowActionItem[] => {
+  const actions: RowActionItem[] = [];
+  if (canGrant.value) {
+    actions.push({
+      key: 'grant',
+      label: t('system.user.roleConfig'),
+      icon: Key,
+      disabled: !canSelectRoles.value,
+      disabledReason: !canSelectRoles.value ? t('system.user.noRoleSelectPermission') : undefined,
+    });
+  }
+  if (canReset.value) {
+    actions.push({
+      key: 'reset',
+      label: t('system.user.resetPassword'),
+      icon: RefreshRight,
+    });
+  }
+  if (canUnlock.value) {
+    actions.push({
+      key: 'unlock',
+      label: t('system.user.unlockAccount'),
+      icon: Unlock,
+    });
+  }
+  return actions;
+};
+
+const handleRowAction = (key: string, userId: string) => {
+  if (key === 'grant') openGrant([userId]);
+  else if (key === 'reset') void resetUserPasswords(userId);
+  else if (key === 'unlock') void unlockUsers(userId);
+};
+
+const departmentReference = (id: string) => (id === '0' ? undefined : id);
+const userStatusLabel = (status: number) => t(status === 1 ? 'common.normal' : 'common.frozen');
+
 onMounted(() => void load());
 </script>
+
 <style scoped lang="scss">
-.user-management-page {
+.user-workbench {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  align-items: start;
+  gap: var(--saber-space-4);
   min-width: 0;
 }
-:deep(.el-select),
-:deep(.el-tree-select) {
+
+.user-workbench--dept-collapsed {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.user-workbench__main {
+  min-width: 0;
+}
+
+.user-workbench__dropdown-icon {
+  margin-left: var(--saber-space-1);
+}
+
+.user-workbench__selection-bar {
+  display: flex;
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
   width: 100%;
 }
-p {
-  overflow-wrap: anywhere;
+
+.user-workbench__selection-meta {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+.user-workbench__selection-count {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.user-workbench__selection-hint {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+}
+
+.user-workbench__bulk-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.user-workbench__tooltip-wrap {
+  display: inline-flex;
+}
+
+@media (max-width: 1023px) {
+  .user-workbench,
+  .user-workbench--dept-collapsed {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 </style>

@@ -16,7 +16,7 @@
         'saber-layout--sidebar-hidden': !validSidebar,
       }"
     >
-      <top v-if="isMixed" ref="top" :sidebar-visible="validSidebar" />
+      <top v-if="isMixed" :sidebar-visible="validSidebar" />
       <div class="saber-sidebar" v-show="validSidebar">
         <!-- 左侧导航栏 -->
         <logo v-if="!isMixed" />
@@ -53,91 +53,106 @@
   </div>
 </template>
 
-<script>
-import index from '@/mixins/index';
+<script setup lang="ts">
+import { computed, onBeforeUnmount, onMounted, onUnmounted, provide, watch } from 'vue';
+import { useRoute, useRouter } from 'vue-router';
+import { storeToRefs } from 'pinia';
 import NoticeRealtime from '@/components/notice-realtime/main.vue';
-import { mapActions, mapState } from 'pinia';
 import { useCommonStore } from '@/store/common';
 import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
+import type { MenuItem } from '@/types/menu';
 import tags from './tags.vue';
 import search from './search.vue';
 import logo from './logo.vue';
 import top from './top/index.vue';
 import sidebar from './sidebar/index.vue';
-export default {
-  mixins: [index],
-  components: {
-    NoticeRealtime,
-    top,
-    logo,
-    tags,
-    search,
-    sidebar,
-  },
+
+defineOptions({
   name: 'index',
-  provide() {
-    return {
-      index: this,
-    };
-  },
-  computed: {
-    ...mapState(useCommonStore, [
-      'isHorizontal',
-      'isMixed',
-      'layoutMode',
-      'isRefresh',
-      'isLock',
-      'isCollapse',
-      'isMobile',
-      'isMobileMenuOpen',
-      'isSearch',
-      'setting',
-    ]),
-    ...mapState(useUserStore, ['menu']),
-    ...mapState(useTagsStore, {
-      tagsKeep: store => store.keepAliveNames,
-    }),
-    validSidebar() {
-      return !(
-        (this.$route.meta || {}).menu === false || (this.$route.query || {}).menu === 'false'
-      );
-    },
-  },
-  props: [],
-  watch: {
-    validSidebar(visible) {
-      if (!visible) this.closeMobileMenu();
-    },
-  },
-  mounted() {
-    this.handleViewportChange();
-    window.addEventListener('resize', this.handleViewportChange);
-    window.addEventListener('keydown', this.handleGlobalKeydown);
-  },
-  beforeUnmount() {
-    window.removeEventListener('resize', this.handleViewportChange);
-    window.removeEventListener('keydown', this.handleGlobalKeydown);
-  },
-  methods: {
-    ...mapActions(useCommonStore, ['closeMobileMenu', 'setViewportWidth', 'setSearch']),
-    handleViewportChange() {
-      this.setViewportWidth(window.innerWidth);
-    },
-    handleGlobalKeydown(event) {
-      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
-        event.preventDefault();
-        this.setSearch(!this.isSearch);
-      } else if (event.key === 'Escape' && this.isSearch) {
-        this.setSearch(false);
-      }
-    },
-    //打开菜单
-    openMenu(item = {}) {
-      let target = item;
-      while (target.children && target.children.length) target = target.children[0];
-      if (target.path) this.$router.push({ path: target.path, query: target.query });
-    },
-  },
+});
+
+const route = useRoute();
+const router = useRouter();
+const commonStore = useCommonStore();
+const tagsStore = useTagsStore();
+const userStore = useUserStore();
+
+const {
+  isHorizontal,
+  isMixed,
+  layoutMode,
+  isRefresh,
+  isCollapse,
+  isMobile,
+  isMobileMenuOpen,
+  isSearch,
+  setting,
+} = storeToRefs(commonStore);
+const { keepAliveNames: tagsKeep } = storeToRefs(tagsStore);
+
+const validSidebar = computed(
+  () => !(route.meta?.menu === false || route.query?.menu === 'false')
+);
+
+const closeMobileMenu = () => {
+  commonStore.closeMobileMenu();
 };
+
+const openMenu = (item: MenuItem = {}) => {
+  let target: MenuItem = item;
+  while (target.children && target.children.length) target = target.children[0];
+  if (target.path) void router.push({ path: target.path, query: target.query });
+};
+
+provide('index', { openMenu });
+
+watch(validSidebar, visible => {
+  if (!visible) closeMobileMenu();
+});
+
+const handleViewportChange = () => {
+  commonStore.setViewportWidth(window.innerWidth);
+};
+
+const hasBlockingOverlay = () =>
+  Boolean(
+    document.querySelector('.el-overlay:not([style*="display: none"]), .el-message-box__wrapper')
+  );
+
+const handleGlobalKeydown = (event: KeyboardEvent) => {
+  if (event.isComposing || event.keyCode === 229) return;
+  if (
+    (event.metaKey || event.ctrlKey) &&
+    !event.altKey &&
+    !event.shiftKey &&
+    event.key.toLowerCase() === 'k'
+  ) {
+    if (!isSearch.value && hasBlockingOverlay()) return;
+    event.preventDefault();
+    commonStore.setSearch(!isSearch.value);
+    return;
+  }
+  if (event.key === 'Escape' && isSearch.value) {
+    event.preventDefault();
+    commonStore.setSearch(false);
+  }
+};
+
+userStore.StartSessionMaintenance();
+
+onMounted(() => {
+  handleViewportChange();
+  window.addEventListener('resize', handleViewportChange);
+  window.addEventListener('keydown', handleGlobalKeydown);
+});
+
+onBeforeUnmount(() => {
+  window.removeEventListener('resize', handleViewportChange);
+  window.removeEventListener('keydown', handleGlobalKeydown);
+});
+
+onUnmounted(() => {
+  userStore.StopSessionMaintenance();
+});
 </script>

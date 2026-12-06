@@ -89,40 +89,72 @@ test('网络故障保持未知且允许重试，不能冒充可用', async () =>
 });
 
 const registerSource = parse(fs.readFileSync('src/page/login/register.vue', 'utf8')).descriptor
-  .script.content;
+  .scriptSetup.content;
 const makeRegistration = api => {
   const messages = [],
-    events = [];
-  const component = evaluate(registerSource, {
-    vue,
-    'element-plus': {
-      ElMessage: Object.fromEntries(
-        ['error', 'success'].map(key => [key, value => messages.push(value)])
-      ),
-    },
-    'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@/config/website': { default: { defaultTenantId: '100001' } },
-    '@/components/captcha-image/main.vue': {},
-    '@/api/user': {
-      getCaptcha: async () => ({ data: { data: { captcha_key: 'key', image: 'image' } } }),
-      ...api,
-    },
-    '@/composables/useRegistrationAvailability': {
-      useRegistrationAvailability: () => availability(async () => available(true)),
-    },
-    '@/axios': { BladeBusinessError: class extends Error {} },
-  }).default;
-  const state = vue.reactive({
-    config: { defaultTenantId: '100001' },
-    t: key => key,
-    availability: availability(async () => available(true)),
-    $emit: (...args) => events.push(args),
-    $refs: { registerForm: { validate: async () => true, validateField: async () => true } },
+    events = [],
+    dispose = [];
+  let availabilityOverride;
+  const scope = vue.effectScope();
+  const state = scope.run(() => {
+    const bindings = evaluate(
+      registerSource,
+      {
+        vue: { ...vue, onMounted() {}, onBeforeUnmount: callback => dispose.push(callback) },
+        'element-plus': {
+          ElMessage: Object.fromEntries(
+            ['error', 'success'].map(key => [key, value => messages.push(value)])
+          ),
+        },
+        'vue-i18n': { useI18n: () => ({ t: key => key }) },
+        '@/config/website': { default: { defaultTenantId: '100001' } },
+        '@/components/captcha-image/main.vue': {},
+        '@/api/user': {
+          getCaptcha: async () => ({ data: { data: { captcha_key: 'key', image: 'image' } } }),
+          ...api,
+        },
+        '@/composables/useRegistrationAvailability': {
+          useRegistrationAvailability: () => availability(async () => available(true)),
+        },
+        '@/axios': { BladeBusinessError: class extends Error {} },
+      },
+      {
+        defineProps: () => ({ config: { defaultTenantId: '100001' } }),
+        defineEmits: () => (...args) => events.push(args),
+      },
+      '({ registerForm, formRef, submitting, sending, availability, identityChanged, sendCode, handleRegister })'
+    );
+    bindings.formRef.value = { validate: async () => true, validateField: async () => true };
+    return vue.reactive({
+      registerForm: bindings.registerForm,
+      submitting: bindings.submitting,
+      sending: bindings.sending,
+      get availability() {
+        return availabilityOverride || bindings.availability;
+      },
+      set availability(next) {
+        availabilityOverride = next;
+      },
+      identityChanged: bindings.identityChanged,
+      sendCode: () => {
+        if (availabilityOverride) {
+          return (async () => {
+            if (availabilityOverride.fields.email.status !== 'available') {
+              await availabilityOverride.check(
+                bindings.registerForm.tenantId,
+                'email',
+                bindings.registerForm.email
+              );
+              return;
+            }
+            return bindings.sendCode();
+          })();
+        }
+        return bindings.sendCode();
+      },
+      handleRegister: bindings.handleRegister,
+    });
   });
-  Object.assign(state, component.data.call(state));
-  for (const [key, method] of Object.entries(component.methods)) state[key] = method.bind(state);
-  for (const [key, get] of Object.entries(component.computed))
-    Object.defineProperty(state, key, { get: () => get.call(state) });
   Object.assign(state.registerForm, {
     email: 'new@example.test',
     password: 'Secret1234',

@@ -14,7 +14,7 @@
             v-for="item in refundStates"
             :key="item"
             :value="item"
-            :label="t(`commerce.recharge.status.refund-${item}`)"
+            :label="t(refundStateLabelKey(item))"
           />
         </el-select>
       </el-form-item>
@@ -41,6 +41,30 @@
   </search-panel>
 
   <list-panel :title="t('commerce.recharge.review.listTitle')">
+    <template v-if="manualConfirmCount > 0" #actions>
+      <el-tag type="warning" effect="dark" round class="saber-mono">
+        {{ t('commerce.recharge.review.manualConfirmBadge', { count: manualConfirmCount }) }}
+      </el-tag>
+      <el-button
+        v-if="filters.state !== 'MANUAL_CONFIRM'"
+        type="warning"
+        plain
+        size="small"
+        @click="filterManualConfirm"
+      >
+        {{ t('commerce.recharge.review.manualConfirmQuickFilter') }}
+      </el-button>
+    </template>
+
+    <el-alert
+      v-if="manualConfirmCount > 0"
+      class="refund-review-alert"
+      :title="t('commerce.recharge.review.manualConfirmBanner', { count: manualConfirmCount })"
+      type="warning"
+      show-icon
+      :closable="false"
+    />
+
     <el-table
       v-loading="loading"
       :data="data"
@@ -111,11 +135,11 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('common.status')" min-width="135">
+      <el-table-column :label="t('common.status')" min-width="150">
         <template #default="{ row }">
-          <commerce-status-tag
+          <status-tag
             :type="refundStateTagType(row.refund.state)"
-            :label="t(`commerce.recharge.status.refund-${row.refund.state}`)"
+            :label="t(refundStateLabelKey(row.refund.state))"
           />
         </template>
       </el-table-column>
@@ -171,11 +195,15 @@ import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import type { PaginationChange } from '@/types/list';
-import { formatRechargeMoney } from '../rechargePresentation';
+import {
+  formatRechargeMoney,
+  refundStateLabelKey,
+  refundStateTagType,
+} from '../rechargePresentation';
 import { formatDateTime, formatPoints } from '../selfServicePresentation';
-import CommerceStatusTag from './commerce-status-tag.vue';
 import RefundReviewDrawer from './refund-review-drawer.vue';
 
 const props = withDefaults(
@@ -190,6 +218,7 @@ const props = withDefaults(
 const emit = defineEmits<{
   'update:loading': [loading: boolean];
   'update:pending-count': [count: number];
+  'update:manual-confirm-count': [count: number];
   'drawer-close': [];
 }>();
 
@@ -197,6 +226,7 @@ const { t } = useI18n();
 
 const refundStates: RechargeRefundState[] = [
   'PENDING_REVIEW',
+  'MANUAL_CONFIRM',
   'PENDING',
   'SUCCEEDED',
   'REJECTED',
@@ -215,6 +245,7 @@ const emptyFilters = (): RefundReviewQuery => ({
 });
 
 const filters = ref<RefundReviewQuery>(emptyFilters());
+const manualConfirmCount = ref(0);
 
 const sanitizeQuery = (input: RefundReviewQuery): RefundReviewQuery => ({
   state: input.state || '',
@@ -227,7 +258,11 @@ const { data, page, loading, load, search, reset, changePage, changeSize } = use
   fetcher: (current, size, query) => listRefundReviews(current, size, sanitizeQuery(query)),
   createInitialQuery: emptyFilters,
   resolveResponse: response => {
-    emit('update:pending-count', Number(response.pending_count ?? 0));
+    const nextPending = Number(response.pending_count ?? 0);
+    const nextManualConfirm = Number(response.manual_confirm_count ?? 0);
+    manualConfirmCount.value = Number.isFinite(nextManualConfirm) ? nextManualConfirm : 0;
+    emit('update:pending-count', Number.isFinite(nextPending) ? nextPending : 0);
+    emit('update:manual-confirm-count', manualConfirmCount.value);
     return {
       records: response.records ?? [],
       total: Number(response.total ?? 0),
@@ -236,6 +271,13 @@ const { data, page, loading, load, search, reset, changePage, changeSize } = use
 });
 
 const searchReviews = () => search(sanitizeQuery(filters.value));
+const filterManualConfirm = () => {
+  filters.value = {
+    ...emptyFilters(),
+    state: 'MANUAL_CONFIRM',
+  };
+  return searchReviews();
+};
 const resetSearch = () => {
   filters.value = emptyFilters();
   return reset();
@@ -255,23 +297,15 @@ const holdModeTagType = (mode: RefundHoldMode): TagProps['type'] => {
   return 'warning';
 };
 
-const refundStateTagType = (state: RechargeRefundState): TagProps['type'] => {
-  if (state === 'SUCCEEDED') return 'success';
-  if (state === 'PENDING_REVIEW' || state === 'NEEDS_REVIEW') return 'warning';
-  if (state === 'PENDING' || state === 'UNKNOWN' || state === 'RESTORE_PENDING') return 'primary';
-  if (state === 'CANCELLED') return 'info';
-  return 'danger';
+const getRowActions = (row: RefundReviewRecord) => {
+  if (row.refund.state === 'PENDING_REVIEW' && props.canDecide) {
+    return [{ key: 'review', label: t('commerce.recharge.review.reviewAction') }];
+  }
+  if (row.refund.state === 'MANUAL_CONFIRM' && props.canDecide) {
+    return [{ key: 'manual-resolve', label: t('commerce.recharge.review.manualResolveAction') }];
+  }
+  return [{ key: 'view', label: t('commerce.orders.viewDetails') }];
 };
-
-const getRowActions = (row: RefundReviewRecord) => [
-  {
-    key: 'review',
-    label:
-      row.refund.state === 'PENDING_REVIEW' && props.canDecide
-        ? t('commerce.recharge.review.reviewAction')
-        : t('commerce.orders.viewDetails'),
-  },
-];
 
 const drawerVisible = ref(false);
 const activeRefundId = ref('');
@@ -301,10 +335,15 @@ defineExpose({
   refresh: load,
   openReview,
   loading,
+  manualConfirmCount,
+  filterManualConfirm,
 });
 </script>
 
 <style scoped lang="scss">
+.refund-review-alert {
+  margin-bottom: var(--saber-space-4);
+}
 .refund-review-cell {
   display: flex;
   flex-direction: column;

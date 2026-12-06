@@ -16,24 +16,13 @@
               @click.stop
               @change="emit('toggle-select', row)"
             />
-            <div
-              class="product-card__thumb"
-              :class="`product-card__thumb--${deliveryToneClass(row.delivery_type)}`"
-              aria-hidden="true"
-            >
-              <img
-                v-if="safeCoverUrl(row.cover_url) && !failedCovers.has(row.id)"
-                :src="safeCoverUrl(row.cover_url)"
-                :alt="row.name"
-                class="product-card__thumb-img"
-                @error="markCoverFailed(row.id)"
-              />
-              <el-icon v-else :size="18">
-                <Ticket v-if="row.delivery_type === 'CARD'" />
-                <Connection v-else-if="row.delivery_type === 'SERVICE'" />
-                <Document v-else />
-              </el-icon>
-            </div>
+            <product-cover-thumb
+              :cover-url="row.cover_url"
+              :delivery-type="row.delivery_type"
+              :alt="row.name"
+              size="md"
+              decorative
+            />
             <div class="product-card__title-wrap">
               <button
                 v-if="canEdit"
@@ -46,7 +35,7 @@
               </button>
               <span v-else class="product-card__title">{{ row.name }}</span>
               <div class="product-card__sub-meta">
-                <commerce-id-chip :value="row.code" />
+                <copy-chip :value="row.code" size="small" />
                 <span class="product-card__category" :title="resolveCategoryPath(row.category_id)">
                   {{ resolveCategoryPath(row.category_id) }}
                 </span>
@@ -54,10 +43,26 @@
             </div>
           </div>
 
-          <commerce-status-tag
-            :type="productStateTones[row.status] ?? 'info'"
-            :label="productStates[row.status] || String(row.status)"
-          />
+          <div class="product-card__status-wrap">
+            <el-tooltip
+              v-if="canPublish"
+              :content="row.status === 2 ? t('commerce.product.unpublish') : t('commerce.product.publish')"
+              placement="top"
+            >
+              <el-switch
+                size="small"
+                :model-value="row.status === 2"
+                :loading="Boolean(publishingIds?.[row.id])"
+                :disabled="busy || Boolean(publishingIds?.[row.id])"
+                :aria-label="row.name"
+                @change="val => emit('toggle-publish', row, Boolean(val))"
+              />
+            </el-tooltip>
+            <status-tag
+              :type="productStateTones[row.status] ?? 'info'"
+              :label="productStates[row.status] || String(row.status)"
+            />
+          </div>
         </div>
 
         <p v-if="row.description" class="product-card__desc">{{ row.description }}</p>
@@ -99,6 +104,9 @@
           </div>
 
           <div class="product-card__actions">
+            <el-button size="small" :disabled="busy" @click="emit('preview', row)">
+              {{ t('commerce.product.previewAction') }}
+            </el-button>
             <el-button
               v-if="row.delivery_type === 'CARD' && canImport"
               size="small"
@@ -147,15 +155,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, reactive, watch } from 'vue';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { TagProps } from 'element-plus';
-import { Connection, Document, Ticket } from '@element-plus/icons-vue';
 import type { Product } from '@/api/commerce/catalog';
+import CopyChip from '@/components/copy-chip/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { resolveProductHealthBadge, resolveProductPriceRange } from '../catalogPresentation';
-import { resolveSafeCoverUrl } from '../selfServicePresentation';
-import CommerceIdChip from './commerce-id-chip.vue';
-import CommerceStatusTag from './commerce-status-tag.vue';
+import ProductCoverThumb from './product-cover-thumb.vue';
 
 const props = defineProps<{
   products: Product[];
@@ -165,11 +172,15 @@ const props = defineProps<{
   busy?: boolean;
   canEdit: boolean;
   canImport: boolean;
+  canPublish?: boolean;
+  publishingIds?: Record<string, boolean>;
   hasActiveFilters: boolean;
 }>();
 
 const emit = defineEmits<{
   'toggle-select': [product: Product];
+  'toggle-publish': [product: Product, nextPublished: boolean];
+  preview: [product: Product];
   edit: [product: Product];
   restock: [product: Product];
   clearFilters: [];
@@ -177,14 +188,6 @@ const emit = defineEmits<{
 }>();
 
 const { t } = useI18n();
-const failedCovers = reactive(new Set<string>());
-
-watch(
-  () => props.products,
-  () => {
-    failedCovers.clear();
-  }
-);
 
 const productStates = computed<Record<number, string>>(() => ({
   1: t('commerce.product.stateDraft'),
@@ -208,18 +211,6 @@ const deliveryTones: Record<string, TagProps['type']> = {
   CARD: 'success',
   FILE: 'info',
   SERVICE: 'primary',
-};
-
-const deliveryToneClass = (deliveryType: Product['delivery_type']) => {
-  if (deliveryType === 'CARD') return 'card';
-  if (deliveryType === 'SERVICE') return 'service';
-  return 'file';
-};
-
-const safeCoverUrl = (coverUrl?: string) => resolveSafeCoverUrl(coverUrl);
-
-const markCoverFailed = (id: string) => {
-  failedCovers.add(id);
 };
 
 const resolveCategoryPath = (categoryId: string) =>
@@ -280,43 +271,11 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
   flex: 1 1 auto;
 }
 
-.product-card__thumb {
+.product-card__status-wrap {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  width: var(--saber-control-height-large);
-  height: var(--saber-control-height-large);
+  gap: var(--saber-space-2);
   flex-shrink: 0;
-  overflow: hidden;
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-  color: var(--saber-text-secondary);
-}
-
-.product-card__thumb--card {
-  color: var(--el-color-success);
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-7);
-}
-
-.product-card__thumb--service {
-  color: var(--el-color-primary);
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
-}
-
-.product-card__thumb--file {
-  color: var(--el-color-info);
-  background: var(--el-color-info-light-9);
-  border-color: var(--el-color-info-light-7);
-}
-
-.product-card__thumb-img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 
 .product-card__title-wrap {

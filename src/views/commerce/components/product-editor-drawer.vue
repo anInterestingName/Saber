@@ -8,13 +8,14 @@
     :subtitle="t('commerce.product.workbenchSubtitle')"
     :loading="loading"
     :failed="loadFailed"
+    :dirty="editorDirty"
     :submitting="saving"
     @update:model-value="val => emit('update:modelValue', val)"
     @retry="loadEditorData"
     @close="resetDraft"
   >
     <template #status>
-      <commerce-status-tag
+      <status-tag
         v-if="isEdit"
         :type="currentStatus === 2 ? 'success' : currentStatus === 3 ? 'warning' : 'info'"
         :label="statusLabel"
@@ -222,7 +223,7 @@
             <el-form-item :label="t('commerce.product.refundableLabel')" class="form-field--full">
               <div class="refundable-switch-row">
                 <el-switch v-model="draft.refundable" />
-                <commerce-status-tag
+                <status-tag
                   :type="draft.refundable ? 'success' : 'warning'"
                   :label="
                     t(
@@ -329,124 +330,19 @@
         </div>
 
         <div ref="displaySectionRef" class="workbench-section">
-          <form-section
-            :title="t('commerce.product.workbenchAnchorDisplay')"
-            :columns="1"
-            :divided="false"
-          >
-            <el-form-item :label="t('commerce.product.highlightsLabel')">
-              <div class="highlights-editor">
-                <div class="highlights-editor__input-row">
-                  <el-input
-                    v-model.trim="highlightInput"
-                    maxlength="16"
-                    :placeholder="t('commerce.product.highlightsPlaceholder')"
-                    @keyup.enter.prevent="addHighlight(highlightInput)"
-                  />
-                  <el-button @click="addHighlight(highlightInput)">
-                    {{ t('commerce.product.highlightsAddBtn') }}
-                  </el-button>
-                </div>
-
-                <div class="highlights-editor__quick">
-                  <span class="field-hint">{{ t('commerce.product.highlightsQuickLabel') }}</span>
-                  <el-button
-                    v-for="preset in quickHighlightPresets"
-                    :key="preset"
-                    size="small"
-                    round
-                    plain
-                    :disabled="draft.highlights.includes(preset) || draft.highlights.length >= 6"
-                    @click="addHighlight(preset)"
-                  >
-                    + {{ preset }}
-                  </el-button>
-                </div>
-
-                <div v-if="draft.highlights.length" class="highlights-editor__tags">
-                  <el-tag
-                    v-for="(tag, idx) in draft.highlights"
-                    :key="`${tag}-${idx}`"
-                    :closable="!isFormReadOnly"
-                    effect="light"
-                    type="success"
-                    @close="removeHighlight(idx)"
-                  >
-                    {{ tag }}
-                  </el-tag>
-                </div>
-                <div class="field-hint">{{ t('commerce.product.highlightsLimitHint') }}</div>
-              </div>
-            </el-form-item>
-
-            <el-form-item :label="t('commerce.product.description')">
-              <el-input
-                v-model="draft.description"
-                type="textarea"
-                :rows="4"
-                maxlength="20000"
-                show-word-limit
-                :placeholder="t('commerce.product.descriptionPlaceholder')"
-              />
-            </el-form-item>
-
-            <el-form-item>
-              <template #label>
-                <div class="label-with-action">
-                  <span>{{ t('commerce.product.usageGuideAllLabel') }}</span>
-                  <el-button link type="primary" size="small" @click="applyUsageTemplate">
-                    {{ t('commerce.product.usageGuideApplyTemplate') }}
-                  </el-button>
-                </div>
-              </template>
-              <el-input
-                v-model="draft.usage_guide"
-                type="textarea"
-                :rows="4"
-                maxlength="4000"
-                show-word-limit
-                :placeholder="t('commerce.product.usageGuideAllPlaceholder')"
-              />
-            </el-form-item>
-
-            <el-form-item :label="t('commerce.product.noticeModeLabel')">
-              <div class="notice-editor">
-                <el-radio-group v-model="draft.notice_mode" size="small">
-                  <el-radio-button value="default">
-                    {{ t('commerce.product.noticeModeDefault') }}
-                  </el-radio-button>
-                  <el-radio-button value="prepend">
-                    {{ t('commerce.product.noticeModePrepend') }}
-                  </el-radio-button>
-                  <el-radio-button value="override">
-                    {{ t('commerce.product.noticeModeOverride') }}
-                  </el-radio-button>
-                </el-radio-group>
-
-                <div
-                  v-if="draft.notice_mode === 'default' || draft.notice_mode === 'prepend'"
-                  class="notice-default-box"
-                >
-                  <div class="notice-default-box__label">
-                    {{ t('commerce.product.noticeDefaultReadonlyLabel') }}
-                  </div>
-                  <pre class="notice-default-box__content">{{ effectiveDefaultNotice }}</pre>
-                </div>
-
-                <div v-if="draft.notice_mode !== 'default'" class="notice-custom-box">
-                  <div class="field-hint">{{ t('commerce.product.noticeCustomLabel') }}</div>
-                  <el-input
-                    v-model="draft.exchange_notice"
-                    type="textarea"
-                    :rows="3"
-                    maxlength="2000"
-                    show-word-limit
-                    :placeholder="t('commerce.product.noticeCustomPlaceholder')"
-                  />
-                </div>
-              </div>
-            </el-form-item>
-          </form-section>
+          <product-editor-display-section
+            v-model:description="draft.description"
+            v-model:usage-guide="draft.usage_guide"
+            v-model:notice-mode="draft.notice_mode"
+            v-model:exchange-notice="draft.exchange_notice"
+            :highlights="draft.highlights"
+            :effective-default-notice="effectiveDefaultNotice"
+            :quick-highlight-presets="quickHighlightPresets"
+            :read-only="isFormReadOnly"
+            @add-highlight="addHighlight"
+            @remove-highlight="removeHighlight"
+            @apply-usage-template="applyUsageTemplate"
+          />
         </div>
       </el-form>
 
@@ -470,12 +366,14 @@
         :file-name="primarySku?.file_name"
         :skus="previewSkus"
         :readiness="readiness"
+        :stock-display-mode="stockDisplayMode"
+        :low-stock-threshold="lowStockThreshold"
       />
     </div>
 
     <template #footer="{ close }">
       <el-button :disabled="saving" @click="close">
-        {{ t('commerce.shop.cancelRedeem') }}
+        {{ t('common.cancel') }}
       </el-button>
       <el-button
         v-if="canEdit && (currentStatus === 1 || canPublish)"
@@ -503,7 +401,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ElMessage, type FormInstance, type UploadRequestOptions } from 'element-plus';
 import { Connection, Document, Ticket, Upload } from '@element-plus/icons-vue';
@@ -522,23 +420,36 @@ import {
   getFulfillmentVersions,
   type EntitlementVersion,
 } from '@/api/commerce/fulfillment';
-import type { NoticeMode } from '@/api/commerce/selfService';
+import {
+  getBuyerShopPolicy,
+  type NoticeMode,
+  type StockDisplayMode,
+} from '@/api/commerce/selfService';
 import { getShopPolicy } from '@/api/commerce/settings';
 import { uploadFile } from '@/api/resource/file';
 import { getAttachList, type Attachment } from '@/api/resource/management';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
+import { hasActionPermission } from '@/utils/permission';
 import type { PageResult } from '@/types/list';
 import { positiveInt64 } from '../adminInput';
 import { versionConflict } from '../adminSupport';
 import { evaluateWorkbenchReadiness } from '../catalogPresentation';
 import { validateCardRedeemUrl, resolveDirectRedeemUrl } from '../cardUsagePresentation';
 import { buildCategoryTree, toCategorySelectOptions } from '../categoryTree';
-import { resolveSafeCoverUrl } from '../selfServicePresentation';
-import CommerceStatusTag from './commerce-status-tag.vue';
+import {
+  DEFAULT_LOW_STOCK_THRESHOLD,
+  DEFAULT_STOCK_DISPLAY_MODE,
+  normalizeLowStockThreshold,
+  normalizeStockDisplayMode,
+  resolveSafeCoverUrl,
+} from '../selfServicePresentation';
 import ProductBuyerPreview from './product-buyer-preview.vue';
+import ProductEditorDisplaySection from './product-editor-display-section.vue';
 import ProductSkuEditorList, {
   type SkuEditorDraft,
   type SkuVersionState,
@@ -597,7 +508,10 @@ const emit = defineEmits<{
 
 const { t } = useI18n();
 const user = useUserStore();
-const canViewSettings = computed(() => user.permission['commerce:settings:view'] === true);
+const canViewSettings = computed(() => user.permission?.['commerce:settings:view'] === true);
+const canViewShop = computed(() =>
+  hasActionPermission(user.permission ?? {}, 'commerce:shop:view', Boolean(user.isAdmin))
+);
 
 let skuLocalKeySeq = 1;
 const createSkuLocalKey = () => `sku-draft-${skuLocalKeySeq++}`;
@@ -645,7 +559,7 @@ const blankDraft = (): OneStopDraft => ({
 const draft = ref<OneStopDraft>(blankDraft());
 const multiSkuEnabled = ref(false);
 const removedSkus = ref<Versioned[]>([]);
-const highlightInput = ref('');
+const { dirty: draftDirty, markClean } = useFormDirty(draft);
 const coverPreviewUrl = ref('');
 const coverUploading = ref(false);
 const advancedOpen = ref<string[]>([]);
@@ -656,6 +570,8 @@ const saving = ref(false);
 const saveMode = ref<'draft' | 'publish'>('draft');
 const conflict = ref(false);
 const platformDefaultNotice = ref('');
+const stockDisplayMode = ref<StockDisplayMode>(DEFAULT_STOCK_DISPLAY_MODE);
+const lowStockThreshold = ref<number>(DEFAULT_LOW_STOCK_THRESHOLD);
 const activeAnchor = ref<'basic' | 'skus' | 'display'>('basic');
 const formRef = ref<FormInstance>();
 const basicSectionRef = ref<HTMLElement>();
@@ -665,6 +581,9 @@ const displaySectionRef = ref<HTMLElement>();
 const isEdit = computed(() => Boolean(draft.value.id));
 const isFormReadOnly = computed(
   () => !props.canEdit || (isEdit.value && currentStatus.value !== 1 && !props.canPublish)
+);
+const editorDirty = computed(
+  () => !isFormReadOnly.value && (draftDirty.value || removedSkus.value.length > 0)
 );
 const safeCoverUrl = computed(() => resolveSafeCoverUrl(coverPreviewUrl.value));
 const testableRedeemUrl = computed(() => resolveDirectRedeemUrl(draft.value.redeem_url));
@@ -1021,7 +940,6 @@ const addHighlight = (raw: string) => {
     return;
   }
   if (draft.value.highlights.includes(trimmed)) {
-    highlightInput.value = '';
     return;
   }
   if (draft.value.highlights.length >= 6) {
@@ -1029,7 +947,6 @@ const addHighlight = (raw: string) => {
     return;
   }
   draft.value.highlights = [...draft.value.highlights, trimmed];
-  highlightInput.value = '';
 };
 
 const removeHighlight = (index: number) => {
@@ -1110,6 +1027,50 @@ const redeemUrlRules = computed(() => [
   },
 ]);
 
+let anchorObserver: IntersectionObserver | null = null;
+const stopAnchorObserver = () => {
+  anchorObserver?.disconnect();
+  anchorObserver = null;
+};
+
+const startAnchorObserver = () => {
+  stopAnchorObserver();
+  if (typeof IntersectionObserver === 'undefined') return;
+  const targets: Array<[HTMLElement | undefined, 'basic' | 'skus' | 'display']> = [
+    [basicSectionRef.value, 'basic'],
+    [skusSectionRef.value, 'skus'],
+    [displaySectionRef.value, 'display'],
+  ];
+  const ratios: Record<'basic' | 'skus' | 'display', number> = {
+    basic: 0,
+    skus: 0,
+    display: 0,
+  };
+  anchorObserver = new IntersectionObserver(
+    entries => {
+      for (const entry of entries) {
+        const match = targets.find(([el]) => el === entry.target);
+        if (match) {
+          ratios[match[1]] = entry.isIntersecting ? entry.intersectionRatio : 0;
+        }
+      }
+      const best = (['basic', 'skus', 'display'] as const).reduce(
+        (acc, key) => (ratios[key] > ratios[acc] ? key : acc),
+        'basic' as const
+      );
+      if (ratios[best] > 0) {
+        activeAnchor.value = best;
+      }
+    },
+    { threshold: [0.15, 0.4, 0.7] }
+  );
+  for (const [el] of targets) {
+    if (el) anchorObserver.observe(el);
+  }
+};
+
+onBeforeUnmount(stopAnchorObserver);
+
 const scrollToSection = (section: 'basic' | 'skus' | 'display') => {
   activeAnchor.value = section;
   const target =
@@ -1121,11 +1082,21 @@ const scrollToSection = (section: 'basic' | 'skus' | 'display') => {
   target?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
 };
 
+let policyRequestSeq = 0;
+
+const resetPlatformPolicy = () => {
+  policyRequestSeq += 1;
+  platformDefaultNotice.value = '';
+  stockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
+  lowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
+};
+
 const resetDraft = () => {
+  stopAnchorObserver();
+  resetPlatformPolicy();
   draft.value = blankDraft();
   multiSkuEnabled.value = false;
   removedSkus.value = [];
-  highlightInput.value = '';
   coverPreviewUrl.value = '';
   currentStatus.value = 1;
   advancedOpen.value = [];
@@ -1136,14 +1107,31 @@ const resetDraft = () => {
   for (const key of Object.keys(skuFileUploading)) {
     delete skuFileUploading[key];
   }
+  markClean();
 };
 
 const loadPlatformPolicy = async () => {
-  try {
-    const res = await getShopPolicy();
-    platformDefaultNotice.value = res?.default_exchange_notice ?? '';
-  } catch {
+  const seq = ++policyRequestSeq;
+  const tenantAtStart = user.tenantId;
+  if (!canViewSettings.value && !canViewShop.value) {
     platformDefaultNotice.value = '';
+    stockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
+    lowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
+    return;
+  }
+  try {
+    const res = canViewSettings.value ? await getShopPolicy() : await getBuyerShopPolicy();
+    if (seq !== policyRequestSeq || user.tenantId !== tenantAtStart) return;
+    platformDefaultNotice.value = res?.default_exchange_notice?.trim()
+      ? res.default_exchange_notice
+      : res?.effective_exchange_notice ?? '';
+    stockDisplayMode.value = normalizeStockDisplayMode(res?.stock_display_mode);
+    lowStockThreshold.value = normalizeLowStockThreshold(res?.low_stock_threshold);
+  } catch {
+    if (seq !== policyRequestSeq || user.tenantId !== tenantAtStart) return;
+    platformDefaultNotice.value = '';
+    stockDisplayMode.value = DEFAULT_STOCK_DISPLAY_MODE;
+    lowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
   }
 };
 
@@ -1161,6 +1149,8 @@ const loadEditorData = async () => {
     if (props.initialAction === 'add-sku' && !isFormReadOnly.value) {
       handleToggleMultiSku(true);
     }
+    markClean();
+    startAnchorObserver();
     if (props.initialFocus === 'skus' || props.initialAction === 'add-sku') {
       scrollToSection('skus');
     }
@@ -1234,6 +1224,8 @@ const loadEditorData = async () => {
     await nextTick();
     if (seq !== loadRequestSeq) return;
     formRef.value?.clearValidate();
+    markClean();
+    startAnchorObserver();
     if (props.initialFocus === 'skus' || props.initialAction === 'add-sku') {
       scrollToSection('skus');
     }
@@ -1430,6 +1422,7 @@ const submitOneStop = async (publish: boolean) => {
     };
 
     await saveProductOneStop(payload);
+    markClean();
     ElMessage.success(t('commerce.product.saved'));
     emit('update:modelValue', false);
     emit('saved');
@@ -1467,8 +1460,11 @@ defineExpose({
   attachLoading,
   readiness,
   previewSkus,
+  stockDisplayMode,
+  lowStockThreshold,
   formRef,
   loadEditorData,
+  loadPlatformPolicy,
   loadProviders,
   loadSkuVersionPage,
   changeSkuProvider,
@@ -1487,6 +1483,9 @@ defineExpose({
 
 <style scoped>
 .workbench-anchors {
+  position: sticky;
+  top: 0;
+  z-index: 4;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1701,71 +1700,6 @@ defineExpose({
 .url-input-row .el-button {
   flex-shrink: 0;
   text-decoration: none;
-}
-
-.highlights-editor {
-  display: grid;
-  gap: var(--saber-space-2);
-  width: 100%;
-}
-
-.highlights-editor__input-row {
-  display: flex;
-  gap: var(--saber-space-2);
-}
-
-.highlights-editor__quick,
-.highlights-editor__tags {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-1);
-}
-
-.highlights-editor__quick .el-button + .el-button {
-  margin-left: 0;
-}
-
-.label-with-action {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-}
-
-.notice-editor {
-  display: grid;
-  gap: var(--saber-space-3);
-  width: 100%;
-}
-
-.notice-default-box {
-  display: grid;
-  gap: var(--saber-space-1);
-  padding: var(--saber-space-3);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-surface-muted);
-}
-
-.notice-default-box__label {
-  font-size: var(--saber-font-size-xs);
-  color: var(--saber-text-tertiary);
-}
-
-.notice-default-box__content {
-  margin: 0;
-  font-family: inherit;
-  font-size: var(--saber-font-size-xs);
-  color: var(--saber-text-secondary);
-  white-space: pre-wrap;
-  line-height: var(--saber-line-height-normal);
-}
-
-.notice-custom-box {
-  display: grid;
-  gap: var(--saber-space-1);
 }
 
 .field-hint {

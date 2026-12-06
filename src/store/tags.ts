@@ -94,10 +94,31 @@ export const useTagsStore = defineStore('tags', {
       this.clearTags();
       this.clearCurrentTag();
     },
-    deleteOtherTags() {
-      const currentPath = this.currentTag?.fullPath;
+    deleteOtherTags(targetFullPath?: string) {
+      const pivotPath = targetFullPath ?? this.currentTag?.fullPath;
+      if (!pivotPath) return;
       this.tagList = this.tagList.filter(tag =>
-        [currentPath, website.firstPage.path].includes(tag.fullPath)
+        [pivotPath, website.firstPage.path].includes(tag.fullPath)
+      );
+      setStore({ name: 'tagList', content: this.tagList });
+    },
+    deleteLeftTags(targetFullPath?: string) {
+      const pivotPath = targetFullPath ?? this.currentTag?.fullPath;
+      if (!pivotPath) return;
+      const pivotIndex = this.tagList.findIndex(tag => tag.fullPath === pivotPath);
+      if (pivotIndex <= 0) return;
+      this.tagList = this.tagList.filter(
+        (tag, index) => index >= pivotIndex || tag.fullPath === website.firstPage.path
+      );
+      setStore({ name: 'tagList', content: this.tagList });
+    },
+    deleteRightTags(targetFullPath?: string) {
+      const pivotPath = targetFullPath ?? this.currentTag?.fullPath;
+      if (!pivotPath) return;
+      const pivotIndex = this.tagList.findIndex(tag => tag.fullPath === pivotPath);
+      if (pivotIndex === -1 || pivotIndex >= this.tagList.length - 1) return;
+      this.tagList = this.tagList.filter(
+        (tag, index) => index <= pivotIndex || tag.fullPath === website.firstPage.path
       );
       setStore({ name: 'tagList', content: this.tagList });
     },

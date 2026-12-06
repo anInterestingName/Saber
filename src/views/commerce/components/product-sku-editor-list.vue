@@ -160,14 +160,14 @@
                   {{ t('commerce.product.checkPanelBindingHint') }}
                 </template>
               </div>
-              <el-pagination
+              <list-pagination
                 v-if="(versionStateFor(skus[0]).result?.total ?? 0) > 20"
                 small
                 layout="prev, pager, next"
                 :current-page="versionStateFor(skus[0]).page"
                 :page-size="20"
                 :total="versionStateFor(skus[0]).result?.total ?? 0"
-                @current-change="page => emit('load-version-page', 0, page)"
+                @change="p => emit('load-version-page', 0, p.currentPage)"
               />
             </el-form-item>
           </div>
@@ -308,7 +308,7 @@
             <span class="sku-edit-card__heading">
               {{ t('commerce.product.skuCardHeading', { index: index + 1 }) }}
             </span>
-            <commerce-id-chip v-if="sku.id && sku.code" :value="sku.code" />
+            <copy-chip v-if="sku.id && sku.code" :value="sku.code" size="small" />
             <el-tag v-else-if="sku.code" size="small" effect="plain" class="saber-mono">
               {{ sku.code }}
             </el-tag>
@@ -500,14 +500,14 @@
                     {{ t('commerce.product.checkPanelBindingHint') }}
                   </template>
                 </div>
-                <el-pagination
+                <list-pagination
                   v-if="(versionStateFor(sku).result?.total ?? 0) > 20"
                   small
                   layout="prev, pager, next"
                   :current-page="versionStateFor(sku).page"
                   :page-size="20"
                   :total="versionStateFor(sku).result?.total ?? 0"
-                  @current-change="page => emit('load-version-page', index, page)"
+                  @change="p => emit('load-version-page', index, p.currentPage)"
                 />
               </el-form-item>
             </div>
@@ -658,11 +658,12 @@ import { Delete, Plus, Upload } from '@element-plus/icons-vue';
 import type { EntitlementVersion, FulfillmentProvider } from '@/api/commerce/fulfillment';
 import type { Attachment } from '@/api/resource/management';
 import type { PageResult } from '@/types/list';
+import CopyChip from '@/components/copy-chip/main.vue';
 import EntitlementCard from '@/components/entitlement-card/main.vue';
+import ListPagination from '@/components/list-pagination/main.vue';
 import { positiveInt64 } from '../adminInput';
 import { entitlementItems } from '../entitlementPresentation';
 import { formatPoints } from '../selfServicePresentation';
-import CommerceIdChip from './commerce-id-chip.vue';
 
 export interface SkuEditorDraft {
   local_key: string;

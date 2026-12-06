@@ -25,20 +25,23 @@
     </el-col>
   </search-panel>
   <list-panel :title="t('commerce.recharge.discrepancies')">
+    <template #actions>
+      <el-button :loading="loading" @click="load">{{ t('common.refresh') }}</el-button>
+    </template>
     <el-table v-loading="loading" :data="data" row-key="id">
       <el-table-column :label="t('commerce.recharge.discrepancyType')" min-width="155">
-        <template #default="{ row }">{{
-          t(`commerce.recharge.discrepancyKind.${row.kind}`)
-        }}</template>
+        <template #default="{ row }">
+          <status-tag type="warning" :label="t(`commerce.recharge.discrepancyKind.${row.kind}`)" />
+        </template>
       </el-table-column>
       <el-table-column :label="t('commerce.payment.merchant')" min-width="160">
         <template #default="{ row }">
-          <span class="saber-mono">{{ row.merchant_id }}</span>
+          <copy-chip :value="row.merchant_id" size="small" plain />
         </template>
       </el-table-column>
       <el-table-column :label="t('commerce.recharge.orderId')" min-width="180">
         <template #default="{ row }">
-          <commerce-id-chip :value="row.recharge_id" />
+          <copy-chip :value="row.recharge_id" size="small" plain />
         </template>
       </el-table-column>
       <el-table-column
@@ -50,15 +53,18 @@
           <span class="saber-mono">{{ row.reference || '—' }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.status')" min-width="105">
+      <el-table-column :label="t('common.status')" min-width="115">
         <template #default="{ row }">
-          {{
-            t(
-              row.state === 'OPEN'
-                ? 'commerce.recharge.discrepancyOpen'
-                : 'commerce.recharge.discrepancyResolved'
-            )
-          }}
+          <status-tag
+            :type="row.state === 'OPEN' ? 'warning' : 'success'"
+            :label="
+              t(
+                row.state === 'OPEN'
+                  ? 'commerce.recharge.discrepancyOpen'
+                  : 'commerce.recharge.discrepancyResolved'
+              )
+            "
+          />
         </template>
       </el-table-column>
       <el-table-column
@@ -75,19 +81,16 @@
       <el-table-column
         v-if="canResolve"
         :label="t('common.actions')"
-        width="125"
+        width="130"
         fixed="right"
         align="center"
       >
         <template #default="{ row }">
-          <el-button
+          <row-actions
             v-if="row.state === 'OPEN'"
-            type="primary"
-            link
-            @click="openResolution(row as PaymentDiscrepancy)"
-          >
-            {{ t('commerce.recharge.resolve') }}
-          </el-button>
+            :actions="[{ key: 'resolve', label: t('commerce.recharge.resolve') }]"
+            @action="() => openResolution(row as PaymentDiscrepancy)"
+          />
         </template>
       </el-table-column>
     </el-table>
@@ -106,6 +109,7 @@
     :entity-name="t('commerce.recharge.discrepancies')"
     :title="t('commerce.recharge.resolve')"
     :submitting="saving"
+    :dirty="dirty && !saving"
     size="sm"
     mode="edit"
     destroy-on-close
@@ -129,17 +133,20 @@ import {
   type PaymentDiscrepancy,
   type PaymentDiscrepancyQuery,
 } from '@/api/commerce/payment';
+import CopyChip from '@/components/copy-chip/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import RowActions from '@/components/row-actions/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { positiveInt64 } from '../adminInput';
 import { formatDateTime } from '../selfServicePresentation';
-import CommerceIdChip from './commerce-id-chip.vue';
 
 const { t } = useI18n();
 const user = useUserStore();
@@ -174,12 +181,14 @@ const visible = ref(false);
 const form = ref<FormInstance>();
 const saving = ref(false);
 const draft = ref({ id: '', resolution: '' });
+const { dirty, markClean } = useFormDirty(draft);
 const rules = computed(() => ({
   resolution: [{ required: true, whitespace: true, message: t('commerce.payment.required') }],
 }));
 const openResolution = (row: PaymentDiscrepancy) => {
   if (!canResolve.value || row.state !== 'OPEN') return;
   draft.value = { id: row.id, resolution: '' };
+  markClean();
   visible.value = true;
   void nextTick(() => form.value?.clearValidate());
 };
@@ -203,4 +212,5 @@ const submit = async () => {
 };
 
 onMounted(load);
+defineExpose({ refresh: load, loading });
 </script>

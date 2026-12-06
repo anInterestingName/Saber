@@ -1,5 +1,10 @@
 <template>
-  <page-container layout="workspace" :title="t('monitor.apiLogTitle')" :show-breadcrumb="false">
+  <page-container
+    layout="workspace"
+    :title="t('monitor.apiLogTitle')"
+    :description="t('monitor.apiLogDesc')"
+    :show-breadcrumb="false"
+  >
     <system-log kind="api" />
   </page-container>
 </template>

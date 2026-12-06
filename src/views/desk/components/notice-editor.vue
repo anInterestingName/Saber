@@ -1,12 +1,14 @@
 <template>
   <div class="notice-editor" :style="editorStyle">
-    <el-button
-      v-if="!editorFailed"
-      size="small"
-      :disabled="activeUploadCount > 0"
-      @click="refreshMedia(props.modelValue)"
-      >{{ t('desk.notice.reloadMedia') }}</el-button
-    >
+    <div v-if="showReloadMedia" class="notice-editor__media-actions">
+      <el-button
+        size="small"
+        :disabled="activeUploadCount > 0"
+        @click="refreshMedia(props.modelValue)"
+      >
+        {{ t('desk.notice.reloadMedia') }}
+      </el-button>
+    </div>
     <div v-if="disabled" class="notice-editor__viewer" v-html="safeViewerHtml"></div>
     <div v-else class="notice-editor__shell">
       <el-skeleton v-if="!editorReady && !editorFailed" class="notice-editor__loading" animated />
@@ -46,7 +48,7 @@ import {
 import '@wangeditor/editor/dist/css/style.css';
 import { uploadFile, resolveResourceLink } from '@/api/resource/file';
 import { useCommonStore } from '@/store/common';
-import { sanitizeNoticeHtml } from '@/utils/noticeHtml';
+import { isNoticeHtmlEmpty, sanitizeNoticeHtml } from '@/utils/noticeHtml';
 import { BladeBusinessError } from '@/axios';
 
 interface NoticeEditorProps {
@@ -82,10 +84,16 @@ const editorRef = shallowRef<IDomEditor>();
 const editorHtml = ref('');
 const editorReady = ref(false);
 const editorFailed = ref(false);
+const mediaLoadFailed = ref(false);
 const settingExternalValue = ref(false);
 const lastEmittedValue = ref('');
 const activeUploadCount = ref(0);
 let disposed = false;
+
+const hasMediaNodes = computed(() => /<(?:img|video|source)\b/i.test(props.modelValue || ''));
+const showReloadMedia = computed(
+  () => !editorFailed.value && (hasMediaNodes.value || mediaLoadFailed.value)
+);
 
 const editorHeight = computed(() => Math.max(Number(props.rows) * 150, 300));
 const editorStyle = computed(() => ({ '--notice-editor-height': `${editorHeight.value}px` }));
@@ -227,6 +235,7 @@ const handleChange = (editor: IDomEditor) => {
   if (settingExternalValue.value || disposed) return;
   const nextValue = sanitizeNoticeHtml(restoreMedia(editor.getHtml()));
   if (nextValue === props.modelValue) return;
+  if (isNoticeHtmlEmpty(nextValue) && isNoticeHtmlEmpty(props.modelValue)) return;
   lastEmittedValue.value = nextValue;
   emit('update:modelValue', nextValue);
 };
@@ -262,6 +271,7 @@ onErrorCaptured(error => {
 const refreshMedia = async (html: string) => {
   const version = ++mediaVersion;
   settingExternalValue.value = true;
+  mediaLoadFailed.value = false;
   setUploading(1);
   try {
     const parsed = new DOMParser().parseFromString(sanitizeNoticeHtml(html), 'text/html');
@@ -272,10 +282,15 @@ const refreshMedia = async (html: string) => {
         if (!stable) continue;
         tasks.push(
           (async () => {
-            const preview = await resolveResourceLink(stable);
-            if (version !== mediaVersion || disposed) return;
-            rememberMedia(preview, stable);
-            node.setAttribute(attr, preview);
+            try {
+              const preview = await resolveResourceLink(stable);
+              if (version !== mediaVersion || disposed) return;
+              rememberMedia(preview, stable);
+              node.setAttribute(attr, preview);
+            } catch (err) {
+              if (version === mediaVersion && !disposed) mediaLoadFailed.value = true;
+              throw err;
+            }
           })()
         );
       }
@@ -288,7 +303,10 @@ const refreshMedia = async (html: string) => {
       editorRef.value.setHtml(editorHtml.value);
     await nextTick();
   } catch (error) {
-    if (version === mediaVersion && !disposed) reportEditorError(error);
+    if (version === mediaVersion && !disposed) {
+      mediaLoadFailed.value = true;
+      reportEditorError(error);
+    }
   } finally {
     if (version === mediaVersion) settingExternalValue.value = false;
     setUploading(-1);
@@ -322,6 +340,12 @@ onBeforeUnmount(() => {
   min-width: 0;
   min-height: var(--notice-editor-height);
   color: var(--saber-text-primary);
+}
+
+.notice-editor__media-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-bottom: var(--saber-space-2);
 }
 
 .notice-editor__shell {

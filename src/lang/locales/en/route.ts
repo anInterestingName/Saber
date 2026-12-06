@@ -11,6 +11,7 @@ export default {
     param: 'Parameters',
     post: 'Positions',
     tenant: 'Tenants',
+    mailSettings: 'Mail Settings',
     base: 'Base Management',
     region: 'Regions',
     monitor: 'Monitoring',

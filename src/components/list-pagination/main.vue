@@ -2,12 +2,13 @@
   <div class="list-pagination">
     <el-pagination
       background
+      :small="small"
       :current-page="currentPage"
       :page-size="pageSize"
       :page-sizes="pageSizes"
       :total="total"
       :disabled="disabled"
-      layout="total, sizes, prev, pager, next, jumper"
+      :layout="layout"
       @current-change="handleCurrentChange"
       @size-change="handleSizeChange"
     />
@@ -24,11 +25,15 @@ interface ListPaginationProps {
   total: number;
   pageSizes?: number[];
   disabled?: boolean;
+  small?: boolean;
+  layout?: string;
 }
 
 const props = withDefaults(defineProps<ListPaginationProps>(), {
   pageSizes: () => [10, 20, 30, 50, 100],
   disabled: false,
+  small: false,
+  layout: 'total, sizes, prev, pager, next, jumper',
 });
 
 const emit = defineEmits<{

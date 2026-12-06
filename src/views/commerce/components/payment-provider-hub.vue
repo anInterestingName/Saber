@@ -43,6 +43,13 @@
             <el-button
               :icon="Plus"
               :disabled="busy || reloadRequired"
+              @click="emit('create', 'EPAY_V2')"
+            >
+              {{ t('commerce.payment.channelName.EPAY_V2') }}
+            </el-button>
+            <el-button
+              :icon="Plus"
+              :disabled="busy || reloadRequired"
               @click="emit('create', 'EPAY')"
             >
               {{ t('commerce.payment.channelName.EPAY') }}
@@ -108,7 +115,11 @@
               <detail-section variant="plain" :columns="1" :divided="false">
                 <field-value
                   :label="
-                    t(merchant.channel === 'EPAY' ? 'commerce.payment.pid' : 'commerce.payment.merchantRef')
+                    t(
+                      isEpayChannel(merchant.channel)
+                        ? 'commerce.payment.pid'
+                        : 'commerce.payment.merchantRef'
+                    )
                   "
                   :value="merchant.merchant_ref"
                   mono
@@ -116,7 +127,7 @@
                   truncate
                 />
                 <field-value
-                  v-if="merchant.channel !== 'EPAY'"
+                  v-if="!isEpayChannel(merchant.channel)"
                   :label="t('commerce.payment.appRef')"
                   :value="merchant.app_ref"
                   mono
@@ -368,7 +379,11 @@ import type {
 } from '@/api/commerce/payment';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
-import { buildMerchantNotifyUrl, getChannelCapabilities } from '../rechargePresentation';
+import {
+  buildMerchantNotifyUrl,
+  getChannelCapabilities,
+  isEpayChannel,
+} from '../rechargePresentation';
 import PaymentBrandIcon from './payment-brand-icon.vue';
 
 interface PaymentProviderHubProps {
@@ -422,7 +437,7 @@ const directoryGroups: DirectoryGroup[] = [
     key: 'aggregator',
     titleKey: 'commerce.payment.providerHub.aggregatorGroup',
     badgeKey: 'commerce.payment.capability.aggregatorBadge',
-    channels: ['EPAY', 'ALLINPAY'],
+    channels: ['EPAY_V2', 'EPAY', 'ALLINPAY'],
   },
 ];
 
@@ -485,7 +500,7 @@ const merchantCapabilityItems = (merchant: PaymentMerchant): CapabilityPill[] =>
     };
   })();
 
-  return [
+  const items: CapabilityPill[] = [
     { key: 'pc', label: t('commerce.payment.capability.pc'), active: cap.desktop },
     { key: 'h5', label: mobileLabel, active: cap.mobile },
     {
@@ -493,16 +508,24 @@ const merchantCapabilityItems = (merchant: PaymentMerchant): CapabilityPill[] =>
       label: refundCapability.label,
       active: refundCapability.active,
     },
-    {
-      key: 'reconcile',
-      label: t(
-        cap.reconcile
-          ? 'commerce.payment.capability.reconcile'
-          : 'commerce.payment.capability.reconcileQueryOnly'
-      ),
-      active: cap.reconcile,
-    },
   ];
+  if (merchant.allow_refund && !cap.refundQuery) {
+    items.push({
+      key: 'refund-manual',
+      label: t('commerce.payment.capability.refundManualVerify'),
+      active: true,
+    });
+  }
+  items.push({
+    key: 'reconcile',
+    label: t(
+      cap.reconcile
+        ? 'commerce.payment.capability.reconcile'
+        : 'commerce.payment.capability.reconcileQueryOnly'
+    ),
+    active: cap.reconcile,
+  });
+  return items;
 };
 
 const directoryCapabilityItems = (channel: PaymentChannel): CapabilityPill[] => {
@@ -512,28 +535,40 @@ const directoryCapabilityItems = (channel: PaymentChannel): CapabilityPill[] => 
     ? t('commerce.payment.capability.h5Optional')
     : t('commerce.payment.capability.h5');
 
-  return [
+  const refundLabel = !cap.refund
+    ? t('commerce.payment.capability.refundUnsupported')
+    : !cap.refundQuery
+      ? t('commerce.payment.capability.refundManualVerify')
+      : isEpayChannel(channel)
+        ? t('commerce.payment.capability.refundAutoQuery')
+        : t('commerce.payment.capability.refund');
+
+  const items: CapabilityPill[] = [
     { key: 'pc', label: t('commerce.payment.capability.pc'), active: cap.desktop },
     { key: 'h5', label: mobileLabel, active: mobileActive },
     {
       key: 'refund',
-      label: t(
-        cap.refund
-          ? 'commerce.payment.capability.refund'
-          : 'commerce.payment.capability.refundUnsupported'
-      ),
+      label: refundLabel,
       active: cap.refund,
     },
-    {
-      key: 'reconcile',
-      label: t(
-        cap.reconcile
-          ? 'commerce.payment.capability.reconcile'
-          : 'commerce.payment.capability.reconcileQueryOnly'
-      ),
-      active: cap.reconcile,
-    },
   ];
+  if (isEpayChannel(channel) && cap.activeClose) {
+    items.push({
+      key: 'close',
+      label: t('commerce.payment.capability.activeClose'),
+      active: true,
+    });
+  }
+  items.push({
+    key: 'reconcile',
+    label: t(
+      cap.reconcile
+        ? 'commerce.payment.capability.reconcile'
+        : 'commerce.payment.capability.reconcileQueryOnly'
+    ),
+    active: cap.reconcile,
+  });
+  return items;
 };
 
 const handleSwitchChange = (merchant: PaymentMerchant, nextEnabled: boolean) => {

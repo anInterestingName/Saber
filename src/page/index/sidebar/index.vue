@@ -6,40 +6,40 @@
       type="button"
       class="saber-menu-arrow saber-menu-arrow--prev"
       :class="{ 'is-hidden': !canScrollPrev }"
-      :aria-label="$t('layout.scrollMenuLeft')"
+      :aria-label="t('layout.scrollMenuLeft')"
       @click="scrollMenu(-1)"
     >
       <el-icon><ArrowLeft /></el-icon>
     </button>
 
     <el-scrollbar ref="menuScrollbar" class="saber-menu">
-      <div v-if="menu && menu.length == 0 && !isHorizontal" class="saber-sidebar--tip">
-        {{ $t('menuTip') }}
+      <div v-if="menu && menu.length === 0 && !isHorizontal" class="saber-sidebar--tip">
+        {{ t('menuTip') }}
       </div>
       <div ref="pillHost" class="saber-menu-track has-hover-pill">
         <span
           class="saber-nav-pill"
-          :class="[pillClasses, { 'is-horizontal': isHorizontal }]"
+          :class="[pillClasses, { 'is-horizontal': effectiveMenuMode === 'horizontal' }]"
           :style="pillStyle"
           aria-hidden="true"
         />
-        <!-- key 跟随菜单形态：切换导航模式时重建实例，清掉 EP 内部残留的已展开子菜单状态 -->
+        <!-- key 跟随菜单形态：切换导航模式或移动端抽屉态时重建实例，清掉 EP 内部残留的已展开子菜单状态 -->
         <el-menu
-          :key="sidebarMode"
+          :key="effectiveMenuMode"
           unique-opened
           :default-active="activeMenu"
-          :mode="sidebarMode"
+          :mode="effectiveMenuMode"
           :ellipsis="false"
           menu-trigger="hover"
           popper-class="saber-menu-popper"
-          :popper-offset="isHorizontal ? 10 : 6"
+          :popper-offset="effectiveMenuMode === 'horizontal' ? 10 : 6"
           :show-timeout="100"
           :hide-timeout="250"
           :collapse="!isMobile && isCollapse"
           @open="hidePill"
           @close="hidePill"
         >
-          <sidebar-item :menu="menu"></sidebar-item>
+          <sidebar-item :menu="menu" />
         </el-menu>
       </div>
     </el-scrollbar>
@@ -49,7 +49,7 @@
       type="button"
       class="saber-menu-arrow saber-menu-arrow--next"
       :class="{ 'is-hidden': !canScrollNext }"
-      :aria-label="$t('layout.scrollMenuRight')"
+      :aria-label="t('layout.scrollMenuRight')"
       @click="scrollMenu(1)"
     >
       <el-icon><ArrowRight /></el-icon>
@@ -59,151 +59,135 @@
   <sidebar-toggle v-if="setting.collapse && !isHorizontal && !isMobile" variant="edge" />
 </template>
 
-<script>
-import { ref } from 'vue';
-import { mapState } from 'pinia';
+<script setup lang="ts">
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute } from 'vue-router';
+import { storeToRefs } from 'pinia';
 import { ArrowLeft, ArrowRight } from '@element-plus/icons-vue';
+import type { ScrollbarInstance } from 'element-plus';
 import sidebarItem from './sidebarItem.vue';
 import sidebarToggle from './toggle.vue';
 import userActions from '../user-actions.vue';
 import { useNavHoverPill } from '@/composables/useNavHoverPill';
 import { useCommonStore } from '@/store/common';
-import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
-export default {
+
+defineOptions({
   name: 'sidebar',
-  components: { ArrowLeft, ArrowRight, sidebarItem, sidebarToggle, userActions },
-  inject: ['index'],
-  setup() {
-    const pillHost = ref(null);
-    const { pillClasses, pillStyle, hidePill, bindScrollHide } = useNavHoverPill({
-      hostRef: pillHost,
-    });
-    return {
-      pillHost,
-      pillClasses,
-      pillStyle,
-      hidePill,
-      bindScrollHide,
-    };
-  },
-  data() {
-    return {
-      hasOverflow: false,
-      canScrollPrev: false,
-      canScrollNext: false,
-    };
-  },
-  created() {
-    this.menuObserver = null;
-  },
-  mounted() {
-    this.$nextTick(this.bindMenuScroll);
-    window.addEventListener('resize', this.refreshMenuScroll);
-  },
-  beforeUnmount() {
-    this.unbindMenuScroll();
-    window.removeEventListener('resize', this.refreshMenuScroll);
-  },
-  watch: {
-    menu() {
-      this.hidePill();
-      this.$nextTick(this.refreshMenuScroll);
-    },
-    isHorizontal() {
-      this.hidePill();
-      this.$nextTick(this.bindMenuScroll);
-    },
-    isCollapse() {
-      this.hidePill();
-    },
-    sidebarMode() {
-      this.hidePill();
-    },
-  },
-  computed: {
-    ...mapState(useCommonStore, [
-      'isHorizontal',
-      'layoutMode',
-      'setting',
-      'sidebarMode',
-      'isCollapse',
-      'isMobile',
-    ]),
-    ...mapState(useUserStore, ['menu']),
-    ...mapState(useTagsStore, {
-      tag: store => store.currentTag,
-    }),
-    // 仅顶部导航（桌面）使用左右箭头移动菜单
-    showMenuArrows() {
-      return this.isHorizontal && !this.isMobile;
-    },
-    activeMenu() {
-      const route = this.$route;
-      const { meta, path } = route;
-      if (meta.activeMenu) {
-        return meta.activeMenu;
-      }
-      return path;
-    },
-  },
-  methods: {
-    menuWrap() {
-      return this.$refs.menuScrollbar && this.$refs.menuScrollbar.wrapRef;
-    },
-    bindMenuScroll() {
-      this.unbindMenuScroll();
-      const wrap = this.menuWrap();
-      if (!wrap) return;
-      wrap.addEventListener('scroll', this.refreshMenuScroll, { passive: true });
-      this.bindScrollHide(wrap);
-      // 菜单数据与字体布局完成后宽度会再次变化，用 ResizeObserver 兜住首次测量误判
-      if (typeof ResizeObserver !== 'undefined') {
-        this.menuObserver = new ResizeObserver(this.refreshMenuScroll);
-        this.menuObserver.observe(wrap);
-        const menuEl = wrap.querySelector('.el-menu');
-        if (menuEl) this.menuObserver.observe(menuEl);
-      }
-      this.refreshMenuScroll();
-    },
-    unbindMenuScroll() {
-      const wrap = this.menuWrap();
-      if (wrap) wrap.removeEventListener('scroll', this.refreshMenuScroll);
-      this.bindScrollHide(null);
-      if (this.menuObserver) {
-        this.menuObserver.disconnect();
-        this.menuObserver = null;
-      }
-    },
-    refreshMenuScroll() {
-      const wrap = this.menuWrap();
-      if (!wrap || !this.showMenuArrows) {
-        this.hasOverflow = false;
-        this.canScrollPrev = false;
-        this.canScrollNext = false;
-        return;
-      }
-      const max = wrap.scrollWidth - wrap.clientWidth;
-      // 无溢出（含亚像素误差）时不占用箭头位置
-      this.hasOverflow = max > 2;
-      if (!this.hasOverflow) {
-        this.canScrollPrev = false;
-        this.canScrollNext = false;
-        return;
-      }
-      this.canScrollPrev = wrap.scrollLeft > 1;
-      this.canScrollNext = wrap.scrollLeft < max - 1;
-    },
-    scrollMenu(direction) {
-      const wrap = this.menuWrap();
-      if (!wrap) return;
-      this.hidePill();
-      const step = Math.max(180, Math.round(wrap.clientWidth * 0.7));
-      const max = Math.max(wrap.scrollWidth - wrap.clientWidth, 0);
-      const left = Math.min(Math.max(wrap.scrollLeft + direction * step, 0), max);
-      wrap.scrollTo({ left, behavior: 'smooth' });
-    },
-  },
+});
+
+const { t } = useI18n();
+const route = useRoute();
+const commonStore = useCommonStore();
+const userStore = useUserStore();
+
+const { isHorizontal, layoutMode, setting, sidebarMode, isCollapse, isMobile } =
+  storeToRefs(commonStore);
+const { menu } = storeToRefs(userStore);
+
+const menuScrollbar = ref<ScrollbarInstance>();
+const pillHost = ref<HTMLElement | null>(null);
+const hasOverflow = ref(false);
+const canScrollPrev = ref(false);
+const canScrollNext = ref(false);
+let menuObserver: ResizeObserver | null = null;
+
+const { pillClasses, pillStyle, hidePill, bindScrollHide } = useNavHoverPill({
+  hostRef: pillHost,
+});
+
+const effectiveMenuMode = computed<'horizontal' | 'vertical'>(() =>
+  isMobile.value ? 'vertical' : sidebarMode.value
+);
+const showMenuArrows = computed(() => isHorizontal.value && !isMobile.value);
+const activeMenu = computed(() => {
+  if (typeof route.meta?.activeMenu === 'string' && route.meta.activeMenu) {
+    return route.meta.activeMenu;
+  }
+  return route.path;
+});
+
+const menuWrap = () => menuScrollbar.value?.wrapRef;
+
+const refreshMenuScroll = () => {
+  const wrap = menuWrap();
+  if (!wrap || !showMenuArrows.value) {
+    hasOverflow.value = false;
+    canScrollPrev.value = false;
+    canScrollNext.value = false;
+    return;
+  }
+  const max = wrap.scrollWidth - wrap.clientWidth;
+  // 无溢出（含亚像素误差）时不占用箭头位置
+  hasOverflow.value = max > 2;
+  if (!hasOverflow.value) {
+    canScrollPrev.value = false;
+    canScrollNext.value = false;
+    return;
+  }
+  canScrollPrev.value = wrap.scrollLeft > 1;
+  canScrollNext.value = wrap.scrollLeft < max - 1;
 };
+
+const unbindMenuScroll = () => {
+  const wrap = menuWrap();
+  if (wrap) wrap.removeEventListener('scroll', refreshMenuScroll);
+  bindScrollHide(null);
+  if (menuObserver) {
+    menuObserver.disconnect();
+    menuObserver = null;
+  }
+};
+
+const bindMenuScroll = () => {
+  unbindMenuScroll();
+  const wrap = menuWrap();
+  if (!wrap) return;
+  wrap.addEventListener('scroll', refreshMenuScroll, { passive: true });
+  bindScrollHide(wrap);
+  // 菜单数据与字体布局完成后宽度会再次变化，用 ResizeObserver 兜住首次测量误判
+  if (typeof ResizeObserver !== 'undefined') {
+    menuObserver = new ResizeObserver(refreshMenuScroll);
+    menuObserver.observe(wrap);
+    const menuEl = wrap.querySelector('.el-menu');
+    if (menuEl) menuObserver.observe(menuEl);
+  }
+  refreshMenuScroll();
+};
+
+const scrollMenu = (direction: -1 | 1) => {
+  const wrap = menuWrap();
+  if (!wrap) return;
+  hidePill();
+  const step = Math.max(180, Math.round(wrap.clientWidth * 0.7));
+  const max = Math.max(wrap.scrollWidth - wrap.clientWidth, 0);
+  const left = Math.min(Math.max(wrap.scrollLeft + direction * step, 0), max);
+  wrap.scrollTo({ left, behavior: 'smooth' });
+};
+
+watch(menu, () => {
+  hidePill();
+  void nextTick(refreshMenuScroll);
+});
+
+watch(effectiveMenuMode, () => {
+  hidePill();
+  void nextTick(bindMenuScroll);
+});
+
+watch(isCollapse, () => {
+  hidePill();
+});
+
+onMounted(() => {
+  void nextTick(bindMenuScroll);
+  window.addEventListener('resize', refreshMenuScroll);
+});
+
+onBeforeUnmount(() => {
+  unbindMenuScroll();
+  window.removeEventListener('resize', refreshMenuScroll);
+});
 </script>
 <style lang="scss" scoped></style>

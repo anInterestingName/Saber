@@ -26,7 +26,7 @@
       </el-col>
     </search-panel>
 
-    <list-panel :title="title">
+    <list-panel :failed="rootFailed" :loading="rootLoading" @retry="handleRefresh">
       <template #tools>
         <el-tooltip :content="t('common.refresh')" placement="top">
           <el-button
@@ -38,21 +38,6 @@
           />
         </el-tooltip>
       </template>
-
-      <el-alert
-        v-if="rootFailed"
-        class="scope-menu-browser__alert"
-        :title="t('authority.menuBrowser.loadFailed')"
-        type="error"
-        :closable="false"
-        show-icon
-      >
-        <template #default>
-          <el-button type="primary" link :icon="Refresh" @click="handleRefresh">
-            {{ t('common.reload') }}
-          </el-button>
-        </template>
-      </el-alert>
 
       <el-table
         :key="treeVersion"
@@ -74,7 +59,7 @@
           <template #default="{ row }">
             <span class="scope-menu-browser__name">
               <i v-if="row.source" :class="row.source" aria-hidden="true" />
-              <span>{{ row.name || '-' }}</span>
+              <span>{{ row.name || '—' }}</span>
               <el-tooltip
                 v-if="failedNodeIds.has(String(row.id))"
                 :content="t('authority.menuBrowser.retryChildren')"
@@ -97,14 +82,26 @@
           :label="t('authority.menuBrowser.menuCode')"
           min-width="180"
           show-overflow-tooltip
-        />
+        >
+          <template #default="{ row }">
+            <copy-chip :value="row.code" :label="t('authority.menuBrowser.menuCode')" plain />
+          </template>
+        </el-table-column>
         <el-table-column
           prop="path"
           :label="t('authority.menuBrowser.routePath')"
           min-width="220"
           show-overflow-tooltip
-        />
-        <el-table-column prop="sort" :label="t('authority.menuBrowser.sort')" min-width="90" />
+        >
+          <template #default="{ row }">
+            <span class="saber-mono">{{ row.path || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column prop="sort" :label="t('authority.menuBrowser.sort')" min-width="90">
+          <template #default="{ row }">
+            <span class="saber-mono">{{ row.sort ?? '—' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column
           v-if="canConfigure"
           :label="t('common.actions')"
@@ -113,15 +110,17 @@
           align="center"
         >
           <template #default="{ row }">
-            <el-button
-              type="primary"
-              link
-              :icon="Setting"
-              :disabled="rootLoading || !row.id"
-              @click="handleConfigure(row as ScopeMenuEntity)"
-            >
-              {{ t('authority.menuBrowser.configure') }}
-            </el-button>
+            <row-actions
+              :actions="[
+                {
+                  key: 'configure',
+                  label: t('authority.menuBrowser.configure'),
+                  icon: Setting,
+                  disabled: rootLoading || !row.id,
+                },
+              ]"
+              @action="handleConfigure(row as ScopeMenuEntity)"
+            />
           </template>
         </el-table-column>
       </el-table>
@@ -136,6 +135,8 @@ import { Refresh, Setting } from '@element-plus/icons-vue';
 import type { TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import RowActions from '@/components/row-actions/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import { getLazyMenuList } from '@/api/system/menu';
 import type { TreeNode } from '@/types/tree';
 
@@ -156,11 +157,12 @@ interface ScopeMenuQuery {
 }
 
 interface ScopeMenuBrowserProps {
-  title: string;
+  title?: string;
   canConfigure?: boolean;
 }
 
 const props = withDefaults(defineProps<ScopeMenuBrowserProps>(), {
+  title: undefined,
   canConfigure: false,
 });
 
@@ -289,10 +291,6 @@ onBeforeUnmount(() => {
 <style scoped lang="scss">
 .scope-menu-browser {
   min-width: 0;
-}
-
-.scope-menu-browser__alert {
-  margin-bottom: var(--saber-space-4);
 }
 
 .scope-menu-browser__name {

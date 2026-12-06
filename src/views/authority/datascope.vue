@@ -39,7 +39,7 @@
         </el-col>
       </search-panel>
 
-      <list-panel :title="t('authority.dataScopePage.listTitle')">
+      <list-panel :failed="listFailed" :loading="loading" @retry="refresh">
         <template #tools>
           <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
@@ -65,7 +65,15 @@
             :label="t('authority.dataScopePage.roleAlias')"
             min-width="160"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <copy-chip
+                :value="(row as RoleEntity).roleAlias"
+                :label="t('authority.dataScopePage.roleAlias')"
+                plain
+              />
+            </template>
+          </el-table-column>
           <el-table-column
             v-if="website.tenantMode"
             prop="tenantId"
@@ -73,20 +81,20 @@
             min-width="140"
             show-overflow-tooltip
           >
-            <template #default="{ row }">{{ (row as RoleEntity).tenantId || '-' }}</template>
+            <template #default="{ row }">
+              <span class="saber-mono">{{ (row as RoleEntity).tenantId || '—' }}</span>
+            </template>
           </el-table-column>
           <el-table-column :label="t('authority.dataScopePage.currentScope')" min-width="220">
             <template #default="{ row }">
               <div class="data-scope-page__scope-cell">
-                <dict-tag
-                  :code="scopeDictionary"
-                  :value="(row as RoleEntity).dataScopeType"
-                  value-type="number"
-                  :type-map="scopeTagTypeMap"
+                <status-tag
+                  :tone="getScopeTone((row as RoleEntity).dataScopeType)"
+                  :label="getScopeLabel((row as RoleEntity).dataScopeType)"
                 />
                 <span
                   v-if="(row as RoleEntity).dataScopeType === 2"
-                  class="data-scope-page__dept-count"
+                  class="data-scope-page__dept-count saber-mono"
                 >
                   {{
                     t('authority.dataScopePage.selectedDeptCount', {
@@ -97,26 +105,29 @@
               </div>
             </template>
           </el-table-column>
-          <el-table-column prop="sort" :label="t('authority.dataScopePage.sort')" min-width="110" />
-          <el-table-column :label="t('common.actions')" fixed="right" width="230" align="center">
+          <el-table-column prop="sort" :label="t('authority.dataScopePage.sort')" min-width="110">
             <template #default="{ row }">
-              <el-button
-                v-if="canConfigureDataScope"
-                type="primary"
-                link
-                :icon="Setting"
-                @click="openScopeDialog(row as RoleEntity, 'edit')"
-              >
-                {{ t('authority.dataScopePage.configureAction') }}
-              </el-button>
-              <el-button
-                type="primary"
-                link
-                :icon="View"
-                @click="openScopeDialog(row as RoleEntity, 'view')"
-              >
-                {{ t('common.view') }}
-              </el-button>
+              <span class="saber-mono">{{ (row as RoleEntity).sort ?? '—' }}</span>
+            </template>
+          </el-table-column>
+          <el-table-column :label="t('common.actions')" fixed="right" width="196" align="center">
+            <template #default="{ row }">
+              <row-actions
+                show-view
+                :actions="
+                  canConfigureDataScope
+                    ? [
+                        {
+                          key: 'configure',
+                          label: t('authority.dataScopePage.configureAction'),
+                          icon: Setting,
+                        },
+                      ]
+                    : []
+                "
+                @view="openScopeDialog(row as RoleEntity, 'view')"
+                @action="openScopeDialog(row as RoleEntity, 'edit')"
+              />
             </template>
           </el-table-column>
         </el-table>
@@ -134,7 +145,6 @@
 
       <app-dialog
         v-model="dialogVisible"
-        class="data-scope-dialog"
         :title="dialogTitle"
         :subtitle="
           dialogMode === 'view'
@@ -144,6 +154,7 @@
         size="md"
         :loading="dialogLoading"
         :failed="dialogFailed"
+        :dirty="scopeDirty"
         :submitting="submitting"
         destroy-on-close
         @retry="retryLoadScopeDialog"
@@ -159,34 +170,75 @@
             :title="t('authority.dataScopePage.readOnlyAlert')"
           />
 
-          <detail-section :title="t('authority.dataScopePage.roleInfoSection')" :columns="2">
-            <field-value :label="t('authority.dataScopePage.roleName')" :value="activeRole?.roleName" />
+          <detail-section
+            :title="t('authority.dataScopePage.roleInfoSection')"
+            variant="bordered"
+            :columns="2"
+            :divided="false"
+          >
+            <field-value
+              :label="t('authority.dataScopePage.roleName')"
+              :value="activeRole?.roleName"
+            />
             <field-value
               :label="t('authority.dataScopePage.roleAlias')"
               :value="activeRole?.roleAlias"
+              mono
+              copyable
             />
           </detail-section>
 
+          <template v-if="dialogMode === 'view'">
+            <detail-section
+              :title="t('authority.dataScopePage.scopeConfigSection')"
+              variant="bordered"
+              :columns="1"
+            >
+              <field-value
+                :label="t('authority.dataScopePage.scopeTypeLabel')"
+                :value="getScopeLabel(scopeType)"
+              >
+                <status-tag :tone="getScopeTone(scopeType)" :label="getScopeLabel(scopeType)" />
+              </field-value>
+            </detail-section>
+            <el-alert
+              class="data-scope-dialog__alert data-scope-dialog__scope-hint"
+              type="info"
+              :closable="false"
+              show-icon
+              :title="currentScopeDescription"
+            />
+            <div v-if="scopeType === 2" class="data-scope-dialog__tree">
+              <tree-check-panel
+                v-model="deptKeys"
+                v-model:linked="deptLinked"
+                :data="deptTree"
+                :loading="deptTreeLoading"
+                disabled
+                :empty-text="t('authority.dataScopePage.emptyDeptTree')"
+              />
+            </div>
+          </template>
+
           <el-form
+            v-else
             class="data-scope-dialog__form"
             label-width="auto"
-            :disabled="dialogMode === 'view' || !canConfigureDataScope || submitting"
+            :disabled="!canConfigureDataScope || submitting"
           >
             <el-form-item :label="t('authority.dataScopePage.scopeTypeLabel')" required>
-              <el-radio-group v-model="scopeType" @change="handleScopeTypeChange">
-                <el-radio
+              <el-select
+                v-model="scopeType"
+                :placeholder="t('authority.dataScopePage.scopeTypePlaceholder')"
+                @change="handleScopeTypeChange"
+              >
+                <el-option
                   v-for="item in DATA_SCOPE_TYPES"
                   :key="item.value"
+                  :label="item.label"
                   :value="item.value"
-                  border
-                >
-                  <display-label
-                    :value="item.value"
-                    :index="scopeDisplay.index"
-                    show-unknown-value
-                  />
-                </el-radio>
-              </el-radio-group>
+                />
+              </el-select>
             </el-form-item>
 
             <el-alert
@@ -208,7 +260,7 @@
                   v-model:linked="deptLinked"
                   :data="deptTree"
                   :loading="deptTreeLoading"
-                  :disabled="dialogMode === 'view' || !canConfigureDataScope || submitting"
+                  :disabled="!canConfigureDataScope || submitting"
                   :empty-text="t('authority.dataScopePage.emptyDeptTree')"
                 />
               </div>
@@ -216,8 +268,8 @@
           </el-form>
         </div>
 
-        <template #footer="{ cancel }">
-          <el-button :disabled="submitting" @click="cancel">
+        <template #footer="{ close }">
+          <el-button :disabled="submitting" @click="close">
             {{ dialogMode === 'view' ? t('common.close') : t('common.cancel') }}
           </el-button>
           <el-button
@@ -246,21 +298,23 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Refresh, Setting, View } from '@element-plus/icons-vue';
+import { Refresh, Setting } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import { storeToRefs } from 'pinia';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
+import RowActions from '@/components/row-actions/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
-import DictTag from '@/components/dict-tag/main.vue';
-import DisplayLabel from '@/components/display-label/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
 import { useUserStore } from '@/store/user';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useDictionary } from '@/composables/useDictionary';
 import { hasActionPermission } from '@/utils/permission';
@@ -276,22 +330,12 @@ import {
   type RoleRecord,
 } from '@/api/system/role';
 import website from '@/config/website';
-import type { PaginationChange } from '@/types/list';
+import type { StatusTone } from '@/types/primitives';
 import type { TreeKey, TreeNode } from '@/types/tree';
 
 type RoleEntity = RoleRecord;
 type RoleListResponse = Awaited<ReturnType<typeof getList>>;
 type ScopeDialogMode = 'view' | 'edit';
-
-const scopeTagTypeMap: {
-  [key: string]: 'primary' | 'success' | 'warning' | 'info' | 'danger';
-} = {
-  '1': 'danger',
-  '2': 'warning',
-  '3': 'primary',
-  '4': 'success',
-  '5': 'info',
-};
 
 const createInitialQuery = (): RoleQuery => ({});
 const searchForm = ref<RoleQuery>(createInitialQuery());
@@ -312,11 +356,17 @@ const canGrant = computed(() =>
 );
 const canConfigureDataScope = computed(() => isAdmin.value && canGrant.value);
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
-  RoleEntity,
-  RoleQuery,
-  RoleListResponse
->({
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  load,
+  search,
+  reset,
+  refresh,
+  handlePageChange,
+} = usePagedList<RoleEntity, RoleQuery, RoleListResponse>({
   fetcher: (current, size, query) => getList(current, size, query),
   resolveResponse: response => ({
     records: response.data.data.records,
@@ -324,6 +374,21 @@ const { data, page, loading, load, search, reset, refresh } = usePagedList<
   }),
   createInitialQuery,
 });
+
+const getScopeTone = (type?: number): StatusTone => {
+  const tagType = getDataScopeTypeOption(type).tagType;
+  if (tagType === 'info') return 'neutral';
+  return tagType;
+};
+
+const getScopeLabel = (type?: number) => {
+  const idx = scopeDisplay.value.index;
+  if (type !== undefined) {
+    const label = idx?.get(String(type));
+    if (label) return label;
+  }
+  return getDataScopeTypeOption(type).label;
+};
 
 const handleSearch = () => {
   if (!canList.value) return;
@@ -334,12 +399,6 @@ const handleReset = () => {
   if (!canList.value) return;
   searchForm.value = createInitialQuery();
   void reset();
-};
-
-const handlePageChange = (nextPage: PaginationChange) => {
-  if (!canList.value) return;
-  page.value = { ...page.value, ...nextPage };
-  void load();
 };
 
 const dialogVisible = ref(false);
@@ -356,6 +415,21 @@ const deptTree = ref<TreeNode[]>([]);
 const deptTreeLoading = ref(false);
 const deptTreeLoaded = ref(false);
 let dialogRequestVersion = 0;
+
+const scopeSnapshot = computed(() => ({
+  scopeType: scopeType.value,
+  deptIds: scopeType.value === 2 ? splitDeptIds(deptKeys.value).sort() : [],
+}));
+
+const { dirty: scopeDirty, markClean: markScopeClean } = useFormDirty(scopeSnapshot, {
+  enabled: () =>
+    dialogVisible.value &&
+    dialogMode.value === 'edit' &&
+    canConfigureDataScope.value &&
+    !dialogLoading.value &&
+    !dialogFailed.value &&
+    Boolean(activeRole.value),
+});
 
 const dialogTitle = computed(() => {
   const prefix =
@@ -399,6 +473,7 @@ const resetScopeDialog = () => {
   deptTreeLoaded.value = false;
   dialogLoading.value = false;
   dialogFailed.value = false;
+  markScopeClean();
 };
 
 const loadDeptTreeIfNeeded = async (version: number) => {
@@ -441,6 +516,7 @@ const loadScopeDialogData = async (roleId: string) => {
     activeRole.value = freshRole;
     scopeType.value = freshRole.dataScopeType;
     deptKeys.value = splitDeptIds(freshRole.dataScopeDeptIds);
+    markScopeClean();
   } catch {
     if (version === dialogRequestVersion) {
       activeRole.value = undefined;
@@ -466,6 +542,7 @@ const openScopeDialog = (row: RoleEntity, mode: ScopeDialogMode) => {
 const switchToEditMode = () => {
   if (!canConfigureDataScope.value || !targetRoleId.value) return;
   dialogMode.value = 'edit';
+  markScopeClean();
   if (!deptTreeLoaded.value) {
     void loadDeptTreeIfNeeded(dialogRequestVersion);
   }
@@ -518,6 +595,7 @@ const handleSubmit = async () => {
   submitting.value = true;
   try {
     await grantRoleDataScope(activeRole.value.id, scopeType.value, rawDeptIds);
+    markScopeClean();
     dialogVisible.value = false;
     resetScopeDialog();
     await refresh();
@@ -558,7 +636,7 @@ watch(canList, allowed => {
 
 .data-scope-page__dept-count {
   color: var(--saber-text-secondary);
-  font-size: 12px;
+  font-size: var(--saber-font-size-xs);
 }
 
 .data-scope-dialog__body {
@@ -573,17 +651,15 @@ watch(canList, allowed => {
   margin-bottom: var(--saber-space-4);
 }
 
+.data-scope-dialog__scope-hint {
+  margin-top: var(--saber-space-4);
+}
+
 .data-scope-dialog__tree {
   width: 100%;
 }
 
-:deep(.el-radio-group) {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--saber-space-2);
-}
-
-:deep(.el-radio.is-bordered) {
-  margin-right: 0;
+:deep(.el-select) {
+  width: 100%;
 }
 </style>

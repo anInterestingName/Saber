@@ -5,9 +5,12 @@ import { t } from '@/lang';
 interface OverlayCloseGuardOptions {
   submitting: () => boolean;
   dirty: () => boolean;
-  title?: string;
-  message?: string;
+  title?: string | (() => string | undefined);
+  message?: string | (() => string | undefined);
 }
+
+const resolveText = (value?: string | (() => string | undefined)) =>
+  typeof value === 'function' ? value() : value;
 
 export const useOverlayCloseGuard = (options: OverlayCloseGuardOptions) => {
   const confirming = ref(false);
@@ -19,8 +22,8 @@ export const useOverlayCloseGuard = (options: OverlayCloseGuardOptions) => {
     confirming.value = true;
     try {
       await ElMessageBox.confirm(
-        options.message || t('common.overlayGuard.message'),
-        options.title || t('common.overlayGuard.title'),
+        resolveText(options.message) || t('common.overlayGuard.message'),
+        resolveText(options.title) || t('common.overlayGuard.title'),
         {
           type: 'warning',
           confirmButtonText: t('common.overlayGuard.confirm'),

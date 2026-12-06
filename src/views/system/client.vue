@@ -11,168 +11,352 @@
       @search="search(queryForm)"
       @reset="resetQuery"
     >
-      <el-col :xs="24" :sm="12"
-        ><el-form-item :label="t('system.client.clientId')"
-          ><el-input v-model="queryForm.clientId" clearable /></el-form-item
-      ></el-col>
+      <el-col :xs="24" :sm="12">
+        <el-form-item :label="t('system.client.clientId')">
+          <el-input v-model="queryForm.clientId" clearable />
+        </el-form-item>
+      </el-col>
     </search-panel>
-    <list-panel :title="t('system.client.listTitle')">
-      <template #actions
-        ><el-button v-if="permission.add.value" type="primary" @click="openCreate">{{
-          t('system.client.addClient')
-        }}</el-button></template
-      >
-      <template #tools
-        ><el-button :loading="loading" @click="refresh">{{ t('common.refresh') }}</el-button></template
-      >
-      <el-alert :title="t('system.client.scopeNotice')" type="info" :closable="false" />
-      <el-table v-loading="loading" :data="data" row-key="id">
-        <el-table-column prop="clientId" :label="t('system.client.clientId')" min-width="220" />
-        <el-table-column prop="name" :label="t('system.client.name')" min-width="150" />
-        <el-table-column prop="kind" :label="t('system.client.kind')" min-width="110" />
-        <el-table-column :label="t('system.client.scopes')" min-width="160"
-          ><template #default="{ row }">{{ row.scopes?.join(' ') }}</template></el-table-column
-        >
-        <el-table-column prop="state" :label="t('system.client.state')" min-width="120" />
-        <el-table-column :label="t('common.actions')" width="340" fixed="right" align="center"
-          ><template #default="{ row }">
-            <el-button link @click="openDetail(row as ClientRecord)">{{
-              t('system.client.details')
-            }}</el-button>
-            <el-button
-              v-if="permission.edit.value && row.state === 'ready'"
-              link
-              @click="openDetail(row as ClientRecord, true)"
-              >{{ t('common.edit') }}</el-button
-            >
-            <el-button
-              v-if="canRotate && row.state === 'ready'"
-              link
-              @click="runAction(row as ClientRecord, 'rotate')"
-              >{{ t('system.client.rotateSecret') }}</el-button
-            >
-            <el-button
-              v-if="canRotate && row.state === 'ready'"
-              link
-              @click="runAction(row as ClientRecord, 'revoke')"
-              >{{ t('system.client.revokeToken') }}</el-button
-            >
-            <el-button
-              v-if="permission.delete.value && row.state === 'ready'"
-              link
-              type="danger"
-              @click="runAction(row as ClientRecord, 'delete')"
-              >{{ t('common.delete') }}</el-button
-            >
-            <el-button
-              v-if="row.state === 'pending' || row.state === 'failed'"
-              link
-              :disabled="busy"
-              @click="recover(row as ClientRecord)"
-              >{{ t('system.client.recoverRetry') }}</el-button
-            >
-          </template></el-table-column
-        >
-      </el-table>
-      <list-pagination
-        :current-page="page.currentPage"
-        :page-size="page.pageSize"
-        :total="page.total"
-        @change="changePagination"
+
+    <list-panel>
+      <template v-if="permission.add.value" #actions>
+        <el-button type="primary" :icon="Plus" @click="openCreate">
+          {{ t('system.client.addClient') }}
+        </el-button>
+      </template>
+      <template #tools>
+        <el-tooltip :content="t('common.refresh')" placement="top">
+          <el-button
+            circle
+            :icon="Refresh"
+            :loading="loading"
+            :aria-label="t('common.refresh')"
+            @click="refresh"
+          />
+        </el-tooltip>
+      </template>
+
+      <el-alert
+        class="client-scope-notice"
+        :title="t('system.client.scopeNotice')"
+        type="info"
+        :closable="false"
+        show-icon
       />
+
+      <el-table v-loading="loading" :data="data" row-key="id">
+        <el-table-column :label="t('system.client.clientId')" min-width="210">
+          <template #default="{ row }">
+            <copy-chip :value="row.clientId" :label="t('system.client.clientId')" plain mono />
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="name"
+          :label="t('system.client.name')"
+          min-width="150"
+          show-overflow-tooltip
+        />
+        <el-table-column :label="t('system.client.kind')" min-width="110">
+          <template #default="{ row }">
+            <status-tag
+              :tone="row.kind === 'machine' ? 'info' : 'neutral'"
+              :label="kindLabel(row.kind)"
+            />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('system.client.scopes')" min-width="160" show-overflow-tooltip>
+          <template #default="{ row }">
+            <span class="saber-mono">{{ row.scopes?.join(' ') || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('system.client.state')" min-width="120">
+          <template #default="{ row }">
+            <status-tag :tone="stateTone(row.state)" :label="stateLabel(row.state)" />
+          </template>
+        </el-table-column>
+        <el-table-column :label="t('common.actions')" width="210" fixed="right" align="center">
+          <template #default="{ row }">
+            <row-actions
+              :show-view="true"
+              :show-edit="permission.edit.value && row.state === 'ready'"
+              :show-delete="permission.delete.value && row.state === 'ready'"
+              :actions="getRowCustomActions(row as ClientRecord)"
+              :disabled="busy"
+              @view="openDetail(row as ClientRecord)"
+              @edit="openDetail(row as ClientRecord, true)"
+              @delete="runAction(row as ClientRecord, 'delete')"
+              @action="key => handleRowAction(key, row as ClientRecord)"
+            />
+          </template>
+        </el-table-column>
+      </el-table>
+
+      <template #footer>
+        <list-pagination
+          v-model:current-page="page.currentPage"
+          v-model:page-size="page.pageSize"
+          :total="page.total"
+          :disabled="loading || busy"
+          @change="changePagination"
+        />
+      </template>
     </list-panel>
+
     <form-dialog
       v-model="visible"
       :mode="mode"
       :entity-name="t('system.client.entityName')"
+      :subtitle="
+        mode === 'view'
+          ? t('system.client.viewSubtitle')
+          : mode === 'edit'
+            ? t('system.client.editSubtitle')
+            : undefined
+      "
       :submitting="busy"
       :loading="detailLoading"
       :failed="detailFailed"
+      :dirty="isDirty"
+      :can-edit="permission.edit.value && !pending && viewedClientState === 'ready'"
+      size="md"
+      @edit="handleViewEdit"
       @confirm="save"
       @cancel="clearDialog"
+      @close="clearDialog"
+      @retry="retryDetail"
     >
-      <el-alert
-        v-if="pending"
-        :title="t('system.client.pendingAlert')"
-        type="warning"
-        :closable="false"
-      />
-      <el-form
-        ref="formRef"
-        :model="form"
-        :rules="formRules"
-        label-width="auto"
-        :disabled="mode === 'view' || busy || detailLoading || detailFailed || !!pending"
-        @submit.prevent
-      >
-        <el-form-item :label="t('system.client.name')" prop="name"
-          ><el-input v-model="form.name" maxlength="100"
-        /></el-form-item>
-        <el-form-item :label="t('system.client.kind')"
-          ><el-select v-model="form.kind" :disabled="mode !== 'add'"
-            ><el-option :label="t('system.client.kindMachine')" value="machine" /><el-option
-              :label="t('system.client.kindWeb')"
-              value="web" /></el-select
-        ></el-form-item>
-        <el-form-item :label="t('system.client.scopes')" prop="scopeText"
-          ><el-input
-            v-model="form.scopeText"
-            :placeholder="t('system.client.scopesPlaceholder')"
-        /></el-form-item>
-        <template v-if="form.kind === 'machine'">
-          <el-form-item :label="t('system.client.audiences')">
-            <el-input v-model="form.audienceText" :placeholder="t('system.client.spaceSeparated')" />
-          </el-form-item>
-          <el-form-item :label="t('system.client.allowedTenants')">
-            <el-input v-model="form.tenantText" :placeholder="t('system.client.spaceSeparated')" />
-          </el-form-item>
-        </template>
-        <el-form-item :label="t('system.client.accessTokenSeconds')">
-          <el-input-number v-model="form.accessTokenSeconds" :min="0" :max="86400" :precision="0" />
-        </el-form-item>
-        <template v-if="form.kind === 'web'">
-          <el-form-item :label="t('system.client.redirectUris')"
-            ><el-input
-              v-model="form.redirectText"
-              type="textarea"
-              :rows="3"
-              :placeholder="t('system.client.redirectPlaceholder')"
-          /></el-form-item>
-          <el-form-item :label="t('system.client.refreshEnabled')"
-            ><el-switch v-model="form.refreshEnabled"
-          /></el-form-item>
-          <el-form-item v-if="form.refreshEnabled" :label="t('system.client.refreshTokenSeconds')">
-            <el-input-number v-model="form.refreshTokenSeconds" :min="0" :max="31536000" :precision="0" />
-          </el-form-item>
-        </template>
-      </el-form>
+      <template #failed="{ retry }">
+        <el-result
+          status="error"
+          :title="t('system.client.loadFailed')"
+          :sub-title="t('system.common.loadFailedHint')"
+        >
+          <template #extra>
+            <el-button type="primary" :disabled="detailLoading" @click="retry">
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
+      </template>
+
+      <template v-if="mode === 'view'">
+        <detail-section :title="t('system.common.basicInfo')" :columns="2">
+          <field-value :label="t('system.client.name')" :value="form.name" />
+          <field-value :label="t('system.client.kind')" :value="form.kind">
+            <status-tag
+              :tone="form.kind === 'machine' ? 'info' : 'neutral'"
+              :label="kindLabel(form.kind)"
+            />
+          </field-value>
+          <field-value
+            :label="t('system.client.scopes')"
+            :value="form.scopeText"
+            mono
+            copyable
+            span="full"
+          />
+        </detail-section>
+
+        <detail-section :title="t('system.client.tokenPolicySection')" :columns="2">
+          <template v-if="form.kind === 'machine'">
+            <field-value
+              :label="t('system.client.audiences')"
+              :value="form.audienceText"
+              mono
+              copyable
+            />
+            <field-value
+              :label="t('system.client.allowedTenants')"
+              :value="form.tenantText"
+              mono
+              copyable
+            />
+          </template>
+          <template v-else>
+            <field-value
+              :label="t('system.client.redirectUris')"
+              :value="form.redirectText"
+              mono
+              multiline
+              copyable
+              span="full"
+            />
+            <field-value :label="t('system.client.refreshEnabled')" :value="form.refreshEnabled">
+              <status-tag
+                :tone="form.refreshEnabled ? 'success' : 'neutral'"
+                :label="form.refreshEnabled ? t('common.enabled') : t('common.disabled')"
+              />
+            </field-value>
+            <field-value
+              v-if="form.refreshEnabled"
+              :label="t('system.client.refreshTokenSeconds')"
+              :value="formatSecondsDisplay(form.refreshTokenSeconds)"
+              mono
+            />
+          </template>
+          <field-value
+            :label="t('system.client.accessTokenSeconds')"
+            :value="formatSecondsDisplay(form.accessTokenSeconds)"
+            mono
+          />
+        </detail-section>
+      </template>
+
+      <template v-else>
+        <el-alert
+          v-if="pending"
+          class="client-dialog-alert"
+          :title="t('system.client.pendingAlert')"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+        <el-form
+          ref="formRef"
+          :model="form"
+          :rules="formRules"
+          label-width="auto"
+          :disabled="busy || detailLoading || detailFailed || !!pending"
+          @submit.prevent
+        >
+          <form-section :title="t('system.common.basicInfo')" :columns="2">
+            <el-form-item :label="t('system.client.name')" prop="name">
+              <el-input v-model="form.name" maxlength="100" />
+            </el-form-item>
+            <el-form-item :label="t('system.client.kind')">
+              <el-select v-model="form.kind" :disabled="mode !== 'add'" class="client-form-control">
+                <el-option :label="t('system.client.kindMachine')" value="machine" />
+                <el-option :label="t('system.client.kindWeb')" value="web" />
+              </el-select>
+            </el-form-item>
+          </form-section>
+
+          <form-section :divided="false" :columns="1">
+            <el-form-item :label="t('system.client.scopes')" prop="scopeText">
+              <el-input
+                v-model="form.scopeText"
+                :placeholder="t('system.client.scopesPlaceholder')"
+              />
+            </el-form-item>
+          </form-section>
+
+          <form-section :title="t('system.client.tokenPolicySection')" :columns="2">
+            <template v-if="form.kind === 'machine'">
+              <el-form-item :label="t('system.client.audiences')">
+                <el-input
+                  v-model="form.audienceText"
+                  :placeholder="t('system.client.spaceSeparated')"
+                />
+              </el-form-item>
+              <el-form-item :label="t('system.client.allowedTenants')">
+                <el-input
+                  v-model="form.tenantText"
+                  :placeholder="t('system.client.spaceSeparated')"
+                />
+              </el-form-item>
+            </template>
+
+            <el-form-item :label="t('system.client.accessTokenSeconds')">
+              <div class="client-duration-field">
+                <el-input-number
+                  v-model="form.accessTokenSeconds"
+                  :min="0"
+                  :max="86400"
+                  :precision="0"
+                  controls-position="right"
+                />
+                <span class="client-duration-field__hint saber-mono">
+                  {{ formatSecondsHint(form.accessTokenSeconds) }}
+                </span>
+              </div>
+            </el-form-item>
+
+            <template v-if="form.kind === 'web'">
+              <el-form-item :label="t('system.client.refreshEnabled')">
+                <el-switch v-model="form.refreshEnabled" />
+              </el-form-item>
+              <el-form-item v-if="form.refreshEnabled" :label="t('system.client.refreshTokenSeconds')">
+                <div class="client-duration-field">
+                  <el-input-number
+                    v-model="form.refreshTokenSeconds"
+                    :min="0"
+                    :max="31536000"
+                    :precision="0"
+                    controls-position="right"
+                  />
+                  <span class="client-duration-field__hint saber-mono">
+                    {{ formatSecondsHint(form.refreshTokenSeconds) }}
+                  </span>
+                </div>
+              </el-form-item>
+            </template>
+          </form-section>
+
+          <form-section v-if="form.kind === 'web'" :divided="false" :columns="1">
+            <el-form-item :label="t('system.client.redirectUris')">
+              <el-input
+                v-model="form.redirectText"
+                type="textarea"
+                :rows="3"
+                :placeholder="t('system.client.redirectPlaceholder')"
+              />
+            </el-form-item>
+          </form-section>
+        </el-form>
+      </template>
     </form-dialog>
+
     <app-dialog
       v-model="secretVisible"
       :title="t('system.client.secretDialogTitle')"
       size="sm"
       :close-on-click-modal="false"
-      @close="secret = ''"
+      :close-on-press-escape="false"
+      :show-close="false"
+      @close="resetSecretDialog"
     >
-      <el-alert :title="t('system.client.secretAlert')" type="warning" :closable="false" />
-      <el-input
-        class="saber-mono"
-        :model-value="secret"
-        readonly
-        type="textarea"
-        :rows="3"
-        :aria-label="t('system.client.secretAriaLabel')"
-      />
-      <template #footer="{ cancel }">
+      <div class="client-secret-dialog">
+        <el-alert
+          :title="t('system.client.secretAlert')"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+        <el-input
+          class="saber-mono"
+          :model-value="secret"
+          readonly
+          type="textarea"
+          :rows="3"
+          :aria-label="t('system.client.secretAriaLabel')"
+        />
+        <el-checkbox v-model="secretAcknowledged">
+          {{ t('system.client.secretConfirmCheckbox') }}
+        </el-checkbox>
+      </div>
+      <template #footer>
         <el-button @click="copySecret">{{ t('system.client.copySecret') }}</el-button>
-        <el-button type="primary" @click="cancel">{{ t('system.client.secretSavedBtn') }}</el-button>
+        <el-tooltip
+          v-if="!secretAcknowledged"
+          :content="t('system.client.secretCloseBlockedHint')"
+          placement="top"
+        >
+          <span class="client-secret-dialog__tooltip-wrap">
+            <el-button type="primary" disabled>{{ t('system.client.secretSavedBtn') }}</el-button>
+          </span>
+        </el-tooltip>
+        <el-button v-else type="primary" @click="secretVisible = false">
+          {{ t('system.client.secretSavedBtn') }}
+        </el-button>
       </template>
     </app-dialog>
   </page-container>
 </template>
+
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { Key, Plus, Refresh, RefreshLeft, Warning } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, ElMessageBox, type FormRules } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import PageContainer from '@/components/page-container/main.vue';
@@ -181,9 +365,18 @@ import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import FormSection from '@/components/form-section/main.vue';
+import DetailSection from '@/components/detail-section/main.vue';
+import FieldValue from '@/components/field-value/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useFormDirty } from '@/composables/useFormDirty';
+import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { hasActionPermission } from '@/utils/permission';
+import { copyWithToast } from '@/utils/clipboard';
 import { useUserStore } from '@/store/user';
 import {
   getList,
@@ -194,6 +387,8 @@ import {
 } from '@/api/system/client';
 import type { CrudMode } from '@/types/crud';
 import type { PaginationChange } from '@/types/list';
+import type { StatusTone } from '@/types/primitives';
+
 const { t } = useI18n();
 const user = useUserStore();
 const permission = useCrudPermission('client', {
@@ -222,12 +417,14 @@ const resetQuery = () => {
 };
 const changePagination = (p: PaginationChange) =>
   p.pageSize !== page.value.pageSize ? changeSize(p.pageSize) : changePage(p.currentPage);
-const visible = ref(false),
-  mode = ref<CrudMode>('add'),
-  busy = ref(false),
-  detailLoading = ref(false),
-  detailFailed = ref(false);
+
+const visible = ref(false);
+const mode = ref<CrudMode>('add');
+const busy = ref(false);
+const activeClientId = ref('');
+const viewedClientState = ref('');
 const formRef = ref<InstanceType<typeof ElForm>>();
+
 const initialForm = () => ({
   id: '',
   revision: 0,
@@ -243,56 +440,136 @@ const initialForm = () => ({
   hadTokenPolicy: false,
 });
 const form = ref(initialForm());
-const secret = ref(''),
-  secretVisible = ref(false);
+const secret = ref('');
+const secretVisible = ref(false);
+const secretAcknowledged = ref(false);
 const pending = ref<ClientOperation>();
-let detailSequence = 0;
-const clearDialog = () => {
-  ++detailSequence;
-  detailLoading.value = false;
-  form.value = initialForm();
-  pending.value = undefined;
+
+const detail = useRemoteDetail<ClientRecord, string>(async id => {
+  const response = await getDetail(id);
+  return response.data.data;
+});
+const { loading: detailLoading, failed: detailFailed } = detail;
+
+const { dirty: isDirty, markClean } = useFormDirty(form, {
+  enabled: () => visible.value && mode.value !== 'view' && !detailLoading.value && !detailFailed.value,
+});
+
+const kindLabel = (kind?: string) =>
+  kind === 'machine' ? t('system.client.kindMachineShort') : t('system.client.kindWebShort');
+
+const stateTone = (state?: string): StatusTone => {
+  if (state === 'ready') return 'success';
+  if (state === 'pending') return 'warning';
+  if (state === 'failed') return 'danger';
+  return 'neutral';
 };
+
+const stateLabel = (state?: string) => {
+  if (state === 'ready') return t('system.client.stateReady');
+  if (state === 'pending') return t('system.client.statePending');
+  if (state === 'failed') return t('system.client.stateFailed');
+  return state || '—';
+};
+
+const formatDurationText = (seconds: number) => {
+  if (seconds >= 86400) {
+    const days = Number((seconds / 86400).toFixed(1));
+    return t('system.client.durationDaysUnit', { n: days });
+  }
+  if (seconds >= 3600) {
+    const hours = Number((seconds / 3600).toFixed(1));
+    return t('system.client.durationHoursUnit', { n: hours });
+  }
+  if (seconds >= 60) {
+    const minutes = Number((seconds / 60).toFixed(1));
+    return t('system.client.durationMinutesUnit', { n: minutes });
+  }
+  return t('system.client.durationSecondsUnit', { n: seconds });
+};
+
+const formatSecondsHint = (seconds?: number) => {
+  const value = Number(seconds ?? 0);
+  if (value <= 0) return t('system.client.durationUnlimited');
+  return t('system.client.durationHint', { text: formatDurationText(value) });
+};
+
+const formatSecondsDisplay = (seconds?: number) => {
+  const value = Number(seconds ?? 0);
+  if (value <= 0) return `0 (${t('system.client.durationUnlimited')})`;
+  return `${value}s (${formatDurationText(value)})`;
+};
+
+const clearDialog = () => {
+  detail.clear();
+  activeClientId.value = '';
+  viewedClientState.value = '';
+  const initial = initialForm();
+  form.value = initial;
+  markClean(initial);
+  pending.value = undefined;
+  formRef.value?.clearValidate();
+};
+
+const applyClientRecord = (c: ClientRecord) => {
+  viewedClientState.value = c.state;
+  const loaded = {
+    id: c.id,
+    revision: c.revision,
+    name: c.name,
+    kind: c.kind,
+    scopeText: c.scopes?.join(' ') || '',
+    redirectText: c.redirectUris?.join('\n') || '',
+    refreshEnabled: c.refreshEnabled,
+    audienceText: c.tokenPolicy?.audiences?.join(' ') || '',
+    tenantText: c.tokenPolicy?.tenantIds?.join(' ') || '',
+    accessTokenSeconds: c.tokenPolicy?.accessTokenSeconds ?? 0,
+    refreshTokenSeconds: c.tokenPolicy?.refreshTokenSeconds ?? 0,
+    hadTokenPolicy: !!c.tokenPolicy,
+  };
+  form.value = loaded;
+  markClean(loaded);
+};
+
+const loadClientDetail = async (id: string) => {
+  const tenant = user.tenantId;
+  const record = await detail.load(id);
+  if (!record || !visible.value || tenant !== user.tenantId) return;
+  applyClientRecord(record);
+  await nextTick();
+  formRef.value?.clearValidate();
+};
+
+const retryDetail = () => {
+  if (activeClientId.value) void loadClientDetail(activeClientId.value);
+};
+
 const openCreate = () => {
   if (busy.value || !permission.add.value) return;
   clearDialog();
   mode.value = 'add';
-  detailFailed.value = false;
   visible.value = true;
+  nextTick(() => formRef.value?.clearValidate());
 };
+
 const openDetail = async (row: ClientRecord, edit = false) => {
   if (busy.value || (edit && !permission.edit.value)) return;
   clearDialog();
-  const sequence = ++detailSequence;
-  const tenant = user.tenantId;
+  activeClientId.value = row.id;
   mode.value = edit ? 'edit' : 'view';
   visible.value = true;
-  detailLoading.value = true;
-  detailFailed.value = false;
-  try {
-    const r = await getDetail(row.id);
-    if (sequence !== detailSequence || tenant !== user.tenantId) return;
-    const c = r.data.data;
-    form.value = {
-      id: c.id,
-      revision: c.revision,
-      name: c.name,
-      kind: c.kind,
-      scopeText: c.scopes?.join(' ') || '',
-      redirectText: c.redirectUris?.join('\n') || '',
-      refreshEnabled: c.refreshEnabled,
-      audienceText: c.tokenPolicy?.audiences?.join(' ') || '',
-      tenantText: c.tokenPolicy?.tenantIds?.join(' ') || '',
-      accessTokenSeconds: c.tokenPolicy?.accessTokenSeconds ?? 0,
-      refreshTokenSeconds: c.tokenPolicy?.refreshTokenSeconds ?? 0,
-      hadTokenPolicy: !!c.tokenPolicy,
-    };
-  } catch {
-    if (sequence === detailSequence) detailFailed.value = true;
-  } finally {
-    if (sequence === detailSequence) detailLoading.value = false;
-  }
+  await loadClientDetail(row.id);
 };
+
+const handleViewEdit = async () => {
+  if (!permission.edit.value || !activeClientId.value || pending.value) return;
+  await loadClientDetail(activeClientId.value);
+  if (detailFailed.value || !visible.value) return;
+  mode.value = 'edit';
+  markClean(form.value);
+  nextTick(() => formRef.value?.clearValidate());
+};
+
 const execute = async (op: ClientOperation) => {
   if (busy.value) return;
   busy.value = true;
@@ -302,9 +579,11 @@ const execute = async (op: ClientOperation) => {
     if (tenant !== user.tenantId) return;
     if (r.data.data.secret) {
       secret.value = r.data.data.secret;
+      secretAcknowledged.value = false;
       secretVisible.value = true;
     }
     pending.value = undefined;
+    markClean(form.value);
     visible.value = false;
     ElMessage.success(
       r.data.data.replayed
@@ -313,7 +592,11 @@ const execute = async (op: ClientOperation) => {
     );
     await refresh();
   } catch (error) {
-    if (tenant === user.tenantId && error instanceof BladeBusinessError && [400, 403].includes(error.code)) {
+    if (
+      tenant === user.tenantId &&
+      error instanceof BladeBusinessError &&
+      [400, 403].includes(error.code)
+    ) {
       pending.value = undefined;
     }
     await refresh();
@@ -321,14 +604,17 @@ const execute = async (op: ClientOperation) => {
     busy.value = false;
   }
 };
+
 const splitValues = (value: string) => Array.from(new Set(value.trim().split(/\s+/).filter(Boolean)));
 const save = async () => {
   if (
     busy.value ||
+    detailLoading.value ||
     detailFailed.value ||
     !(mode.value === 'add' ? permission.add.value : permission.edit.value)
-  )
+  ) {
     return;
+  }
   if (!(await formRef.value?.validate().catch(() => false))) return;
   if (!pending.value) {
     const isMachine = form.value.kind === 'machine';
@@ -339,10 +625,12 @@ const save = async () => {
       return;
     }
     const accessTokenSeconds = form.value.accessTokenSeconds ?? 0;
-    const refreshTokenSeconds = !isMachine && form.value.refreshEnabled ? form.value.refreshTokenSeconds ?? 0 : 0;
-    const tokenPolicy = form.value.hadTokenPolicy || audiences.length || accessTokenSeconds || refreshTokenSeconds
-      ? { audiences, tenantIds, accessTokenSeconds, refreshTokenSeconds }
-      : undefined;
+    const refreshTokenSeconds =
+      !isMachine && form.value.refreshEnabled ? form.value.refreshTokenSeconds ?? 0 : 0;
+    const tokenPolicy =
+      form.value.hadTokenPolicy || audiences.length || accessTokenSeconds || refreshTokenSeconds
+        ? { audiences, tenantIds, accessTokenSeconds, refreshTokenSeconds }
+        : undefined;
     pending.value = {
       action: mode.value === 'add' ? 'create' : 'edit',
       operationKey: crypto.randomUUID(),
@@ -364,6 +652,7 @@ const save = async () => {
   }
   await execute(pending.value);
 };
+
 const runAction = async (row: ClientRecord, action: 'rotate' | 'revoke' | 'delete') => {
   if (busy.value || !(action === 'delete' ? permission.delete.value : canRotate.value)) return;
   try {
@@ -371,8 +660,8 @@ const runAction = async (row: ClientRecord, action: 'rotate' | 'revoke' | 'delet
       action === 'delete'
         ? t('system.client.confirmDeleteMsg')
         : action === 'rotate'
-        ? t('system.client.confirmRotateMsg')
-        : t('system.client.confirmRevokeMsg'),
+          ? t('system.client.confirmRotateMsg')
+          : t('system.client.confirmRevokeMsg'),
       t('system.client.confirmTitle'),
       { type: 'warning' }
     );
@@ -381,6 +670,7 @@ const runAction = async (row: ClientRecord, action: 'rotate' | 'revoke' | 'delet
   }
   await execute({ action, operationKey: crypto.randomUUID(), id: row.id, revision: row.revision });
 };
+
 const recover = async (row: ClientRecord) => {
   if (busy.value) return;
   try {
@@ -393,23 +683,52 @@ const recover = async (row: ClientRecord) => {
     await ElMessageBox.confirm(
       t('system.client.recoverMsg', { action: op.action }),
       t('system.client.recoverTitle'),
-      {
-        type: 'warning',
-      }
+      { type: 'warning' }
     );
     await execute(op);
   } catch {
     /* 统一错误和取消由各自入口处理 */
   }
 };
+
+const getRowCustomActions = (row: ClientRecord): RowActionItem[] => {
+  const actions: RowActionItem[] = [];
+  if (row.state === 'ready' && canRotate.value) {
+    actions.push({
+      key: 'rotate',
+      label: t('system.client.rotateSecret'),
+      icon: Key,
+    });
+    actions.push({
+      key: 'revoke',
+      label: t('system.client.revokeToken'),
+      icon: Warning,
+    });
+  }
+  if (row.state === 'pending' || row.state === 'failed') {
+    actions.push({
+      key: 'recover',
+      label: t('system.client.recoverRetry'),
+      icon: RefreshLeft,
+    });
+  }
+  return actions;
+};
+
+const handleRowAction = (key: string, row: ClientRecord) => {
+  if (key === 'rotate' || key === 'revoke') void runAction(row, key);
+  else if (key === 'recover') void recover(row);
+};
+
 const copySecret = async () => {
   if (!secret.value) return;
-  try {
-    await navigator.clipboard?.writeText(secret.value);
-    ElMessage.success(t('system.client.secretCopied'));
-  } catch {
-    ElMessage.warning(t('system.client.copySecretManual'));
-  }
+  const ok = await copyWithToast(secret.value, t('system.client.secretCopied'));
+  if (ok) secretAcknowledged.value = true;
+};
+
+const resetSecretDialog = () => {
+  secret.value = '';
+  secretAcknowledged.value = false;
 };
 
 watch(
@@ -417,15 +736,52 @@ watch(
   () => {
     visible.value = false;
     secretVisible.value = false;
-    secret.value = '';
+    resetSecretDialog();
     clearDialog();
     void reset();
   }
 );
 onMounted(() => void load());
 onBeforeUnmount(() => {
-  secret.value = '';
-  pending.value = undefined;
-  ++detailSequence;
+  resetSecretDialog();
+  clearDialog();
 });
 </script>
+
+<style scoped lang="scss">
+.client-scope-notice,
+.client-dialog-alert {
+  margin-bottom: var(--saber-space-4);
+}
+
+.client-form-control {
+  width: 100%;
+}
+
+.client-duration-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  width: 100%;
+
+  :deep(.el-input-number) {
+    width: 100%;
+  }
+}
+
+.client-duration-field__hint {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-tight);
+}
+
+.client-secret-dialog {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-4);
+}
+
+.client-secret-dialog__tooltip-wrap {
+  display: inline-flex;
+}
+</style>
