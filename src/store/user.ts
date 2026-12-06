@@ -77,6 +77,7 @@ let refreshTask: Promise<AuthSession> | null = null;
 let refreshGeneration = '';
 let menuTask: Promise<MenuItem[]> | null = null;
 let menuTaskGroupId = '';
+let menuRequestSeq = 0;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let sessionSubscribed = false;
 let loginAttempt = 0;
@@ -143,6 +144,7 @@ export const useUserStore = defineStore('user', {
             if (generation !== sessionGeneration() || logoutIntent()) throw new StaleSessionError();
             saveAuthSession(createBrowserSession(response.data.data, generation));
           } catch (error) {
+            if (error instanceof StaleSessionError) return;
             if (error instanceof BladeBusinessError && [401, 40001, 40002].includes(error.code)) {
               this.sessionNotice = error.code === 40001 ? 'expired' : '';
               this.clearSession(false);
@@ -160,6 +162,7 @@ export const useUserStore = defineStore('user', {
       try {
         await task;
       } catch (error) {
+        if (error instanceof StaleSessionError) return;
         this.sessionNotice = 'unavailable';
         throw error;
       } finally {
@@ -192,6 +195,7 @@ export const useUserStore = defineStore('user', {
       this.menusLoaded = false;
       menuTask = null;
       menuTaskGroupId = '';
+      ++menuRequestSeq;
       clearDynamicRoutes();
       ['userInfo', 'permission', 'menu', 'menuAll'].forEach(name => {
         removeStore({ name });
@@ -570,26 +574,31 @@ export const useUserStore = defineStore('user', {
       }
       return this.topMenuGroups;
     },
-    async GetMenu(topMenuId?: string | number) {
+    async GetMenu(topMenuId?: string | number, options?: { force?: boolean }) {
       this.ensureSessionHooks();
       const targetGroupId =
         topMenuId != null && String(topMenuId).trim() && String(topMenuId).trim() !== '0'
           ? String(topMenuId).trim()
           : '';
-      if (this.menusLoaded && targetGroupId === this.activeTopMenuId) return this.menu;
-      if (menuTask && menuTaskGroupId === targetGroupId) return menuTask;
+      if (!options?.force && this.menusLoaded && targetGroupId === this.activeTopMenuId) {
+        return this.menu;
+      }
+      if (!options?.force && menuTask && menuTaskGroupId === targetGroupId) return menuTask;
       const session = getAuthSession();
       if (!session) throw new StaleSessionError();
+      const seq = ++menuRequestSeq;
       const task = (async () => {
         const response = await getRoutes(targetGroupId || undefined);
         if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
         const data = response.data.data;
         const menu = normalizeBackendRoutes(data.routes || []);
-        this.activeTopMenuId = targetGroupId;
-        this.setMenu(menu);
-        this.setPermission(permissionMap(data.buttons));
-        this.menusLoaded = true;
-        return menu;
+        if (seq === menuRequestSeq && isSessionCurrent(session.generation)) {
+          this.activeTopMenuId = targetGroupId;
+          this.setMenu(menu);
+          this.setPermission(permissionMap(data.buttons));
+          this.menusLoaded = true;
+        }
+        return this.menu;
       })();
       menuTask = task;
       menuTaskGroupId = targetGroupId;

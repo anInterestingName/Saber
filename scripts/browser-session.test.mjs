@@ -5,6 +5,8 @@ import vm from 'node:vm';
 import { webcrypto } from 'node:crypto';
 import { test } from 'node:test';
 import ts from 'typescript';
+import * as vue from 'vue';
+import { parse } from '@vue/compiler-sfc';
 import { createPinia, defineStore } from 'pinia';
 
 const evaluate = (file, imports, globals = {}) => {
@@ -111,7 +113,7 @@ test('generation 变更后旧响应不能恢复账号，跨标签通知不传 To
 
 const makeStore = (overrides = {}, coordinated = true) => {
   const { session, local } = makeSession();
-  const calls = { refresh: 0, login: 0, logout: 0, user: 0 };
+  const calls = { refresh: 0, login: 0, logout: 0, user: 0, routes: 0 };
   const timers = [];
   let queue = Promise.resolve();
   const lock = operation => {
@@ -172,9 +174,18 @@ const makeStore = (overrides = {}, coordinated = true) => {
         },
       },
       '@/api/email': {},
-      '@/api/system/menu': {},
-      '@/api/resource/file': {},
-      '@/router/menu': {},
+      '@/api/system/menu': {
+        getRoutes: async groupId => {
+          calls.routes++;
+          if (overrides.getRoutes) return overrides.getRoutes(groupId);
+          return { data: { data: { routes: [], buttons: [] } } };
+        },
+        getTopMenu: async () => ({ data: { data: [] } }),
+      },
+      '@/api/resource/file': { resolveResourceLink: async value => value },
+      '@/router/menu': {
+        normalizeBackendRoutes: overrides.normalizeBackendRoutes || (routes => routes),
+      },
       '@/router/dynamic-router': { clearDynamicRoutes() {} },
       '@/config/website': { default: { key: 'test' } },
       '@/utils/store': { setStore() {}, removeStore() {} },
@@ -291,4 +302,278 @@ test('到期末秒不会连续提前刷新', () => {
   assert.equal(state.calls.refresh, 0);
   assert.ok(state.timers.at(-1) > 0 && state.timers.at(-1) <= 2000);
   state.user.$dispose();
+});
+
+test('H22: EnsureSession 捕获 StaleSessionError 早退，不破坏并发 CompleteOidcLogin 或跨标签登录', async () => {
+  let resolveRefresh;
+  const refreshInFlight = new Promise(resolve => {
+    resolveRefresh = resolve;
+  });
+  const state = makeStore({
+    refreshBrowserSession: async () => {
+      state.calls.refresh++;
+      await refreshInFlight;
+      return { data: { data: browserResult(2) } };
+    },
+  });
+  const ensurePromise = state.user.EnsureSession();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.calls.refresh, 1);
+
+  await state.user.CompleteOidcLogin(
+    { access_token: 'oidc-access', expires_in: 300, token_type: 'Bearer', refresh_token: '' },
+    '100001',
+    'oidc-id-token'
+  );
+  resolveRefresh();
+  await ensurePromise;
+
+  assert.equal(state.session.getAuthSession()?.authMethod, 'oidc');
+  assert.equal(state.session.getAuthSession()?.accessToken, 'oidc-access');
+  assert.equal(state.session.logoutIntent(), null);
+  assert.equal(state.user.sessionNotice, '');
+  state.user.$dispose();
+
+  let resolveCrossTab;
+  const crossTabInFlight = new Promise(resolve => {
+    resolveCrossTab = resolve;
+  });
+  const crossTab = makeStore({
+    refreshBrowserSession: async () => {
+      crossTab.calls.refresh++;
+      await crossTabInFlight;
+      return { data: { data: browserResult(3) } };
+    },
+  });
+  const crossEnsure = crossTab.user.EnsureSession();
+  await new Promise(resolve => setImmediate(resolve));
+  const newerGeneration = crossTab.session.beginSessionGeneration();
+  crossTab.session.saveAuthSession(crossTab.session.createBrowserSession(browserResult(9), newerGeneration));
+  resolveCrossTab();
+  await crossEnsure;
+
+  assert.equal(crossTab.session.getAuthSession()?.generation, newerGeneration);
+  assert.equal(crossTab.session.getAuthSession()?.sessionVersion, 9);
+  assert.equal(crossTab.session.logoutIntent(), null);
+  assert.equal(crossTab.user.sessionNotice, '');
+  crossTab.user.$dispose();
+});
+
+test('M24: GetMenu 并发序号守卫阻止慢响应覆盖，并支持 { force: true } 强制刷新', async () => {
+  const pending = new Map();
+  let version = 0;
+  const state = makeStore({
+    getRoutes: groupId => {
+      const key = `${groupId || 'all'}:${++version}`;
+      return new Promise(resolve => {
+        pending.set(key, resolve);
+      });
+    },
+  });
+  const generation = state.session.beginSessionGeneration();
+  state.session.saveAuthSession(state.session.createBrowserSession(browserResult(), generation));
+
+  const slowA = state.user.GetMenu('group-a');
+  const fastB = state.user.GetMenu('group-b');
+  await new Promise(resolve => setImmediate(resolve));
+
+  pending.get('group-b:2')({
+    data: { data: { routes: [{ path: '/b', name: 'B' }], buttons: ['btn_b'] } },
+  });
+  await fastB;
+  assert.equal(state.user.activeTopMenuId, 'group-b');
+  assert.deepEqual(JSON.parse(JSON.stringify(state.user.menu)), [{ path: '/b', name: 'B' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.user.permission)), { btn_b: true });
+  assert.equal(state.user.menusLoaded, true);
+
+  pending.get('group-a:1')({
+    data: { data: { routes: [{ path: '/a', name: 'A' }], buttons: ['btn_a'] } },
+  });
+  const lateResult = await slowA;
+  assert.equal(state.user.activeTopMenuId, 'group-b');
+  assert.deepEqual(JSON.parse(JSON.stringify(state.user.menu)), [{ path: '/b', name: 'B' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.user.permission)), { btn_b: true });
+  assert.deepEqual(JSON.parse(JSON.stringify(lateResult)), [{ path: '/b', name: 'B' }]);
+
+  const cachedCount = state.calls.routes;
+  await state.user.GetMenu('group-b');
+  assert.equal(state.calls.routes, cachedCount);
+
+  const forced = state.user.GetMenu('group-b', { force: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.calls.routes, cachedCount + 1);
+  pending.get('group-b:3')({
+    data: { data: { routes: [{ path: '/b-v2', name: 'B2' }], buttons: ['btn_b2'] } },
+  });
+  await forced;
+  assert.deepEqual(JSON.parse(JSON.stringify(state.user.menu)), [{ path: '/b-v2', name: 'B2' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.user.permission)), { btn_b2: true });
+
+  const staleForce = state.user.GetMenu('group-b', { force: true });
+  await new Promise(resolve => setImmediate(resolve));
+  state.session.beginSessionGeneration();
+  pending.get('group-b:4')({
+    data: { data: { routes: [{ path: '/b-stale', name: 'Stale' }], buttons: ['btn_stale'] } },
+  });
+  await assert.rejects(staleForce, /会话已变更/);
+  assert.deepEqual(JSON.parse(JSON.stringify(state.user.menu)), [{ path: '/b-v2', name: 'B2' }]);
+  state.user.$dispose();
+});
+
+const evaluateSfcScript = (file, imports, expression) => {
+  const source = parse(fs.readFileSync(file, 'utf8')).descriptor.scriptSetup.content.replaceAll(
+    'import.meta',
+    'importMeta'
+  );
+  const output = ts.transpileModule(source, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  return vm.runInNewContext(`${output}\n${expression}`, {
+    exports: {},
+    require: name => {
+      assert.ok(name in imports, `Unexpected dependency ${name}`);
+      return imports[name];
+    },
+    Error,
+    Date,
+    JSON,
+    Map,
+    Set,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    importMeta: { env: {} },
+  });
+};
+
+test('H24: lock 与 user/info 在远程 LogOut 异常且本地无会话时提示并兜底跳转 /login', async () => {
+  class MockStaleSessionError extends Error {}
+  const runLockScenario = async errorToThrow => {
+    let currentSession = { generation: 'g1' };
+    const warnings = [];
+    const replaces = [];
+    const scope = vue.effectScope();
+    const lockScript = scope.run(() =>
+      evaluateSfcScript(
+        'src/page/lock/index.vue',
+        {
+          vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
+          pinia: { storeToRefs: store => ({ userInfo: vue.ref(store.userInfo), currentTag: vue.ref(null), lockPassword: vue.ref('1234') }) },
+          'vue-i18n': { useI18n: () => ({ t: key => key }) },
+          'vue-router': { useRouter: () => ({ replace: async path => replaces.push(path), push: async path => replaces.push(path) }) },
+          'element-plus': {
+            ElMessage: { warning: msg => warnings.push(msg), error() {} },
+            ElMessageBox: { confirm: async () => true },
+          },
+          '@element-plus/icons-vue': { Lock: {}, SwitchButton: {}, Unlock: {}, UserFilled: {} },
+          '@/components/auth-layout/main.vue': { default: {} },
+          '@/store/common': { useCommonStore: () => ({ clearLock() {} }) },
+          '@/store/tags': { useTagsStore: () => ({}) },
+          '@/store/user': {
+            useUserStore: () => ({
+              userInfo: { userName: 'alice' },
+              LogOut: async () => {
+                currentSession = null;
+                throw errorToThrow;
+              },
+            }),
+          },
+          '@/utils/session': {
+            getAuthSession: () => currentSession,
+            StaleSessionError: MockStaleSessionError,
+          },
+        },
+        '({ passwd, unlocking, handleLogout })'
+      )
+    );
+    lockScript.passwd.value = 'secret';
+    await lockScript.handleLogout();
+    assert.equal(lockScript.passwd.value, '');
+    assert.equal(lockScript.unlocking.value, false);
+    assert.deepEqual(replaces, ['/login']);
+    scope.stop();
+    return warnings;
+  };
+
+  assert.deepEqual(await runLockScenario(new Error('network lost')), ['logoutUnconfirmed']);
+  assert.deepEqual(await runLockScenario(new MockStaleSessionError('stale')), []);
+
+  const runInfoScenario = async errorToThrow => {
+    let currentSession = { generation: 'g1' };
+    const warnings = [];
+    const replaces = [];
+    let leaveHook;
+    const scope = vue.effectScope();
+    const infoScript = scope.run(() =>
+      evaluateSfcScript(
+        'src/views/user/info.vue',
+        {
+          vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
+          dayjs: () => ({ format: () => '' }),
+          pinia: { storeToRefs: () => ({ language: vue.ref('zh-cn'), setting: vue.ref({ theme: 'light', colorPrimary: '#409eff' }) }) },
+          'vue-i18n': { useI18n: () => ({ t: key => key }) },
+          'vue-router': {
+            onBeforeRouteLeave: fn => {
+              leaveHook = fn;
+            },
+            useRouter: () => ({ replace: async path => replaces.push(path) }),
+          },
+          '@element-plus/icons-vue': {
+            Camera: {},
+            Check: {},
+            CircleCheck: {},
+            CopyDocument: {},
+            Lock: {},
+            Message: {},
+            Monitor: {},
+            Setting: {},
+            User: {},
+          },
+          'element-plus': {
+            ElForm: {},
+            ElMessage: { warning: msg => warnings.push(msg), error() {}, success() {} },
+            ElMessageBox: { confirm: async () => true },
+          },
+          '@/components/app-dialog/main.vue': { default: {} },
+          '@/components/brand-mark/main.vue': { default: {} },
+          '@/components/detail-section/main.vue': { default: {} },
+          '@/components/email-code-form/main.vue': { default: {} },
+          '@/components/field-value/main.vue': { default: {} },
+          '@/composables/useEmailLoginConfig': {
+            useEmailLoginConfig: () => ({ enabled: vue.ref(false), loading: vue.ref(false), failed: vue.ref(false), load: async () => {} }),
+          },
+          '@/api/email': { getEmailBinding: async () => ({ data: { data: {} } }) },
+          '@/api/resource/file': { resolveResourceLink: async v => v, uploadFile: async () => ({}) },
+          '@/api/system/user': { getUserInfo: async () => ({ data: { data: {} } }), updatePassword: async () => ({}), updateUserInfo: async () => ({}) },
+          '@/store/common': { useCommonStore: () => ({ setSetting() {}, setLanguage() {} }) },
+          '@/store/user': {
+            useUserStore: () => ({
+              roles: [],
+              LogOut: async () => {
+                currentSession = null;
+                throw errorToThrow;
+              },
+            }),
+          },
+          '@/utils/session': {
+            getAuthSession: () => currentSession,
+            StaleSessionError: MockStaleSessionError,
+            subscribeAuthSession: () => () => {},
+          },
+          '@/utils/clipboard': { copyWithToast: async () => {} },
+          '@/utils/theme': { applyTheme() {}, primaryColorOptions: [] },
+        },
+        '({ signingOut, handleSignOut })'
+      )
+    );
+    await infoScript.handleSignOut();
+    assert.equal(infoScript.signingOut.value, false);
+    assert.deepEqual(replaces, ['/login']);
+    assert.equal(await leaveHook(), true);
+    scope.stop();
+    return warnings;
+  };
+
+  assert.deepEqual(await runInfoScenario(new Error('network lost')), ['logoutUnconfirmed']);
+  assert.deepEqual(await runInfoScenario(new MockStaleSessionError('stale')), []);
 });

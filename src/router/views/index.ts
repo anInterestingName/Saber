@@ -20,7 +20,6 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/iframe',
     component: Layout,
-    redirect: '/iframe',
     children: [
       {
         path: '',

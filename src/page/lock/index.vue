@@ -58,6 +58,7 @@ import AuthLayout from '@/components/auth-layout/main.vue';
 import { useCommonStore } from '@/store/common';
 import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
+import { getAuthSession, StaleSessionError } from '@/utils/session';
 
 const { t } = useI18n();
 const router = useRouter();
@@ -89,10 +90,16 @@ const handleLogout = async () => {
   unlocking.value = true;
   try {
     await userStore.LogOut();
-    passwd.value = '';
-    await router.push({ path: '/login' });
+  } catch (error) {
+    if (!(error instanceof StaleSessionError) && !getAuthSession()) {
+      ElMessage.warning(t('logoutUnconfirmed'));
+    }
   } finally {
     unlocking.value = false;
+    if (!getAuthSession()) {
+      passwd.value = '';
+      await router.replace('/login');
+    }
   }
 };
 

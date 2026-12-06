@@ -641,6 +641,7 @@ import { useUserStore } from '@/store/user';
 import type { ThemeMode } from '@/types/setting';
 import {
   getAuthSession,
+  StaleSessionError,
   subscribeAuthSession,
   type AuthSession,
 } from '@/utils/session';
@@ -1127,10 +1128,16 @@ const handleSignOut = async () => {
   signingOut.value = true;
   try {
     await userStore.LogOut();
-    bypassLeaveGuard = true;
-    await router.replace('/login');
+  } catch (error) {
+    if (!(error instanceof StaleSessionError) && !getAuthSession()) {
+      ElMessage.warning(t('logoutUnconfirmed'));
+    }
   } finally {
     signingOut.value = false;
+    if (!getAuthSession()) {
+      bypassLeaveGuard = true;
+      await router.replace('/login');
+    }
   }
 };
 
