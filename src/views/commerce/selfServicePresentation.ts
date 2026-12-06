@@ -4,11 +4,17 @@ import type { StatusTabItem, StatusTone } from '@/types/primitives';
 import type { EntrySource } from '@/api/commerce/asset';
 import type { FulfillmentStatus } from '@/api/commerce/fulfillment';
 import type {
+  DirectPurchase,
+  DirectPurchaseState,
+  PaymentMethod,
+} from '@/api/commerce/payment';
+import type {
   Category,
   Order,
   OrderDetail,
   OrderStatusCounts,
   Product,
+  SettlementMethod,
   ShopSortOption,
   Sku,
   StockDisplayMode,
@@ -197,10 +203,16 @@ export interface StatusBadgeMeta {
   hint?: string;
 }
 
-export const ENTRY_SOURCE_META: Record<EntrySource, StatusBadgeMeta> = {
+export const ENTRY_SOURCE_META: Record<EntrySource | 'DIRECT_PAY', StatusBadgeMeta> = {
   RECHARGE: {
     get label() {
       return t('commerce.entrySource.recharge');
+    },
+    tagType: 'success',
+  },
+  DIRECT_PAY: {
+    get label() {
+      return t('commerce.entrySource.directPay');
     },
     tagType: 'success',
   },
@@ -237,7 +249,7 @@ export const ENTRY_SOURCE_META: Record<EntrySource, StatusBadgeMeta> = {
 };
 
 export const entrySourceMeta = (source?: string): StatusBadgeMeta => {
-  const entry = source ? ENTRY_SOURCE_META[source as EntrySource] : undefined;
+  const entry = source ? ENTRY_SOURCE_META[source as EntrySource | 'DIRECT_PAY'] : undefined;
   return entry
     ? { label: entry.label, tagType: entry.tagType }
     : { label: source || '—', tagType: 'info' };
@@ -566,9 +578,14 @@ export const deliveryTypeMeta = (type?: string): StatusBadgeMeta => {
 
 const INTEGER_PATTERN = /^-?\d+$/;
 
-const parseBigIntSafe = (raw?: string | number | null): bigint | null => {
+const parseBigIntSafe = (raw?: string | number | bigint | null): bigint | null => {
   if (raw === null || raw === undefined) return null;
-  const text = String(raw).trim();
+  if (typeof raw === 'bigint') return raw;
+  if (typeof raw === 'number') {
+    if (!Number.isSafeInteger(raw)) return null;
+    return BigInt(raw);
+  }
+  const text = raw.trim();
   if (!INTEGER_PATTERN.test(text)) return null;
   try {
     return BigInt(text);
@@ -576,6 +593,254 @@ const parseBigIntSafe = (raw?: string | number | null): bigint | null => {
     return null;
   }
 };
+
+/**
+ * 纯 BigInt 整数余额→人民币格式化（1 余额单位 = ¥0.01 = 1 分，严禁浮点运算）。
+ * 例：100 -> ¥1.00，1 -> ¥0.01，-5 -> -¥0.05。
+ */
+export const formatBalanceMoney = (raw?: string | number | bigint | null): string => {
+  const val = parseBigIntSafe(raw);
+  if (val === null) return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '—';
+  const negative = val < 0n;
+  const abs = negative ? -val : val;
+  const yuan = abs / 100n;
+  const fen = abs % 100n;
+  return `${negative ? '-' : ''}¥${yuan.toString()}.${fen.toString().padStart(2, '0')}`;
+};
+
+export const formatSignedBalanceMoney = (raw?: string | number | bigint | null): string => {
+  const val = parseBigIntSafe(raw);
+  if (val === null) return raw !== undefined && raw !== null && raw !== '' ? String(raw) : '—';
+  return val > 0n ? `+${formatBalanceMoney(val)}` : formatBalanceMoney(val);
+};
+
+export type MixedPayMode = 'BALANCE' | 'DIRECT_PAY' | 'MIXED';
+
+export interface MixedPayBreakdown {
+  balancePoints: string;
+  cashFen: string;
+  mode: MixedPayMode;
+}
+
+/**
+ * 计算余额、纯直付与「余额优先抵扣 + 现金补差」纯整数拆分结果。
+ */
+export const computeMixedPayBreakdown = (
+  totalPoints: string | number | bigint | null | undefined,
+  availablePoints: string | number | bigint | null | undefined,
+  useBalance = true
+): MixedPayBreakdown => {
+  const total = parseBigIntSafe(totalPoints);
+  if (total === null || total <= 0n) {
+    return { balancePoints: '0', cashFen: '0', mode: 'BALANCE' };
+  }
+  if (!useBalance) {
+    return { balancePoints: '0', cashFen: total.toString(), mode: 'DIRECT_PAY' };
+  }
+  const availableRaw = parseBigIntSafe(availablePoints);
+  const available = availableRaw !== null && availableRaw > 0n ? availableRaw : 0n;
+  if (available >= total) {
+    return { balancePoints: total.toString(), cashFen: '0', mode: 'BALANCE' };
+  }
+  if (available > 0n) {
+    return {
+      balancePoints: available.toString(),
+      cashFen: (total - available).toString(),
+      mode: 'MIXED',
+    };
+  }
+  return { balancePoints: '0', cashFen: total.toString(), mode: 'DIRECT_PAY' };
+};
+
+export type NormalizedSettlementMethod = 'BALANCE' | 'DIRECT_PAY' | 'MIXED';
+
+export interface OrderPaymentMethodMeta extends StatusBadgeMeta {
+  method: NormalizedSettlementMethod;
+  cashMethod: PaymentMethod | '';
+  cashMethodLabel: string;
+  balanceFen: string;
+  cashFen: string;
+  breakdownText: string;
+}
+
+const normalizeSettlementMethod = (
+  method?: SettlementMethod | string | null
+): NormalizedSettlementMethod => {
+  if (method === 'DIRECT_PAY') return 'DIRECT_PAY';
+  if (method === 'MIXED') return 'MIXED';
+  return 'BALANCE';
+};
+
+/**
+ * 解析商品订单真实付款方式标签与金额构成，向后兼容历史 POINTS 订单。
+ */
+export const orderPaymentMethodMeta = (
+  order?: Pick<
+    Order,
+    | 'settlement_method'
+    | 'total_points'
+    | 'balance_points'
+    | 'cash_points'
+    | 'cash_amount_fen'
+    | 'cash_method'
+  > | null
+): OrderPaymentMethodMeta => {
+  const method = normalizeSettlementMethod(order?.settlement_method);
+  const cashMethod: PaymentMethod | '' =
+    order?.cash_method === 'WECHAT' || order?.cash_method === 'ALIPAY' ? order.cash_method : '';
+  const cashMethodLabel = cashMethod ? t(`commerce.payment.channelName.${cashMethod}`) : '';
+  const totalVal = parseBigIntSafe(order?.total_points) ?? 0n;
+  const rawBalanceVal = parseBigIntSafe(order?.balance_points);
+  const rawCashVal = parseBigIntSafe(order?.cash_amount_fen) ?? parseBigIntSafe(order?.cash_points);
+
+  if (method === 'DIRECT_PAY') {
+    const cashVal = rawCashVal ?? totalVal;
+    const cashFen = (cashVal > 0n ? cashVal : 0n).toString();
+    const label =
+      cashMethod === 'WECHAT'
+        ? t('commerce.orders.paymentMethod.directWechat')
+        : cashMethod === 'ALIPAY'
+        ? t('commerce.orders.paymentMethod.directAlipay')
+        : t('commerce.orders.paymentMethod.directPay');
+    return {
+      method,
+      label,
+      tagType: 'success',
+      cashMethod,
+      cashMethodLabel,
+      balanceFen: '0',
+      cashFen,
+      breakdownText: t('commerce.orders.breakdown.directOnly', {
+        method: cashMethodLabel || t('commerce.orders.paymentMethod.directPay'),
+        cash: formatBalanceMoney(cashFen),
+      }),
+    };
+  }
+
+  if (method === 'MIXED') {
+    const balanceVal =
+      rawBalanceVal ?? (rawCashVal !== null && totalVal > rawCashVal ? totalVal - rawCashVal : 0n);
+    const cashVal =
+      rawCashVal ?? (totalVal > balanceVal ? totalVal - balanceVal : 0n);
+    const balanceFen = (balanceVal > 0n ? balanceVal : 0n).toString();
+    const cashFen = (cashVal > 0n ? cashVal : 0n).toString();
+    const label =
+      cashMethod === 'WECHAT'
+        ? t('commerce.orders.paymentMethod.mixedWechat')
+        : cashMethod === 'ALIPAY'
+        ? t('commerce.orders.paymentMethod.mixedAlipay')
+        : t('commerce.orders.paymentMethod.mixed');
+    return {
+      method,
+      label,
+      tagType: 'primary',
+      cashMethod,
+      cashMethodLabel,
+      balanceFen,
+      cashFen,
+      breakdownText: t('commerce.orders.breakdown.mixed', {
+        balance: formatBalanceMoney(balanceFen),
+        method: cashMethodLabel || t('commerce.orders.paymentMethod.directPay'),
+        cash: formatBalanceMoney(cashFen),
+      }),
+    };
+  }
+
+  const balanceVal = rawBalanceVal ?? totalVal;
+  const balanceFen = (balanceVal > 0n ? balanceVal : 0n).toString();
+  return {
+    method: 'BALANCE',
+    label: t('commerce.orders.paymentMethod.balance'),
+    tagType: 'info',
+    cashMethod: '',
+    cashMethodLabel: '',
+    balanceFen,
+    cashFen: '0',
+    breakdownText: t('commerce.orders.breakdown.balanceOnly', {
+      balance: formatBalanceMoney(balanceFen),
+    }),
+  };
+};
+
+export interface DirectPurchaseStateMeta extends StatusBadgeMeta {
+  tone: StatusTone;
+}
+
+const DIRECT_PURCHASE_STATE_CONFIG: Record<
+  DirectPurchaseState,
+  { labelKey: string; tagType: TagProps['type']; tone: StatusTone }
+> = {
+  UNPAID: {
+    labelKey: 'commerce.directPay.state.UNPAID',
+    tagType: 'warning',
+    tone: 'warning',
+  },
+  CLOSED: {
+    labelKey: 'commerce.directPay.state.CLOSED',
+    tagType: 'info',
+    tone: 'info',
+  },
+  PAID_PENDING_FULFILL: {
+    labelKey: 'commerce.directPay.state.PAID_PENDING_FULFILL',
+    tagType: 'primary',
+    tone: 'primary',
+  },
+  COMPLETED: {
+    labelKey: 'commerce.directPay.state.COMPLETED',
+    tagType: 'success',
+    tone: 'success',
+  },
+  FALLBACK_CREDITED: {
+    labelKey: 'commerce.directPay.state.FALLBACK_CREDITED',
+    tagType: 'warning',
+    tone: 'warning',
+  },
+};
+
+export const directPurchaseStateMeta = (
+  state?: DirectPurchaseState | string | null
+): DirectPurchaseStateMeta => {
+  if (state && Object.prototype.hasOwnProperty.call(DIRECT_PURCHASE_STATE_CONFIG, state)) {
+    const cfg = DIRECT_PURCHASE_STATE_CONFIG[state as DirectPurchaseState];
+    return {
+      label: t(cfg.labelKey),
+      tagType: cfg.tagType,
+      tone: cfg.tone,
+    };
+  }
+  return {
+    label: state || '—',
+    tagType: 'info',
+    tone: 'info',
+  };
+};
+
+const KNOWN_FALLBACK_REASONS = new Set([
+  'OUT_OF_STOCK',
+  'SALE_CHANGED',
+  'NOT_SALEABLE',
+  'INSUFFICIENT_BALANCE',
+  'VPN_CONFLICT',
+  'FILE_UNAVAILABLE',
+  'ACCOUNT_FROZEN',
+]);
+
+export const directPurchaseFallbackReasonText = (reason?: string | null): string => {
+  const code = (reason ?? '').trim();
+  if (!code) return '';
+  if (KNOWN_FALLBACK_REASONS.has(code)) {
+    return t(`commerce.directPay.fallbackReason.${code}`);
+  }
+  return t('commerce.directPay.fallbackReason.UNKNOWN');
+};
+
+export const canCancelDirectPurchase = (
+  intent?: Pick<DirectPurchase, 'intent_state'> | null
+): boolean => intent?.intent_state === 'UNPAID';
+
+export const canRequestDirectPurchaseRefund = (
+  intent?: Pick<DirectPurchase, 'intent_state' | 'user_refundable'> | null
+): boolean => Boolean(intent && intent.intent_state === 'FALLBACK_CREDITED' && intent.user_refundable);
 
 export const pointsSign = (raw?: string | number | null): -1 | 0 | 1 => {
   const val = parseBigIntSafe(raw);

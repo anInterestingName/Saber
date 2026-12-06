@@ -1,5 +1,7 @@
 import type {
   CustomRechargePolicy,
+  DirectPurchaseCheckout,
+  OrderScene,
   PaymentChannel,
   PaymentCredentialField,
   PaymentMerchant,
@@ -568,7 +570,13 @@ export const formatRechargeMoney = (fen: string) => {
 // eslint-disable-next-line no-control-regex
 const UNSAFE_REDIRECT_CHARS = /[\u0000-\u001f\u007f\\]/;
 
-export const rechargeRedirect = (checkout?: RechargeCheckout) => {
+export const rechargeRedirect = (
+  checkout?:
+    | RechargeCheckout
+    | DirectPurchaseCheckout
+    | { instruction?: { kind?: string; value?: string } }
+    | null
+) => {
   const instruction = checkout?.instruction;
   if (instruction?.kind !== 'REDIRECT') return '';
   const raw = instruction.value;
@@ -816,3 +824,28 @@ export const canCancelUserRefundTicket = (
 export const isUserRechargeCreditedView = (
   order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
 ): boolean => Boolean(order && order.credit_state === 'CREDITED' && !buildUserRefundProgress(order));
+
+export interface RechargeOrderSceneMeta {
+  scene: OrderScene;
+  labelKey: string;
+  tagType: 'success' | 'primary';
+}
+
+export const isDirectPurchaseScene = (
+  order?: Pick<RechargeOrder, 'order_scene'> | null
+): boolean => order?.order_scene === 'DIRECT_PURCHASE';
+
+export const rechargeOrderSceneMeta = (
+  scene?: OrderScene | string | null
+): RechargeOrderSceneMeta =>
+  scene === 'DIRECT_PURCHASE'
+    ? {
+        scene: 'DIRECT_PURCHASE',
+        labelKey: 'commerce.recharge.scene.DIRECT_PURCHASE',
+        tagType: 'primary',
+      }
+    : {
+        scene: 'RECHARGE',
+        labelKey: 'commerce.recharge.scene.RECHARGE',
+        tagType: 'success',
+      };

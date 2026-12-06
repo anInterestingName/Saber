@@ -1,8 +1,17 @@
 import request from '@/axios';
+import type { OrderDetail } from './selfService';
 
 export type PaymentMethod = 'ALIPAY' | 'WECHAT';
 export type PaymentChannel = PaymentMethod | 'ALLINPAY' | 'EPAY' | 'EPAY_V2';
-export type PaymentPricingMode = 'PACKAGE' | 'CUSTOM';
+export type PaymentPricingMode = 'PACKAGE' | 'CUSTOM' | 'DIRECT';
+export type OrderScene = 'RECHARGE' | 'DIRECT_PURCHASE';
+export type PaymentSettingsScope = 'RECHARGE' | 'DIRECT_PAY' | 'ADDRESSES';
+export type DirectPurchaseState =
+  | 'UNPAID'
+  | 'CLOSED'
+  | 'PAID_PENDING_FULFILL'
+  | 'COMPLETED'
+  | 'FALLBACK_CREDITED';
 export type DiagnosticCheckCode = 'CREDENTIAL' | 'GATEWAY' | 'WEBHOOK' | 'PROTOCOL';
 
 export interface DiagnosticCheck {
@@ -93,6 +102,18 @@ export interface PaymentSettings {
   encryption_ready: boolean;
   readiness_issues: string[];
   custom_policy: CustomRechargePolicy;
+  direct_pay_enabled: boolean;
+  direct_pay_revision: string;
+  direct_pay_readiness_issues: string[];
+}
+
+export interface SavePaymentSettingsInput {
+  enabled?: boolean;
+  revision?: string;
+  addresses?: PaymentAddresses;
+  scope?: PaymentSettingsScope;
+  direct_pay_enabled?: boolean;
+  direct_pay_revision?: string;
 }
 
 export type RechargeTerminal = 'DESKTOP' | 'MOBILE';
@@ -171,6 +192,66 @@ export interface RechargeOrder {
   user_refundable: boolean;
   user_refund_disabled_reason?: string;
   user_refund_ticket?: UserRefundTicket;
+  order_scene?: OrderScene;
+  direct_order_id?: string;
+  direct_purchase_id?: string;
+}
+
+export interface DirectPayOptions {
+  enabled: boolean;
+  methods: PaymentMethod[];
+  min_amount_fen: string;
+  max_amount_fen: string;
+  points_per_yuan: string;
+}
+
+export interface CheckoutDirectPurchaseInput {
+  sku_id: string;
+  quantity: number;
+  sale_revision: string;
+  use_balance: boolean;
+  expected_balance_points: string;
+  expected_cash_amount_fen: string;
+  method: PaymentMethod;
+  terminal: RechargeTerminal;
+  request_id: string;
+  confirmation?: string;
+}
+
+export interface DirectPurchase {
+  id: string;
+  recharge_id: string;
+  product_id: string;
+  sku_id: string;
+  product_name: string;
+  sku_name: string;
+  delivery_type: string;
+  quantity: number;
+  total_points: string;
+  use_balance: boolean;
+  expected_balance_points: string;
+  cash_points: string;
+  cash_amount_fen: string;
+  cash_method: PaymentMethod;
+  intent_state: DirectPurchaseState;
+  order_id?: string;
+  fallback_reason?: string;
+  user_refundable: boolean;
+  user_refund_disabled_reason?: string;
+  refund_ticket?: UserRefundTicket;
+  expires_at: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DirectPurchaseCheckout {
+  intent: DirectPurchase;
+  instruction?: { kind: 'QR' | 'REDIRECT'; value: string };
+  order?: OrderDetail;
+}
+
+export interface DirectPurchaseListQuery {
+  intent_state?: DirectPurchaseState | '';
 }
 
 export interface RechargeCheckout {
@@ -223,6 +304,7 @@ export interface AdminRechargeQuery {
   buyer_id: string;
   payment_state: RechargePaymentState | '';
   merchant_order_no: string;
+  order_scene?: OrderScene | '';
 }
 
 export interface RefundRechargeInput {
@@ -377,12 +459,14 @@ export type PaymentCredentialFields = Partial<Record<PaymentCredentialField, str
 
 const base = '/blade-commerce/payment';
 const buyer = '/blade-commerce/me/recharge';
+const shopDirectPay = '/blade-commerce/shop/direct-pay';
+const myDirectPurchases = '/blade-commerce/me/direct-purchases';
 const quiet = { meta: { silentError: true } };
 
 export const getPaymentSettings = async () =>
   (await request.get<{ data: PaymentSettings }>(`${base}/settings`, quiet)).data.data;
 
-export const savePaymentSettings = async (data: Pick<PaymentSettings, 'enabled' | 'revision'>) =>
+export const savePaymentSettings = async (data: SavePaymentSettingsInput) =>
   (await request.post<{ data: PaymentSettings }>(`${base}/settings`, data, quiet)).data.data;
 
 export const savePaymentAddresses = async (addresses: PaymentAddresses) =>
@@ -526,4 +610,44 @@ export const getPaymentDiscrepancies = async (
 
 export const resolvePaymentDiscrepancy = async (data: { id: string; resolution: string }) =>
   (await request.post<{ data: PaymentDiscrepancy }>(`${base}/reconciliation/resolve`, data)).data
+    .data;
+
+export const getDirectPayOptions = async (terminal: RechargeTerminal = 'DESKTOP') =>
+  (
+    await request.get<{ data: DirectPayOptions }>(`${shopDirectPay}/options`, {
+      ...quiet,
+      params: { terminal },
+    })
+  ).data.data;
+
+export const checkoutDirectPurchase = async (data: CheckoutDirectPurchaseInput) =>
+  (await request.post<{ data: DirectPurchaseCheckout }>(`${shopDirectPay}/checkout`, data, quiet))
+    .data.data;
+
+export const listMyDirectPurchases = async (
+  current: number,
+  size: number,
+  query: DirectPurchaseListQuery = {}
+) =>
+  (
+    await request.get<{ data: RechargePage<DirectPurchase> }>(myDirectPurchases, {
+      ...quiet,
+      params: {
+        current,
+        size,
+        ...(query.intent_state ? { intent_state: query.intent_state } : {}),
+      },
+    })
+  ).data.data;
+
+export const getMyDirectPurchase = async (id: string) =>
+  (
+    await request.get<{ data: DirectPurchaseCheckout }>(`${myDirectPurchases}/detail`, {
+      ...quiet,
+      params: { id },
+    })
+  ).data.data;
+
+export const cancelMyDirectPurchase = async (id: string) =>
+  (await request.post<{ data: DirectPurchase }>(`${myDirectPurchases}/cancel`, { id }, quiet)).data
     .data;

@@ -22,6 +22,22 @@
         </el-select>
       </el-form-item>
     </el-col>
+    <el-col :xs="24" :md="6">
+      <el-form-item :label="t('commerce.recharge.orderSceneLabel')">
+        <el-select
+          v-model="filters.order_scene"
+          clearable
+          :placeholder="t('commerce.recharge.allScenes')"
+        >
+          <el-option
+            v-for="scene in orderScenes"
+            :key="scene"
+            :value="scene"
+            :label="t(`commerce.recharge.scene.${scene}`)"
+          />
+        </el-select>
+      </el-form-item>
+    </el-col>
   </search-panel>
 
   <list-panel :title="t('commerce.recharge.adminTitle')">
@@ -33,15 +49,51 @@
           }}</el-button>
         </template>
       </el-table-column>
+      <el-table-column :label="t('commerce.recharge.orderSceneLabel')" min-width="125">
+        <template #default="{ row }">
+          <status-tag
+            :type="isDirectPurchaseOrder(row.order) ? 'primary' : 'info'"
+            :label="t(`commerce.recharge.scene.${resolveOrderScene(row.order)}`)"
+            :dot="false"
+          />
+        </template>
+      </el-table-column>
       <el-table-column :label="t('commerce.recharge.buyerId')" min-width="175">
         <template #default="{ row }">
           <copy-chip :value="row.buyer_id" size="small" plain />
         </template>
       </el-table-column>
-      <el-table-column :label="t('commerce.payment.name')" min-width="160">
+      <el-table-column :label="t('commerce.payment.name')" min-width="195">
         <template #default="{ row }">
           <div class="recharge-orders__cell">
-            <span>{{ row.order.package_name || t('commerce.recharge.customOrderLabel') }}</span>
+            <span>{{ orderTitleLabel(row.order) }}</span>
+            <div v-if="isDirectPurchaseOrder(row.order)" class="recharge-orders__direct-meta">
+              <el-button
+                v-if="row.order.direct_order_id && canViewRedemption"
+                type="primary"
+                link
+                size="small"
+                class="recharge-orders__direct-link saber-mono"
+                @click="jumpToDirectOrder(row.order.direct_order_id)"
+              >
+                {{ t('commerce.recharge.viewDirectOrder') }} #{{ row.order.direct_order_id }}
+              </el-button>
+              <span
+                v-else-if="row.order.direct_order_id"
+                class="recharge-orders__sub saber-mono"
+              >
+                {{ t('commerce.recharge.directOrderIdLabel') }}: {{ row.order.direct_order_id }}
+              </span>
+              <el-tag
+                v-else-if="row.order.payment_state === 'PAID'"
+                size="small"
+                type="warning"
+                effect="plain"
+                class="recharge-orders__promo-tag"
+              >
+                {{ t('commerce.recharge.directFallbackPendingBadge') }}
+              </el-tag>
+            </div>
             <el-tag
               v-if="row.order.promo_code"
               size="small"
@@ -76,14 +128,14 @@
       <el-table-column :label="t('commerce.payment.points')" min-width="140">
         <template #default="{ row }">
           <div class="recharge-orders__cell">
-            <span class="saber-mono">{{ formatPoints(row.order.points) }}</span>
+            <span class="saber-mono">{{ formatBalanceMoney(row.order.points) }}</span>
             <span
               v-if="hasPromoBonusPoints(row.order)"
               class="recharge-orders__promo-delta saber-mono"
             >
               {{
                 t('commerce.promo.checkout.promoBonusBadge', {
-                  points: formatPoints(row.order.promo_bonus_points),
+                  points: formatBalanceMoney(row.order.promo_bonus_points),
                 })
               }}
             </span>
@@ -100,11 +152,12 @@
           <span class="saber-mono">{{ formatDateTime(row.order.created_at) }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="130" fixed="right" align="center">
+      <el-table-column :label="t('common.actions')" width="180" fixed="right" align="center">
         <template #default="{ row }">
           <row-actions
-            :actions="getOrderActions()"
-            @action="() => openOrder(row.order.id)"
+            :actions="getOrderActions(row as AdminRechargeOrder)"
+            :max-inline="2"
+            @action="key => handleOrderAction(key, row as AdminRechargeOrder)"
           />
         </template>
       </el-table-column>
@@ -142,6 +195,44 @@
           mono
           copyable
         />
+        <field-value :label="t('commerce.recharge.orderSceneLabel')">
+          <status-tag
+            :type="isDirectPurchaseOrder(order.order) ? 'primary' : 'info'"
+            :label="t(`commerce.recharge.scene.${resolveOrderScene(order.order)}`)"
+            :dot="false"
+          />
+        </field-value>
+        <field-value
+          v-if="isDirectPurchaseOrder(order.order)"
+          :label="t('commerce.recharge.directPurchaseIdLabel')"
+          :value="order.order.direct_purchase_id"
+          empty-text="—"
+          mono
+          :copyable="Boolean(order.order.direct_purchase_id)"
+        />
+        <field-value
+          v-if="isDirectPurchaseOrder(order.order)"
+          :label="t('commerce.recharge.directOrderIdLabel')"
+        >
+          <div v-if="order.order.direct_order_id" class="recharge-orders__direct-detail">
+            <copy-chip :value="order.order.direct_order_id" size="small" plain />
+            <el-button
+              v-if="canViewRedemption"
+              type="primary"
+              link
+              size="small"
+              @click="jumpToDirectOrder(order.order.direct_order_id)"
+            >
+              {{ t('commerce.recharge.viewDirectOrder') }}
+            </el-button>
+          </div>
+          <status-tag
+            v-else-if="order.order.payment_state === 'PAID'"
+            type="warning"
+            :label="t('commerce.recharge.directFallbackPendingBadge')"
+          />
+          <span v-else>—</span>
+        </field-value>
         <field-value :label="t('commerce.recharge.buyerId')" :value="order.buyer_id" mono copyable />
         <field-value :label="t('commerce.payment.merchant')" :value="order.merchant_id" mono copyable />
         <field-value
@@ -167,7 +258,7 @@
         />
         <field-value
           :label="t('commerce.payment.points')"
-          :value="formatPoints(order.order.points)"
+          :value="formatBalanceMoney(order.order.points)"
           mono
         />
         <field-value :label="t('common.status')" :value="status(order.order)" />
@@ -213,8 +304,8 @@
           :label="t('commerce.promo.checkout.promoBonusLabel')"
           :value="
             hasPromoBonusPoints(order.order)
-              ? `+${formatPoints(order.order.promo_bonus_points)} ${t('commerce.common.pointsUnit')}`
-              : '0'
+              ? `+${formatBalanceMoney(order.order.promo_bonus_points)}`
+              : formatBalanceMoney('0')
           "
           mono
         />
@@ -243,7 +334,7 @@
         />
         <field-value
           :label="t('commerce.recharge.heldPoints')"
-          :value="formatPoints(refund.held_points)"
+          :value="formatBalanceMoney(refund.held_points)"
           mono
         />
         <field-value
@@ -287,6 +378,14 @@
       </detail-section>
     </template>
     <template v-if="order" #footer>
+      <el-button
+        v-if="isDirectPurchaseOrder(order.order) && order.order.direct_order_id && canViewRedemption"
+        type="primary"
+        plain
+        @click="jumpToDirectOrder(order.order.direct_order_id)"
+      >
+        {{ t('commerce.recharge.viewDirectOrder') }}
+      </el-button>
       <el-button :loading="detailLoading" @click="loadOrder(orderId)">{{
         t('common.refresh')
       }}</el-button>
@@ -320,7 +419,7 @@
       :title="
         t('commerce.recharge.refundHint', {
           amount: formatRechargeMoney(order.order.amount_fen),
-          points: formatPoints(order.order.points),
+          points: formatBalanceMoney(order.order.points),
         })
       "
       type="warning"
@@ -358,6 +457,7 @@ import {
   refundRecharge,
   type AdminRechargeOrder,
   type AdminRechargeQuery,
+  type OrderScene,
   type RechargeOrder,
   type RechargePaymentState,
   type RefundRechargeInput,
@@ -385,20 +485,37 @@ import {
   rechargeStatus,
   refundStateLabelKey,
 } from '../rechargePresentation';
-import { formatDateTime, formatPoints } from '../selfServicePresentation';
+import { formatBalanceMoney, formatDateTime } from '../selfServicePresentation';
+
+const props = withDefaults(
+  defineProps<{
+    canViewDirectOrder?: boolean;
+  }>(),
+  {
+    canViewDirectOrder: undefined,
+  }
+);
 
 const emit = defineEmits<{
   'update:loading': [loading: boolean];
+  'view-direct-order': [orderId: string];
 }>();
 
 const { t, te } = useI18n();
 const user = useUserStore();
 const canRefund = computed(() => user.permission['commerce:payment:refund'] === true);
+const canViewRedemption = computed(
+  () =>
+    props.canViewDirectOrder ??
+    (user.permission['commerce:order:view'] === true || user.isAdmin === true)
+);
 const paymentStates: RechargePaymentState[] = ['CREATED', 'UNKNOWN', 'PENDING', 'PAID', 'CLOSED'];
+const orderScenes: OrderScene[] = ['RECHARGE', 'DIRECT_PURCHASE'];
 const emptyFilters = (): AdminRechargeQuery => ({
   buyer_id: '',
   merchant_order_no: '',
   payment_state: '',
+  order_scene: '',
 });
 const filters = ref(emptyFilters());
 const { data, page, loading, load, search, changePage, changeSize } = usePagedList({
@@ -412,6 +529,16 @@ const resetSearch = () => {
 };
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
+const resolveOrderScene = (row: Pick<RechargeOrder, 'order_scene'>): OrderScene =>
+  row.order_scene === 'DIRECT_PURCHASE' ? 'DIRECT_PURCHASE' : 'RECHARGE';
+const isDirectPurchaseOrder = (row: Pick<RechargeOrder, 'order_scene'>) =>
+  resolveOrderScene(row) === 'DIRECT_PURCHASE';
+const orderTitleLabel = (row: Pick<RechargeOrder, 'order_scene' | 'package_name'>) => {
+  if (isDirectPurchaseOrder(row)) {
+    return row.package_name || t('commerce.recharge.scene.DIRECT_PURCHASE');
+  }
+  return row.package_name || t('commerce.recharge.customOrderLabel');
+};
 const status = (row: RechargeOrder) => t(`commerce.recharge.status.${rechargeStatus(row)}`);
 const statusTagType = (row: RechargeOrder): StatusTone => {
   const key = rechargeStatus(row);
@@ -429,7 +556,27 @@ const statusTagType = (row: RechargeOrder): StatusTone => {
   }
   return 'warning';
 };
-const getOrderActions = () => [{ key: 'view', label: t('commerce.orders.viewDetails') }];
+const getOrderActions = (row: AdminRechargeOrder) => {
+  const actions: Array<{ key: string; label: string }> = [
+    { key: 'view', label: t('commerce.orders.viewDetails') },
+  ];
+  if (isDirectPurchaseOrder(row.order) && row.order.direct_order_id && canViewRedemption.value) {
+    actions.push({ key: 'view-direct-order', label: t('commerce.recharge.viewDirectOrder') });
+  }
+  return actions;
+};
+const jumpToDirectOrder = (directOrderId: string) => {
+  if (!directOrderId || !canViewRedemption.value) return;
+  drawer.value = false;
+  emit('view-direct-order', directOrderId);
+};
+const handleOrderAction = (key: string, row: AdminRechargeOrder) => {
+  if (key === 'view-direct-order' && row.order.direct_order_id) {
+    jumpToDirectOrder(row.order.direct_order_id);
+    return;
+  }
+  openOrder(row.order.id);
+};
 const failure = (code: string) =>
   te(`commerce.recharge.failureName.${code}`) ? t(`commerce.recharge.failureName.${code}`) : code;
 
@@ -572,7 +719,7 @@ const submitRefund = async () => {
 };
 
 watch(loading, value => emit('update:loading', value), { immediate: true });
-defineExpose({ refresh: load, loading });
+defineExpose({ refresh: load, loading, openOrder });
 onMounted(load);
 </script>
 
@@ -588,6 +735,20 @@ onMounted(load);
 
 .recharge-orders__promo-tag {
   width: fit-content;
+}
+
+.recharge-orders__direct-meta,
+.recharge-orders__direct-detail {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.recharge-orders__direct-link {
+  padding: 0;
+  height: auto;
+  justify-content: flex-start;
 }
 
 .recharge-orders__sub {

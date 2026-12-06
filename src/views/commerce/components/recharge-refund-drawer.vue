@@ -21,6 +21,20 @@
       :closable="false"
     />
 
+    <el-alert
+      v-if="directPurchase?.fallback_reason"
+      :title="
+        t('commerce.directPay.list.fallbackAlert', {
+          reason: directPurchaseFallbackReasonText(directPurchase.fallback_reason),
+          amount: formatRechargeMoney(directPurchase.cash_amount_fen),
+        })
+      "
+      type="warning"
+      show-icon
+      :closable="false"
+      class="refund-fallback-alert"
+    />
+
     <detail-section
       v-if="order"
       :title="t('commerce.recharge.receipt')"
@@ -35,8 +49,39 @@
       />
       <field-value
         :label="t('commerce.payment.points')"
-        :value="`${formatPoints(order.points)} ${t('commerce.common.pointsUnit')}`"
+        :value="formatBalanceMoney(order.points)"
         mono
+      />
+    </detail-section>
+
+    <detail-section
+      v-else-if="directPurchase"
+      :title="t('commerce.recharge.receipt')"
+      variant="plain"
+      :divided="false"
+    >
+      <field-value
+        :label="t('commerce.orders.directPurchaseIdLabel')"
+        :value="directPurchase.id"
+        mono
+      />
+      <field-value
+        :label="t('commerce.recharge.orderId')"
+        :value="directPurchase.recharge_id"
+        mono
+      />
+      <field-value
+        :label="t('commerce.directPay.list.colProduct')"
+        :value="`${directPurchase.product_name} · ${directPurchase.sku_name}`"
+      />
+      <field-value
+        :label="t('commerce.orders.cashPaidLabel')"
+        :value="formatRechargeMoney(directPurchase.cash_amount_fen)"
+        mono
+      />
+      <field-value
+        :label="t('commerce.orders.cashMethodLabel')"
+        :value="t(`commerce.payment.channelName.${directPurchase.cash_method}`)"
       />
     </detail-section>
 
@@ -92,22 +137,24 @@
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { FormInstance } from 'element-plus';
-import type { ApplyMyRefundInput, RechargeOrder } from '@/api/commerce/payment';
+import type { ApplyMyRefundInput, DirectPurchase, RechargeOrder } from '@/api/commerce/payment';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import { formatRechargeMoney } from '../rechargePresentation';
-import { formatPoints } from '../selfServicePresentation';
+import { directPurchaseFallbackReasonText, formatBalanceMoney } from '../selfServicePresentation';
 
 withDefaults(
   defineProps<{
     order?: RechargeOrder;
+    directPurchase?: DirectPurchase;
     draft: ApplyMyRefundInput;
     submitting: boolean;
     error?: string;
   }>(),
   {
     order: undefined,
+    directPurchase: undefined,
     error: '',
   }
 );
@@ -156,6 +203,10 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
+.refund-fallback-alert {
+  margin-top: var(--saber-space-3);
+}
+
 .refund-apply-form {
   margin-top: var(--saber-space-3);
 }

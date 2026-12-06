@@ -83,7 +83,7 @@
               {{ t('commerce.promo.checkout.promoBonusLabel') }}
             </span>
             <span class="promo-summary__discount saber-mono">
-              +{{ formatPoints(preview.promo_bonus_points) }} {{ t('commerce.common.pointsUnit') }}
+              +{{ formatBalanceMoney(preview.promo_bonus_points) }}
             </span>
           </div>
 
@@ -111,7 +111,7 @@
                 {{ formatRechargeMoney(preview.payable_amount_fen) }}
               </strong>
               <span class="promo-summary__payable-points saber-mono">
-                +{{ formatPoints(preview.final_points) }} {{ t('commerce.common.pointsUnit') }}
+                +{{ formatBalanceMoney(preview.final_points) }}
               </span>
             </div>
           </div>
@@ -169,7 +169,7 @@ import {
   hasPromoDiscount,
 } from '../promoPresentation';
 import { formatRechargeMoney } from '../rechargePresentation';
-import { formatPoints } from '../selfServicePresentation';
+import { formatBalanceMoney } from '../selfServicePresentation';
 
 withDefaults(
   defineProps<{

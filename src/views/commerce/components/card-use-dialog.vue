@@ -36,7 +36,7 @@
             <div class="success-banner__meta">
               <span>{{ activeOrder.item.product_name }} · {{ activeOrder.item.sku_name }}</span>
               <span class="saber-mono">x{{ activeOrder.item.quantity }}</span>
-              <span class="saber-mono">{{ activeOrder.order.total_points }} {{ t('commerce.common.pointsUnit') }}</span>
+              <span class="saber-mono">{{ formatBalanceMoney(activeOrder.order.total_points) }}</span>
             </div>
             <div class="success-banner__order">
               {{ t('commerce.cardUsage.orderNoLabel') }}:
@@ -77,6 +77,7 @@ import { Check } from '@element-plus/icons-vue';
 import AppDialog from '@/components/app-dialog/main.vue';
 import { getOrder, type OrderDetail } from '@/api/commerce/selfService';
 import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/session';
+import { formatBalanceMoney } from '../selfServicePresentation';
 import CardUseWorkspace from './card-use-workspace.vue';
 
 const props = withDefaults(

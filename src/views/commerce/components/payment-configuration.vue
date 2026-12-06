@@ -185,6 +185,105 @@
         </template>
       </section>
 
+      <!-- 独立「允许商品在线直付」总开关与就绪检查卡片（与余额充值及档位完全正交） -->
+      <section
+        v-if="currentTab === 'providers'"
+        class="direct-pay-card"
+        :class="{ 'direct-pay-card--open': settings.direct_pay_enabled }"
+        :aria-label="t('commerce.payment.directPay.title')"
+      >
+        <div class="direct-pay-card__header">
+          <div class="direct-pay-card__heading">
+            <span
+              class="launch-wizard__status-badge"
+              :class="
+                settings.direct_pay_enabled
+                  ? 'launch-wizard__status-badge--ok'
+                  : directPayReadinessIssues.length === 0
+                    ? 'launch-wizard__status-badge--ready'
+                    : 'launch-wizard__status-badge--warn'
+              "
+            >
+              <el-icon>
+                <CircleCheckFilled v-if="settings.direct_pay_enabled || directPayReadinessIssues.length === 0" />
+                <WarningFilled v-else />
+              </el-icon>
+            </span>
+            <div class="direct-pay-card__titles">
+              <div class="direct-pay-card__title-row">
+                <h2 class="direct-pay-card__title">{{ t('commerce.payment.directPay.title') }}</h2>
+                <el-tag
+                  size="small"
+                  :type="settings.direct_pay_enabled ? 'success' : 'info'"
+                  effect="light"
+                  round
+                >
+                  {{
+                    t(
+                      settings.direct_pay_enabled
+                        ? 'commerce.payment.directPay.statusOpen'
+                        : 'commerce.payment.directPay.statusClosed'
+                    )
+                  }}
+                </el-tag>
+                <el-tag size="small" type="info" effect="plain" class="saber-mono">
+                  {{
+                    t('commerce.payment.revisionBadge', {
+                      revision: settings.direct_pay_revision || '0',
+                    })
+                  }}
+                </el-tag>
+              </div>
+              <p class="direct-pay-card__desc">{{ t('commerce.payment.directPay.desc') }}</p>
+            </div>
+          </div>
+
+          <div class="direct-pay-card__control">
+            <span class="direct-pay-card__switch-label">
+              {{ t('commerce.payment.directPay.switchLabel') }}
+            </span>
+            <el-switch
+              :model-value="Boolean(settings.direct_pay_enabled)"
+              :loading="directPayToggling"
+              :disabled="directPayToggleDisabled"
+              :aria-label="t('commerce.payment.directPay.switchLabel')"
+              @change="val => changeDirectPayAvailability(Boolean(val))"
+            />
+          </div>
+        </div>
+
+        <div
+          v-if="directPayReadinessIssues.length > 0"
+          class="direct-pay-card__readiness direct-pay-card__readiness--pending"
+        >
+          <div class="direct-pay-card__readiness-title">
+            {{ t('commerce.payment.directPay.readinessTitle') }}
+          </div>
+          <ul class="direct-pay-card__issues">
+            <li
+              v-for="issueCode in directPayReadinessIssues"
+              :key="issueCode"
+              class="direct-pay-card__issue"
+            >
+              <span class="direct-pay-card__issue-text">{{ directPayIssueText(issueCode) }}</span>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="handleDirectPayIssueClick(issueCode)"
+              >
+                {{ t('commerce.payment.wizard.goConfigure') }}
+              </el-button>
+            </li>
+          </ul>
+        </div>
+
+        <div v-else class="direct-pay-card__readiness direct-pay-card__readiness--ready">
+          <el-icon class="direct-pay-card__ready-icon"><CircleCheckFilled /></el-icon>
+          <span>{{ t('commerce.payment.directPay.readyHint') }}</span>
+        </div>
+      </section>
+
       <!-- 四域工作区内容（使用 v-show 保活子面板草稿并汇总脏状态） -->
       <div class="payment-configuration__workspace" role="tabpanel">
         <payment-provider-hub
@@ -424,6 +523,10 @@ export interface PaymentHeaderState {
   hasSettings: boolean;
   enabled: boolean;
   revision: string;
+  directPayEnabled?: boolean;
+  directPayRevision?: string;
+  directPayToggling?: boolean;
+  directPayReadinessCount?: number;
   canEdit: boolean;
   loading: boolean;
   toggling: boolean;
@@ -444,6 +547,7 @@ export interface PaymentHeaderState {
 }
 
 type WizardStepId = 'ENCRYPTION' | 'NOTIFY_ORIGIN' | 'PAYMENT_METHOD' | 'RECHARGE_PACKAGE';
+type DirectPayIssueId = 'ENCRYPTION' | 'NOTIFY_ORIGIN' | 'PAYMENT_METHOD';
 
 interface WizardStepItem {
   id: WizardStepId;
@@ -470,7 +574,7 @@ const emit = defineEmits<{
   'update:activeTab': [tab: PaymentTabKey];
 }>();
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 const user = useUserStore();
 const canEdit = computed(() => user.permission['commerce:payment:settings:edit'] === true);
 
@@ -498,6 +602,7 @@ const loading = ref(false);
 const loadError = ref(false);
 const reloadRequired = ref(false);
 const toggling = ref(false);
+const directPayToggling = ref(false);
 const togglingMerchantId = ref('');
 const deletingMerchantId = ref('');
 const wizardCollapsed = ref(false);
@@ -524,7 +629,11 @@ const diagnosticError = ref('');
 let diagnosticSeq = 0;
 
 const busy = computed(
-  () => toggling.value || Boolean(togglingMerchantId.value) || Boolean(deletingMerchantId.value)
+  () =>
+    toggling.value ||
+    directPayToggling.value ||
+    Boolean(togglingMerchantId.value) ||
+    Boolean(deletingMerchantId.value)
 );
 const canChange = computed(
   () =>
@@ -538,9 +647,9 @@ const canChange = computed(
 const isMerchantActivatable = (merchant?: PaymentMerchant) =>
   Boolean(merchant && merchant.enabled && merchant.credential_configured);
 
-const computeReadinessIssues = (current?: PaymentSettings): WizardStepId[] => {
+const computeDirectPayReadinessIssues = (current?: PaymentSettings): DirectPayIssueId[] => {
   if (!current) return [];
-  const issues: WizardStepId[] = [];
+  const issues: DirectPayIssueId[] = [];
   if (!current.encryption_ready) issues.push('ENCRYPTION');
   const activeMerchantMap = new Map<string, PaymentMerchant>();
   for (const merchant of current.merchants) {
@@ -561,6 +670,12 @@ const computeReadinessIssues = (current?: PaymentSettings): WizardStepId[] => {
   if (activeBindings.length === 0) {
     issues.push('PAYMENT_METHOD');
   }
+  return issues;
+};
+
+const computeReadinessIssues = (current?: PaymentSettings): WizardStepId[] => {
+  if (!current) return [];
+  const issues: WizardStepId[] = [...computeDirectPayReadinessIssues(current)];
   const hasPricing =
     current.packages.some(item => item.enabled) || current.custom_policy?.enabled === true;
   if (!hasPricing) issues.push('RECHARGE_PACKAGE');
@@ -568,6 +683,14 @@ const computeReadinessIssues = (current?: PaymentSettings): WizardStepId[] => {
 };
 
 const readinessIssues = computed<WizardStepId[]>(() => computeReadinessIssues(settings.value));
+const directPayReadinessIssues = computed<string[]>(() => {
+  const current = settings.value;
+  if (!current) return [];
+  const raw = Array.isArray(current.direct_pay_readiness_issues)
+    ? current.direct_pay_readiness_issues
+    : computeDirectPayReadinessIssues(current);
+  return raw.filter(issue => issue !== 'RECHARGE_PACKAGE');
+});
 const allReady = computed(() => Boolean(settings.value) && readinessIssues.value.length === 0);
 
 const wizardSteps = computed<WizardStepItem[]>(() => {
@@ -638,6 +761,10 @@ const headerState = computed<PaymentHeaderState>(() => ({
   hasSettings: Boolean(settings.value),
   enabled: settings.value?.enabled === true,
   revision: settings.value?.revision ?? '0',
+  directPayEnabled: settings.value?.direct_pay_enabled === true,
+  directPayRevision: settings.value?.direct_pay_revision ?? '0',
+  directPayToggling: directPayToggling.value,
+  directPayReadinessCount: directPayReadinessIssues.value.length,
   canEdit: canEdit.value,
   loading: loading.value,
   toggling: toggling.value,
@@ -660,6 +787,16 @@ const headerState = computed<PaymentHeaderState>(() => ({
   pricingDirty: pricingDirty.value,
   webhooksDirty: webhooksDirty.value,
 }));
+
+const directPayToggleDisabled = computed(
+  () =>
+    !canEdit.value ||
+    busy.value ||
+    loading.value ||
+    loadError.value ||
+    reloadRequired.value ||
+    (!settings.value?.direct_pay_enabled && directPayReadinessIssues.value.length > 0)
+);
 
 const updateRow = <T, K extends keyof T>(rows: T[], field: K, value: T) => {
   const index = rows.findIndex(row => row[field] === value[field]);
@@ -734,6 +871,27 @@ const openEditMerchant = (merchant: PaymentMerchant) => {
   merchantDrawerOpen.value = true;
 };
 
+const handleDirectPayIssueClick = (issueCode: string) => {
+  if (issueCode === 'ENCRYPTION' || issueCode === 'NOTIFY_ORIGIN') {
+    selectTab('webhooks');
+    return;
+  }
+  const current = settings.value;
+  if (!current) return;
+  const hasReadyMerchant = current.merchants.some(isMerchantActivatable);
+  selectTab(hasReadyMerchant ? 'routing' : 'providers');
+};
+
+const directPayIssueText = (issueCode: string) => {
+  const key = `commerce.payment.issue.${issueCode}`;
+  return te(key) ? t(key) : issueCode;
+};
+
+const syncLocalReadiness = (current: PaymentSettings) => {
+  current.readiness_issues = computeReadinessIssues(current);
+  current.direct_pay_readiness_issues = computeDirectPayReadinessIssues(current);
+};
+
 const handleMerchantSaved = (merchant: PaymentMerchant) => {
   const current = settings.value;
   if (!current) {
@@ -741,6 +899,7 @@ const handleMerchantSaved = (merchant: PaymentMerchant) => {
     return;
   }
   updateRow(current.merchants, 'id', merchant);
+  syncLocalReadiness(current);
 };
 
 const handleDeleteMerchant = async (merchant: PaymentMerchant) => {
@@ -767,6 +926,7 @@ const handleDeleteMerchant = async (merchant: PaymentMerchant) => {
     current.bindings = current.bindings.filter(
       binding => !(binding.merchant_id === merchant.id && !binding.enabled)
     );
+    syncLocalReadiness(current);
     if (editingMerchant.value?.id === merchant.id) {
       merchantDrawerOpen.value = false;
       editingMerchant.value = null;
@@ -804,6 +964,7 @@ const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnable
     });
     if (!isSessionCurrent(generation)) return;
     updateRow(current.merchants, 'id', saved);
+    syncLocalReadiness(current);
     ElMessage.success(t('common.operationSuccess'));
   } catch (error) {
     if (isSessionCurrent(generation)) writeError(error as object);
@@ -856,6 +1017,7 @@ const handleBindingSaved = (binding?: PaymentBinding) => {
   current.bindings.sort(
     (left, right) => left.sort - right.sort || left.method.localeCompare(right.method)
   );
+  syncLocalReadiness(current);
 };
 
 const handlePolicySaved = (policy?: CustomRechargePolicy) => {
@@ -923,7 +1085,11 @@ const changeCheckoutAvailability = async () => {
       () => false
     );
     if (!accepted || !isSessionCurrent(generation)) return;
-    const next = await savePaymentSettings({ enabled, revision: current.revision });
+    const next = await savePaymentSettings({
+      scope: 'RECHARGE',
+      enabled,
+      revision: current.revision,
+    });
     if (isSessionCurrent(generation)) {
       settings.value = next;
       ElMessage.success(t('common.operationSuccess'));
@@ -935,12 +1101,63 @@ const changeCheckoutAvailability = async () => {
   }
 };
 
+const changeDirectPayAvailability = async (requestedEnabled?: boolean) => {
+  const current = settings.value;
+  const generation = getAuthSession()?.generation;
+  if (!canEdit.value || !canChange.value || !current || !generation) return;
+  const nextEnabled =
+    typeof requestedEnabled === 'boolean' ? requestedEnabled : !current.direct_pay_enabled;
+  if (nextEnabled === Boolean(current.direct_pay_enabled)) return;
+  if (nextEnabled && directPayReadinessIssues.value.length > 0) return;
+
+  directPayToggling.value = true;
+  try {
+    const accepted = await ElMessageBox.confirm(
+      t(
+        nextEnabled
+          ? 'commerce.payment.directPay.confirmEnable'
+          : 'commerce.payment.directPay.confirmDisable'
+      ),
+      t('commerce.common.confirmAction'),
+      { type: 'warning' }
+    ).then(
+      () => true,
+      () => false
+    );
+    if (!accepted || !isSessionCurrent(generation)) return;
+    const next = await savePaymentSettings({
+      scope: 'DIRECT_PAY',
+      direct_pay_enabled: nextEnabled,
+      direct_pay_revision: current.direct_pay_revision ?? '0',
+    });
+    if (isSessionCurrent(generation)) {
+      settings.value = next;
+      ElMessage.success(
+        t(
+          next.direct_pay_enabled
+            ? 'commerce.payment.directPay.savedEnabled'
+            : 'commerce.payment.directPay.savedDisabled'
+        )
+      );
+    }
+  } catch (error) {
+    if (isSessionCurrent(generation)) writeError(error as object);
+  } finally {
+    directPayToggling.value = false;
+  }
+};
+
 watch(allReady, ready => {
   if (!ready) wizardCollapsed.value = false;
 });
 watch(headerState, value => emit('update:headerState', value), { immediate: true });
 
-defineExpose({ load, changeCheckoutAvailability, openPreview });
+defineExpose({
+  load,
+  changeCheckoutAvailability,
+  changeDirectPayAvailability,
+  openPreview,
+});
 onMounted(load);
 </script>
 
@@ -1144,6 +1361,133 @@ onMounted(load);
 
 .wizard-step--done .wizard-step__action {
   color: var(--saber-text-secondary);
+}
+
+.direct-pay-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+}
+
+.direct-pay-card--open {
+  border-color: var(--el-color-success-light-5);
+}
+
+.direct-pay-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+}
+
+.direct-pay-card__heading {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--saber-space-3);
+  min-width: 0;
+  flex: 1 1 280px;
+}
+
+.direct-pay-card__titles {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.direct-pay-card__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.direct-pay-card__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.direct-pay-card__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.direct-pay-card__control {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+  flex-shrink: 0;
+}
+
+.direct-pay-card__switch-label {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 500;
+}
+
+.launch-wizard__status-badge--ready {
+  background: var(--saber-pay-success-soft);
+  color: var(--el-color-success);
+}
+
+.direct-pay-card__readiness {
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.direct-pay-card__readiness--pending {
+  border-color: var(--el-color-warning-light-5);
+  background: var(--saber-pay-warning-soft);
+}
+
+.direct-pay-card__readiness--ready {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  border-color: var(--el-color-success-light-5);
+  background: var(--saber-pay-success-soft);
+  color: var(--saber-text-primary);
+}
+
+.direct-pay-card__ready-icon {
+  color: var(--el-color-success);
+  font-size: var(--saber-font-size-md);
+  flex-shrink: 0;
+}
+
+.direct-pay-card__readiness-title {
+  margin-bottom: var(--saber-space-2);
+  color: var(--saber-text-primary);
+  font-weight: 600;
+}
+
+.direct-pay-card__issues {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  margin: 0;
+  padding-left: var(--saber-space-4);
+}
+
+.direct-pay-card__issue {
+  color: var(--saber-text-secondary);
+}
+
+.direct-pay-card__issue-text {
+  margin-right: var(--saber-space-2);
 }
 
 .launch-wizard__enc-dot {

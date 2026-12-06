@@ -106,7 +106,7 @@
           <div class="refund-review-cell">
             <span class="saber-mono">{{ formatRechargeMoney(row.refund.amount_fen) }}</span>
             <span class="refund-review-cell__sub saber-mono">
-              {{ formatPoints(row.recharge.order.points) }} {{ t('commerce.common.pointsUnit') }}
+              {{ formatBalanceMoney(row.recharge.order.points) }}
             </span>
           </div>
         </template>
@@ -203,7 +203,7 @@ import {
   refundStateLabelKey,
   refundStateTagType,
 } from '../rechargePresentation';
-import { formatDateTime, formatPoints } from '../selfServicePresentation';
+import { formatBalanceMoney, formatDateTime } from '../selfServicePresentation';
 import RefundReviewDrawer from './refund-review-drawer.vue';
 
 const props = withDefaults(

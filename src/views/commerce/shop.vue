@@ -9,7 +9,7 @@
       <div class="balance-pill">
         <span class="balance-pill__label">{{ t('commerce.shop.availablePoints') }}</span>
         <strong class="balance-pill__value saber-mono">
-          {{ balanceLoading ? '…' : formatPoints(balance?.available) }}
+          {{ balanceLoading ? '…' : formatBalanceMoney(balance?.available) }}
         </strong>
         <span class="balance-pill__divider" aria-hidden="true" />
         <div class="balance-pill__actions">
@@ -211,18 +211,25 @@
         </el-button>
       </div>
 
-      <div v-if="!visible && (redeemError || needsRecovery)" class="shop-recovery-bar" role="status">
+      <div v-if="!visible && (redeemError || needsRecovery || directNeedsRecovery)" class="shop-recovery-bar" role="status">
         <span v-if="redeemError" class="redemption-error">{{ redeemError }}</span>
+        <span v-else-if="directNeedsRecovery" class="redemption-feedback">
+          {{ t('commerce.directPay.checkout.pendingRecoveryPrompt') }}
+        </span>
         <span v-else class="redemption-feedback">{{ t('commerce.shop.recoveryPrompt') }}</span>
         <el-button
-          v-if="needsRecovery && canRedeem"
+          v-if="(needsRecovery || directNeedsRecovery) && canRedeem"
           type="primary"
           plain
           size="small"
           :loading="submitting"
           @click="retryPending"
         >
-          {{ t('commerce.shop.confirmPendingResult') }}
+          {{
+            directNeedsRecovery
+              ? t('commerce.directPay.checkout.resumePayment')
+              : t('commerce.shop.confirmPendingResult')
+          }}
         </el-button>
       </div>
 
@@ -243,7 +250,8 @@
           :quote="item.sku ? cardQuotes[item.sku.id] : null"
           :balance="balance"
           :can-redeem="canRedeem"
-          :action-disabled="Boolean(pending) || submitting"
+          :action-disabled="Boolean(pending) || Boolean(directPending) || submitting"
+          :direct-pay-enabled="directPayAvailable"
           @open="payload => openFromCard(payload.productId, payload.skuId)"
         />
       </div>
@@ -300,12 +308,31 @@
       :points-feedback="pointsFeedback"
       :redeem-error="redeemError"
       :changed-quote="changedQuote"
-      :pending="Boolean(pending)"
-      :needs-recovery="needsRecovery"
+      :pending="Boolean(pending) || Boolean(directPending)"
+      :needs-recovery="needsRecovery || directNeedsRecovery"
       :submitting="submitting"
       :can-confirm="canConfirm"
       :completed-order="inModalCompletedOrder"
+      :direct-pay-options="directPayOptions"
+      :settlement-choice="settlementChoice"
+      :use-balance="useBalance"
+      :mixed-breakdown="mixedBreakdown"
+      :cash-out-of-range="cashOutOfRange"
+      :direct-checkout="directCheckout"
+      :direct-has-qr="Boolean(directQrValue)"
+      :direct-qr-value="directQrValue"
+      :direct-redirect-url="directRedirectUrl"
+      :direct-qr-unavailable="directQrUnavailable"
+      :direct-is-expired="directIsExpired"
+      :direct-poll-failed="directPollFailed"
+      :direct-poll-paused="directPollPaused"
+      :direct-auto-polling="directAutoPolling"
+      :direct-formatted-countdown="directFormattedCountdown"
+      :direct-cancelling="directCancelling"
+      :direct-pending-recovery="directNeedsRecovery"
       @update:quantity="val => (quantity = val)"
+      @update:settlement-choice="val => (settlementChoice = val)"
+      @update:use-balance="val => (useBalance = val)"
       @retry="loadDetail(productId)"
       @close="closeQuote"
       @confirm="confirm"
@@ -316,6 +343,11 @@
       @view-assets="goTo('/commerce/my-assets')"
       @view-orders="goTo('/commerce/my-orders')"
       @view-subscriptions="goTo('/vpn/my-subscriptions')"
+      @open-direct-cashier="openDirectCashier"
+      @cancel-direct-purchase="cancelDirectPurchaseIntent"
+      @refresh-direct-status="refreshDirectStatus(false)"
+      @reset-direct-checkout="resetDirectCheckout"
+      @view-direct-records="viewDirectRecords"
     />
 
     <card-use-dialog
@@ -341,9 +373,21 @@
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage } from 'element-plus';
+import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
+import {
+  cancelMyDirectPurchase,
+  checkoutDirectPurchase,
+  getDirectPayOptions,
+  getMyDirectPurchase,
+  type CheckoutDirectPurchaseInput,
+  type DirectPayOptions,
+  type DirectPurchase,
+  type DirectPurchaseCheckout,
+  type PaymentMethod,
+  type RechargeTerminal,
+} from '@/api/commerce/payment';
 import {
   getBuyerShopPolicy,
   getMyAsset,
@@ -367,15 +411,16 @@ import RechargeDialog from './components/recharge-dialog.vue';
 import ShopProductCard from './components/shop-product-card.vue';
 import ShopRedemptionModal from './components/shop-redemption-modal.vue';
 import { formatVpnAllowance } from './entitlementPresentation';
+import { rechargeRedirect } from './rechargePresentation';
 import {
   buildShopActiveFilterChips,
+  computeMixedPayBreakdown,
   deliveryTypeMeta,
   flattenShopShelfItems,
+  formatBalanceMoney,
   formatEpoch,
-  formatPoints,
   isCardSkuInStock,
   orderFulfillmentMeta,
-  pointsShortfall,
   purchaseActionText,
   purchaseReasonText,
   remainingPoints,
@@ -397,6 +442,45 @@ interface PendingRedemption {
   unitPrice: string;
   request: Redemption;
 }
+
+interface PendingDirectPurchase {
+  productId: string;
+  request: CheckoutDirectPurchaseInput;
+  intentId?: string;
+}
+
+const DIRECT_POLL_INTERVAL_MS = 3000;
+const DIRECT_MAX_AUTO_POLLS = 120;
+const DIRECT_POLL_FAILURE_THRESHOLD = 3;
+const DIRECT_REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+
+const detectTerminal = (): RechargeTerminal =>
+  (typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) ||
+  (typeof window !== 'undefined' &&
+    typeof window.matchMedia === 'function' &&
+    window.matchMedia('(max-width: 640px)').matches)
+    ? 'MOBILE'
+    : 'DESKTOP';
+
+const generateDirectRequestId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const timePart = Date.now().toString(36);
+  const randPart = Math.random().toString(36).slice(2, 14);
+  const combined = `dp_${timePart}_${randPart}`;
+  return combined.length >= 16 ? combined : `${combined}0000000000000000`.slice(0, 16);
+};
+
+const parseBigIntSafe = (raw?: string | null): bigint | null => {
+  const trimmed = raw?.trim() ?? '';
+  if (!/^-?[0-9]+$/.test(trimmed)) return null;
+  try {
+    return BigInt(trimmed);
+  } catch {
+    return null;
+  }
+};
 
 const { t } = useI18n();
 const route = useRoute();
@@ -426,8 +510,34 @@ const storageKey = computed(() =>
     ? `commerce-pending:${user.tenantId}:${user.userInfo.userId}`
     : ''
 );
+const directStorageKey = computed(() =>
+  user.tenantId && user.userInfo?.userId
+    ? `commerce-direct-pending:${user.tenantId}:${user.userInfo.userId}`
+    : ''
+);
 const pending = ref<PendingRedemption | null>(null);
 const needsRecovery = ref(false);
+const directPending = ref<PendingDirectPurchase | null>(null);
+const directNeedsRecovery = ref(false);
+const directPayOptions = ref<DirectPayOptions | null>(null);
+const directPayOptionsLoading = ref(false);
+const directPayAvailable = computed(() =>
+  Boolean(directPayOptions.value?.enabled && (directPayOptions.value.methods?.length ?? 0) > 0)
+);
+const settlementChoice = ref<'BALANCE' | PaymentMethod>('BALANCE');
+const useBalance = ref(true);
+const directCheckout = ref<DirectPurchaseCheckout | null>(null);
+const directCancelling = ref(false);
+const directPollFailed = ref(false);
+const directPollPaused = ref(false);
+const directPollFailureCount = ref(0);
+const directAutoPollCount = ref(0);
+const directDetailLoading = ref(false);
+const directNow = ref(Date.now());
+let directPollTimer = 0;
+let directCountdownTimer = 0;
+let directPollSequence = 0;
+let directOptionsSequence = 0;
 const redeemError = ref('');
 const submitting = ref(false);
 const completedResult = ref<OrderDetail | null>(null);
@@ -485,10 +595,61 @@ const readPending = (key: string) => {
     return;
   }
 };
+const readDirectPending = (key: string) => {
+  directPending.value = null;
+  directNeedsRecovery.value = false;
+  if (!key) return;
+  try {
+    const stored = sessionStorage.getItem(key);
+    if (!stored) return;
+    const draft: PendingDirectPurchase = JSON.parse(stored);
+    if (
+      draft &&
+      typeof draft === 'object' &&
+      /^[1-9]\d*$/.test(draft.productId) &&
+      draft.request &&
+      /^[1-9]\d*$/.test(draft.request.sku_id) &&
+      /^[1-9]\d*$/.test(draft.request.sale_revision) &&
+      DIRECT_REQUEST_ID_PATTERN.test(draft.request.request_id) &&
+      (draft.request.method === 'WECHAT' || draft.request.method === 'ALIPAY') &&
+      Number.isInteger(draft.request.quantity) &&
+      draft.request.quantity >= 1 &&
+      draft.request.quantity <= 100
+    ) {
+      directPending.value = draft;
+      directNeedsRecovery.value = true;
+    }
+  } catch {
+    return;
+  }
+};
+
+const stopDirectTimers = () => {
+  if (directPollTimer) {
+    window.clearInterval(directPollTimer);
+    directPollTimer = 0;
+  }
+  if (directCountdownTimer) {
+    window.clearInterval(directCountdownTimer);
+    directCountdownTimer = 0;
+  }
+};
+
+const resetDirectPollingState = () => {
+  directPollFailureCount.value = 0;
+  directPollFailed.value = false;
+  directPollPaused.value = false;
+  directAutoPollCount.value = 0;
+};
+
 watch(
   storageKey,
   key => {
     readPending(key);
+    readDirectPending(directStorageKey.value);
+    stopDirectTimers();
+    directCheckout.value = null;
+    directPayOptions.value = null;
     completedResult.value = null;
     inModalCompletedOrder.value = null;
     redeemError.value = '';
@@ -707,6 +868,7 @@ watch(
 );
 onScopeDispose(() => {
   window.clearTimeout(keywordTimer);
+  stopDirectTimers();
 });
 const resetFilters = () => {
   window.clearTimeout(keywordTimer);
@@ -729,11 +891,38 @@ const syncProductQuery = (nextProductId?: string, nextSkuId?: string) => {
   void router.replace({ query: currentQuery });
 };
 
+const loadDirectPayOptions = async () => {
+  const keyAtStart = storageKey.value;
+  if (!keyAtStart) {
+    directPayOptions.value = null;
+    return null;
+  }
+  const sequence = ++directOptionsSequence;
+  directPayOptionsLoading.value = true;
+  try {
+    const result = await getDirectPayOptions(detectTerminal());
+    if (sequence === directOptionsSequence && storageKey.value === keyAtStart) {
+      directPayOptions.value = result;
+    }
+    return result;
+  } catch {
+    if (sequence === directOptionsSequence && storageKey.value === keyAtStart) {
+      directPayOptions.value = null;
+    }
+    return null;
+  } finally {
+    if (sequence === directOptionsSequence) {
+      directPayOptionsLoading.value = false;
+    }
+  }
+};
+
 const reload = () => {
   cardQuotes.value = {};
   return Promise.all([
     loadCategories(undefined),
     loadShopPolicy(undefined),
+    loadDirectPayOptions(),
     load(),
     canViewBalance.value ? readBalance() : Promise.resolve(),
   ]);
@@ -776,30 +965,99 @@ const projectedBalance = computed(() => {
   if (!balance.value || quoteTotal.value === '—') return null;
   return remainingPoints(balance.value.available, quoteTotal.value);
 });
+const availableBalanceBigInt = computed(() => {
+  const parsed = parseBigIntSafe(balance.value?.available);
+  return parsed !== null && parsed > 0n ? parsed : 0n;
+});
+const totalQuoteBigInt = computed(() => {
+  const parsed = parseBigIntSafe(quoteTotal.value);
+  return parsed !== null && parsed > 0n ? parsed : 0n;
+});
+const balanceCoversAll = computed(
+  () => totalQuoteBigInt.value > 0n && availableBalanceBigInt.value >= totalQuoteBigInt.value
+);
+const availableDirectMethods = computed<PaymentMethod[]>(() =>
+  directPayOptions.value?.enabled ? directPayOptions.value.methods ?? [] : []
+);
+const effectiveUseBalance = computed(
+  () => !balanceCoversAll.value && useBalance.value && availableBalanceBigInt.value > 0n
+);
+const mixedBreakdown = computed(() =>
+  computeMixedPayBreakdown(
+    quoteTotal.value === '—' ? '0' : quoteTotal.value,
+    balance.value?.available,
+    effectiveUseBalance.value
+  )
+);
+const cashOutOfRange = computed(() => {
+  if (settlementChoice.value === 'BALANCE' || !directPayOptions.value) return false;
+  const cash = parseBigIntSafe(mixedBreakdown.value.cashFen) ?? 0n;
+  if (cash <= 0n) return false;
+  const minFen = parseBigIntSafe(directPayOptions.value.min_amount_fen) ?? 1n;
+  const maxFen = parseBigIntSafe(directPayOptions.value.max_amount_fen) ?? 100000000n;
+  return cash < minFen || cash > maxFen;
+});
 const pointsFeedback = computed(() => {
   if (!balance.value || quoteTotal.value === '—') return '';
   const shortfall = BigInt(quoteTotal.value) - BigInt(balance.value.available);
   return shortfall > 0n
-    ? t('commerce.shop.insufficientPointsFeedback', { shortfall: shortfall.toString() })
+    ? t('commerce.shop.insufficientPointsFeedback', { shortfall: formatBalanceMoney(shortfall) })
     : '';
 });
-const canConfirm = computed(
-  () =>
+const syncDefaultSettlement = (preferBalanceIfPossible = false) => {
+  if (balanceCoversAll.value) {
+    if (
+      preferBalanceIfPossible ||
+      settlementChoice.value === 'BALANCE' ||
+      !availableDirectMethods.value.includes(settlementChoice.value)
+    ) {
+      settlementChoice.value = 'BALANCE';
+    }
+    return;
+  }
+  if (availableDirectMethods.value.length > 0) {
+    if (
+      settlementChoice.value === 'BALANCE' ||
+      !availableDirectMethods.value.includes(settlementChoice.value)
+    ) {
+      settlementChoice.value = availableDirectMethods.value[0];
+    }
+    return;
+  }
+  settlementChoice.value = 'BALANCE';
+};
+watch([balanceCoversAll, availableDirectMethods], () => {
+  if (directCheckout.value) return;
+  syncDefaultSettlement(false);
+});
+const canConfirm = computed(() => {
+  const baseValid =
     canRedeem.value &&
     Boolean(storageKey.value) &&
     Boolean(selected.value) &&
     !pending.value &&
+    !directPending.value &&
     !submitting.value &&
-    !balanceLoading.value &&
-    !pointsFeedback.value &&
+    (!canViewBalance.value || !balanceLoading.value) &&
     (!isVpnPurchase.value ||
       (Boolean(vpnQuote.value?.confirmation) &&
         Boolean(vpnQuote.value?.action) &&
         !vpnQuote.value?.reason)) &&
     Number.isInteger(quantity.value) &&
     quantity.value >= 1 &&
-    quantity.value <= maxQuantity.value
-);
+    quantity.value <= maxQuantity.value;
+  if (!baseValid) return false;
+  if (settlementChoice.value === 'BALANCE') {
+    return !balanceLoading.value && !pointsFeedback.value;
+  }
+  const cashFen = parseBigIntSafe(mixedBreakdown.value.cashFen) ?? 0n;
+  return (
+    directPayAvailable.value &&
+    availableDirectMethods.value.includes(settlementChoice.value) &&
+    cashFen > 0n &&
+    !cashOutOfRange.value
+  );
+});
 let suppressQuantityErrorReset = false;
 watch(quantity, () => {
   if (suppressQuantityErrorReset) {
@@ -817,6 +1075,9 @@ const open = async (id: string, preferredSkuId?: string, syncUrl = true) => {
   redeemError.value = '';
   changedQuote.value = '';
   visible.value = true;
+  if (!directPayOptions.value && !directPayOptionsLoading.value) {
+    void loadDirectPayOptions();
+  }
   if (syncUrl) {
     syncProductQuery(id, preferredSkuId);
   }
@@ -840,10 +1101,20 @@ const open = async (id: string, preferredSkuId?: string, syncUrl = true) => {
       syncProductQuery(id, candidate.id);
     }
   }
+  if (directPending.value?.productId === id && directPending.value.intentId) {
+    void resumeDirectIntentById(directPending.value.intentId);
+  }
   return loaded;
 };
 
 const closeQuote = () => {
+  stopDirectTimers();
+  directPollSequence += 1;
+  directCheckout.value = null;
+  resetDirectPollingState();
+  if (directPending.value) {
+    directNeedsRecovery.value = true;
+  }
   clearDetail();
   clearVpnQuote();
   selected.value = null;
@@ -863,14 +1134,21 @@ const handleRechargeCredited = async () => {
   redeemError.value = '';
   await Promise.all([
     canViewBalance.value ? readBalance() : Promise.resolve(),
+    loadDirectPayOptions(),
     refreshVpnQuote() ?? Promise.resolve(),
   ]);
+  syncDefaultSettlement(true);
 };
 const selectSku = (id: string) => {
   selected.value = detail.value?.skus.find(sku => sku.id === id) ?? null;
   redeemError.value = '';
   quantity.value = 1;
+  useBalance.value = true;
+  directCheckout.value = null;
+  stopDirectTimers();
+  resetDirectPollingState();
   clearVpnQuote();
+  syncDefaultSettlement(true);
   return Promise.all([readBalance(), refreshVpnQuote()]);
 };
 const openFromCard = (id: string, skuId?: string) => open(id, skuId, true);
@@ -964,10 +1242,12 @@ const submit = async (draft: PendingRedemption, key: string) => {
         } else {
           changedQuote.value = updated
             ? t('commerce.shop.quoteChangedWithCurrent', {
-                oldPrice: draft.unitPrice,
-                newPrice: updated.points_price,
+                oldPrice: formatBalanceMoney(draft.unitPrice),
+                newPrice: formatBalanceMoney(updated.points_price),
               })
-            : t('commerce.shop.quoteChangedUnavailable', { oldPrice: draft.unitPrice });
+            : t('commerce.shop.quoteChangedUnavailable', {
+                oldPrice: formatBalanceMoney(draft.unitPrice),
+              });
         }
       } else {
         redeemError.value = redemptionMessages.value[error.code] ?? error.message;
@@ -984,7 +1264,371 @@ const submit = async (draft: PendingRedemption, key: string) => {
     submitting.value = false;
   }
 };
+const completeDirectAttempt = (key: string) => {
+  try {
+    sessionStorage.removeItem(key);
+  } catch {
+    // 忽略浏览器存储移除异常
+  }
+  if (directStorageKey.value === key) {
+    directPending.value = null;
+    directNeedsRecovery.value = false;
+  }
+};
+
+const directInstruction = computed(() => directCheckout.value?.instruction);
+const directQrValue = computed(() =>
+  directInstruction.value?.kind === 'QR' ? directInstruction.value.value?.trim() ?? '' : ''
+);
+const directRedirectUrl = computed(() => rechargeRedirect(directCheckout.value));
+const directQrUnavailable = computed(
+  () => directInstruction.value?.kind === 'QR' && !directQrValue.value
+);
+const isDirectIntentExpired = (intent?: DirectPurchase | null): boolean => {
+  if (!intent || intent.intent_state !== 'UNPAID' || !intent.expires_at) return false;
+  const expiresMs = Date.parse(intent.expires_at);
+  return Number.isFinite(expiresMs) && directNow.value >= expiresMs;
+};
+const directIsExpired = computed(() => isDirectIntentExpired(directCheckout.value?.intent));
+const directRemainingSeconds = computed(() => {
+  const intent = directCheckout.value?.intent;
+  if (!intent || intent.intent_state !== 'UNPAID' || !intent.expires_at) return 0;
+  const expiresMs = Date.parse(intent.expires_at);
+  if (!Number.isFinite(expiresMs)) return 0;
+  return Math.max(0, Math.floor((expiresMs - directNow.value) / 1000));
+});
+const directFormattedCountdown = computed(() => {
+  const total = directRemainingSeconds.value;
+  if (total <= 0) return '';
+  const hours = Math.floor(total / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (val: number) => String(val).padStart(2, '0');
+  return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${pad(minutes)}:${pad(seconds)}`;
+});
+const shouldAutoPollDirect = (checkout?: DirectPurchaseCheckout | null): boolean => {
+  const intent = checkout?.intent;
+  if (!intent || isDirectIntentExpired(intent)) return false;
+  return intent.intent_state === 'UNPAID' || intent.intent_state === 'PAID_PENDING_FULFILL';
+};
+const directAutoPolling = computed(() => shouldAutoPollDirect(directCheckout.value));
+
+const startDirectTimers = () => {
+  stopDirectTimers();
+  directNow.value = Date.now();
+  if (typeof window === 'undefined') return;
+  directCountdownTimer = window.setInterval(() => {
+    directNow.value = Date.now();
+  }, 1000);
+  directPollTimer = window.setInterval(() => {
+    directNow.value = Date.now();
+    const isHidden = typeof document !== 'undefined' && document.hidden;
+    if (!visible.value || isHidden || !directCheckout.value) return;
+    if (
+      directDetailLoading.value ||
+      directPollPaused.value ||
+      !shouldAutoPollDirect(directCheckout.value)
+    ) {
+      return;
+    }
+    if (directAutoPollCount.value >= DIRECT_MAX_AUTO_POLLS) {
+      directPollPaused.value = true;
+      return;
+    }
+    directAutoPollCount.value += 1;
+    if (directAutoPollCount.value >= DIRECT_MAX_AUTO_POLLS) {
+      directPollPaused.value = true;
+    }
+    void refreshDirectStatus(true);
+  }, DIRECT_POLL_INTERVAL_MS);
+};
+
+const applyDirectCheckoutResult = async (result: DirectPurchaseCheckout, key: string) => {
+  const state = result.intent.intent_state;
+  if (state === 'COMPLETED') {
+    stopDirectTimers();
+    completeDirectAttempt(key);
+    if (directStorageKey.value !== key) return;
+    if (result.order) {
+      directCheckout.value = null;
+      completedResult.value = result.order;
+      if (visible.value) {
+        inModalCompletedOrder.value = result.order;
+        selected.value = null;
+        syncProductQuery();
+      } else if (result.order.item.delivery_type === 'CARD' && canDeliver.value) {
+        cardDialogVisible.value = true;
+      }
+    } else {
+      directCheckout.value = result;
+    }
+    await Promise.all([load(), canViewBalance.value ? readBalance() : Promise.resolve()]);
+    return;
+  }
+
+  if (state === 'FALLBACK_CREDITED' || state === 'CLOSED') {
+    stopDirectTimers();
+    completeDirectAttempt(key);
+    if (directStorageKey.value !== key) return;
+    directCheckout.value = result;
+    if (state === 'FALLBACK_CREDITED') {
+      await Promise.all([load(), canViewBalance.value ? readBalance() : Promise.resolve()]);
+    }
+    return;
+  }
+
+  directNeedsRecovery.value = false;
+  directCheckout.value = result;
+  startDirectTimers();
+};
+
+const refreshDirectStatus = async (background = false) => {
+  const id = directCheckout.value?.intent.id ?? directPending.value?.intentId;
+  const key = directStorageKey.value;
+  if (!id || !key || directDetailLoading.value) return;
+  const sequence = ++directPollSequence;
+  directDetailLoading.value = true;
+  if (!background) {
+    resetDirectPollingState();
+  }
+  try {
+    const result = await getMyDirectPurchase(id);
+    if (sequence === directPollSequence && directStorageKey.value === key) {
+      directPollFailureCount.value = 0;
+      directPollFailed.value = false;
+      await applyDirectCheckoutResult(result, key);
+    }
+  } catch {
+    if (sequence === directPollSequence && directStorageKey.value === key) {
+      if (background) {
+        directPollFailureCount.value += 1;
+        if (directPollFailureCount.value >= DIRECT_POLL_FAILURE_THRESHOLD) {
+          directPollFailed.value = true;
+        }
+      } else {
+        directPollFailed.value = true;
+      }
+    }
+  } finally {
+    if (sequence === directPollSequence) {
+      directDetailLoading.value = false;
+    }
+  }
+};
+
+const resumeDirectIntentById = async (intentId: string) => {
+  const key = directStorageKey.value;
+  if (!intentId || !key) return;
+  resetDirectPollingState();
+  try {
+    const result = await getMyDirectPurchase(intentId);
+    if (directStorageKey.value !== key) return;
+    await applyDirectCheckoutResult(result, key);
+  } catch {
+    return;
+  }
+};
+
+const openDirectCashier = () => {
+  const url = directRedirectUrl.value;
+  if (!url) return;
+  const opened = window.open(url, '_blank', 'noopener,noreferrer');
+  if (!opened) {
+    window.location.assign(url);
+  }
+};
+
+const cancelDirectPurchaseIntent = async (intent: DirectPurchase) => {
+  const key = directStorageKey.value;
+  if (!key || directCancelling.value || submitting.value) return;
+  try {
+    await ElMessageBox.confirm(
+      t('commerce.directPay.checkout.confirmCancel'),
+      t('commerce.directPay.checkout.cancelPayment'),
+      { type: 'warning' }
+    );
+  } catch {
+    return;
+  }
+  directCancelling.value = true;
+  try {
+    const updated = await cancelMyDirectPurchase(intent.id);
+    if (directStorageKey.value !== key) return;
+    if (updated.intent_state === 'CLOSED') {
+      stopDirectTimers();
+      completeDirectAttempt(key);
+      directCheckout.value = { intent: updated };
+      ElMessage.success(t('commerce.directPay.checkout.cancelSuccess'));
+      if (canViewBalance.value) void readBalance();
+    } else {
+      ElMessage.info(t('commerce.directPay.checkout.cancelAlreadyPaid'));
+      await refreshDirectStatus(false);
+    }
+  } catch (error) {
+    if (error instanceof BladeBusinessError && (error.code === 48236 || error.code === 48205)) {
+      ElMessage.info(t('commerce.directPay.checkout.cancelAlreadyPaid'));
+      await refreshDirectStatus(false);
+    }
+  } finally {
+    directCancelling.value = false;
+  }
+};
+
+const resetDirectCheckout = () => {
+  stopDirectTimers();
+  directPollSequence += 1;
+  directCheckout.value = null;
+  resetDirectPollingState();
+  if (directStorageKey.value) {
+    completeDirectAttempt(directStorageKey.value);
+  }
+  redeemError.value = '';
+  changedQuote.value = '';
+  if (canViewBalance.value) void readBalance();
+  void loadDirectPayOptions();
+};
+
+const viewDirectRecords = (intent?: DirectPurchase) => {
+  visible.value = false;
+  void router.push({
+    path: '/commerce/my-orders',
+    query: {
+      view: 'direct',
+      ...(intent?.id ? { id: intent.id } : {}),
+    },
+  });
+};
+
+const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) => {
+  if (draft.intentId) {
+    await resumeDirectIntentById(draft.intentId);
+    return;
+  }
+  submitting.value = true;
+  completedResult.value = null;
+  redeemError.value = '';
+  changedQuote.value = '';
+  resetDirectPollingState();
+  try {
+    const result = await checkoutDirectPurchase(draft.request);
+    if (directStorageKey.value !== key) return;
+    const updatedDraft: PendingDirectPurchase = { ...draft, intentId: result.intent.id };
+    directPending.value = updatedDraft;
+    try {
+      sessionStorage.setItem(key, JSON.stringify(updatedDraft));
+    } catch {
+      // 存储更新失败不影响当前收银台展示
+    }
+    await applyDirectCheckoutResult(result, key);
+  } catch (error) {
+    if (directStorageKey.value !== key) return;
+    if (
+      error instanceof BladeBusinessError &&
+      [
+        400,
+        48202,
+        48203,
+        48205,
+        48206,
+        48207,
+        48208,
+        48209,
+        48210,
+        48214,
+        48215,
+        48218,
+        48219,
+        48233,
+        48234,
+        48235,
+        48236,
+      ].includes(error.code)
+    ) {
+      completeDirectAttempt(key);
+      if (error.code === 48234) {
+        await Promise.all([
+          canViewBalance.value ? readBalance() : Promise.resolve(),
+          refreshVpnQuote() ?? Promise.resolve(),
+        ]);
+        settlementChoice.value = 'BALANCE';
+        changedQuote.value = t('commerce.directPay.checkout.balanceSufficientRedirect');
+      } else if (error.code === 48206 || error.code === 48219) {
+        const [latest] = await Promise.all([
+          open(draft.productId, draft.request.sku_id, true),
+          canViewBalance.value ? readBalance() : Promise.resolve(),
+        ]);
+        if (directStorageKey.value !== key) return;
+        const updated = latest?.skus.find(sku => sku.id === draft.request.sku_id);
+        if (updated) {
+          selected.value = updated;
+        }
+        changedQuote.value = t('commerce.directPay.checkout.balanceOrPriceChanged');
+      } else if (error.code === 48233) {
+        await loadDirectPayOptions();
+        redeemError.value = error.message || t('commerce.directPay.checkout.directPayUnavailable');
+      } else {
+        redeemError.value = redemptionMessages.value[error.code] ?? error.message;
+        if (error.code === 48208 && canViewBalance.value) {
+          void readBalance();
+        } else if (error.code === 48210) {
+          await refreshAfterInsufficientStock(
+            {
+              productId: draft.productId,
+              unitPrice: selected.value?.points_price ?? '0',
+              request: {
+                sku_id: draft.request.sku_id,
+                quantity: draft.request.quantity,
+                sale_revision: draft.request.sale_revision,
+                settlement_method: 'POINTS',
+                request_id: draft.request.request_id,
+              },
+            },
+            storageKey.value
+          );
+        }
+      }
+    } else {
+      directNeedsRecovery.value = true;
+    }
+  } finally {
+    submitting.value = false;
+  }
+};
+
+const confirmDirectPay = () => {
+  const key = directStorageKey.value;
+  const sku = selected.value;
+  if (!key || !sku || !canConfirm.value || settlementChoice.value === 'BALANCE') return;
+  const preview = isVpnPurchase.value ? vpnQuote.value : null;
+  const draft: PendingDirectPurchase = {
+    productId: productId.value,
+    request: {
+      sku_id: sku.id,
+      quantity: quantity.value,
+      sale_revision: preview?.sale_revision ?? sku.sale_revision,
+      use_balance: effectiveUseBalance.value,
+      expected_balance_points: mixedBreakdown.value.balancePoints,
+      expected_cash_amount_fen: mixedBreakdown.value.cashFen,
+      method: settlementChoice.value,
+      terminal: detectTerminal(),
+      request_id: generateDirectRequestId(),
+      ...(preview?.confirmation ? { confirmation: preview.confirmation } : {}),
+    },
+  };
+  try {
+    sessionStorage.setItem(key, JSON.stringify(draft));
+  } catch {
+    redeemError.value = t('commerce.shop.sessionStorageError');
+    return;
+  }
+  directPending.value = draft;
+  return submitDirectCheckout(draft, key);
+};
+
 const confirm = () => {
+  if (settlementChoice.value !== 'BALANCE') {
+    return confirmDirectPay();
+  }
   const key = storageKey.value;
   const sku = selected.value;
   if (!sku || !canConfirm.value) return;
@@ -1011,6 +1655,21 @@ const confirm = () => {
   return submit(draft, key);
 };
 const retryPending = () => {
+  if (
+    canRedeem.value &&
+    directNeedsRecovery.value &&
+    directPending.value &&
+    directStorageKey.value &&
+    !submitting.value
+  ) {
+    if (
+      directPending.value.intentId &&
+      (!visible.value || productId.value !== directPending.value.productId)
+    ) {
+      return open(directPending.value.productId, directPending.value.request.sku_id, true);
+    }
+    return submitDirectCheckout(directPending.value, directStorageKey.value);
+  }
   if (
     canRedeem.value &&
     needsRecovery.value &&

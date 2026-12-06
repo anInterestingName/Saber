@@ -44,16 +44,13 @@
           </div>
           <div class="offer-card__points">
             <strong class="offer-card__points-num saber-mono">
-              {{ formatPoints(item.points) }}
+              {{ formatBalanceMoney(item.points) }}
             </strong>
-            <span class="offer-card__points-unit">
-              {{ t('commerce.common.pointsUnit') }}
-            </span>
           </div>
           <span v-if="packageBonuses[item.id]" class="offer-card__bonus saber-mono">
             {{
               t('commerce.recharge.packageBonusTag', {
-                points: formatPoints(packageBonuses[item.id]?.bonusPoints),
+                points: formatBalanceMoney(packageBonuses[item.id]?.bonusPoints),
               })
             }}
             <template v-if="(packageBonuses[item.id]?.bonusPercent ?? 0) > 0">
@@ -170,8 +167,7 @@
                 {{ t('commerce.recharge.quoteTotalLabel') }}
               </span>
               <strong class="custom-quote__total saber-mono">
-                +{{ formatPoints(customQuote.totalPoints) }}
-                {{ t('commerce.common.pointsUnit') }}
+                +{{ formatBalanceMoney(customQuote.totalPoints) }}
               </strong>
             </div>
             <div v-if="hasQuoteBonus" class="custom-quote__bonus">
@@ -181,9 +177,9 @@
             <div v-if="hasQuoteBonus" class="custom-quote__breakdown saber-mono">
               {{
                 t('commerce.recharge.quoteBreakdown', {
-                  base: formatPoints(customQuote.basePoints),
-                  bonus: formatPoints(customQuote.bonusPoints),
-                  total: formatPoints(customQuote.totalPoints),
+                  base: formatBalanceMoney(customQuote.basePoints),
+                  bonus: formatBalanceMoney(customQuote.bonusPoints),
+                  total: formatBalanceMoney(customQuote.totalPoints),
                 })
               }}
             </div>
@@ -217,7 +213,7 @@ import {
   type CustomRechargeQuote,
   type PackageBonusSummary,
 } from '../rechargePresentation';
-import { formatPoints } from '../selfServicePresentation';
+import { formatBalanceMoney } from '../selfServicePresentation';
 
 const props = withDefaults(
   defineProps<{

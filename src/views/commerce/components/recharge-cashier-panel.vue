@@ -1,225 +1,486 @@
 <template>
-  <section v-if="isCredited" class="receipt-success">
-    <div class="receipt-success__header">
-      <span class="receipt-success__icon-wrap" aria-hidden="true">
-        <el-icon class="receipt-success__icon"><CircleCheckFilled /></el-icon>
-      </span>
-      <div class="receipt-success__copy">
-        <h3 class="receipt-success__title">{{ t('commerce.recharge.creditedTitle') }}</h3>
-        <p class="receipt-success__subtitle">
-          {{
-            t('commerce.recharge.creditedSubtitle', {
-              amount: formatRechargeMoney(started.order.amount_fen),
-              points: formatPoints(started.order.points),
-            })
-          }}
-        </p>
-      </div>
-    </div>
-    <div
-      v-if="hasBonusPoints || hasPromoApplied(started.order)"
-      class="receipt-success__badges"
-    >
-      <div v-if="hasBonusPoints" class="receipt-success__bonus">
-        <el-icon><Present /></el-icon>
-        <span>
-          {{
-            t('commerce.recharge.bonusIncludedNote', {
-              bonus: formatPoints(started.order.bonus_points),
-            })
-          }}
+  <template v-if="isDirectMode && directIntent">
+    <section v-if="directIntent.intent_state === 'COMPLETED'" class="receipt-success">
+      <div class="receipt-success__header">
+        <span class="receipt-success__icon-wrap" aria-hidden="true">
+          <el-icon class="receipt-success__icon"><CircleCheckFilled /></el-icon>
         </span>
+        <div class="receipt-success__copy">
+          <h3 class="receipt-success__title">{{ t('commerce.directPay.state.COMPLETED') }}</h3>
+          <p class="receipt-success__subtitle">
+            {{ directPlanSummary }}
+          </p>
+        </div>
       </div>
-      <div v-if="hasPromoDiscount(started.order)" class="receipt-success__bonus">
-        <el-icon><Ticket /></el-icon>
-        <span>
+      <div class="receipt-success__badges">
+        <div class="receipt-success__bonus">
+          <span class="saber-mono">
+            {{ t('commerce.orders.cashPaidLabel') }}: {{ formatRechargeMoney(directIntent.cash_amount_fen) }}
+          </span>
+        </div>
+        <div v-if="hasDirectBalanceDeduction" class="receipt-success__bonus">
+          <span class="saber-mono">
+            {{ t('commerce.orders.balanceDeductedLabel') }}:
+            {{ formatBalanceMoney(directIntent.expected_balance_points) }}
+          </span>
+        </div>
+      </div>
+      <div class="receipt-success__actions">
+        <el-button
+          v-if="directIntent.order_id"
+          size="small"
+          :icon="CopyDocument"
+          @click="emit('copyOrderId', directIntent.order_id)"
+        >
+          {{ t('commerce.recharge.copyOrderId') }}
+        </el-button>
+        <el-button type="primary" size="small" :disabled="submitting" @click="emit('reset')">
+          {{ t('commerce.recharge.newOrder') }}
+        </el-button>
+      </div>
+    </section>
+
+    <section
+      v-else-if="directIntent.intent_state === 'FALLBACK_CREDITED'"
+      class="direct-fallback-card"
+      role="status"
+    >
+      <el-alert
+        type="warning"
+        show-icon
+        :closable="false"
+        :title="t('commerce.directPay.checkout.fallbackHeadline')"
+        :description="
+          t('commerce.directPay.checkout.fallbackSummary', {
+            amount: formatBalanceMoney(directIntent.cash_points),
+            reason: directPurchaseFallbackReasonText(directIntent.fallback_reason),
+          })
+        "
+      />
+      <div class="direct-fallback-card__actions">
+        <el-button type="primary" size="small" @click="emit('viewDirectRecords', directIntent)">
+          {{ t('commerce.directPay.checkout.viewDirectRecords') }}
+        </el-button>
+        <el-button size="small" :disabled="submitting" @click="emit('reset')">
+          {{ t('commerce.recharge.newOrder') }}
+        </el-button>
+      </div>
+    </section>
+
+    <section
+      v-else-if="directIntent.intent_state === 'PAID_PENDING_FULFILL'"
+      class="cashier-card"
+      role="status"
+    >
+      <payment-brand-icon :channel="directIntent.cash_method" size="lg" />
+      <h3 class="cashier-card__title">{{ t('commerce.directPay.state.PAID_PENDING_FULFILL') }}</h3>
+      <p class="cashier-card__desc">{{ t('commerce.directPay.checkout.fulfillPendingHint') }}</p>
+      <div class="cashier-card__summary">
+        <strong class="cashier-card__price saber-mono">
+          {{ formatRechargeMoney(directIntent.cash_amount_fen) }}
+        </strong>
+        <template v-if="hasDirectBalanceDeduction">
+          <span class="cashier-card__sep" aria-hidden="true">·</span>
+          <span class="cashier-card__deduction saber-mono">
+            {{ t('commerce.orders.balanceDeductedLabel') }}
+            {{ formatBalanceMoney(directIntent.expected_balance_points) }}
+          </span>
+        </template>
+      </div>
+      <div v-if="autoPolling && !pollPaused" class="cashier-card__polling">
+        <span class="polling-dot" aria-hidden="true" />
+        <span>{{ t('commerce.recharge.pollingActive') }}</span>
+      </div>
+      <div v-if="pollPaused || pollFailed" class="cashier-card__actions">
+        <el-button size="small" :disabled="submitting" @click="emit('refreshStatus')">
+          {{ t('commerce.orders.refreshStatusShort') }}
+        </el-button>
+      </div>
+    </section>
+
+    <el-alert
+      v-else-if="directIntent.intent_state === 'CLOSED'"
+      :title="isExpired ? t('commerce.recharge.expired') : t('commerce.directPay.state.CLOSED')"
+      type="warning"
+      show-icon
+      :closable="false"
+    >
+      <template #default>
+        <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
+          {{ t('commerce.recharge.newOrder') }}
+        </el-button>
+      </template>
+    </el-alert>
+
+    <section v-else-if="hasQr && qrValue && !isExpired" class="cashier-card">
+      <div class="cashier-card__head">
+        <div class="cashier-card__brand">
+          <payment-brand-icon :channel="directIntent.cash_method" size="md" />
+          <div class="cashier-card__brand-copy">
+            <strong class="cashier-card__method">
+              {{ activeMethodLabel }}
+            </strong>
+            <span class="cashier-card__plan">
+              {{ directPlanSummary }}
+            </span>
+          </div>
+        </div>
+        <div class="cashier-card__amount-box">
+          <strong class="cashier-card__price saber-mono">
+            {{ formatRechargeMoney(directIntent.cash_amount_fen) }}
+          </strong>
+          <span v-if="hasDirectBalanceDeduction" class="cashier-card__deduction saber-mono">
+            {{ t('commerce.orders.balanceDeductedLabel') }}
+            {{ formatBalanceMoney(directIntent.expected_balance_points) }}
+          </span>
+        </div>
+      </div>
+
+      <qr-code :value="qrValue" :size="200" :label="t('commerce.recharge.scan')" />
+
+      <p class="cashier-card__prompt">{{ t('commerce.recharge.scan') }}</p>
+
+      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
+      </div>
+
+      <div v-if="autoPolling && !pollPaused" class="cashier-card__polling">
+        <span class="polling-dot" aria-hidden="true" />
+        <span>{{ t('commerce.recharge.pollingActive') }}</span>
+      </div>
+
+      <div v-if="canCancelOrder || pollPaused || pollFailed" class="cashier-card__actions">
+        <el-button
+          v-if="pollPaused || pollFailed"
+          size="small"
+          :disabled="submitting || cancellingOrder"
+          @click="emit('refreshStatus')"
+        >
+          {{ t('commerce.orders.refreshStatusShort') }}
+        </el-button>
+        <el-button
+          v-if="canCancelOrder"
+          size="small"
+          plain
+          type="warning"
+          :loading="cancellingOrder"
+          :disabled="submitting"
+          @click="emit('cancelDirectPurchase', directIntent)"
+        >
+          {{ t('commerce.directPay.checkout.cancelPayment') }}
+        </el-button>
+      </div>
+    </section>
+
+    <section v-else-if="redirectUrl && !isExpired" class="cashier-card">
+      <payment-brand-icon :channel="directIntent.cash_method" size="lg" />
+      <h3 class="cashier-card__title">{{ t('commerce.recharge.redirectCardTitle') }}</h3>
+      <p class="cashier-card__desc">
+        {{
+          t('commerce.recharge.redirectCardDesc', {
+            method: activeMethodLabel,
+          })
+        }}
+      </p>
+      <div class="cashier-card__summary">
+        <strong class="cashier-card__price saber-mono">
+          {{ formatRechargeMoney(directIntent.cash_amount_fen) }}
+        </strong>
+        <template v-if="hasDirectBalanceDeduction">
+          <span class="cashier-card__sep" aria-hidden="true">·</span>
+          <span class="cashier-card__deduction saber-mono">
+            {{ t('commerce.orders.balanceDeductedLabel') }}
+            {{ formatBalanceMoney(directIntent.expected_balance_points) }}
+          </span>
+        </template>
+      </div>
+      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
+      </div>
+      <div class="cashier-card__actions">
+        <el-button type="primary" size="large" @click="emit('openCashier')">
+          {{ t('commerce.recharge.openCashier') }}
+        </el-button>
+        <el-button
+          v-if="pollPaused || pollFailed"
+          size="large"
+          :disabled="submitting || cancellingOrder"
+          @click="emit('refreshStatus')"
+        >
+          {{ t('commerce.orders.refreshStatusShort') }}
+        </el-button>
+        <el-button
+          v-if="canCancelOrder"
+          size="large"
+          plain
+          type="warning"
+          :loading="cancellingOrder"
+          :disabled="submitting"
+          @click="emit('cancelDirectPurchase', directIntent)"
+        >
+          {{ t('commerce.directPay.checkout.cancelPayment') }}
+        </el-button>
+      </div>
+      <div v-if="autoPolling && !pollPaused" class="cashier-card__polling">
+        <span class="polling-dot" aria-hidden="true" />
+        <span>{{ t('commerce.recharge.pollingActive') }}</span>
+      </div>
+    </section>
+
+    <el-alert
+      v-else-if="qrUnavailable"
+      :title="t('commerce.recharge.qrUnavailable')"
+      type="warning"
+      show-icon
+      :closable="false"
+    />
+    <el-alert
+      v-else-if="isExpired"
+      :title="t('commerce.recharge.expired')"
+      type="warning"
+      show-icon
+      :closable="false"
+    >
+      <template #default>
+        <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
+          {{ t('commerce.recharge.newOrder') }}
+        </el-button>
+      </template>
+    </el-alert>
+    <el-alert
+      v-else-if="directIntent.intent_state === 'UNPAID' && !redirectUrl"
+      :title="t('commerce.recharge.noInstruction')"
+      type="info"
+      show-icon
+      :closable="false"
+    />
+  </template>
+
+  <template v-else-if="started">
+    <section v-if="isCredited" class="receipt-success">
+      <div class="receipt-success__header">
+        <span class="receipt-success__icon-wrap" aria-hidden="true">
+          <el-icon class="receipt-success__icon"><CircleCheckFilled /></el-icon>
+        </span>
+        <div class="receipt-success__copy">
+          <h3 class="receipt-success__title">{{ t('commerce.recharge.creditedTitle') }}</h3>
+          <p class="receipt-success__subtitle">
+            {{
+              t('commerce.recharge.creditedSubtitle', {
+                amount: formatRechargeMoney(started.order.amount_fen),
+                points: formatBalanceMoney(started.order.points),
+              })
+            }}
+          </p>
+        </div>
+      </div>
+      <div
+        v-if="hasBonusPoints || hasPromoApplied(started.order)"
+        class="receipt-success__badges"
+      >
+        <div v-if="hasBonusPoints" class="receipt-success__bonus">
+          <el-icon><Present /></el-icon>
+          <span>
+            {{
+              t('commerce.recharge.bonusIncludedNote', {
+                bonus: formatBalanceMoney(started.order.bonus_points),
+              })
+            }}
+          </span>
+        </div>
+        <div v-if="hasPromoDiscount(started.order)" class="receipt-success__bonus">
+          <el-icon><Ticket /></el-icon>
+          <span>
+            {{
+              t('commerce.promo.checkout.promoDiscountBadge', {
+                amount: formatRechargeMoney(started.order.discount_amount_fen),
+              })
+            }}
+          </span>
+        </div>
+        <div v-if="hasPromoBonusPoints(started.order)" class="receipt-success__bonus">
+          <el-icon><Present /></el-icon>
+          <span>
+            {{
+              t('commerce.promo.checkout.promoBonusBadge', {
+                points: formatBalanceMoney(started.order.promo_bonus_points),
+              })
+            }}
+          </span>
+        </div>
+      </div>
+      <div class="receipt-success__actions">
+        <el-button size="small" :icon="CopyDocument" @click="emit('copyOrderId', started.order.id)">
+          {{ t('commerce.recharge.copyOrderId') }}
+        </el-button>
+        <el-button type="primary" size="small" :disabled="submitting" @click="emit('reset')">
+          {{ t('commerce.recharge.rechargeAgain') }}
+        </el-button>
+      </div>
+    </section>
+
+    <section v-else-if="hasQr && qrValue" class="cashier-card">
+      <div class="cashier-card__head">
+        <div class="cashier-card__brand">
+          <payment-brand-icon :channel="started.order.method" size="md" />
+          <div class="cashier-card__brand-copy">
+            <strong class="cashier-card__method">
+              {{ activeMethodLabel }}
+            </strong>
+            <span class="cashier-card__plan">
+              {{ started.order.package_name || t('commerce.recharge.customOrderLabel') }}
+            </span>
+          </div>
+        </div>
+        <div class="cashier-card__amount-box">
+          <div class="cashier-card__price-row">
+            <span
+              v-if="hasPromoDiscount(started.order)"
+              class="cashier-card__original saber-mono"
+            >
+              {{ formatRechargeMoney(started.order.original_amount_fen) }}
+            </span>
+            <strong class="cashier-card__price saber-mono">
+              {{ formatRechargeMoney(started.order.amount_fen) }}
+            </strong>
+          </div>
+          <span class="cashier-card__points saber-mono">
+            +{{ formatBalanceMoney(started.order.points) }}
+          </span>
+        </div>
+      </div>
+
+      <div v-if="hasPromoApplied(started.order)" class="cashier-card__promo">
+        <el-tag
+          v-if="started.order.promo_code"
+          size="small"
+          type="primary"
+          effect="plain"
+          class="saber-mono"
+        >
+          {{ started.order.promo_code }}
+        </el-tag>
+        <el-tag v-if="hasPromoDiscount(started.order)" size="small" type="success" effect="light">
           {{
             t('commerce.promo.checkout.promoDiscountBadge', {
               amount: formatRechargeMoney(started.order.discount_amount_fen),
             })
           }}
-        </span>
-      </div>
-      <div v-if="hasPromoBonusPoints(started.order)" class="receipt-success__bonus">
-        <el-icon><Present /></el-icon>
-        <span>
+        </el-tag>
+        <el-tag v-if="hasPromoBonusPoints(started.order)" size="small" type="success" effect="light">
           {{
             t('commerce.promo.checkout.promoBonusBadge', {
-              points: formatPoints(started.order.promo_bonus_points),
+              points: formatBalanceMoney(started.order.promo_bonus_points),
             })
           }}
-        </span>
+        </el-tag>
       </div>
-    </div>
-    <div class="receipt-success__actions">
-      <el-button size="small" :icon="CopyDocument" @click="emit('copyOrderId', started.order.id)">
-        {{ t('commerce.recharge.copyOrderId') }}
-      </el-button>
-      <el-button type="primary" size="small" :disabled="submitting" @click="emit('reset')">
-        {{ t('commerce.recharge.rechargeAgain') }}
-      </el-button>
-    </div>
-  </section>
 
-  <section v-else-if="hasQr && qrValue" class="cashier-card">
-    <div class="cashier-card__head">
-      <div class="cashier-card__brand">
-        <payment-brand-icon :channel="started.order.method" size="md" />
-        <div class="cashier-card__brand-copy">
-          <strong class="cashier-card__method">
-            {{ methodLabel }}
-          </strong>
-          <span class="cashier-card__plan">
-            {{ started.order.package_name || t('commerce.recharge.customOrderLabel') }}
-          </span>
-        </div>
+      <qr-code :value="qrValue" :size="200" :label="t('commerce.recharge.scan')" />
+
+      <p class="cashier-card__prompt">{{ t('commerce.recharge.scan') }}</p>
+
+      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
       </div>
-      <div class="cashier-card__amount-box">
-        <div class="cashier-card__price-row">
-          <span
-            v-if="hasPromoDiscount(started.order)"
-            class="cashier-card__original saber-mono"
-          >
-            {{ formatRechargeMoney(started.order.original_amount_fen) }}
-          </span>
-          <strong class="cashier-card__price saber-mono">
-            {{ formatRechargeMoney(started.order.amount_fen) }}
-          </strong>
-        </div>
+
+      <div v-if="autoPolling && !pollPaused" class="cashier-card__polling">
+        <span class="polling-dot" aria-hidden="true" />
+        <span>{{ t('commerce.recharge.pollingActive') }}</span>
+      </div>
+    </section>
+
+    <section v-else-if="redirectUrl" class="cashier-card">
+      <payment-brand-icon :channel="started.order.method" size="lg" />
+      <h3 class="cashier-card__title">{{ t('commerce.recharge.redirectCardTitle') }}</h3>
+      <p class="cashier-card__desc">
+        {{
+          t('commerce.recharge.redirectCardDesc', {
+            method: activeMethodLabel,
+          })
+        }}
+      </p>
+      <div class="cashier-card__summary">
+        <span v-if="hasPromoDiscount(started.order)" class="cashier-card__original saber-mono">
+          {{ formatRechargeMoney(started.order.original_amount_fen) }}
+        </span>
+        <strong class="cashier-card__price saber-mono">
+          {{ formatRechargeMoney(started.order.amount_fen) }}
+        </strong>
+        <span class="cashier-card__sep" aria-hidden="true">·</span>
         <span class="cashier-card__points saber-mono">
-          +{{ formatPoints(started.order.points) }} {{ t('commerce.common.pointsUnit') }}
+          +{{ formatBalanceMoney(started.order.points) }}
         </span>
       </div>
-    </div>
-
-    <div v-if="hasPromoApplied(started.order)" class="cashier-card__promo">
-      <el-tag
-        v-if="started.order.promo_code"
-        size="small"
-        type="primary"
-        effect="plain"
-        class="saber-mono"
-      >
-        {{ started.order.promo_code }}
-      </el-tag>
-      <el-tag v-if="hasPromoDiscount(started.order)" size="small" type="success" effect="light">
-        {{
-          t('commerce.promo.checkout.promoDiscountBadge', {
-            amount: formatRechargeMoney(started.order.discount_amount_fen),
-          })
-        }}
-      </el-tag>
-      <el-tag v-if="hasPromoBonusPoints(started.order)" size="small" type="success" effect="light">
-        {{
-          t('commerce.promo.checkout.promoBonusBadge', {
-            points: formatPoints(started.order.promo_bonus_points),
-          })
-        }}
-      </el-tag>
-    </div>
-
-    <qr-code :value="qrValue" :size="200" :label="t('commerce.recharge.scan')" />
-
-    <p class="cashier-card__prompt">{{ t('commerce.recharge.scan') }}</p>
-
-    <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
-      <el-icon><Clock /></el-icon>
-      <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
-    </div>
-
-    <div v-if="autoPolling && !pollPaused" class="cashier-card__polling">
-      <span class="polling-dot" aria-hidden="true" />
-      <span>{{ t('commerce.recharge.pollingActive') }}</span>
-    </div>
-  </section>
-
-  <section v-else-if="redirectUrl" class="cashier-card">
-    <payment-brand-icon :channel="started.order.method" size="lg" />
-    <h3 class="cashier-card__title">{{ t('commerce.recharge.redirectCardTitle') }}</h3>
-    <p class="cashier-card__desc">
-      {{
-        t('commerce.recharge.redirectCardDesc', {
-          method: methodLabel,
-        })
-      }}
-    </p>
-    <div class="cashier-card__summary">
-      <span v-if="hasPromoDiscount(started.order)" class="cashier-card__original saber-mono">
-        {{ formatRechargeMoney(started.order.original_amount_fen) }}
-      </span>
-      <strong class="cashier-card__price saber-mono">
-        {{ formatRechargeMoney(started.order.amount_fen) }}
-      </strong>
-      <span class="cashier-card__sep" aria-hidden="true">·</span>
-      <span class="cashier-card__points saber-mono">
-        +{{ formatPoints(started.order.points) }} {{ t('commerce.common.pointsUnit') }}
-      </span>
-    </div>
-    <div v-if="hasPromoApplied(started.order)" class="cashier-card__promo">
-      <el-tag
-        v-if="started.order.promo_code"
-        size="small"
-        type="primary"
-        effect="plain"
-        class="saber-mono"
-      >
-        {{ started.order.promo_code }}
-      </el-tag>
-      <el-tag v-if="hasPromoDiscount(started.order)" size="small" type="success" effect="light">
-        {{
-          t('commerce.promo.checkout.promoDiscountBadge', {
-            amount: formatRechargeMoney(started.order.discount_amount_fen),
-          })
-        }}
-      </el-tag>
-      <el-tag v-if="hasPromoBonusPoints(started.order)" size="small" type="success" effect="light">
-        {{
-          t('commerce.promo.checkout.promoBonusBadge', {
-            points: formatPoints(started.order.promo_bonus_points),
-          })
-        }}
-      </el-tag>
-    </div>
-    <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
-      <el-icon><Clock /></el-icon>
-      <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
-    </div>
-    <el-button type="primary" size="large" @click="emit('openCashier')">
-      {{ t('commerce.recharge.openCashier') }}
-    </el-button>
-    <div v-if="autoPolling && !pollPaused" class="cashier-card__polling">
-      <span class="polling-dot" aria-hidden="true" />
-      <span>{{ t('commerce.recharge.pollingActive') }}</span>
-    </div>
-  </section>
-
-  <el-alert
-    v-else-if="qrUnavailable"
-    :title="t('commerce.recharge.qrUnavailable')"
-    type="warning"
-    show-icon
-    :closable="false"
-  />
-  <el-alert
-    v-else-if="isExpired"
-    :title="t('commerce.recharge.expired')"
-    type="warning"
-    show-icon
-    :closable="false"
-  >
-    <template #default>
-      <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
-        {{ t('commerce.recharge.newOrder') }}
+      <div v-if="hasPromoApplied(started.order)" class="cashier-card__promo">
+        <el-tag
+          v-if="started.order.promo_code"
+          size="small"
+          type="primary"
+          effect="plain"
+          class="saber-mono"
+        >
+          {{ started.order.promo_code }}
+        </el-tag>
+        <el-tag v-if="hasPromoDiscount(started.order)" size="small" type="success" effect="light">
+          {{
+            t('commerce.promo.checkout.promoDiscountBadge', {
+              amount: formatRechargeMoney(started.order.discount_amount_fen),
+            })
+          }}
+        </el-tag>
+        <el-tag v-if="hasPromoBonusPoints(started.order)" size="small" type="success" effect="light">
+          {{
+            t('commerce.promo.checkout.promoBonusBadge', {
+              points: formatBalanceMoney(started.order.promo_bonus_points),
+            })
+          }}
+        </el-tag>
+      </div>
+      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
+      </div>
+      <el-button type="primary" size="large" @click="emit('openCashier')">
+        {{ t('commerce.recharge.openCashier') }}
       </el-button>
-    </template>
-  </el-alert>
-  <el-alert
-    v-else-if="started.order.payment_state === 'PENDING' && !redirectUrl"
-    :title="t('commerce.recharge.noInstruction')"
-    type="info"
-    show-icon
-    :closable="false"
-  />
+      <div v-if="autoPolling && !pollPaused" class="cashier-card__polling">
+        <span class="polling-dot" aria-hidden="true" />
+        <span>{{ t('commerce.recharge.pollingActive') }}</span>
+      </div>
+    </section>
+
+    <el-alert
+      v-else-if="qrUnavailable"
+      :title="t('commerce.recharge.qrUnavailable')"
+      type="warning"
+      show-icon
+      :closable="false"
+    />
+    <el-alert
+      v-else-if="isExpired"
+      :title="t('commerce.recharge.expired')"
+      type="warning"
+      show-icon
+      :closable="false"
+    >
+      <template #default>
+        <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
+          {{ t('commerce.recharge.newOrder') }}
+        </el-button>
+      </template>
+    </el-alert>
+    <el-alert
+      v-else-if="started.order.payment_state === 'PENDING' && !redirectUrl"
+      :title="t('commerce.recharge.noInstruction')"
+      type="info"
+      show-icon
+      :closable="false"
+    />
+  </template>
 
   <el-alert
     v-if="pollFailed"
@@ -250,7 +511,7 @@
         plain
         size="small"
         :loading="cancellingRefund"
-        @click="emit('cancelRefund', started.order)"
+        @click="handleCancelRefundClick"
       >
         {{ t('commerce.recharge.userRefund.cancelButton') }}
       </el-button>
@@ -344,7 +605,65 @@
     :closable="false"
   />
 
-  <detail-section :title="t('commerce.recharge.receipt')" variant="plain" :divided="false">
+  <detail-section
+    v-if="showReceipt && isDirectMode && directIntent"
+    :title="t('commerce.recharge.receipt')"
+    variant="plain"
+    :divided="false"
+  >
+    <field-value
+      :label="t('commerce.orders.directPurchaseIdLabel')"
+      :value="directIntent.id"
+      mono
+      copyable
+    />
+    <field-value :label="t('commerce.orders.productAndSku')" :value="directPlanSummary" />
+    <field-value :label="t('commerce.payment.method')">
+      <span class="field-inline">
+        <payment-brand-icon :channel="directIntent.cash_method" size="sm" />
+        <span>{{ activeMethodLabel }}</span>
+      </span>
+    </field-value>
+    <field-value
+      :label="t('commerce.orders.paidPoints')"
+      :value="formatBalanceMoney(directIntent.total_points)"
+      mono
+    />
+    <field-value
+      v-if="hasDirectBalanceDeduction"
+      :label="t('commerce.orders.balanceDeductedLabel')"
+      :value="formatBalanceMoney(directIntent.expected_balance_points)"
+      mono
+    />
+    <field-value
+      :label="t('commerce.orders.cashPaidLabel')"
+      :value="formatRechargeMoney(directIntent.cash_amount_fen)"
+      mono
+    />
+    <field-value :label="t('common.status')">
+      <status-tag :type="statusType" :label="statusLabel" />
+    </field-value>
+    <field-value
+      v-if="directIntent.order_id"
+      :label="t('commerce.recharge.directOrderIdLabel')"
+      :value="directIntent.order_id"
+      mono
+      copyable
+    />
+    <field-value
+      v-if="directIntent.created_at"
+      :label="t('commerce.myAssets.createdAt')"
+      :value="formatDateTime(directIntent.created_at)"
+      mono
+    />
+  </detail-section>
+
+  <detail-section
+    v-else-if="showReceipt && started"
+    :title="t('commerce.recharge.receipt')"
+    variant="plain"
+    :divided="false"
+  >
     <field-value :label="t('commerce.recharge.orderId')" :value="started.order.id" mono copyable />
     <field-value :label="t('commerce.payment.name')">
       <span class="field-inline">
@@ -364,7 +683,7 @@
     <field-value :label="t('commerce.payment.method')">
       <span class="field-inline">
         <payment-brand-icon :channel="started.order.method" size="sm" />
-        <span>{{ methodLabel }}</span>
+        <span>{{ activeMethodLabel }}</span>
       </span>
     </field-value>
     <field-value :label="t('commerce.payment.price')" mono>
@@ -389,19 +708,19 @@
     <field-value :label="t('commerce.payment.points')" mono>
       <span class="field-inline">
         <span class="saber-mono">
-          {{ formatPoints(started.order.points) }} {{ t('commerce.common.pointsUnit') }}
+          {{ formatBalanceMoney(started.order.points) }}
         </span>
         <el-tag v-if="hasBonusPoints" size="small" type="success" effect="light">
           {{
             t('commerce.recharge.bonusIncludedNote', {
-              bonus: formatPoints(started.order.bonus_points),
+              bonus: formatBalanceMoney(started.order.bonus_points),
             })
           }}
         </el-tag>
         <el-tag v-if="hasPromoBonusPoints(started.order)" size="small" type="success" effect="light">
           {{
             t('commerce.promo.checkout.promoBonusBadge', {
-              points: formatPoints(started.order.promo_bonus_points),
+              points: formatBalanceMoney(started.order.promo_bonus_points),
             })
           }}
         </el-tag>
@@ -446,7 +765,12 @@ import {
   Ticket,
 } from '@element-plus/icons-vue';
 import type { TagProps } from 'element-plus';
-import type { RechargeCheckout, RechargeOrder } from '@/api/commerce/payment';
+import type {
+  DirectPurchase,
+  DirectPurchaseCheckout,
+  RechargeCheckout,
+  RechargeOrder,
+} from '@/api/commerce/payment';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import QrCode from '@/components/qr-code/main.vue';
@@ -458,12 +782,18 @@ import {
   hasPromoDiscount,
 } from '../promoPresentation';
 import { formatRechargeMoney, type RefundProgressStep } from '../rechargePresentation';
-import { formatDateTime, formatPoints } from '../selfServicePresentation';
+import {
+  directPurchaseFallbackReasonText,
+  formatBalanceMoney,
+  formatDateTime,
+} from '../selfServicePresentation';
 
 const props = withDefaults(
   defineProps<{
-    started: RechargeCheckout;
-    isCredited: boolean;
+    mode?: 'recharge' | 'direct';
+    started?: RechargeCheckout;
+    directCheckout?: DirectPurchaseCheckout;
+    isCredited?: boolean;
     hasQr: boolean;
     qrValue?: string;
     redirectUrl?: string;
@@ -473,19 +803,33 @@ const props = withDefaults(
     pollPaused: boolean;
     autoPolling: boolean;
     formattedCountdown?: string;
-    refundProgress: RefundProgressStep[] | null;
+    refundProgress?: RefundProgressStep[] | null;
     detailDisabledReasonKey?: string;
-    canCancelRefund: boolean;
-    cancellingRefund: boolean;
-    submitting: boolean;
+    canCancelRefund?: boolean;
+    cancellingRefund?: boolean;
+    canCancelOrder?: boolean;
+    cancellingOrder?: boolean;
+    submitting?: boolean;
+    showReceipt?: boolean;
     statusType: TagProps['type'];
     statusLabel: string;
   }>(),
   {
+    mode: undefined,
+    started: undefined,
+    directCheckout: undefined,
+    isCredited: false,
     qrValue: '',
     redirectUrl: '',
     formattedCountdown: '',
+    refundProgress: null,
     detailDisabledReasonKey: '',
+    canCancelRefund: false,
+    cancellingRefund: false,
+    canCancelOrder: false,
+    cancellingOrder: false,
+    submitting: false,
+    showReceipt: true,
   }
 );
 
@@ -494,15 +838,59 @@ const emit = defineEmits<{
   reset: [];
   openCashier: [];
   cancelRefund: [order: RechargeOrder];
+  cancelDirectRefund: [intent: DirectPurchase];
+  cancelDirectPurchase: [intent: DirectPurchase];
+  refreshStatus: [];
+  viewDirectRecords: [intent: DirectPurchase];
 }>();
 
 const { t } = useI18n();
 
-const methodLabel = computed(() => t(`commerce.payment.channelName.${props.started.order.method}`));
-const userRefundTicket = computed(() => props.started.order.user_refund_ticket);
+const isDirectMode = computed(
+  () => props.mode === 'direct' || (props.mode !== 'recharge' && Boolean(props.directCheckout))
+);
+const directIntent = computed(() => props.directCheckout?.intent);
+
+const activeMethodLabel = computed(() => {
+  const channel = isDirectMode.value
+    ? directIntent.value?.cash_method
+    : props.started?.order.method;
+  return channel ? t(`commerce.payment.channelName.${channel}`) : '';
+});
+
+const directPlanSummary = computed(() => {
+  const intent = directIntent.value;
+  if (!intent) return '';
+  const skuPart = intent.sku_name ? ` · ${intent.sku_name}` : '';
+  return `${intent.product_name}${skuPart} × ${intent.quantity}`;
+});
+
+const hasDirectBalanceDeduction = computed(() => {
+  const intent = directIntent.value;
+  if (!intent || !intent.use_balance) return false;
+  const raw = intent.expected_balance_points?.trim() ?? '';
+  if (!/^-?[0-9]+$/.test(raw)) return false;
+  try {
+    return BigInt(raw) > 0n;
+  } catch {
+    return false;
+  }
+});
+
+const userRefundTicket = computed(
+  () => directIntent.value?.refund_ticket ?? props.started?.order.user_refund_ticket
+);
+
+const handleCancelRefundClick = () => {
+  if (isDirectMode.value && directIntent.value) {
+    emit('cancelDirectRefund', directIntent.value);
+  } else if (props.started?.order) {
+    emit('cancelRefund', props.started.order);
+  }
+};
 
 const hasBonusPoints = computed(() => {
-  const raw = props.started.order.bonus_points;
+  const raw = props.started?.order.bonus_points;
   if (!raw || !/^-?[0-9]+$/.test(raw.trim())) return false;
   try {
     return BigInt(raw.trim()) > 0n;
@@ -675,6 +1063,30 @@ const hasBonusPoints = computed(() => {
   color: var(--el-color-primary);
   font-size: var(--saber-font-size-sm);
   font-weight: 600;
+}
+
+.cashier-card__deduction {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.cashier-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--saber-space-2);
+}
+
+.direct-fallback-card {
+  display: grid;
+  gap: var(--saber-space-3);
+}
+
+.direct-fallback-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--saber-space-2);
 }
 
 .cashier-card__title {

@@ -56,12 +56,16 @@
       v-if="showRedemption"
       ref="ordersListRef"
       :personal="false"
+      :can-view-recharge="canViewRecharge"
       @update:loading="val => (ordersLoading = val)"
+      @view-recharge="handleViewRecharge"
     />
     <recharge-orders
       v-else-if="showRecharge"
       ref="rechargeOrders"
+      :can-view-direct-order="canViewRedemption"
       @update:loading="val => (rechargeLoading = val)"
+      @view-direct-order="handleViewDirectOrder"
     />
     <refund-review-list
       v-else-if="showRefundReview"
@@ -137,6 +141,8 @@ const activeLoading = computed(() => {
 });
 const pendingReviewCount = ref(0);
 const manualConfirmCount = ref(0);
+const pendingOpenOrderId = ref('');
+const pendingOpenRechargeId = ref('');
 const pendingOpenRefundId = ref('');
 
 const isKindAccessible = (kind: OrderKind) => {
@@ -157,6 +163,22 @@ watch(orderKind, next => {
   if (next !== 'refund-review') reviewLoading.value = false;
 });
 
+const consumePendingOrderDrawer = async () => {
+  const id = pendingOpenOrderId.value;
+  if (!id || !showRedemption.value || !ordersListRef.value) return;
+  pendingOpenOrderId.value = '';
+  await nextTick();
+  ordersListRef.value?.open(id);
+};
+
+const consumePendingRechargeDrawer = async () => {
+  const id = pendingOpenRechargeId.value;
+  if (!id || !showRecharge.value || !rechargeOrders.value) return;
+  pendingOpenRechargeId.value = '';
+  await nextTick();
+  rechargeOrders.value?.openOrder(id);
+};
+
 const consumePendingRefundDrawer = async () => {
   const id = pendingOpenRefundId.value;
   if (!id || !showRefundReview.value || !refundReviewListRef.value) return;
@@ -165,11 +187,39 @@ const consumePendingRefundDrawer = async () => {
   refundReviewListRef.value?.openReview(id);
 };
 
+const handleViewRecharge = (rechargeId: string) => {
+  const id = rechargeId.trim();
+  if (!id || !canViewRecharge.value) return;
+  orderKind.value = 'recharge';
+  pendingOpenRechargeId.value = id;
+  void consumePendingRechargeDrawer();
+};
+
+const handleViewDirectOrder = (orderId: string) => {
+  const id = orderId.trim();
+  if (!id || !canViewRedemption.value) return;
+  orderKind.value = 'redemption';
+  pendingOpenOrderId.value = id;
+  void consumePendingOrderDrawer();
+};
+
 watch(
-  () => [route.query.tab, route.query.refund_id, canViewRefundReview.value] as const,
-  ([rawTab, rawRefundId, reviewAllowed]) => {
+  () =>
+    [
+      route.query.tab,
+      route.query.refund_id,
+      route.query.recharge_id,
+      route.query.orderId,
+      canViewRefundReview.value,
+      canViewRecharge.value,
+      canViewRedemption.value,
+    ] as const,
+  ([rawTab, rawRefundId, rawRechargeId, rawOrderId, reviewAllowed, rechargeAllowed, orderAllowed]) => {
     const tab = (Array.isArray(rawTab) ? rawTab[0] : rawTab)?.trim() || '';
     const refundId = (Array.isArray(rawRefundId) ? rawRefundId[0] : rawRefundId)?.trim() || '';
+    const rechargeId =
+      (Array.isArray(rawRechargeId) ? rawRechargeId[0] : rawRechargeId)?.trim() || '';
+    const orderId = (Array.isArray(rawOrderId) ? rawOrderId[0] : rawOrderId)?.trim() || '';
 
     if ((tab === 'refund-review' || (!tab && refundId)) && reviewAllowed) {
       orderKind.value = 'refund-review';
@@ -179,15 +229,43 @@ watch(
       }
       return;
     }
-    if (tab === 'recharge' && canViewRecharge.value) {
+    if ((tab === 'recharge' || (!tab && rechargeId)) && rechargeAllowed) {
       orderKind.value = 'recharge';
+      if (rechargeId) {
+        pendingOpenRechargeId.value = rechargeId;
+        void consumePendingRechargeDrawer();
+      }
       return;
     }
-    if (tab === 'redemption' && canViewRedemption.value) {
+    if ((tab === 'redemption' || (!tab && orderId)) && orderAllowed) {
       orderKind.value = 'redemption';
+      if (orderId) {
+        pendingOpenOrderId.value = orderId;
+        void consumePendingOrderDrawer();
+      }
     }
   },
   { immediate: true }
+);
+
+watch(
+  () => [showRedemption.value, ordersListRef.value, pendingOpenOrderId.value] as const,
+  ([visible, listRef, id]) => {
+    if (visible && listRef && id) {
+      void consumePendingOrderDrawer();
+    }
+  },
+  { flush: 'post' }
+);
+
+watch(
+  () => [showRecharge.value, rechargeOrders.value, pendingOpenRechargeId.value] as const,
+  ([visible, listRef, id]) => {
+    if (visible && listRef && id) {
+      void consumePendingRechargeDrawer();
+    }
+  },
+  { flush: 'post' }
 );
 
 watch(

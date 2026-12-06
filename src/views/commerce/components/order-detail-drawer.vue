@@ -22,6 +22,7 @@
         <div class="order-status-banner__main">
           <div class="order-status-banner__badges">
             <status-tag :type="statusMeta.tagType" :label="statusMeta.label" />
+            <status-tag :type="paymentMeta.tagType || 'info'" :label="paymentMeta.label" />
             <span class="order-status-banner__settled">{{ settlementLabel }}</span>
           </div>
           <p class="order-status-banner__hint">{{ refundMeta?.hint ?? statusMeta.hint }}</p>
@@ -90,7 +91,7 @@
             <span class="saber-mono">
               {{
                 t('commerce.orders.summaryCardPointsFormula', {
-                  price: formatPoints(detail.item.points_price),
+                  price: formatBalanceMoney(detail.item.points_price),
                   qty: detail.item.quantity,
                 })
               }}
@@ -100,8 +101,18 @@
         </div>
         <div class="order-summary-card__right">
           <div class="order-summary-card__total saber-mono">
-            <span class="order-summary-card__points">{{ formatPoints(detail.order.total_points) }}</span>
-            <span class="order-summary-card__unit">{{ t('commerce.common.pointsUnit') }}</span>
+            <span class="order-summary-card__points">{{
+              formatBalanceMoney(detail.order.total_points)
+            }}</span>
+          </div>
+          <div class="order-summary-card__payment">
+            <status-tag :type="paymentMeta.tagType || 'info'" :label="paymentMeta.label" />
+          </div>
+          <div
+            v-if="paymentMeta.method !== 'BALANCE'"
+            class="order-summary-card__breakdown saber-mono"
+          >
+            {{ paymentMeta.breakdownText }}
           </div>
           <div class="order-summary-card__settled" :class="{ 'is-pending': refundMeta?.tagType === 'warning' }">
             <el-icon v-if="refundMeta?.tagType !== 'warning'"><CircleCheck /></el-icon>
@@ -109,6 +120,32 @@
           </div>
         </div>
       </section>
+
+      <detail-section
+        :title="t('commerce.orders.paymentMethodLabel')"
+        variant="plain"
+        :columns="2"
+        :divided="true"
+      >
+        <field-value :label="t('commerce.orders.paymentMethodLabel')">
+          <status-tag :type="paymentMeta.tagType || 'info'" :label="paymentMeta.label" />
+        </field-value>
+        <field-value
+          :label="t('commerce.orders.balanceDeductedLabel')"
+          :value="formatBalanceMoney(paymentMeta.balanceFen)"
+          mono
+        />
+        <field-value
+          :label="t('commerce.orders.cashPaidLabel')"
+          :value="formatBalanceMoney(paymentMeta.cashFen)"
+          mono
+        />
+        <field-value
+          v-if="paymentMeta.cashMethodLabel"
+          :label="t('commerce.orders.cashMethodLabel')"
+          :value="paymentMeta.cashMethodLabel"
+        />
+      </detail-section>
 
       <section v-if="detail.fulfillment" class="delivery-section">
         <div class="delivery-section__header">
@@ -339,6 +376,33 @@
           copyable
         />
         <field-value
+          v-if="detail.order.direct_purchase_id"
+          :label="t('commerce.orders.directPurchaseIdLabel')"
+          :value="detail.order.direct_purchase_id"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="detail.order.recharge_id"
+          :label="t('commerce.orders.rechargeIdLabel')"
+          :value="detail.order.recharge_id"
+          mono
+          copyable
+        >
+          <div class="drawer-recharge-value">
+            <span class="saber-mono">{{ detail.order.recharge_id }}</span>
+            <el-button
+              v-if="effectiveCanViewRecharge"
+              link
+              type="primary"
+              size="small"
+              @click="emit('view-recharge', detail.order.recharge_id)"
+            >
+              {{ t('commerce.orders.viewRechargeRecord') }}
+            </el-button>
+          </div>
+        </field-value>
+        <field-value
           v-if="!personal"
           :label="t('commerce.orders.settlementId')"
           :value="detail.settlement_id"
@@ -361,6 +425,14 @@
           <template v-if="!personal">
             <el-button :icon="CopyDocument" @click="copyTroubleshoot">
               {{ t('commerce.orders.copyTroubleshoot') }}
+            </el-button>
+            <el-button
+              v-if="effectiveCanViewRecharge && detail.order.recharge_id"
+              type="primary"
+              plain
+              @click="emit('view-recharge', detail.order.recharge_id)"
+            >
+              {{ t('commerce.orders.viewRechargeRecord') }}
             </el-button>
             <el-button
               v-if="showReconcileAction"
@@ -407,11 +479,12 @@ import { entitlementItems } from '../entitlementPresentation';
 import { copyText } from '@/utils/clipboard';
 import {
   deliveryTypeMeta,
+  formatBalanceMoney,
   formatDateTime,
-  formatPoints,
   formatTroubleshootSummary,
   formatEpoch,
   orderFulfillmentMeta,
+  orderPaymentMethodMeta,
   settlementRefundMeta,
 } from '../selfServicePresentation';
 import {
@@ -428,6 +501,7 @@ interface OrderDetailDrawerProps {
   canDeliver: boolean;
   canViewSubscriptions: boolean;
   canReconcile: boolean;
+  canViewRecharge?: boolean;
 }
 
 const props = defineProps<OrderDetailDrawerProps>();
@@ -436,12 +510,18 @@ const emit = defineEmits<{
   'update:modelValue': [visible: boolean];
   refreshed: [];
   'open-card-use': [orderId: string];
+  'view-recharge': [rechargeId: string];
 }>();
 
 const { t } = useI18n();
 const router = useRouter();
 const user = useUserStore();
 const downloading = ref(false);
+const effectiveCanViewRecharge = computed(
+  () =>
+    !props.personal &&
+    (props.canViewRecharge ?? user.permission?.['commerce:payment:recharge:view'] === true)
+);
 
 const visible = computed({
   get: () => props.modelValue,
@@ -467,6 +547,7 @@ const {
 const statusMeta = computed(() =>
   orderFulfillmentMeta(detail.value?.order, props.personal)
 );
+const paymentMeta = computed(() => orderPaymentMethodMeta(detail.value?.order));
 const refundMeta = computed(() => settlementRefundMeta(detail.value?.order.settlement_status));
 const isRefundable = computed(() =>
   Boolean(detail.value?.item.refundable ?? detail.value?.order.refundable)
@@ -749,7 +830,12 @@ watch(
   font-weight: 600;
 }
 
-.order-summary-card__unit {
+.order-summary-card__payment {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.order-summary-card__breakdown {
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-xs);
 }
@@ -917,6 +1003,13 @@ watch(
   gap: var(--saber-space-1);
 }
 
+.drawer-recharge-value {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
 .drawer-buyer-value__primary {
   display: flex;
   flex-wrap: wrap;
@@ -962,6 +1055,7 @@ watch(
   }
 
   .order-summary-card__total,
+  .order-summary-card__payment,
   .order-summary-card__settled {
     justify-content: flex-start;
   }

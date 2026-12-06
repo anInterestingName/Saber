@@ -7,7 +7,7 @@
     @search="searchOrders"
     @reset="resetOrders"
   >
-    <el-col :xs="24" :sm="8">
+    <el-col :xs="24" :sm="12" :md="6">
       <el-form-item :label="t('commerce.orders.orderNo')">
         <el-input
           v-model.trim="filters.order_no"
@@ -16,7 +16,7 @@
         />
       </el-form-item>
     </el-col>
-    <el-col :xs="24" :sm="8">
+    <el-col :xs="24" :sm="12" :md="6">
       <el-form-item :label="t('commerce.orders.buyer')">
         <el-select
           v-model="filters.buyer_id"
@@ -40,7 +40,23 @@
         </el-select>
       </el-form-item>
     </el-col>
-    <el-col :xs="24" :sm="8">
+    <el-col :xs="24" :sm="12" :md="6">
+      <el-form-item :label="t('commerce.orders.paymentMethodLabel')">
+        <el-select
+          v-model="filters.settlement_method"
+          :placeholder="t('commerce.orders.allPaymentMethods')"
+          clearable
+        >
+          <el-option
+            v-for="item in settlementMethodOptions"
+            :key="item.value"
+            :value="item.value"
+            :label="item.label"
+          />
+        </el-select>
+      </el-form-item>
+    </el-col>
+    <el-col :xs="24" :sm="12" :md="6">
       <el-form-item :label="t('commerce.orders.completedTime')">
         <el-date-picker
           v-model="dates"
@@ -241,12 +257,41 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('commerce.orders.paidPoints')" min-width="125">
+      <el-table-column :label="t('commerce.orders.paidPoints')" :min-width="personal ? 185 : 230">
         <template #default="{ row }">
-          <span class="points-amount">
-            <span class="points-amount__value saber-mono">{{ formatPoints(row.total_points) }}</span>
-            <span class="points-amount__unit">{{ t('commerce.common.pointsUnit') }}</span>
-          </span>
+          <div class="payment-cell">
+            <div class="payment-cell__top">
+              <span class="payment-cell__amount saber-mono">
+                {{ formatBalanceMoney(row.total_points) }}
+              </span>
+              <status-tag
+                :type="orderPaymentMethodMeta(row as Order).tagType || 'info'"
+                :label="orderPaymentMethodMeta(row as Order).label"
+              />
+            </div>
+            <div
+              v-if="!personal || orderPaymentMethodMeta(row as Order).method !== 'BALANCE'"
+              class="payment-cell__breakdown saber-mono"
+            >
+              {{ orderPaymentMethodMeta(row as Order).breakdownText }}
+            </div>
+            <div v-if="!personal && row.recharge_id" class="payment-cell__recharge">
+              <span class="payment-cell__recharge-label">
+                {{ t('commerce.orders.rechargeIdLabel') }}:
+              </span>
+              <el-button
+                v-if="effectiveCanViewRecharge"
+                link
+                type="primary"
+                size="small"
+                class="saber-mono payment-cell__recharge-btn"
+                @click.stop="emit('view-recharge', row.recharge_id)"
+              >
+                {{ row.recharge_id }}
+              </el-button>
+              <span v-else class="saber-mono payment-cell__recharge-id">{{ row.recharge_id }}</span>
+            </div>
+          </div>
         </template>
       </el-table-column>
 
@@ -296,7 +341,7 @@
 
         <el-table-column
           :label="t('common.actions')"
-          :width="personal ? 180 : 96"
+          :width="personal || effectiveCanViewRecharge ? 180 : 96"
           fixed="right"
           align="center"
         >
@@ -385,9 +430,20 @@
 
           <div class="personal-order-card__footer">
             <div class="personal-order-card__summary">
-              <span class="points-amount">
-                <span class="points-amount__value saber-mono">{{ formatPoints(row.total_points) }}</span>
-                <span class="points-amount__unit">{{ t('commerce.common.pointsUnit') }}</span>
+              <div class="personal-order-card__payment">
+                <span class="payment-cell__amount saber-mono">
+                  {{ formatBalanceMoney(row.total_points) }}
+                </span>
+                <status-tag
+                  :type="orderPaymentMethodMeta(row).tagType || 'info'"
+                  :label="orderPaymentMethodMeta(row).label"
+                />
+              </div>
+              <span
+                v-if="orderPaymentMethodMeta(row).method !== 'BALANCE'"
+                class="payment-cell__breakdown saber-mono"
+              >
+                {{ orderPaymentMethodMeta(row).breakdownText }}
               </span>
               <span class="personal-order-card__time saber-mono">{{
                 formatDateTime(row.completed_time)
@@ -465,8 +521,10 @@
     :can-deliver="canDeliver"
     :can-view-subscriptions="canViewSubscriptions"
     :can-reconcile="canReconcile"
+    :can-view-recharge="effectiveCanViewRecharge"
     @refreshed="load"
     @open-card-use="openCardUseFromDrawer"
+    @view-recharge="id => emit('view-recharge', id)"
   />
 
   <card-use-dialog
@@ -493,6 +551,7 @@ import {
   getOrders,
   type Order,
   type OrderStatusCounts,
+  type SettlementMethod,
 } from '@/api/commerce/selfService';
 import DisplayLabel from '@/components/display-label/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -509,9 +568,10 @@ import type { TranslationItem } from '@/utils/displayLabels';
 import { useCommerceAction } from '../adminSupport';
 import {
   deliveryTypeMeta,
+  formatBalanceMoney,
   formatDateTime,
-  formatPoints,
   orderFulfillmentMeta,
+  orderPaymentMethodMeta,
   formatEpoch,
   settlementRefundMeta,
   toOrderStatusTabs,
@@ -525,9 +585,11 @@ const props = withDefaults(
   defineProps<{
     personal: boolean;
     status?: string;
+    canViewRecharge?: boolean;
   }>(),
   {
     status: '',
+    canViewRecharge: undefined,
   }
 );
 
@@ -535,6 +597,7 @@ const emit = defineEmits<{
   'update:status': [status: string];
   'update:statusCounts': [counts: OrderStatusCounts | undefined];
   'update:loading': [loading: boolean];
+  'view-recharge': [rechargeId: string];
 }>();
 
 const { t } = useI18n();
@@ -544,6 +607,11 @@ const user = useUserStore();
 const hasDeliveryAccess = useCommerceAction('me:delivery');
 const canDeliver = computed(() => props.personal && hasDeliveryAccess.value);
 const canReconcile = useCommerceAction('reconcile:view');
+const effectiveCanViewRecharge = computed(
+  () =>
+    !props.personal &&
+    (props.canViewRecharge ?? user.permission?.['commerce:payment:recharge:view'] === true)
+);
 const canViewSubscriptions = computed(() => user.permission?.['vpn:subscription:self'] === true);
 const goToSubscriptions = () => void router.push('/vpn/my-subscriptions');
 
@@ -573,10 +641,17 @@ const dateShortcuts = computed(() => [
   { text: t('commerce.orders.preset30d'), value: () => buildShortcutRange(30) },
 ]);
 
+const settlementMethodOptions = computed<Array<{ value: SettlementMethod; label: string }>>(() => [
+  { value: 'BALANCE', label: t('commerce.orders.paymentFilter.BALANCE') },
+  { value: 'DIRECT_PAY', label: t('commerce.orders.paymentFilter.DIRECT_PAY') },
+  { value: 'MIXED', label: t('commerce.orders.paymentFilter.MIXED') },
+]);
+
 const newFilters = () => ({
   order_no: '',
   buyer_id: '',
   fulfillment_status: props.status || '',
+  settlement_method: '' as SettlementMethod | '',
 });
 const filters = ref(newFilters());
 const buyerSearchText = ref('');
@@ -639,11 +714,12 @@ const hasActiveFilters = computed(
     filters.value.order_no !== '' ||
     filters.value.buyer_id !== '' ||
     filters.value.fulfillment_status !== '' ||
+    filters.value.settlement_method !== '' ||
     timePreset.value !== 'all' ||
     dates.value !== null
 );
 
-type FilterChipKey = 'order_no' | 'buyer_id' | 'time';
+type FilterChipKey = 'order_no' | 'buyer_id' | 'settlement_method' | 'time';
 const activeFilterChips = computed<Array<{ key: FilterChipKey; label: string }>>(() => {
   const chips: Array<{ key: FilterChipKey; label: string }> = [];
   if (filters.value.order_no) {
@@ -659,6 +735,15 @@ const activeFilterChips = computed<Array<{ key: FilterChipKey; label: string }>>
       label: t('commerce.orders.buyerFilterChip', {
         value: matched?.label || filters.value.buyer_id,
       }),
+    });
+  }
+  if (!props.personal && filters.value.settlement_method) {
+    const matched = settlementMethodOptions.value.find(
+      item => item.value === filters.value.settlement_method
+    );
+    chips.push({
+      key: 'settlement_method',
+      label: `${t('commerce.orders.paymentMethodLabel')}：${matched?.label || filters.value.settlement_method}`,
     });
   }
   if (timePreset.value !== 'all' || dates.value !== null) {
@@ -684,6 +769,7 @@ const { data, page, loading, search, load, reset, changePage, changeSize } = use
     order_no: '',
     buyer_id: '',
     fulfillment_status: props.status || '',
+    settlement_method: '' as SettlementMethod | '',
     from_time: '',
     to_time: '',
   }),
@@ -729,6 +815,8 @@ const clearFilterChip = (key: FilterChipKey) => {
   } else if (key === 'buyer_id') {
     filters.value.buyer_id = '';
     pinnedBuyerOption.value = null;
+  } else if (key === 'settlement_method') {
+    filters.value.settlement_method = '';
   } else if (key === 'time') {
     timePreset.value = 'all';
     dates.value = null;
@@ -737,7 +825,7 @@ const clearFilterChip = (key: FilterChipKey) => {
 };
 
 const resetOrders = () => {
-  filters.value = { order_no: '', buyer_id: '', fulfillment_status: '' };
+  filters.value = { order_no: '', buyer_id: '', fulfillment_status: '', settlement_method: '' };
   pinnedBuyerOption.value = null;
   searchBuyers('');
   timePreset.value = 'all';
@@ -848,6 +936,12 @@ const orderRowActions = (row: Order): RowActionItem[] => {
     key: 'detail',
     label: t('commerce.orders.detailAction'),
   });
+  if (!props.personal && effectiveCanViewRecharge.value && row.recharge_id) {
+    actions.push({
+      key: 'view-recharge',
+      label: t('commerce.orders.viewRechargeRecord'),
+    });
+  }
   return actions;
 };
 
@@ -856,6 +950,7 @@ const handleOrderRowAction = (key: string, row: Order) => {
   else if (key === 'subscriptions') goToSubscriptions();
   else if (key === 'download') void downloadOrderFile(row.id);
   else if (key === 'detail') open(row.id);
+  else if (key === 'view-recharge' && row.recharge_id) emit('view-recharge', row.recharge_id);
 };
 
 const open = (id: string) => {
@@ -971,6 +1066,8 @@ onUnmounted(clearDrawer);
 defineExpose({
   refresh: load,
   selectStatus,
+  open,
+  openOrder: open,
   statusCounts,
 });
 </script>
@@ -1119,21 +1216,57 @@ defineExpose({
   color: var(--saber-text-primary);
 }
 
-.points-amount {
-  display: inline-flex;
-  align-items: baseline;
+.payment-cell {
+  display: grid;
   gap: var(--saber-space-1);
 }
 
-.points-amount__value {
+.payment-cell__top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.payment-cell__amount {
   color: var(--saber-text-primary);
   font-size: var(--saber-font-size-base);
   font-weight: 600;
 }
 
-.points-amount__unit {
+.payment-cell__breakdown {
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.payment-cell__recharge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.payment-cell__recharge-label {
+  color: var(--saber-text-tertiary);
+}
+
+.payment-cell__recharge-btn {
+  padding: 0;
+  height: auto;
+}
+
+.payment-cell__recharge-id {
+  color: var(--saber-text-secondary);
+}
+
+.personal-order-card__payment {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .personal-order-cards {

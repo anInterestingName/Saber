@@ -6,6 +6,54 @@
         <p class="payment-routing-panel__desc">{{ t('commerce.payment.routing.desc') }}</p>
       </header>
 
+      <section
+        class="payment-routing-direct-pay"
+        :class="{ 'payment-routing-direct-pay--open': settings.direct_pay_enabled }"
+        :aria-label="t('commerce.payment.directPay.title')"
+      >
+        <div class="payment-routing-direct-pay__head">
+          <div class="payment-routing-direct-pay__title-row">
+            <h3 class="payment-routing-direct-pay__title">
+              {{ t('commerce.payment.directPay.title') }}
+            </h3>
+            <el-tag
+              size="small"
+              :type="settings.direct_pay_enabled ? 'success' : 'info'"
+              effect="light"
+              round
+            >
+              {{
+                t(
+                  settings.direct_pay_enabled
+                    ? 'commerce.payment.directPay.statusOpen'
+                    : 'commerce.payment.directPay.statusClosed'
+                )
+              }}
+            </el-tag>
+          </div>
+          <p class="payment-routing-direct-pay__desc">
+            {{ t('commerce.payment.directPay.desc') }}
+          </p>
+        </div>
+
+        <div
+          v-if="directPayReadinessIssues.length > 0"
+          class="payment-routing-direct-pay__issues-box"
+        >
+          <span class="payment-routing-direct-pay__issues-title">
+            {{ t('commerce.payment.directPay.readinessTitle') }}
+          </span>
+          <ul class="payment-routing-direct-pay__issues">
+            <li v-for="code in directPayReadinessIssues" :key="code">
+              {{ directPayIssueText(code) }}
+            </li>
+          </ul>
+        </div>
+        <p v-else class="payment-routing-direct-pay__ready">
+          {{ t('commerce.payment.directPay.readyHint') }}
+        </p>
+      </section>
+
       <div class="payment-routing-panel__cards">
         <article
           v-for="(item, index) in orderedCards"
@@ -292,7 +340,7 @@ const emit = defineEmits<{
   'update:dirty': [dirty: boolean];
 }>();
 
-const { t } = useI18n();
+const { t, te } = useI18n();
 
 const savingMethod = ref<PaymentMethod | null>(null);
 const sorting = ref(false);
@@ -335,6 +383,41 @@ watch(
 
 const isMerchantActivatable = (merchant?: PaymentMerchant) =>
   Boolean(merchant && merchant.enabled && merchant.credential_configured);
+
+const directPayReadinessIssues = computed<string[]>(() => {
+  if (Array.isArray(props.settings.direct_pay_readiness_issues)) {
+    return props.settings.direct_pay_readiness_issues.filter(
+      code => code !== 'RECHARGE_PACKAGE'
+    );
+  }
+  const issues: string[] = [];
+  if (!props.settings.encryption_ready) issues.push('ENCRYPTION');
+  const activeMerchants = new Map<string, PaymentMerchant>();
+  for (const merchant of props.settings.merchants ?? []) {
+    if (isMerchantActivatable(merchant)) {
+      activeMerchants.set(merchant.id, merchant);
+    }
+  }
+  const activeBindings = (props.settings.bindings ?? []).filter(
+    binding => binding.enabled && activeMerchants.has(binding.merchant_id)
+  );
+  const hasGlobalOrigin = Boolean(props.settings.addresses?.notify_origin?.trim());
+  const missingBoundNotify = activeBindings.some(
+    binding => !activeMerchants.get(binding.merchant_id)?.notify_url?.trim()
+  );
+  if (!hasGlobalOrigin && (activeBindings.length === 0 || missingBoundNotify)) {
+    issues.push('NOTIFY_ORIGIN');
+  }
+  if (activeBindings.length === 0) {
+    issues.push('PAYMENT_METHOD');
+  }
+  return issues;
+});
+
+const directPayIssueText = (code: string) => {
+  const key = `commerce.payment.issue.${code}`;
+  return te(key) ? t(key) : code;
+};
 
 const isBindingDirty = (method: PaymentMethod) => {
   const current = drafts.value[method];
@@ -549,6 +632,79 @@ const moveBinding = async (method: PaymentMethod, delta: -1 | 1) => {
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-sm);
   line-height: var(--saber-line-height-normal);
+}
+
+.payment-routing-direct-pay {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-3) var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+}
+
+.payment-routing-direct-pay--open {
+  border-color: var(--el-color-success-light-5);
+}
+
+.payment-routing-direct-pay__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+}
+
+.payment-routing-direct-pay__title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.payment-routing-direct-pay__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.payment-routing-direct-pay__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.payment-routing-direct-pay__issues-box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--el-color-warning-light-5);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-pay-warning-soft);
+  font-size: var(--saber-font-size-xs);
+}
+
+.payment-routing-direct-pay__issues-title {
+  color: var(--saber-text-primary);
+  font-weight: 600;
+}
+
+.payment-routing-direct-pay__issues {
+  margin: 0;
+  padding-left: var(--saber-space-4);
+  color: var(--saber-text-secondary);
+}
+
+.payment-routing-direct-pay__ready {
+  margin: 0;
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--el-color-success-light-5);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-pay-success-soft);
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xs);
 }
 
 .payment-routing-panel__cards {

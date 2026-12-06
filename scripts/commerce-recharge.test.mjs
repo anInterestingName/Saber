@@ -1374,6 +1374,18 @@ test('shop 积分不足时按 commerce:me:recharge 精确权限开放原位充�
     'shop.vue',
     {
       '@/store/user': { useUserStore: () => userStore },
+      '@/api/commerce/payment': {
+        getDirectPayOptions: async () => ({
+          enabled: false,
+          methods: [],
+          min_amount_fen: '1',
+          max_amount_fen: '100000000',
+          points_per_yuan: '100',
+        }),
+        checkoutDirectPurchase: async () => ({}),
+        getMyDirectPurchase: async () => ({}),
+        cancelMyDirectPurchase: async () => ({}),
+      },
       '@/api/commerce/selfService': {
         getShopProducts: async () => ({ records: [], total: 0 }),
         getShopCategories: async () => ({ records: [], total: 0 }),
@@ -1421,7 +1433,7 @@ test('shop 积分不足时按 commerce:me:recharge 精确权限开放原位充�
   assert.equal(state.canRecharge.value, true);
 
   await state.openCheckout('3', '7');
-  assert.match(state.pointsFeedback.value, /40/);
+  assert.match(state.pointsFeedback.value, /¥0\.40/);
   assert.equal(state.canConfirm.value, false);
 
   // 原位打开充值弹窗
@@ -1813,7 +1825,7 @@ test('recharge-dialog 优惠码实时试算、最低实付托底、切换防过�
   assert.equal(state.activePromoPreview.value.final_points, '18000');
   assert.equal(state.projectedAfterPoints.value, '18500');
   assert.match(state.promoTierStackNotice.value, /不叠加/);
-  assert.match(state.promoPointsBreakdownText.value, /15,000.*3,000.*18,000/);
+  assert.match(state.promoPointsBreakdownText.value, /¥150\.00.*¥30\.00.*¥180\.00/);
   assert.equal(state.canSubmit.value, true);
 
   // 切换至叠加阶梯加赠模式 -> 展示叠加提示与三段积分明细
@@ -1839,8 +1851,8 @@ test('recharge-dialog 优惠码实时试算、最低实付托底、切换防过�
   await vue.nextTick();
   timers.runTimeouts();
   await flushMicrotasks();
-  assert.match(state.promoTierStackNotice.value, /已叠加.*3,000/);
-  assert.match(state.promoPointsBreakdownText.value, /15,000.*3,000.*500.*18,500/);
+  assert.match(state.promoTierStackNotice.value, /已叠加.*¥30\.00/);
+  assert.match(state.promoPointsBreakdownText.value, /¥150\.00.*¥30\.00.*¥5\.00.*¥185\.00/);
   assert.equal(state.canSubmit.value, true);
 
   // 3. 切回小额档位触发 48224（不满足门槛/零优惠）-> 自动清除已用码并高亮原因提示

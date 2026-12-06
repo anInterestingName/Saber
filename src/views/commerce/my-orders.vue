@@ -6,7 +6,7 @@
     :show-breadcrumb="false"
   >
     <template #actions>
-      <el-button :icon="Refresh" :loading="listLoading" @click="refreshOrders">
+      <el-button :icon="Refresh" :loading="activeLoading" @click="refreshOrders">
         {{ t('common.refresh') }}
       </el-button>
     </template>
@@ -15,7 +15,17 @@
       <status-tabs v-model="activeTab" :items="statusTabItems" />
     </template>
 
+    <direct-purchase-list
+      v-if="isDirectView"
+      ref="directPurchaseListRef"
+      :target-id="targetDirectId"
+      @update:loading="val => (directLoading = val)"
+      @update:unpaid-count="count => (unpaidDirectCount = count)"
+      @clear-target="clearDirectTarget"
+    />
+
     <orders-list
+      v-else
       ref="ordersListRef"
       personal
       :status="activeStatus"
@@ -27,27 +37,141 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
 import { Refresh } from '@element-plus/icons-vue';
+import { listMyDirectPurchases } from '@/api/commerce/payment';
 import type { OrderStatusCounts } from '@/api/commerce/selfService';
 import PageContainer from '@/components/page-container/main.vue';
 import StatusTabs from '@/components/status-tabs/main.vue';
+import { useUserStore } from '@/store/user';
+import { getAuthSession, isSessionCurrent } from '@/utils/session';
+import { useCommerceAction } from './adminSupport';
+import DirectPurchaseList from './components/direct-purchase-list.vue';
 import OrdersList from './components/orders-list.vue';
 import { toOrderStatusTabs } from './selfServicePresentation';
 
 const { t } = useI18n();
-const activeTab = ref('ALL');
-const listLoading = ref(false);
-const statusCounts = ref<OrderStatusCounts>();
-const statusTabItems = computed(() => toOrderStatusTabs(statusCounts.value));
-const ordersListRef = ref<InstanceType<typeof OrdersList>>();
+const route = useRoute();
+const router = useRouter();
+const user = useUserStore();
 
-const activeStatus = computed(() => (activeTab.value === 'ALL' ? '' : activeTab.value));
+const canDirectPayView = useCommerceAction('shop:redeem');
+const activeTab = ref('ALL');
+const targetDirectId = ref('');
+const listLoading = ref(false);
+const directLoading = ref(false);
+const statusCounts = ref<OrderStatusCounts>();
+const unpaidDirectCount = ref<number>();
+const ordersListRef = ref<InstanceType<typeof OrdersList>>();
+const directPurchaseListRef = ref<InstanceType<typeof DirectPurchaseList>>();
+
+const isDirectView = computed(() => canDirectPayView.value && activeTab.value === 'DIRECT');
+const activeLoading = computed(() => (isDirectView.value ? directLoading.value : listLoading.value));
+
+const statusTabItems = computed(() => {
+  const baseTabs = toOrderStatusTabs(statusCounts.value);
+  if (!canDirectPayView.value) return baseTabs;
+  const count = unpaidDirectCount.value;
+  const hasUnpaid = (count ?? 0) > 0;
+  return [
+    ...baseTabs,
+    {
+      name: 'DIRECT',
+      label: t('commerce.directPay.list.tabLabel'),
+      count,
+      tone: hasUnpaid ? ('warning' as const) : ('info' as const),
+      dot: hasUnpaid,
+      highlight: hasUnpaid,
+    },
+  ];
+});
+
+const activeStatus = computed(() =>
+  activeTab.value === 'ALL' || activeTab.value === 'DIRECT' ? '' : activeTab.value
+);
+
 const handleStatusUpdate = (status: string) => {
+  if (activeTab.value === 'DIRECT') return;
   activeTab.value = status || 'ALL';
 };
+
+const prefetchUnpaidDirectCount = async () => {
+  if (!canDirectPayView.value) {
+    unpaidDirectCount.value = undefined;
+    return;
+  }
+  const generation = getAuthSession()?.generation;
+  if (!generation) return;
+  try {
+    const res = await listMyDirectPurchases(1, 50, { intent_state: 'UNPAID' });
+    if (!isSessionCurrent(generation)) return;
+    const nowMs = Date.now();
+    unpaidDirectCount.value = (res.records ?? []).filter(item => {
+      const expiresAt = Date.parse(item.expires_at);
+      return !Number.isFinite(expiresAt) || expiresAt > nowMs;
+    }).length;
+  } catch {
+    // 预取未过期待支付计数失败不阻断订单列表
+  }
+};
+
+const clearDirectRouteQuery = (clearView: boolean) => {
+  const hasView = Boolean(route.query.view);
+  const hasId = Boolean(route.query.id);
+  if ((!clearView || !hasView) && !hasId) return;
+  const nextQuery = { ...route.query };
+  if (clearView) delete nextQuery.view;
+  delete nextQuery.id;
+  void router.replace({ query: nextQuery });
+};
+
+const clearDirectTarget = () => {
+  targetDirectId.value = '';
+  clearDirectRouteQuery(false);
+};
+
+watch(
+  () => [route.query.view, route.query.id, canDirectPayView.value] as const,
+  ([rawView, rawId, allowed]) => {
+    const view = (Array.isArray(rawView) ? rawView[0] : rawView)?.trim() || '';
+    const id = (Array.isArray(rawId) ? rawId[0] : rawId)?.trim() || '';
+    if (view === 'direct' && allowed) {
+      activeTab.value = 'DIRECT';
+      targetDirectId.value = id;
+    }
+  },
+  { immediate: true }
+);
+
+watch(activeTab, next => {
+  if (next === 'DIRECT') {
+    directLoading.value = false;
+    return;
+  }
+  targetDirectId.value = '';
+  clearDirectRouteQuery(true);
+});
+
+watch(
+  () => [user.tenantId, user.userInfo?.userId, canDirectPayView.value],
+  () => {
+    void prefetchUnpaidDirectCount();
+  }
+);
+
+onMounted(() => {
+  if (!isDirectView.value) {
+    void prefetchUnpaidDirectCount();
+  }
+});
+
 const refreshOrders = () => {
+  if (isDirectView.value) {
+    void directPurchaseListRef.value?.refresh();
+    return;
+  }
   void ordersListRef.value?.refresh();
 };
 </script>

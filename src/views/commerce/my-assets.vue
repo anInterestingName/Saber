@@ -43,9 +43,8 @@
           </div>
           <div class="points-overview__balance-row">
             <span class="points-overview__balance saber-mono">
-              {{ formatPoints(account?.available) }}
+              {{ formatBalanceMoney(account?.available) }}
             </span>
-            <span class="points-overview__unit">{{ t('commerce.common.pointsUnit') }}</span>
           </div>
           <p class="points-overview__hint">
             {{ t('commerce.myAssets.hint') }}
@@ -56,13 +55,13 @@
           <div class="points-stat">
             <span class="points-stat__label">{{ t('commerce.myAssets.pageIncomeLabel') }}</span>
             <strong class="points-stat__value points-stat__value--positive saber-mono">
-              +{{ formatPoints(pageSummary.income) }}
+              +{{ formatBalanceMoney(pageSummary.income) }}
             </strong>
           </div>
           <div class="points-stat">
             <span class="points-stat__label">{{ t('commerce.myAssets.pageExpenseLabel') }}</span>
             <strong class="points-stat__value points-stat__value--negative saber-mono">
-              -{{ formatPoints(pageSummary.expense) }}
+              -{{ formatBalanceMoney(pageSummary.expense) }}
             </strong>
           </div>
           <div class="points-stat">
@@ -82,34 +81,54 @@
         </template>
 
         <template #tools>
-          <div
-            class="points-ledger__filters"
-            role="group"
-            :aria-label="t('commerce.myAssets.sourceFilterAria')"
-          >
-            <el-button
-              v-for="tab in sourceTabs"
-              :key="tab.value"
-              size="small"
-              round
-              :type="sourceType === tab.value ? 'primary' : 'default'"
-              :plain="sourceType !== tab.value"
-              :disabled="loading"
-              @click="selectSource(tab.value)"
+          <div class="points-ledger__tools-row">
+            <div
+              class="points-ledger__filters"
+              role="group"
+              :aria-label="t('commerce.myAssets.sourceFilterAria')"
             >
-              {{ tab.label }}
-            </el-button>
+              <el-button
+                v-for="tab in sourceTabs"
+                :key="tab.value"
+                size="small"
+                round
+                :type="sourceType === tab.value ? 'primary' : 'default'"
+                :plain="sourceType !== tab.value"
+                :disabled="loading"
+                @click="selectSource(tab.value)"
+              >
+                {{ tab.label }}
+              </el-button>
+            </div>
+            <el-tooltip :content="t('commerce.ledger.includeDirectPassThroughHint')" placement="top">
+              <label class="points-ledger__pass-through">
+                <el-switch
+                  v-model="includeDirectPassThrough"
+                  size="small"
+                  :disabled="loading"
+                  @change="handlePassThroughChange"
+                />
+                <span>{{ t('commerce.ledger.includeDirectPassThrough') }}</span>
+              </label>
+            </el-tooltip>
           </div>
         </template>
 
         <div class="ledger-table-desktop">
           <el-table v-loading="loading" :data="data" row-key="id">
-            <el-table-column :label="t('commerce.myAssets.source')" min-width="130">
+            <el-table-column :label="t('commerce.myAssets.source')" min-width="150">
               <template #default="{ row }">
-                <status-tag
-                  :type="entrySourceMeta(row.source_type).tagType"
-                  :label="entrySourceMeta(row.source_type).label"
-                />
+                <div class="ledger-source-cell">
+                  <status-tag
+                    :type="entrySourceMeta(row.source_type).tagType"
+                    :label="entrySourceMeta(row.source_type).label"
+                  />
+                  <status-tag
+                    v-if="isFallbackDirectEntry(row)"
+                    type="warning"
+                    :label="t('commerce.directPay.state.FALLBACK_CREDITED')"
+                  />
+                </div>
               </template>
             </el-table-column>
 
@@ -122,7 +141,7 @@
                     'ledger-delta--negative': pointsSign(row.delta) < 0,
                   }"
                 >
-                  {{ formatSignedPointsGrouped(row.delta) }}
+                  {{ formatSignedBalanceMoney(row.delta) }}
                 </span>
               </template>
             </el-table-column>
@@ -130,27 +149,49 @@
             <el-table-column :label="t('commerce.myAssets.balanceChange')" min-width="180">
               <template #default="{ row }">
                 <span class="ledger-balance-change saber-mono">
-                  {{ formatPoints(row.before_value) }} →
-                  <strong>{{ formatPoints(row.after_value) }}</strong>
+                  {{ formatBalanceMoney(row.before_value) }} →
+                  <strong>{{ formatBalanceMoney(row.after_value) }}</strong>
                 </span>
               </template>
             </el-table-column>
 
             <el-table-column
               :label="t('commerce.myAssets.reason')"
-              min-width="240"
+              min-width="260"
               show-overflow-tooltip
             >
               <template #default="{ row }">
-                <el-button
-                  v-if="canRecharge && row.source_type === 'RECHARGE'"
-                  type="primary"
-                  link
-                  @click="showRecharge(row.source_id)"
-                >
-                  {{ t('commerce.recharge.viewOrder') }}
-                </el-button>
-                <template v-else>{{ row.reason || '—' }}</template>
+                <div class="ledger-reason-cell">
+                  <el-button
+                    v-if="canRecharge && row.source_type === 'RECHARGE'"
+                    type="primary"
+                    link
+                    @click="showRecharge(row.source_id)"
+                  >
+                    {{ t('commerce.recharge.viewOrder') }}
+                  </el-button>
+                  <template v-else>
+                    <span>{{ row.reason || '—' }}</span>
+                    <el-button
+                      v-if="canViewOrders && relatedOrderId(row)"
+                      type="primary"
+                      link
+                      size="small"
+                      @click="openRelatedOrder(relatedOrderId(row))"
+                    >
+                      {{ t('commerce.ledger.viewRelatedOrder') }}
+                    </el-button>
+                    <el-button
+                      v-else-if="canViewOrders && isFallbackDirectEntry(row)"
+                      type="primary"
+                      link
+                      size="small"
+                      @click="openDirectRecords()"
+                    >
+                      {{ t('commerce.directPay.checkout.viewDirectRecords') }}
+                    </el-button>
+                  </template>
+                </div>
               </template>
             </el-table-column>
 
@@ -178,12 +219,24 @@
 
         <div v-loading="loading" class="ledger-mobile-list">
           <template v-if="data.length">
-            <article v-for="row in data" :key="`m-${row.id}`" class="ledger-mobile-card">
+            <article
+              v-for="row in data"
+              :key="`m-${row.id}`"
+              class="ledger-mobile-card"
+              :class="{ 'ledger-mobile-card--fallback': isFallbackDirectEntry(row) }"
+            >
               <div class="ledger-mobile-card__top">
-                <status-tag
-                  :type="entrySourceMeta(row.source_type).tagType"
-                  :label="entrySourceMeta(row.source_type).label"
-                />
+                <div class="ledger-source-cell">
+                  <status-tag
+                    :type="entrySourceMeta(row.source_type).tagType"
+                    :label="entrySourceMeta(row.source_type).label"
+                  />
+                  <status-tag
+                    v-if="isFallbackDirectEntry(row)"
+                    type="warning"
+                    :label="t('commerce.directPay.state.FALLBACK_CREDITED')"
+                  />
+                </div>
                 <span
                   class="ledger-delta saber-mono"
                   :class="{
@@ -191,7 +244,7 @@
                     'ledger-delta--negative': pointsSign(row.delta) < 0,
                   }"
                 >
-                  {{ formatSignedPointsGrouped(row.delta) }}
+                  {{ formatSignedBalanceMoney(row.delta) }}
                 </span>
               </div>
               <el-button
@@ -202,11 +255,36 @@
               >
                 {{ t('commerce.recharge.viewOrder') }}
               </el-button>
-              <p v-else class="ledger-mobile-card__reason">{{ row.reason || '—' }}</p>
+              <template v-else>
+                <p class="ledger-mobile-card__reason">{{ row.reason || '—' }}</p>
+                <div
+                  v-if="canViewOrders && (relatedOrderId(row) || isFallbackDirectEntry(row))"
+                  class="ledger-mobile-card__actions"
+                >
+                  <el-button
+                    v-if="relatedOrderId(row)"
+                    type="primary"
+                    link
+                    size="small"
+                    @click="openRelatedOrder(relatedOrderId(row))"
+                  >
+                    {{ t('commerce.ledger.viewRelatedOrder') }}
+                  </el-button>
+                  <el-button
+                    v-else-if="isFallbackDirectEntry(row)"
+                    type="primary"
+                    link
+                    size="small"
+                    @click="openDirectRecords()"
+                  >
+                    {{ t('commerce.directPay.checkout.viewDirectRecords') }}
+                  </el-button>
+                </div>
+              </template>
               <div class="ledger-mobile-card__bottom">
                 <span class="ledger-balance-change saber-mono">
-                  {{ formatPoints(row.before_value) }} →
-                  <strong>{{ formatPoints(row.after_value) }}</strong>
+                  {{ formatBalanceMoney(row.before_value) }} →
+                  <strong>{{ formatBalanceMoney(row.after_value) }}</strong>
                 </span>
                 <span class="ledger-time saber-mono">{{ formatDateTime(row.create_time) }}</span>
               </div>
@@ -265,9 +343,9 @@ import { useCommerceAction } from './adminSupport';
 import RechargeDialog from './components/recharge-dialog.vue';
 import {
   entrySourceMeta,
+  formatBalanceMoney,
   formatDateTime,
-  formatPoints,
-  formatSignedPointsGrouped,
+  formatSignedBalanceMoney,
   pointsSign,
 } from './selfServicePresentation';
 
@@ -343,6 +421,7 @@ const accountStatusTone = computed(() => {
 const sourceTabs = computed(() => [
   { label: t('commerce.myAssets.allSourcesTab'), value: '' },
   { label: t('commerce.entrySource.recharge'), value: 'RECHARGE' },
+  { label: t('commerce.entrySource.directPay'), value: 'DIRECT_PAY' },
   { label: t('commerce.entrySource.refundHold'), value: 'REFUND_HOLD' },
   { label: t('commerce.entrySource.refundRelease'), value: 'REFUND_RELEASE' },
   { label: t('commerce.entrySource.redemption'), value: 'REDEMPTION' },
@@ -350,10 +429,11 @@ const sourceTabs = computed(() => [
   { label: t('commerce.entrySource.reversal'), value: 'REVERSAL' },
 ]);
 const sourceType = ref('');
+const includeDirectPassThrough = ref(false);
 
 const { data, loading, page, search, load, changePage, changeSize } = usePagedList({
   fetcher: getMyEntries,
-  createInitialQuery: () => ({ source_type: '' }),
+  createInitialQuery: () => ({ source_type: '', include_direct_pass_through: false }),
   resolveResponse: result => result,
 });
 const pageSummary = computed(() => {
@@ -372,7 +452,39 @@ const pageSummary = computed(() => {
 });
 const selectSource = (value: string) => {
   sourceType.value = value;
-  return search({ source_type: value });
+  return search({
+    source_type: value,
+    include_direct_pass_through: includeDirectPassThrough.value,
+  });
+};
+const handlePassThroughChange = (value: boolean | string | number) => {
+  includeDirectPassThrough.value = Boolean(value);
+  return search({
+    source_type: sourceType.value,
+    include_direct_pass_through: includeDirectPassThrough.value,
+  });
+};
+interface EntryRowLike {
+  source_type?: string;
+  source_id?: string;
+  order_id?: string;
+  delta?: string;
+}
+const isFallbackDirectEntry = (row: EntryRowLike): boolean =>
+  row.source_type === 'DIRECT_PAY' && !row.order_id && pointsSign(row.delta) > 0;
+const relatedOrderId = (row: EntryRowLike): string => {
+  if (typeof row.order_id === 'string' && row.order_id.trim()) return row.order_id.trim();
+  if (row.source_type === 'REDEMPTION' && typeof row.source_id === 'string' && row.source_id.trim()) {
+    return row.source_id.trim();
+  }
+  return '';
+};
+const openRelatedOrder = (orderId: string) => {
+  if (!orderId) return;
+  void router.push({ path: '/commerce/my-orders', query: { orderId } });
+};
+const openDirectRecords = () => {
+  void router.push({ path: '/commerce/my-orders', query: { view: 'direct' } });
 };
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
@@ -475,6 +587,15 @@ onMounted(reload);
   font-size: var(--saber-font-size-sm);
 }
 
+.points-ledger__tools-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  width: 100%;
+}
+
 .points-ledger__filters {
   display: flex;
   flex-wrap: wrap;
@@ -483,6 +604,40 @@ onMounted(reload);
 
 .points-ledger__filters .el-button + .el-button {
   margin-left: 0;
+}
+
+.points-ledger__pass-through {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  cursor: pointer;
+}
+
+.ledger-source-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+}
+
+.ledger-reason-cell {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.ledger-mobile-card--fallback {
+  border-color: var(--el-color-warning-light-7);
+  background: var(--saber-status-warning-soft);
+}
+
+.ledger-mobile-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
 }
 
 .ledger-delta {

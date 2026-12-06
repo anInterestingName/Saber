@@ -48,7 +48,7 @@
           @keydown.right.prevent="switchTab('checkout')"
         >
           <el-icon class="recharge-tabs__icon"><Tickets /></el-icon>
-          <span>{{ t('commerce.recharge.history') }}</span>
+          <span>{{ t('commerce.myAssets.rechargeHistoryTitle') }}</span>
         </button>
       </div>
 
@@ -148,7 +148,7 @@
             <field-value v-if="pendingDisplay.points" :label="t('commerce.payment.points')" mono>
               <span class="field-inline">
                 <span class="saber-mono">
-                  {{ formatPoints(pendingDisplay.points) }} {{ t('commerce.common.pointsUnit') }}
+                  {{ formatBalanceMoney(pendingDisplay.points) }}
                 </span>
                 <el-tag
                   v-if="hasBonusText(pendingDisplay.bonusPoints)"
@@ -158,7 +158,7 @@
                 >
                   {{
                     t('commerce.recharge.bonusIncludedNote', {
-                      bonus: formatPoints(pendingDisplay.bonusPoints),
+                      bonus: formatBalanceMoney(pendingDisplay.bonusPoints),
                     })
                   }}
                 </el-tag>
@@ -170,7 +170,7 @@
                 >
                   {{
                     t('commerce.promo.checkout.promoBonusBadge', {
-                      points: formatPoints(pendingDisplay.promoBonusPoints),
+                      points: formatBalanceMoney(pendingDisplay.promoBonusPoints),
                     })
                   }}
                 </el-tag>
@@ -204,10 +204,13 @@
           <section class="balance-hero">
             <div class="balance-hero__top">
               <span class="balance-hero__label">{{ t('commerce.recharge.currentBalance') }}</span>
-              <span v-if="basePointsPerYuan" class="balance-hero__rate saber-mono">
+              <span
+                v-if="basePointsPerYuan && basePointsPerYuan !== '100'"
+                class="balance-hero__rate saber-mono"
+              >
                 {{
                   t('commerce.recharge.baseRateLabel', {
-                    rate: formatPoints(basePointsPerYuan),
+                    rate: basePointsPerYuan,
                   })
                 }}
               </span>
@@ -215,20 +218,20 @@
             <div class="balance-hero__main">
               <div class="balance-hero__value-group">
                 <strong class="balance-hero__balance saber-mono">
-                  {{ formatPoints(props.availablePoints) }}
+                  {{ formatBalanceMoney(props.availablePoints) }}
                 </strong>
-                <span class="balance-hero__unit">{{ t('commerce.common.pointsUnit') }}</span>
               </div>
               <span
                 v-if="projectedAfterPoints"
                 class="balance-hero__delta saber-mono"
                 :title="
                   t('commerce.recharge.afterRechargePreview', {
-                    points: formatPoints(projectedAfterPoints),
+                    points: formatBalanceMoney(projectedAfterPoints),
                   })
                 "
               >
-                +{{ formatPoints(previewDeltaPoints) }} → {{ formatPoints(projectedAfterPoints) }}
+                +{{ formatBalanceMoney(previewDeltaPoints) }} →
+                {{ formatBalanceMoney(projectedAfterPoints) }}
               </span>
             </div>
             <p class="balance-hero__disclaimer">
@@ -464,7 +467,7 @@ import {
   yuanTextToFen,
   type PackageBonusSummary,
 } from '../rechargePresentation';
-import { formatPoints } from '../selfServicePresentation';
+import { formatBalanceMoney } from '../selfServicePresentation';
 
 interface PendingRechargeMeta {
   pricing_mode?: PaymentPricingMode;
@@ -707,12 +710,12 @@ const customBonusHeadline = computed(() => {
     return t('commerce.recharge.tierBonusMatched', {
       name: quote.matchedPackageName,
       percent: quote.bonusPercent,
-      bonus: formatPoints(quote.bonusPoints),
+      bonus: formatBalanceMoney(quote.bonusPoints),
     });
   }
   return t('commerce.recharge.tierBonusMatchedGeneric', {
     percent: quote.bonusPercent,
-    bonus: formatPoints(quote.bonusPoints),
+    bonus: formatBalanceMoney(quote.bonusPoints),
   });
 });
 
@@ -783,7 +786,7 @@ const promoTierStackNotice = computed(() => {
   if (!preview || !isCustomMode.value || !hasBonusText(customQuote.value.bonusPoints)) return '';
   if (preview.tier_bonus_stacked && hasBonusText(preview.tier_bonus_points)) {
     return t('commerce.promo.checkout.tierBonusStackedNote', {
-      points: formatPoints(preview.tier_bonus_points),
+      points: formatBalanceMoney(preview.tier_bonus_points),
     });
   }
   if (!preview.tier_bonus_stacked) {
@@ -799,17 +802,17 @@ const promoPointsBreakdownText = computed(() => {
   const hasPromoBonus = hasPromoBonusPoints(preview);
   if (hasTier && hasPromoBonus) {
     return t('commerce.promo.checkout.pointsBreakdownWithPromo', {
-      base: formatPoints(preview.base_points),
-      tier: formatPoints(preview.tier_bonus_points),
-      promo: formatPoints(preview.promo_bonus_points),
-      total: formatPoints(preview.final_points),
+      base: formatBalanceMoney(preview.base_points),
+      tier: formatBalanceMoney(preview.tier_bonus_points),
+      promo: formatBalanceMoney(preview.promo_bonus_points),
+      total: formatBalanceMoney(preview.final_points),
     });
   }
   if (hasPromoBonus) {
     return t('commerce.promo.checkout.pointsBreakdownSimple', {
-      base: formatPoints(preview.base_points),
-      promo: formatPoints(preview.promo_bonus_points),
-      total: formatPoints(preview.final_points),
+      base: formatBalanceMoney(preview.base_points),
+      promo: formatBalanceMoney(preview.promo_bonus_points),
+      total: formatBalanceMoney(preview.final_points),
     });
   }
   return '';

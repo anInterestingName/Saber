@@ -32,9 +32,33 @@
       <el-tag size="small" :type="holdModeTagType(context.refund.hold_mode)" effect="plain">
         {{ holdModeLabel(context.refund.hold_mode) }}
       </el-tag>
+      <el-tag
+        size="small"
+        :type="isDirectFallback ? 'warning' : 'info'"
+        effect="plain"
+      >
+        {{
+          t(
+            isDirectFallback
+              ? 'commerce.recharge.review.sourceSceneDirectFallback'
+              : 'commerce.recharge.review.sourceSceneRecharge'
+          )
+        }}
+      </el-tag>
     </template>
 
     <template v-if="context">
+      <el-alert
+        v-if="isDirectFallback"
+        :title="
+          t('commerce.recharge.review.directFallbackAlert', {
+            directPurchaseId: context.recharge.order.direct_purchase_id || context.recharge.order.id,
+          })
+        "
+        type="info"
+        show-icon
+        :closable="false"
+      />
       <el-alert
         v-if="isPendingReview && approveBlockedReason"
         :title="approveBlockedReason"
@@ -70,6 +94,32 @@
           mono
           copyable
         />
+        <field-value :label="t('commerce.recharge.review.sourceSceneLabel')">
+          <status-tag
+            :type="isDirectFallback ? 'warning' : 'info'"
+            :label="
+              t(
+                isDirectFallback
+                  ? 'commerce.recharge.review.sourceSceneDirectFallback'
+                  : 'commerce.recharge.review.sourceSceneRecharge'
+              )
+            "
+          />
+        </field-value>
+        <field-value
+          v-if="context.recharge.order.direct_purchase_id"
+          :label="t('commerce.recharge.directPurchaseIdLabel')"
+          :value="context.recharge.order.direct_purchase_id"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="context.recharge.order.direct_order_id"
+          :label="t('commerce.recharge.directOrderIdLabel')"
+          :value="context.recharge.order.direct_order_id"
+          mono
+          copyable
+        />
         <field-value
           :label="t('commerce.recharge.merchantOrderNo')"
           :value="context.recharge.merchant_order_no"
@@ -97,7 +147,7 @@
         />
         <field-value
           :label="t('commerce.payment.points')"
-          :value="formatPoints(context.recharge.order.points)"
+          :value="formatBalanceMoney(context.recharge.order.points)"
           mono
         />
         <field-value
@@ -190,26 +240,26 @@
         />
         <field-value
           :label="t('commerce.recharge.review.availablePoints')"
-          :value="formatPoints(context.account.available_points)"
+          :value="formatBalanceMoney(context.account.available_points)"
           mono
         />
         <field-value
           :label="t('commerce.recharge.review.requiredPoints')"
-          :value="formatPoints(context.account.required_points)"
+          :value="formatBalanceMoney(context.account.required_points)"
           mono
         />
         <field-value
           :label="t('commerce.recharge.review.heldPoints')"
-          :value="formatPoints(context.account.held_points)"
+          :value="formatBalanceMoney(context.account.held_points)"
           mono
         />
         <field-value :label="t('commerce.recharge.review.shortfallPoints')">
           <status-tag
             v-if="hasPositiveShortfall"
             type="danger"
-            :label="formatPoints(displayShortfall)"
+            :label="formatBalanceMoney(displayShortfall)"
           />
-          <span v-else class="saber-mono">{{ formatPoints(displayShortfall) }}</span>
+          <span v-else class="saber-mono">{{ formatBalanceMoney(displayShortfall) }}</span>
         </field-value>
       </detail-section>
 
@@ -264,7 +314,7 @@
 
             <el-table-column :label="t('commerce.recharge.review.colPoints')" min-width="95">
               <template #default="{ row }">
-                <span class="saber-mono">{{ formatPoints(row.total_points) }}</span>
+                <span class="saber-mono">{{ formatBalanceMoney(row.total_points) }}</span>
               </template>
             </el-table-column>
 
@@ -636,8 +686,8 @@ import {
 } from '../rechargePresentation';
 import {
   deliveryTypeMeta,
+  formatBalanceMoney,
   formatDateTime,
-  formatPoints,
   fulfillmentStatusMeta,
 } from '../selfServicePresentation';
 
@@ -787,6 +837,9 @@ const parsePointsBigInt = (raw?: string | number | null): bigint | null => {
 
 const isPendingReview = computed(() => context.value?.refund.state === 'PENDING_REVIEW');
 const isManualConfirm = computed(() => context.value?.refund.state === 'MANUAL_CONFIRM');
+const isDirectFallback = computed(
+  () => context.value?.recharge.order.order_scene === 'DIRECT_PURCHASE'
+);
 const hasManualResolutionRecord = computed(() => {
   const refund = context.value?.refund;
   if (!refund) return false;
@@ -854,7 +907,7 @@ const approveBlockedReason = computed(() => {
     const required = parsePointsBigInt(ctx.account.required_points);
     if (available === null || required === null || available < required) {
       return t('commerce.recharge.review.shortfallAlert', {
-        shortfall: formatPoints(displayShortfall.value),
+        shortfall: formatBalanceMoney(displayShortfall.value),
       });
     }
   }
@@ -1200,6 +1253,7 @@ const submitManualResolve = async () => {
 
 defineExpose({
   context,
+  isDirectFallback,
   isManualConfirm,
   hasManualResolutionRecord,
   approveBlockedReason,

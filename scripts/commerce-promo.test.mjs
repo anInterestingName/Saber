@@ -268,7 +268,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       bonus_points: '200',
       min_order_amount_fen: '0',
     }),
-    '额外加赠 200 积分'
+    '额外加赠 200'
   );
   assert.equal(
     zhPromo.formatPromoBenefitSummary({
@@ -276,7 +276,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       bonus_points: '1500',
       min_order_amount_fen: '10000',
     }),
-    '满 ¥100 额外加赠 1,500 积分'
+    '满 ¥100 额外加赠 1,500'
   );
   assert.equal(
     enPromo.formatPromoBenefitSummary({
@@ -284,7 +284,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       bonus_points: '200',
       min_order_amount_fen: '0',
     }),
-    '+200 bonus pts'
+    '+200 bonus'
   );
 
   // 4. BONUS_POINTS_PCT
@@ -295,7 +295,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       max_bonus_points: '0',
       min_order_amount_fen: '0',
     }),
-    '额外加赠 20% 积分'
+    '额外加赠 20% 余额'
   );
   assert.equal(
     zhPromo.formatPromoBenefitSummary({
@@ -304,7 +304,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       max_bonus_points: '5000',
       min_order_amount_fen: '10000',
     }),
-    '满 ¥100 额外加赠 12.5% 积分（最高赠 5,000 积分）'
+    '满 ¥100 额外加赠 12.5% 余额（最高赠 5,000）'
   );
   assert.equal(
     enPromo.formatPromoBenefitSummary({
@@ -313,7 +313,7 @@ test('4 种优惠玩法摘要在中英文下准确渲染门槛与封顶组合', 
       max_bonus_points: '1000',
       min_order_amount_fen: '0',
     }),
-    '+20% bonus pts (up to 1,000 pts)'
+    '+20% bonus balance (up to 1,000)'
   );
 
   // 规则未填全时优雅降级为玩法名称

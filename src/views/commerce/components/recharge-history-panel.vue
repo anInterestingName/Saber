@@ -35,12 +35,12 @@
             {{ formatRechargeMoney(row.original_amount_fen) }}
           </span>
           <span class="history-card__points saber-mono">
-            +{{ formatPoints(row.points) }} {{ t('commerce.common.pointsUnit') }}
+            +{{ formatBalanceMoney(row.points) }}
           </span>
           <span v-if="hasBonus(row.bonus_points)" class="history-card__bonus saber-mono">
             {{
               t('commerce.recharge.bonusIncludedNote', {
-                bonus: formatPoints(row.bonus_points),
+                bonus: formatBalanceMoney(row.bonus_points),
               })
             }}
           </span>
@@ -66,7 +66,7 @@
           <el-tag v-if="hasPromoBonusPoints(row)" size="small" type="success" effect="light">
             {{
               t('commerce.promo.checkout.promoBonusBadge', {
-                points: formatPoints(row.promo_bonus_points),
+                points: formatBalanceMoney(row.promo_bonus_points),
               })
             }}
           </el-tag>
@@ -195,7 +195,7 @@ import {
   formatRechargeMoney,
   getUserRefundDisabledReasonKey,
 } from '../rechargePresentation';
-import { formatDateTime, formatPoints } from '../selfServicePresentation';
+import { formatBalanceMoney, formatDateTime } from '../selfServicePresentation';
 
 defineProps<{
   records: RechargeOrder[];

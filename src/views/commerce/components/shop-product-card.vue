@@ -73,20 +73,33 @@
     <footer class="shop-card__footer">
       <div class="shop-card__price-block">
         <span v-if="activePrice" class="shop-card__price saber-mono">
-          {{ formatPoints(activePrice) }}
-          <small>{{ t('commerce.common.pointsUnit') }}</small>
+          {{ formatBalanceMoney(activePrice) }}
         </span>
         <span v-if="isUnavailable" class="shop-card__balance shop-card__balance--muted">
           {{ unavailableBalanceHint }}
         </span>
+        <span
+          v-else-if="shortfall && directPayEnabled"
+          class="shop-card__balance shop-card__balance--direct saber-mono"
+        >
+          {{
+            hasAvailableBalance
+              ? t('commerce.directPay.checkout.shopCardDirectBadge', {
+                  amount: formatBalanceMoney(shortfall),
+                })
+              : t('commerce.directPay.checkout.shopCardDirectOnlyBadge', {
+                  amount: formatBalanceMoney(activePrice),
+                })
+          }}
+        </span>
         <span v-else-if="shortfall" class="shop-card__balance shop-card__balance--short saber-mono">
-          {{ t('commerce.shop.shortfallLabel', { shortfall: formatPoints(shortfall) }) }}
+          {{ t('commerce.shop.shortfallLabel', { shortfall: formatBalanceMoney(shortfall) }) }}
         </span>
         <span
           v-else-if="projected !== null && projected !== ''"
           class="shop-card__balance shop-card__balance--ok saber-mono"
         >
-          {{ t('commerce.shop.pointsSufficient', { points: formatPoints(projected) }) }}
+          {{ t('commerce.shop.pointsSufficient', { points: formatBalanceMoney(projected) }) }}
         </span>
       </div>
 
@@ -110,9 +123,9 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { entitlementItems } from '../entitlementPresentation';
 import {
   deliveryTypeMeta,
+  formatBalanceMoney,
   formatCardStockTag,
   formatEpoch,
-  formatPoints,
   isCardSkuInStock,
   pointsShortfall,
   purchaseActionText,
@@ -127,16 +140,24 @@ interface SpecRow {
   warn?: boolean;
 }
 
-const props = defineProps<{
-  product: Product;
-  sku: Sku | null;
-  displayTitle: string;
-  categoryName: string;
-  quote?: VpnPurchasePreview | null;
-  balance?: Account | null;
-  canRedeem: boolean;
-  actionDisabled: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    product: Product;
+    sku: Sku | null;
+    displayTitle: string;
+    categoryName: string;
+    quote?: VpnPurchasePreview | null;
+    balance?: Account | null;
+    canRedeem: boolean;
+    actionDisabled: boolean;
+    directPayEnabled?: boolean;
+  }>(),
+  {
+    quote: null,
+    balance: null,
+    directPayEnabled: false,
+  }
+);
 
 const emit = defineEmits<{
   open: [payload: { productId: string; skuId?: string }];
@@ -215,6 +236,16 @@ const compactSpecRows = computed<SpecRow[]>(() => {
   return rows;
 });
 
+const hasAvailableBalance = computed(() => {
+  const raw = props.balance?.available?.trim() ?? '';
+  if (!/^-?[0-9]+$/.test(raw)) return false;
+  try {
+    return BigInt(raw) > 0n;
+  } catch {
+    return false;
+  }
+});
+
 const shortfall = computed(() => {
   if (!props.balance || !activePrice.value) return '';
   return pointsShortfall(activePrice.value, props.balance.available);
@@ -239,7 +270,7 @@ const ctaMeta = computed(() => {
   if (isService.value && (!sku.redeemable || Boolean(props.quote?.reason))) {
     return { label: t('commerce.shop.unavailable'), disabled: true, plain: false };
   }
-  if (shortfall.value) {
+  if (shortfall.value && !props.directPayEnabled) {
     return {
       label: t('commerce.shop.viewDetails'),
       disabled: false,
@@ -459,6 +490,10 @@ const handlePrimaryAction = () => {
 
 .shop-card__balance--short {
   color: var(--el-color-danger);
+}
+
+.shop-card__balance--direct {
+  color: var(--el-color-primary);
 }
 
 .shop-card__balance--muted {

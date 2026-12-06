@@ -26,6 +26,19 @@
               )
             }}
           </el-tag>
+          <el-tag
+            :type="paymentHeaderState.directPayEnabled ? 'success' : 'info'"
+            effect="plain"
+            round
+          >
+            {{
+              t(
+                paymentHeaderState.directPayEnabled
+                  ? 'commerce.payment.directPay.statusOpen'
+                  : 'commerce.payment.directPay.statusClosed'
+              )
+            }}
+          </el-tag>
           <el-tag type="info" effect="plain" class="saber-mono">
             {{ t('commerce.payment.revisionBadge', { revision: paymentHeaderState.revision }) }}
           </el-tag>
@@ -310,6 +323,10 @@ const paymentHeaderState = ref<PaymentHeaderState>({
   hasSettings: false,
   enabled: false,
   revision: '0',
+  directPayEnabled: false,
+  directPayRevision: '0',
+  directPayToggling: false,
+  directPayReadinessCount: 0,
   canEdit: false,
   loading: false,
   toggling: false,

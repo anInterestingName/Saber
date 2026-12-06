@@ -4,8 +4,9 @@
       <div class="ledger-hero__main">
         <div class="ledger-hero__label">{{ t('commerce.asset.availablePoints') }}</div>
         <div class="ledger-hero__value-row">
-          <span class="ledger-hero__balance saber-mono">{{ formatPoints(account.available) }}</span>
-          <span class="ledger-hero__unit">{{ t('commerce.common.pointsUnit') }}</span>
+          <span class="ledger-hero__balance saber-mono">
+            {{ formatBalanceMoney(account.available) }}
+          </span>
         </div>
         <div class="ledger-hero__chips">
           <span class="ledger-hero__chip">
@@ -115,6 +116,13 @@
                     :copyable="Boolean(row.source_id)"
                   />
                   <field-value
+                    v-if="entryOrderId(row)"
+                    :label="t('commerce.ledger.orderIdLabel')"
+                    :value="entryOrderId(row)"
+                    mono
+                    copyable
+                  />
+                  <field-value
                     :label="t('commerce.ledger.reversalOfId')"
                     :value="row.reversal_of_id"
                     empty-text="—"
@@ -166,7 +174,7 @@
                   'ledger-delta--negative': pointsSign(row.delta) < 0,
                 }"
               >
-                {{ formatSignedPointsGrouped(row.delta) }}
+                {{ formatSignedBalanceMoney(row.delta) }}
               </span>
             </template>
           </el-table-column>
@@ -174,7 +182,8 @@
           <el-table-column :label="t('commerce.ledger.balanceChange')" min-width="140">
             <template #default="{ row }">
               <span class="ledger-balance saber-mono">
-                {{ formatPoints(row.before_value) }} → <strong>{{ formatPoints(row.after_value) }}</strong>
+                {{ formatBalanceMoney(row.before_value) }} →
+                <strong>{{ formatBalanceMoney(row.after_value) }}</strong>
               </span>
             </template>
           </el-table-column>
@@ -239,9 +248,9 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useCommerceAction } from '../adminSupport';
 import {
   entrySourceMeta,
+  formatBalanceMoney,
   formatDateTime,
-  formatPoints,
-  formatSignedPointsGrouped,
+  formatSignedBalanceMoney,
   pointsSign,
 } from '../selfServicePresentation';
 
@@ -250,12 +259,14 @@ const props = withDefaults(
   defineProps<{
     account: Account;
     disabled: boolean;
+    personal?: boolean;
     canAdjust?: boolean;
     canReconcile?: boolean;
     canFreeze?: boolean;
     adjustDisabled?: boolean;
   }>(),
   {
+    personal: false,
     canAdjust: false,
     canReconcile: false,
     canFreeze: false,
@@ -269,6 +280,8 @@ const emit = defineEmits<{
   toggleStatus: [];
 }>();
 const canReverse = useCommerceAction('asset:reverse');
+const entryOrderId = (row: { order_id?: string }): string =>
+  typeof row.order_id === 'string' ? row.order_id.trim() : '';
 
 const sourceTabs = computed<Array<{ label: string; value: EntrySource | '' }>>(() => [
   { label: t('commerce.myAssets.allSourcesTab'), value: '' },

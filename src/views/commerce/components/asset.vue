@@ -32,9 +32,9 @@
             {{
               t('commerce.asset.lastEntryAlert', {
                 id: lastEntry.id,
-                before: formatPoints(lastEntry.before_value),
-                after: formatPoints(lastEntry.after_value),
-                delta: formatSignedPointsGrouped(lastEntry.delta),
+                before: formatBalanceMoney(lastEntry.before_value),
+                after: formatBalanceMoney(lastEntry.after_value),
+                delta: formatSignedBalanceMoney(lastEntry.delta),
               })
             }}
           </span>
@@ -80,9 +80,8 @@
               class="points-amount__value"
               :class="{ 'points-amount__value--zero': pointsSign(row.available) === 0 }"
             >
-              {{ formatPoints(row.available) }}
+              {{ formatBalanceMoney(row.available) }}
             </span>
-            <span class="points-amount__unit">{{ t('commerce.common.pointsUnit') }}</span>
           </span>
         </template>
       </el-table-column>
@@ -228,7 +227,7 @@
               {{ t('commerce.asset.currentAvailableLabel') }}
             </span>
             <span class="dialog-account-card__balance-value saber-mono">
-              {{ formatPoints(targetAccount.available) }}
+              {{ formatBalanceMoney(targetAccount.available) }}
             </span>
           </div>
         </div>
@@ -253,7 +252,7 @@
                 {{ t('commerce.asset.reverseOriginDeltaLabel') }}
               </span>
               <span class="reverse-origin-card__delta saber-mono">
-                <span>{{ formatSignedPointsGrouped(targetEntry.delta) }}</span>
+                <span>{{ formatSignedBalanceMoney(targetEntry.delta) }}</span>
                 <span>→</span>
                 <strong
                   :class="{
@@ -261,7 +260,7 @@
                     'delta-negative': pointsSign(delta) < 0,
                   }"
                 >
-                  {{ formatSignedPointsGrouped(delta) }}
+                  {{ formatSignedBalanceMoney(delta) }}
                 </strong>
               </span>
             </div>
@@ -277,7 +276,7 @@
           {{
             t('commerce.asset.reverseNotice', {
               id: targetEntry.id,
-              delta: targetEntry.delta,
+              delta: formatSignedBalanceMoney(targetEntry.delta),
             })
           }}
         </p>
@@ -301,7 +300,7 @@
                   :disabled="submitting || !!pending"
                   @click="draft.amount = amt"
                 >
-                  {{ amt }}
+                  {{ formatBalanceMoney(amt) }}
                 </el-button>
               </div>
             </div>
@@ -324,7 +323,7 @@
             }}
           </span>
           <span class="balance-preview__values saber-mono">
-            <span>{{ formatPoints(targetAccount.available) }}</span>
+            <span>{{ formatBalanceMoney(targetAccount.available) }}</span>
             <template v-if="estimated !== null">
               <span
                 class="balance-preview__delta"
@@ -333,24 +332,24 @@
                   'delta-negative': pointsSign(delta) < 0,
                 }"
               >
-                {{ formatSignedPointsGrouped(delta) }}
+                {{ formatSignedBalanceMoney(delta) }}
               </span>
               <span>=</span>
-              <strong>{{ formatPoints(estimated) }}</strong>
+              <strong>{{ formatBalanceMoney(estimated) }}</strong>
             </template>
           </span>
         </div>
         <div v-if="isEstimatedNegative && estimated !== null" class="balance-preview__hint">
-          {{ t('commerce.asset.balancePreviewInsufficient', { estimated: formatPoints(estimated) }) }}
+          {{ t('commerce.asset.balancePreviewInsufficient', { estimated: formatBalanceMoney(estimated) }) }}
         </div>
         <div v-else class="balance-preview__hint">
           {{
             estimated !== null
               ? t('commerce.asset.availableAtQueryWithEstimate', {
-                  available: targetAccount.available,
-                  estimated,
+                  available: formatBalanceMoney(targetAccount.available),
+                  estimated: formatBalanceMoney(estimated),
                 })
-              : t('commerce.asset.availableAtQuery', { available: targetAccount.available })
+              : t('commerce.asset.availableAtQuery', { available: formatBalanceMoney(targetAccount.available) })
           }}
         </div>
       </div>
@@ -429,8 +428,8 @@ import { newRequestId, positiveInt64 } from '../adminInput';
 import { useCommerceAction, useConfirmedAction } from '../adminSupport';
 import {
   entrySourceMeta,
-  formatPoints,
-  formatSignedPointsGrouped,
+  formatBalanceMoney,
+  formatSignedBalanceMoney,
   pointsSign,
 } from '../selfServicePresentation';
 import Ledger from './ledger.vue';
@@ -712,7 +711,7 @@ const submit = async () => {
         t('commerce.asset.confirmPostMessage', {
           user: target,
           action,
-          delta: payload.delta,
+          delta: formatSignedBalanceMoney(payload.delta),
         }),
         t('commerce.asset.confirmPostTitle'),
         { type: 'warning', confirmButtonText: t('commerce.asset.confirmPostButton') }

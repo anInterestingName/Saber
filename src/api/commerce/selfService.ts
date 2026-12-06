@@ -2,6 +2,7 @@ import request from '@/axios';
 import type { PageResult } from '@/types/list';
 import type { TranslationItem, Translations } from '@/utils/displayLabels';
 import type { EntitlementVersion, FulfillmentStatus } from './fulfillment';
+import type { PaymentMethod } from './payment';
 
 interface Result<T> {
   data: T;
@@ -87,6 +88,12 @@ export interface Entry {
   source_id: string;
   reason: string;
   create_time: string;
+  order_id?: string;
+}
+
+export interface EntryListQuery {
+  source_type?: string;
+  include_direct_pass_through?: boolean;
 }
 
 export interface Reservation {
@@ -111,12 +118,22 @@ export interface VpnPurchasePreview {
   confirmation?: string;
 }
 
+export type SettlementMethod = 'POINTS' | 'BALANCE' | 'DIRECT_PAY' | 'MIXED';
+
 export interface Order {
   id: string;
   order_no: string;
   buyer_id: string;
   translations?: Translations;
   total_points: string;
+  settlement_method?: SettlementMethod | string;
+  unit?: string;
+  balance_points?: string;
+  cash_points?: string;
+  cash_amount_fen?: string;
+  cash_method?: PaymentMethod | '';
+  direct_purchase_id?: string;
+  recharge_id?: string;
   completed_time: string;
   settlement_status?: 'SETTLED' | 'REFUND_PENDING' | 'REFUNDED';
   fulfillment_status?: FulfillmentStatus;
@@ -185,6 +202,7 @@ export interface OrderListQuery {
   fulfillment_status?: string;
   buyer_id?: string;
   buyer_keyword?: string;
+  settlement_method?: SettlementMethod | '';
 }
 
 export interface DeliveryUnit {
@@ -259,15 +277,12 @@ export const getVpnPurchasePreview = async (sku_id: string, signal?: AbortSignal
 export const getMyAsset = (silentError = false) =>
   read<Account>('/me/assets', undefined, silentError);
 
-export const getMyEntries = (
-  current: number,
-  size: number,
-  query?: { source_type?: string }
-) =>
+export const getMyEntries = (current: number, size: number, query?: EntryListQuery) =>
   read<PageResult<Entry>>('/me/entries', {
     current,
     size,
     ...(query?.source_type ? { source_type: query.source_type } : {}),
+    ...(query?.include_direct_pass_through ? { include_direct_pass_through: true } : {}),
   });
 
 export const getOrders = (
@@ -276,12 +291,13 @@ export const getOrders = (
   size: number,
   query: OrderListQuery
 ) => {
-  const { buyer_id, buyer_keyword, fulfillment_status, ...sharedQuery } = query;
+  const { buyer_id, buyer_keyword, fulfillment_status, settlement_method, ...sharedQuery } = query;
   return read<OrderPageResult>(personal ? '/me/orders' : '/order/list', {
     current,
     size,
     ...sharedQuery,
     ...(fulfillment_status ? { fulfillment_status } : {}),
+    ...(settlement_method ? { settlement_method } : {}),
     ...(personal
       ? {}
       : {

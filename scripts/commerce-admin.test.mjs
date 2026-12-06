@@ -86,6 +86,7 @@ const entitlement = evaluate(read('src/views/commerce/entitlementPresentation.ts
 const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePresentation.ts'), {
   dayjs: () => ({ isValid: () => true, format: () => '2026-11-25 00:00:00' }),
 });
+const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
 const cardUsagePresentation = evaluate(read('src/views/commerce/cardUsagePresentation.ts'));
 const settingsNavigation = evaluate(read('src/views/commerce/settingsNavigation.ts'));
 const catalogPresentation = evaluate(read('src/views/commerce/catalogPresentation.ts'), {
@@ -186,7 +187,10 @@ const view = (name, modules, globals, props = {}) => {
       Share: {},
       Check: {},
     },
-    'element-plus': { ElMessage: { info() {}, warning() {}, success() {}, error() {} } },
+    'element-plus': {
+      ElMessage: { info() {}, warning() {}, success() {}, error() {} },
+      ElMessageBox: { confirm: async () => {} },
+    },
     '@/axios': { BladeBusinessError },
     '@/composables/usePagedList': pagedList,
     '@/composables/useRemoteDetail': remoteDetail,
@@ -207,6 +211,18 @@ const view = (name, modules, globals, props = {}) => {
     '@/api/commerce/catalog': {
       getProducts: emptyPage,
       getProduct: async () => ({ product: {}, skus: [] }),
+    },
+    '@/api/commerce/payment': {
+      getDirectPayOptions: async () => ({
+        enabled: false,
+        methods: [],
+        min_amount_fen: '1',
+        max_amount_fen: '100000000',
+        points_per_yuan: '100',
+      }),
+      checkoutDirectPurchase: async () => ({}),
+      getMyDirectPurchase: async () => ({}),
+      cancelMyDirectPurchase: async () => ({}),
     },
     '@/api/commerce/selfService': {
       getBuyerShopPolicy: async () => ({
@@ -247,6 +263,8 @@ const view = (name, modules, globals, props = {}) => {
     '../catalogPresentation': catalogPresentation,
     './selfServicePresentation': selfServicePresentation,
     '../selfServicePresentation': selfServicePresentation,
+    './rechargePresentation': rechargePresentation,
+    '../rechargePresentation': rechargePresentation,
     './cardUsagePresentation': cardUsagePresentation,
     '../cardUsagePresentation': cardUsagePresentation,
     './settingsNavigation': settingsNavigation,
@@ -288,7 +306,10 @@ const shopView = ({
   const { state } = view(
     'shop',
     {
-      'element-plus': { ElMessage: { warning: recordMessage, error: recordMessage } },
+      'element-plus': {
+        ElMessage: { warning: recordMessage, error: recordMessage, info: recordMessage, success: recordMessage },
+        ElMessageBox: { confirm: async () => {} },
+      },
       '@/store/user': { useUserStore: () => ({ tenantId: '000000', userInfo: { userId: '5' } }) },
       '@/api/commerce/selfService': {
         getShopProducts: emptyPage,
@@ -387,7 +408,7 @@ test('余额为 0、套餐需 20 积分时明确显示差额，并且不发送�
   await state.openServiceQuote('3', '7');
   await state.confirm();
   assert.equal(requests, 0);
-  assert.match(state.pointsFeedback.value, /积分不足.*20/);
+  assert.match(state.pointsFeedback.value, /余额不足.*¥0\.20/);
   assert.equal(sessionStorage.size, 0);
   assert.deepEqual(messages, []);
 });
@@ -406,7 +427,7 @@ test('提交中不提示回查，明确的业务失败保留规格并以内联�
   await submit;
   assert.equal(sessionStorage.size, 0);
   assert.equal(state.selected.value.id, '7');
-  assert.match(state.redeemError.value, /积分账户已冻结/);
+  assert.match(state.redeemError.value, /余额账户已冻结/);
   assert.deepEqual(messages, []);
 });
 
@@ -444,17 +465,17 @@ test('超时后保留原兑换凭据，刷新和再次回查都复用完整请�
   });
   await retry;
   assert.equal(restored.state.completedOrder.value, 'P1');
-  assert.equal(restored.state.completedRefundMeta.value.label, '积分已退还');
+  assert.equal(restored.state.completedRefundMeta.value.label, '余额已退还');
   assert.equal(restored.state.needsRecovery.value, false);
   assert.equal(restored.sessionStorage.size, 0);
 });
 
 test('订单区分退款待入账和已到账', () => {
   assert.equal(selfServicePresentation.settlementRefundMeta('SETTLED'), undefined);
-  assert.equal(selfServicePresentation.settlementRefundMeta('REFUND_PENDING').label, '积分待退还');
+  assert.equal(selfServicePresentation.settlementRefundMeta('REFUND_PENDING').label, '余额待退还');
   assert.equal(selfServicePresentation.settlementRefundMeta('REFUND_PENDING').tagType, 'warning');
-  assert.equal(selfServicePresentation.settlementRefundMeta('REFUNDED').label, '积分已退还');
-  assert.match(selfServicePresentation.settlementRefundMeta('REFUNDED').hint, /退回原积分账户/);
+  assert.equal(selfServicePresentation.settlementRefundMeta('REFUNDED').label, '余额已退还');
+  assert.match(selfServicePresentation.settlementRefundMeta('REFUNDED').hint, /退回原余额账户/);
 });
 
 test('VPN 权益使用统一流量单位，历史快照与其他交付方原值保持不变', () => {
@@ -896,7 +917,7 @@ test('空组件商城根仅保留授权子菜单，并有国际化标题', () =>
 });
 
 test('商城展示工具支持大数积分与枚举中文标签，不丢精度', () => {
-  assert.equal(selfServicePresentation.entrySourceMeta('REDEMPTION').label, '兑换扣分');
+  assert.equal(selfServicePresentation.entrySourceMeta('REDEMPTION').label, '商品购买');
   assert.equal(selfServicePresentation.entrySourceMeta('MANUAL').tagType, 'primary');
   assert.equal(selfServicePresentation.fulfillmentStatusMeta('PROCESSING').label, '开通中');
   assert.equal(selfServicePresentation.fulfillmentStatusMeta('NOT_DELIVERED').tagType, 'danger');
@@ -939,7 +960,12 @@ test('我的积分来源筛选和我的订单状态筛选严格透传参数', as
     },
   });
   await assetsState.selectSource('REDEMPTION');
-  assert.deepEqual(entryQueries.at(-1), { current: 1, size: 10, source_type: 'REDEMPTION' });
+  assert.deepEqual(entryQueries.at(-1), {
+    current: 1,
+    size: 10,
+    source_type: 'REDEMPTION',
+    include_direct_pass_through: false,
+  });
 
   const orderQueries = [];
   const { state: ordersState } = view(
@@ -2488,6 +2514,8 @@ const mountSfc = (
     '../catalogPresentation': catalogPresentation,
     './selfServicePresentation': selfServicePresentation,
     '../selfServicePresentation': selfServicePresentation,
+    './rechargePresentation': rechargePresentation,
+    '../rechargePresentation': rechargePresentation,
     './cardUsagePresentation': cardUsagePresentation,
     '../cardUsagePresentation': cardUsagePresentation,
     './settingsNavigation': settingsNavigation,
@@ -4950,6 +4978,18 @@ test('FE-04/FE-05/M7 边界打磨：SERVICE 多规格继承与并发切品丢弃
       getProducts: emptyPage,
       getProduct: async () => ({ product: {}, skus: [] }),
     },
+    '@/api/commerce/payment': {
+      getDirectPayOptions: async () => ({
+        enabled: false,
+        methods: [],
+        min_amount_fen: '1',
+        max_amount_fen: '100000000',
+        points_per_yuan: '100',
+      }),
+      checkoutDirectPurchase: async () => ({}),
+      getMyDirectPurchase: async () => ({}),
+      cancelMyDirectPurchase: async () => ({}),
+    },
     '@/api/commerce/inventory': {
       previewCards: async () => ({
         valid: true,
@@ -4994,6 +5034,18 @@ test('FE-04/FE-05/M7 边界打磨：SERVICE 多规格继承与并发切品丢弃
     '@/api/commerce/catalog': {
       getProducts: emptyPage,
       getProduct: async () => ({ product: {}, skus: [] }),
+    },
+    '@/api/commerce/payment': {
+      getDirectPayOptions: async () => ({
+        enabled: false,
+        methods: [],
+        min_amount_fen: '1',
+        max_amount_fen: '100000000',
+        points_per_yuan: '100',
+      }),
+      checkoutDirectPurchase: async () => ({}),
+      getMyDirectPurchase: async () => ({}),
+      cancelMyDirectPurchase: async () => ({}),
     },
     '@/api/commerce/inventory': {
       previewCards: async () => accepted,
@@ -5653,8 +5705,8 @@ test('refund-review-drawer.vue 一屏抽屉：余额不足/冻结硬禁用通过
   );
 
   await new Promise(resolve => setTimeout(resolve, 0));
-  // 1. hold_mode=NONE 且余额不足 -> 硬禁用通过并提示 700 缺口
-  assert.match(exposed.approveBlockedReason.value, /700/);
+  // 1. hold_mode=NONE 且余额不足 -> 硬禁用通过并提示 ¥7.00 缺口
+  assert.match(exposed.approveBlockedReason.value, /¥7\.00/);
   await exposed.handleApprove();
   assert.equal(approveCalls, 0);
 
