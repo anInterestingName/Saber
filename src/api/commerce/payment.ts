@@ -624,11 +624,13 @@ export const cancelMyRefund = async (data: CancelMyRefundInput) =>
 export const listRefundReviews = async (
   current: number,
   size: number,
-  query: RefundReviewQuery = {}
+  query: RefundReviewQuery = {},
+  silentError = false
 ) =>
   (
     await request.get<{ data: RefundReviewPage }>(`${base}/refund/review/list`, {
       params: { current, size, ...query },
+      ...(silentError ? quiet : {}),
     })
   ).data.data;
 

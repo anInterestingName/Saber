@@ -7511,3 +7511,60 @@ test('H4 + M2 回归：全局路由守卫重定向纯支付管理员旧书签，
   });
   assert.deepEqual(JSON.parse(JSON.stringify(noPerm)), { path: '/404', replace: true });
 });
+
+test('WO-07 H21: recharge-orders.vue 严格对齐 exact_permission 移除 isAdmin 放开，listRefundReviews 支持静默预取', async () => {
+  const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
+  const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
+    '@/lang': { t },
+    './rechargePresentation': rechargePresentation,
+  });
+
+  // 1. 仅 isAdmin=true 但无精准权限码时 effectiveCanViewRefundReview 必须为 false
+  const userState = vue.reactive({ permission: {}, isAdmin: true });
+  const { state: rechargeState } = mountSfc(
+    'src/views/commerce/components/recharge-orders.vue',
+    {
+      'vue-i18n': { useI18n: () => ({ t, te: key => t(key) !== key }) },
+      '@/store/user': { useUserStore: () => userState },
+      '@/api/commerce/payment': {
+        getAdminRecharges: emptyPage,
+        getAdminRecharge: async () => null,
+        refundRecharge: async () => ({}),
+      },
+      '../promoPresentation': promoPresentation,
+      '../rechargePresentation': rechargePresentation,
+      '../selfServicePresentation': {
+        ...selfServicePresentation,
+        formatDateTime: value => (value ? String(value) : '—'),
+      },
+    },
+    { runMounted: false }
+  );
+  assert.equal(rechargeState.effectiveCanViewRefundReview.value, false);
+
+  userState.isAdmin = false;
+  userState.permission = { 'commerce:payment:refund': true };
+  assert.equal(rechargeState.effectiveCanViewRefundReview.value, true);
+
+  userState.permission = { 'commerce:payment:recharge:view': true };
+  assert.equal(rechargeState.effectiveCanViewRefundReview.value, true);
+
+  // 2. payment.ts listRefundReviews(..., true) 透传 quiet silentError
+  const getCalls = [];
+  const paymentApi = evaluate(read('src/api/commerce/payment.ts'), {
+    '@/axios': {
+      default: {
+        get: async (url, config) => {
+          getCalls.push({ url, config });
+          return { data: { data: { records: [], total: '0' } } };
+        },
+        post: async () => ({ data: { data: {} } }),
+      },
+    },
+  });
+  await paymentApi.listRefundReviews(1, 1, { state: 'PENDING_REVIEW' }, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(getCalls[0].config)), {
+    params: { current: 1, size: 1, state: 'PENDING_REVIEW' },
+    meta: { silentError: true },
+  });
+});

@@ -600,7 +600,7 @@ const canViewRedemption = computed(
 const effectiveCanViewRefundReview = computed(
   () =>
     props.canViewRefundReview ??
-    (canRefund.value || user.permission['commerce:payment:recharge:view'] === true || user.isAdmin === true)
+    (canRefund.value || user.permission['commerce:payment:recharge:view'] === true)
 );
 type RechargeSceneFilterTab = 'ALL' | 'RECHARGE' | 'DIRECT_PURCHASE' | 'FALLBACK';
 const paymentStates: RechargePaymentState[] = ['CREATED', 'UNKNOWN', 'PENDING', 'PAID', 'CLOSED'];

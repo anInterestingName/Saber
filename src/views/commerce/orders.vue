@@ -309,7 +309,7 @@ const loadPendingReviewCount = async () => {
     return;
   }
   try {
-    const res = await listRefundReviews(1, 1, { state: 'PENDING_REVIEW' });
+    const res = await listRefundReviews(1, 1, { state: 'PENDING_REVIEW' }, true);
     pendingReviewCount.value = Number(res.pending_count ?? 0);
     manualConfirmCount.value = Number(res.manual_confirm_count ?? 0);
   } catch {

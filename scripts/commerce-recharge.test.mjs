@@ -3009,7 +3009,8 @@ test('REQ-2026-043: 商户抽屉与行内启停解禁 EPAY 退款开关、支持
   assert.equal(togglePayloads[0].allow_refund, true);
   assert.equal(togglePayloads[0].allow_user_refund, true);
 
-  // 3. orders.vue 预取并同步 manual_confirm_count 角标
+  // 3. orders.vue 预取并同步 manual_confirm_count 角标（且携带 silentError=true 静默标志）
+  const reviewPrefetchCalls = [];
   const { state: orders } = setupComponent('orders.vue', {
     './adminSupport': { useCommerceAction: () => vue.ref(true) },
     '@/store/user': {
@@ -3021,19 +3022,23 @@ test('REQ-2026-043: 商户抽屉与行内启停解禁 EPAY 退款开关、支持
       }),
     },
     '@/api/commerce/payment': {
-      listRefundReviews: async () => ({
-        records: [],
-        total: '0',
-        current: 1,
-        size: 1,
-        pending_count: 1,
-        manual_confirm_count: 3,
-      }),
+      listRefundReviews: async (...args) => {
+        reviewPrefetchCalls.push(args);
+        return {
+          records: [],
+          total: '0',
+          current: 1,
+          size: 1,
+          pending_count: 1,
+          manual_confirm_count: 3,
+        };
+      },
     },
   });
   await orders.loadPendingReviewCount();
   assert.equal(orders.pendingReviewCount.value, 1);
   assert.equal(orders.manualConfirmCount.value, 3);
+  assert.equal(reviewPrefetchCalls[0][3], true);
   const ordersTemplate = read('src/views/commerce/orders.vue');
   assert.match(ordersTemplate, /@update:manual-confirm-count/);
 });
