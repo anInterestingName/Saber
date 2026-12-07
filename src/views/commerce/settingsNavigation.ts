@@ -1,6 +1,10 @@
-import type { StockDisplayMode } from '@/api/commerce/selfService';
+import type { ShelfDisplayMode, StockDisplayMode } from '@/api/commerce/selfService';
 
-export type CommerceSettingsSection = 'general-sales' | 'general-policy' | 'general-stock';
+export type CommerceSettingsSection =
+  | 'general-sales'
+  | 'general-policy'
+  | 'general-stock'
+  | 'general-shelf';
 
 export type CommerceSettingsGroupId = 'general';
 
@@ -17,6 +21,7 @@ export type CommerceSettingsIconName =
   | 'shield-check'
   | 'document'
   | 'box'
+  | 'grid'
   | 'credit-card'
   | 'sort'
   | 'coin'
@@ -58,6 +63,8 @@ export interface CommerceSettingsHealthSnapshot {
   stockLoaded: boolean;
   stockDisplayMode: StockDisplayMode;
   lowStockThreshold: number;
+  shelfLoaded: boolean;
+  shelfDisplayMode: ShelfDisplayMode;
   paymentLoaded: boolean;
   checkoutEnabled: boolean;
   merchantCount: number;
@@ -91,6 +98,13 @@ const GENERAL_ITEMS: readonly CommerceSettingsNavItem[] = [
     labelKey: 'commerce.settings.sections.generalStock.label',
     shortDescKey: 'commerce.settings.sections.generalStock.shortDesc',
     iconName: 'box',
+  },
+  {
+    section: 'general-shelf',
+    group: 'general',
+    labelKey: 'commerce.settings.sections.generalShelf.label',
+    shortDescKey: 'commerce.settings.sections.generalShelf.shortDesc',
+    iconName: 'grid',
   },
 ];
 

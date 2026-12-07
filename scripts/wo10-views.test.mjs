@@ -79,6 +79,22 @@ test('WO-10 M19: topmenu.vue 移除 __reload__ 哨兵，改用 GetMenu(..., { fo
     },
   });
 
+  const extractMessage = arg => (typeof arg === 'string' ? arg : arg?.message);
+  const elementPlusStub = {
+    ElForm: {},
+    ElMessage: {
+      success: msg => messages.push(['success', extractMessage(msg)]),
+      warning: msg => messages.push(['warning', extractMessage(msg)]),
+      error: msg => messages.push(['error', extractMessage(msg)]),
+    },
+    ElMessageBox: { confirm: async () => true },
+  };
+  const feedback = evaluateTs('src/utils/feedback.ts', {
+    vue,
+    'element-plus': elementPlusStub,
+    '@/lang': { t: k => k },
+  });
+
   const deps = {
     vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
     'vue-i18n': { useI18n: () => ({ t: k => k }) },
@@ -88,15 +104,7 @@ test('WO-10 M19: topmenu.vue 移除 __reload__ 哨兵，改用 GetMenu(..., { fo
       }),
     },
     '@element-plus/icons-vue': { Delete: {}, Plus: {}, Refresh: {}, Setting: {} },
-    'element-plus': {
-      ElForm: {},
-      ElMessage: {
-        success: msg => messages.push(['success', msg]),
-        warning: msg => messages.push(['warning', msg]),
-        error: msg => messages.push(['error', msg]),
-      },
-      ElMessageBox: { confirm: async () => true },
-    },
+    'element-plus': elementPlusStub,
     '@/components/app-dialog/main.vue': { default: {} },
     '@/components/page-container/main.vue': { default: {} },
     '@/components/search-panel/main.vue': { default: {} },
@@ -120,6 +128,7 @@ test('WO-10 M19: topmenu.vue 移除 __reload__ 哨兵，改用 GetMenu(..., { fo
     '@/composables/useRemoteDetail': { useRemoteDetail },
     '@/composables/useTableSelection': { useTableSelection },
     '@/store/user': { useUserStore: () => userStore },
+    '@/utils/feedback': feedback,
     '@/utils/permission': { hasActionPermission: () => true },
     '@/api/system/topmenu': {
       getList: async () => ({ data: { data: { records: [], total: 0 } } }),
@@ -276,7 +285,14 @@ test('WO-10 M22: noticeRealtime 拆分 noticeRevision，notice.vue 不因重连�
     '@/components/row-actions/main.vue': { default: {} },
     '@/components/dict-select/main.vue': { default: {} },
     '@/components/dict-tag/main.vue': { default: {} },
+    '@/components/inline-hint/main.vue': { default: {} },
     '@/components/status-tag/main.vue': { default: {} },
+    '@/utils/feedback': {
+      confirmAction: async () => true,
+      notifyAction: () => ({ close() {} }),
+      showSuccessMessage() {},
+      showWarningMessage() {},
+    },
     '@/views/desk/components/notice-editor.vue': { default: {} },
     '@/composables/useCrudPermission': {
       useCrudPermission: () => ({
@@ -370,15 +386,27 @@ test('WO-10 M23: menu.vue 回填根菜单详情时将 parentId === "0" 规范化
   const useFormDirty = evaluateTs('src/composables/useFormDirty.ts', { vue }).useFormDirty;
   const useTableSelection = evaluateTs('src/composables/useTableSelection.ts', { vue }).useTableSelection;
 
+  const menuElementPlusStub = {
+    ElForm: {},
+    ElMessage: { success() {}, warning() {}, error() {} },
+    ElMessageBox: { confirm: async () => true },
+  };
+  const menuFeedback = evaluateTs('src/utils/feedback.ts', {
+    vue,
+    'element-plus': menuElementPlusStub,
+    '@/lang': { t: k => k },
+  });
+
   let detailPayload = { id: 'm-root', name: 'Root', parentId: '0', category: 1 };
   const deps = {
     vue: { ...vue, onMounted() {} },
     pinia: { storeToRefs: store => ({ isAdmin: vue.ref(Boolean(store.isAdmin)) }) },
     'vue-i18n': { useI18n: () => ({ t: k => k }) },
     '@element-plus/icons-vue': { Plus: {}, Delete: {}, Expand: {}, Fold: {}, Refresh: {} },
-    'element-plus': { ElForm: {}, ElMessage: { success() {}, warning() {}, error() {} }, ElMessageBox: { confirm: async () => true } },
+    'element-plus': menuElementPlusStub,
     '@/axios': { BladeBusinessError: class extends Error {} },
     '@/store/user': { useUserStore: () => ({ isAdmin: true }) },
+    '@/utils/feedback': menuFeedback,
     '@/utils/session': { getAuthSession: () => ({ generation: 'g1', tenantId: '000000' }) },
     '@/components/app-dialog/main.vue': { default: {} },
     '@/components/page-container/main.vue': { default: {} },
@@ -391,6 +419,7 @@ test('WO-10 M23: menu.vue 回填根菜单详情时将 parentId === "0" 规范化
     '@/components/detail-section/main.vue': { default: {} },
     '@/components/field-value/main.vue': { default: {} },
     '@/components/form-section/main.vue': { default: {} },
+    '@/components/status-tag/main.vue': { default: {} },
     '@/composables/useCrudPermission': {
       useCrudPermission: () => ({
         view: vue.ref(true),

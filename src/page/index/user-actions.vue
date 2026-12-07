@@ -70,8 +70,10 @@
               </span>
             </li>
             <el-dropdown-item command="dashboard">
-              <el-icon class="nav-user-actions__item-icon"><House /></el-icon>
-              <span>{{ t('navbar.dashboard') }}</span>
+              <el-icon class="nav-user-actions__item-icon">
+                <component :is="homeIcon" />
+              </el-icon>
+              <span>{{ homeTitle }}</span>
             </el-dropdown-item>
             <el-dropdown-item command="profile">
               <el-icon class="nav-user-actions__item-icon"><User /></el-icon>
@@ -110,6 +112,7 @@ import { useRouter } from 'vue-router';
 import {
   ArrowDown,
   CircleClose,
+  DataBoard,
   House,
   Moon,
   Search,
@@ -117,10 +120,16 @@ import {
   SwitchButton,
   User,
 } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
+import { confirmAction, showWarningMessage } from '@/utils/feedback';
 import { getAuthSession, StaleSessionError } from '@/utils/session';
 import { clearRememberLoginPreference } from '@/utils/rememberLogin';
 import { applyTheme, resolveThemeMode } from '@/utils/theme';
+import {
+  isAdminWorkspace,
+  resolveWorkspaceHomeMeta,
+  resolveWorkspaceHomeTitle,
+  WORKSPACE_HOME_PATH,
+} from '@/utils/workspaceView';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
 import BrandMark from '@/components/brand-mark/main.vue';
@@ -146,9 +155,15 @@ const { t } = useI18n();
 const commonStore = useCommonStore();
 const userStore = useUserStore();
 const { setting } = storeToRefs(commonStore);
-const { userInfo } = storeToRefs(userStore);
+const { userInfo, isAdmin, permission } = storeToRefs(userStore);
 const loggingOut = ref(false);
 const remembered = computed(() => Boolean(userStore.token && getAuthSession()?.remembered));
+const isAdminView = computed(() =>
+  isAdminWorkspace({ isAdmin: isAdmin.value, permission: permission.value })
+);
+const homeMeta = computed(() => resolveWorkspaceHomeMeta(isAdminView.value));
+const homeTitle = computed(() => resolveWorkspaceHomeTitle(t, isAdminView.value));
+const homeIcon = computed(() => (homeMeta.value.icon === 'DataBoard' ? DataBoard : House));
 
 const displayName = computed(() => userInfo.value?.userName || userInfo.value?.account || '-');
 const accountSubtitle = computed(() => {
@@ -183,14 +198,14 @@ const openSearch = () => {
 
 const toggleTheme = () => {
   commonStore.setSetting({ theme: isDark.value ? 'light' : 'dark' });
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
 };
 
 type UserDropdownCommand = 'dashboard' | 'profile' | 'logout' | 'logout-forget';
 
 const handleDropdownCommand = (command: UserDropdownCommand) => {
   if (command === 'dashboard') {
-    void router.push('/');
+    void router.push(WORKSPACE_HOME_PATH);
     return;
   }
   if (command === 'profile') {
@@ -209,16 +224,20 @@ const handleDropdownCommand = (command: UserDropdownCommand) => {
 const logout = async (cancelRememberLogin = false) => {
   if (loggingOut.value) return;
   loggingOut.value = true;
+  const confirmTitle = cancelRememberLogin
+    ? t('login.cancelRememberSession')
+    : t('navbar.logOut');
   const confirmMessage = cancelRememberLogin
     ? t('login.cancelRememberSessionConfirm')
     : t('logoutTip');
-  try {
-    await ElMessageBox.confirm(confirmMessage, t('tip'), {
-      confirmButtonText: t('submitText'),
-      cancelButtonText: t('cancelText'),
-      type: 'warning',
-    });
-  } catch {
+  const confirmed = await confirmAction({
+    title: confirmTitle,
+    message: confirmMessage,
+    type: 'warning',
+    confirmText: t('navbar.logOut'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) {
     loggingOut.value = false;
     return;
   }
@@ -230,7 +249,7 @@ const logout = async (cancelRememberLogin = false) => {
     await userStore.LogOut();
   } catch (error) {
     if (!(error instanceof StaleSessionError) && !getAuthSession()) {
-      ElMessage.warning(t('logoutUnconfirmed'));
+      showWarningMessage(t('logoutUnconfirmed'));
     }
   } finally {
     loggingOut.value = false;

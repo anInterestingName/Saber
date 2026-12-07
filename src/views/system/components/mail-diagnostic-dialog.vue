@@ -98,13 +98,15 @@
       </p>
 
       <section v-if="result" class="mail-diagnostic__result">
-        <el-alert
-          :type="result.ok ? 'success' : 'error'"
-          :closable="false"
-          show-icon
-          :title="resultSummaryTitle"
-          :description="result.summary || undefined"
-        />
+        <div class="mail-diagnostic__result-summary">
+          <status-tag
+            :tone="result.ok ? 'success' : 'danger'"
+            :label="resultSummaryTitle"
+          />
+          <span v-if="result.summary" class="mail-diagnostic__result-summary-text">
+            {{ result.summary }}
+          </span>
+        </div>
 
         <ol class="mail-diagnostic__steps">
           <li
@@ -136,6 +138,7 @@
                 </span>
                 <status-tag
                   :tone="stepTone(step.status)"
+                  :variant="step.status === 'FAILED' ? 'minimal' : 'auto'"
                   :label="stepStatusLabel(step.status)"
                 />
               </div>
@@ -181,12 +184,7 @@
         </detail-section>
       </section>
 
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('system.mail.diagnostic.spfDkimNotice')"
-      />
+      <inline-hint :text="t('system.mail.diagnostic.spfDkimNotice')" />
     </div>
 
     <template #footer="{ close }">
@@ -215,6 +213,7 @@ import { CircleCheck, CircleClose, Remove } from '@element-plus/icons-vue';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
 import type { StatusTone } from '@/types/primitives';
@@ -523,6 +522,19 @@ const handleClosed = () => {
   gap: var(--saber-space-3);
 }
 
+.mail-diagnostic__result-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.mail-diagnostic__result-summary-text {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
+}
+
 .mail-diagnostic__steps {
   display: flex;
   flex-direction: column;
@@ -543,12 +555,13 @@ const handleClosed = () => {
 }
 
 .mail-diagnostic__step--passed {
-  border-color: var(--saber-status-success-border);
+  border-color: var(--saber-border);
   background: var(--saber-surface);
 }
 
 .mail-diagnostic__step--failed {
-  border-color: var(--saber-status-danger-border);
+  border-color: var(--saber-border);
+  border-left: 3px solid var(--saber-status-danger-dot);
   background: var(--saber-status-danger-soft);
 }
 

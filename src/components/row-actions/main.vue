@@ -276,6 +276,6 @@ const overflowActions = computed(() => splitActions.value.overflow);
 }
 
 .row-actions__danger {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 </style>

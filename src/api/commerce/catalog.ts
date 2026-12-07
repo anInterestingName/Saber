@@ -100,6 +100,7 @@ export interface OneStopSkuInput {
   exchange_notice?: string;
   card_format_mode?: SkuCardFormatMode;
   card_format?: CardFormat;
+  cover_attach_id?: string;
 }
 
 export interface OneStopProductInput {
@@ -167,7 +168,10 @@ export interface SkuInput extends Versioned {
   exchange_notice?: string;
   card_format_mode?: SkuCardFormatMode;
   card_format?: CardFormat;
+  cover_attach_id?: string;
 }
+
+export type SaveSkuInput = SkuInput;
 
 export interface Sku extends SkuInput {
   sale_revision: string;
@@ -181,6 +185,8 @@ export interface Sku extends SkuInput {
   effective_usage_guide?: string;
   effective_exchange_notice?: string;
   effective_card_format?: CardFormat;
+  cover_url?: string;
+  effective_cover_url?: string;
 }
 
 export interface ProductQuery {

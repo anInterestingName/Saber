@@ -280,7 +280,7 @@ import {
   Unlock,
   Upload,
 } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox, type TableInstance } from 'element-plus';
+import type { TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
@@ -310,6 +310,12 @@ import {
 import { useUserStore } from '@/store/user';
 import { hasActionPermission } from '@/utils/permission';
 import { downloadBlob } from '@/utils/download';
+import {
+  confirmAction,
+  showInfoMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import type { CrudMode } from '@/types/crud';
 import type { PaginationChange } from '@/types/list';
 
@@ -441,11 +447,17 @@ const deleteUsers = async (targetIds: string) => {
   if (!canDelete.value || busy.value || !targetIds) return;
   deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('system.user.confirmDeleteMsg'), t('tip'), { type: 'warning' });
-    if (!canDelete.value) return;
+    const confirmed = await confirmAction({
+      title: t('system.user.deleteConfirmTitle'),
+      message: t('system.user.confirmDeleteMsg'),
+      type: 'warning',
+      danger: true,
+      confirmText: t('common.delete'),
+    });
+    if (!confirmed || !canDelete.value) return;
     await remove(targetIds);
     await refresh();
-    ElMessage.success(t('common.deleteSuccess'));
+    showSuccessMessage(t('common.deleteSuccess'));
   } catch {
     /* 取消或失败保留当前选择以便重试。 */
   } finally {
@@ -457,10 +469,18 @@ const resetUserPasswords = async (targetIds: string) => {
   if (!canReset.value || busy.value || !targetIds) return;
   resetting.value = true;
   try {
-    await ElMessageBox.confirm(t('system.user.confirmResetPwdMsg'), t('tip'), { type: 'warning' });
-    if (!canReset.value) return;
+    const confirmed = await confirmAction({
+      title: t('system.user.resetPwdConfirmTitle'),
+      message: t('system.user.confirmResetPwdMsg'),
+      type: 'warning',
+      danger: true,
+      confirmText: t('system.user.resetPassword'),
+    });
+    if (!confirmed || !canReset.value) return;
     const result = await resetPassword(targetIds);
-    ElMessage.success(t('system.user.resetPwdSuccess', { affected: result.data.data.affected }));
+    showSuccessMessage(
+      t('system.user.resetPwdSuccess', { affected: result.data.data.affected })
+    );
   } catch {
     /* 保留当前选择以便重试。 */
   } finally {
@@ -471,26 +491,27 @@ const resetUserPasswords = async (targetIds: string) => {
 const unlockUsers = async (targetIds: string) => {
   if (!canUnlock.value || busy.value) return;
   if (!targetIds) {
-    ElMessage.warning(t('system.user.selectUnlockUser'));
+    showWarningMessage(t('system.user.selectUnlockUser'));
     return;
   }
   unlocking.value = true;
   try {
-    await ElMessageBox.confirm(
-      t('system.user.confirmUnlockMsg'),
-      t('system.user.unlockConfirmTitle'),
-      { type: 'warning' }
-    );
-    if (!canUnlock.value) return;
+    const confirmed = await confirmAction({
+      title: t('system.user.unlockConfirmTitle'),
+      message: t('system.user.confirmUnlockMsg'),
+      type: 'warning',
+      confirmText: t('system.user.unlockAccount'),
+    });
+    if (!confirmed || !canUnlock.value) return;
     const result = await unlock(targetIds);
     const { affected, unlocked, frozenIds } = result.data.data;
     const frozenNote = frozenIds.length
       ? t('system.user.unlockFrozenNote', { count: frozenIds.length })
       : '';
     if (unlocked > 0) {
-      ElMessage.success(t('system.user.unlockSuccessMsg', { affected, unlocked, frozenNote }));
+      showSuccessMessage(t('system.user.unlockSuccessMsg', { affected, unlocked, frozenNote }));
     } else {
-      ElMessage.info(t('system.user.unlockNoneMsg', { affected, frozenNote }));
+      showInfoMessage(t('system.user.unlockNoneMsg', { affected, frozenNote }));
     }
   } catch {
     /* 取消或失败时保留当前选择供重试。 */
@@ -503,8 +524,13 @@ const exportSelected = async () => {
   if (!canExport.value || busy.value) return;
   exporting.value = true;
   try {
-    await ElMessageBox.confirm(t('system.user.confirmExportMsg'), t('tip'));
-    if (!canExport.value) return;
+    const confirmed = await confirmAction({
+      title: t('system.user.exportConfirmTitle'),
+      message: t('system.user.confirmExportMsg'),
+      type: 'info',
+      confirmText: t('system.user.exportCsv'),
+    });
+    if (!confirmed || !canExport.value) return;
     await downloadBlob(await exportUsers(query.value), t('system.user.exportFileName'));
   } catch {
     /* 取消或由全局错误提示处理。 */

@@ -303,7 +303,7 @@ import {
   Refresh,
   View,
 } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules } from 'element-plus';
+import { ElForm, type FormRules } from 'element-plus';
 import dayjs from 'dayjs';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -320,6 +320,7 @@ import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { hasActionPermission } from '@/utils/permission';
 import type { StatusTone } from '@/types/primitives';
 import {
@@ -592,12 +593,12 @@ const openAction = async (
   const detail = await loadLatestDetail(promptId);
   if (!detail) return;
   if (!isActionAllowed(detail, action)) {
-    ElMessage.warning(t('asset.prompt.actionNotAllowed'));
+    showWarningMessage(t('asset.prompt.actionNotAllowed'));
     if (action === 'rollback') versionRefreshKey.value += 1;
     return;
   }
   if (action === 'rollback' && targetVersion?.id === detail.currentVersionId) {
-    ElMessage.warning(t('asset.prompt.rollbackNotNeeded'));
+    showWarningMessage(t('asset.prompt.rollbackNotNeeded'));
     return;
   }
   actionType.value = action;
@@ -656,7 +657,7 @@ const submitCopy = async () => {
     markCopyClean();
     copyVisible.value = false;
     resetCopy();
-    ElMessage.success(t('asset.prompt.copySuccess'));
+    showSuccessMessage(t('asset.prompt.copySuccess'));
     await refresh();
     openEdit(copiedPromptId);
   } catch {
@@ -673,23 +674,23 @@ const deletePrompt = async (promptId: string) => {
     const detail = await loadLatestDetail(promptId);
     if (!detail) return;
     if (!detail.actions.removable) {
-      ElMessage.warning(t('asset.prompt.deleteHasHistory'));
+      showWarningMessage(t('asset.prompt.deleteHasHistory'));
       return;
     }
-    await ElMessageBox.confirm(
-      t('asset.prompt.deleteConfirmMessage', {
+    const confirmed = await confirmAction({
+      title: t('asset.prompt.deleteConfirmTitle'),
+      message: t('asset.prompt.deleteConfirmMessage', {
         name: detail.promptName,
         code: detail.promptCode,
       }),
-      t('asset.prompt.deleteConfirmTitle'),
-      {
-        confirmButtonText: t('common.delete'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning',
-      }
-    );
+      type: 'warning',
+      confirmText: t('common.delete'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    });
+    if (!confirmed) return;
     await removePrompt({ id: detail.id, lockVersion: detail.lockVersion });
-    ElMessage.success(t('asset.prompt.deleteSuccess'));
+    showSuccessMessage(t('asset.prompt.deleteSuccess'));
     await refresh();
   } catch {
     // 删除失败时保留当前查询和列表，用户可重新发起操作。

@@ -20,7 +20,7 @@
     </el-col>
   </search-panel>
 
-  <list-panel :title="t('commerce.category.listTitle')">
+  <list-panel :title="t('commerce.category.listTitle')" :failed="loadFailed" :loading="loading" @retry="load">
     <template #tools>
       <el-button :disabled="loading || !treeNodes.length" @click="toggleExpandAll">
         {{ allExpanded ? t('commerce.category.collapseAll') : t('commerce.category.expandAll') }}
@@ -116,6 +116,7 @@ const { busy, run } = useConfirmedAction();
 
 const categories = ref<Category[]>([]);
 const loading = ref(false);
+const loadFailed = ref(false);
 const filters = ref({ keyword: '', status: 0 });
 const appliedFilters = ref({ keyword: '', status: 0 });
 const expandedRowKeys = ref<string[]>([]);
@@ -138,12 +139,14 @@ const allExpanded = computed(
 const load = async () => {
   if (!canView.value || loading.value) return;
   loading.value = true;
+  loadFailed.value = false;
   try {
     categories.value = (await getCategories()).records;
     if (expandedRowKeys.value.length === 0) {
       expandedRowKeys.value = parentIds.value;
     }
   } catch {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }

@@ -8,15 +8,12 @@
               <h2 class="payment-policy-card__title">
                 {{ t('commerce.payment.customPolicy.title') }}
               </h2>
-              <el-tag
-                :type="policyDraft.enabled ? 'success' : 'info'"
-                size="small"
-                :effect="policyDraft.enabled ? 'light' : 'plain'"
-              >
-                {{
+              <status-tag
+                :tone="policyDraft.enabled ? 'success' : 'neutral'"
+                :label="
                   t(policyDraft.enabled ? 'commerce.payment.enabled' : 'commerce.payment.disabled')
-                }}
-              </el-tag>
+                "
+              />
             </div>
             <p class="payment-policy-card__desc">{{ t('commerce.payment.customPolicy.desc') }}</p>
           </div>
@@ -28,12 +25,7 @@
         </header>
 
         <el-form :model="policyDraft" label-position="top" class="payment-policy-card__body">
-          <el-alert
-            :title="t('commerce.payment.customPolicy.fixedRateNotice')"
-            type="info"
-            :closable="false"
-            show-icon
-          />
+          <inline-hint tone="info" :text="t('commerce.payment.customPolicy.fixedRateNotice')" />
 
           <form-section :columns="2" :divided="false">
             <el-form-item
@@ -185,7 +177,12 @@
         </footer>
       </article>
 
-      <list-panel :title="t('commerce.payment.packagePanel.title')">
+      <list-panel
+        :title="t('commerce.payment.packagePanel.title')"
+        :failed="Boolean(loadError)"
+        :loading="Boolean(loading)"
+        @retry="emit('reload')"
+      >
         <template #actions>
           <el-tag type="info" size="small" effect="plain">
             {{ t('commerce.payment.packagePanel.count', { count: sortedPackages.length }) }}
@@ -248,9 +245,11 @@
                 :disabled="busy || reloadRequired || Boolean(togglingPackageId)"
                 @change="value => togglePackageEnabled(pkg, Boolean(value))"
               />
-              <el-tag v-else :type="pkg.enabled ? 'success' : 'info'" size="small" effect="plain">
-                {{ t(pkg.enabled ? 'commerce.payment.enabled' : 'commerce.payment.disabled') }}
-              </el-tag>
+              <status-tag
+                v-else
+                :tone="pkg.enabled ? 'success' : 'neutral'"
+                :label="t(pkg.enabled ? 'commerce.payment.enabled' : 'commerce.payment.disabled')"
+              />
             </header>
 
             <div class="payment-package-card__metrics">
@@ -357,9 +356,11 @@
                 :disabled="busy || reloadRequired || Boolean(togglingPackageId)"
                 @change="value => togglePackageEnabled(row as RechargePackage, Boolean(value))"
               />
-              <el-tag v-else :type="row.enabled ? 'success' : 'info'" size="small" effect="plain">
-                {{ t(row.enabled ? 'commerce.payment.enabled' : 'commerce.payment.disabled') }}
-              </el-tag>
+              <status-tag
+                v-else
+                :tone="row.enabled ? 'success' : 'neutral'"
+                :label="t(row.enabled ? 'commerce.payment.enabled' : 'commerce.payment.disabled')"
+              />
             </template>
           </el-table-column>
 
@@ -511,7 +512,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { Edit, Grid, List, Plus } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import {
@@ -523,7 +524,14 @@ import {
 } from '@/api/commerce/payment';
 import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import {
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import {
@@ -564,17 +572,26 @@ const MAX_BADGE_CHARS = 12;
 const MAX_BADGE_BYTES = 32;
 const POSITIVE_INT_PATTERN = /^[1-9][0-9]*$/;
 
-const props = defineProps<{
-  settings: PaymentSettings;
-  canEdit: boolean;
-  busy: boolean;
-  reloadRequired: boolean;
-}>();
+const props = withDefaults(
+  defineProps<{
+    settings: PaymentSettings;
+    canEdit: boolean;
+    busy: boolean;
+    reloadRequired: boolean;
+    loading?: boolean;
+    loadError?: boolean;
+  }>(),
+  {
+    loading: false,
+    loadError: false,
+  }
+);
 
 const emit = defineEmits<{
   savedPolicy: [policy: CustomRechargePolicy];
   savedPackage: [pkg: RechargePackage];
   conflict: [];
+  reload: [];
   'update:dirty': [dirty: boolean];
 }>();
 
@@ -807,10 +824,10 @@ const removeQuickAmount = (fen: string) => {
 const handleWriteError = (error: object) => {
   if (versionConflict(error) || (error instanceof BladeBusinessError && error.code === 48302)) {
     emit('conflict');
-    ElMessage.warning(t('commerce.payment.versionConflict'));
+    showWarningMessage(t('commerce.payment.versionConflict'));
     return;
   }
-  ElMessage.error(
+  showErrorMessage(
     error instanceof BladeBusinessError ? error.message : t('commerce.payment.saveUnconfirmed')
   );
 };
@@ -841,7 +858,7 @@ const submitPolicy = async () => {
     policyDraft.value = createPolicyDraft(saved);
     lastSyncedPolicySnapshot.value = JSON.stringify(saved);
     emit('savedPolicy', saved);
-    ElMessage.success(t('commerce.payment.customPolicy.policySaved'));
+    showSuccessMessage(t('commerce.payment.customPolicy.policySaved'));
   } catch (error) {
     if (isSessionCurrent(generation)) handleWriteError(error as object);
   } finally {
@@ -868,7 +885,7 @@ const togglePackageEnabled = async (pkg: RechargePackage, nextEnabled: boolean) 
     });
     if (!isSessionCurrent(generation)) return;
     emit('savedPackage', saved);
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
   } catch (error) {
     if (isSessionCurrent(generation)) handleWriteError(error as object);
   } finally {
@@ -1044,7 +1061,7 @@ const submitPackage = async () => {
     if (!isSessionCurrent(generation)) return;
     packageDialogOpen.value = false;
     emit('savedPackage', saved);
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
   } catch (error) {
     if (isSessionCurrent(generation)) handleWriteError(error as object);
   } finally {
@@ -1158,7 +1175,7 @@ const submitPackage = async () => {
 }
 
 .payment-policy-card__error {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-size: var(--saber-font-size-xs);
   line-height: var(--saber-line-height-normal);
 }
@@ -1359,7 +1376,7 @@ const submitPackage = async () => {
 }
 
 .payment-package-card__points {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-md);
   font-weight: 600;
 }

@@ -74,7 +74,7 @@
           </div>
 
           <div v-if="preview.capped_by_min_payable" class="promo-summary__floor-hint">
-            <el-icon><WarningFilled /></el-icon>
+            <el-icon class="promo-summary__floor-icon"><WarningFilled /></el-icon>
             <span>{{ formatCappedMinPayableHint(preview.min_payable_fen) }}</span>
           </div>
 
@@ -87,14 +87,14 @@
             </span>
           </div>
 
-          <div
-            v-if="tierStackNotice"
-            class="promo-summary__note"
-            :class="{
-              'promo-summary__note--warning': !preview.tier_bonus_stacked,
-            }"
-          >
-            <el-icon><InfoFilled /></el-icon>
+          <inline-hint
+            v-if="tierStackNotice && preview.tier_bonus_stacked"
+            tone="success"
+            compact
+            :text="tierStackNotice"
+          />
+          <div v-else-if="tierStackNotice" class="promo-summary__note promo-summary__note--warning">
+            <el-icon class="promo-summary__note-icon"><InfoFilled /></el-icon>
             <span>{{ tierStackNotice }}</span>
           </div>
 
@@ -142,7 +142,7 @@
 
       <div v-if="error" class="promo-error">
         <div class="promo-error__copy">
-          <el-icon><WarningFilled /></el-icon>
+          <el-icon class="promo-error__icon"><WarningFilled /></el-icon>
           <span>{{ error }}</span>
         </div>
         <el-button
@@ -163,6 +163,7 @@
 import { useI18n } from 'vue-i18n';
 import { Close, InfoFilled, Ticket, WarningFilled } from '@element-plus/icons-vue';
 import type { RechargePromoPreview } from '@/api/commerce/promo';
+import InlineHint from '@/components/inline-hint/main.vue';
 import {
   formatCappedMinPayableHint,
   hasPromoBonusPoints,
@@ -239,7 +240,7 @@ const promoInputId = `recharge-promo-code-${Math.random().toString(36).slice(2, 
 .promo-toggle:hover:not(:disabled) {
   border-color: var(--el-color-primary);
   background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .promo-toggle:focus-visible {
@@ -335,8 +336,9 @@ const promoInputId = `recharge-promo-code-${Math.random().toString(36).slice(2, 
   align-items: center;
   gap: var(--saber-space-1);
   padding: var(--saber-space-1) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-round);
-  background: var(--saber-status-success-soft);
+  background: var(--saber-surface);
   color: var(--saber-status-success-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
@@ -391,11 +393,20 @@ const promoInputId = `recharge-promo-code-${Math.random().toString(36).slice(2, 
   align-items: center;
   gap: var(--saber-space-2);
   padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
   border-radius: var(--saber-radius-control);
   background: var(--saber-status-warning-soft);
-  color: var(--saber-status-warning-text);
+  color: var(--saber-text-primary);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
+}
+
+.promo-summary__floor-icon,
+.promo-summary__note-icon,
+.promo-error__icon {
+  color: var(--saber-status-warning-text);
+  flex-shrink: 0;
 }
 
 .promo-summary__note {
@@ -403,16 +414,17 @@ const promoInputId = `recharge-promo-code-${Math.random().toString(36).slice(2, 
   align-items: center;
   gap: var(--saber-space-2);
   padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-control);
-  background: var(--saber-status-success-soft);
-  color: var(--saber-status-success-text);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-primary);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
 }
 
 .promo-summary__note--warning {
+  border-left: 3px solid var(--saber-status-warning-dot);
   background: var(--saber-status-warning-soft);
-  color: var(--saber-status-warning-text);
 }
 
 .promo-summary__breakdown {
@@ -445,7 +457,7 @@ const promoInputId = `recharge-promo-code-${Math.random().toString(36).slice(2, 
 }
 
 .promo-summary__payable-amount {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-lg);
   font-weight: 700;
 }
@@ -463,9 +475,11 @@ const promoInputId = `recharge-promo-code-${Math.random().toString(36).slice(2, 
   justify-content: space-between;
   gap: var(--saber-space-2);
   padding: var(--saber-space-2) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
   border-radius: var(--saber-radius-control);
   background: var(--saber-status-warning-soft);
-  color: var(--saber-status-warning-text);
+  color: var(--saber-text-primary);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
 }

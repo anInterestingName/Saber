@@ -40,11 +40,24 @@
     </el-col>
   </search-panel>
 
-  <list-panel :title="t('commerce.recharge.review.listTitle')">
+  <list-panel
+    :title="t('commerce.recharge.review.listTitle')"
+    :failed="failed"
+    :loading="loading"
+    @retry="load"
+  >
     <template v-if="manualConfirmCount > 0" #actions>
-      <el-tag type="warning" effect="dark" round class="saber-mono">
-        {{ t('commerce.recharge.review.manualConfirmBadge', { count: manualConfirmCount }) }}
-      </el-tag>
+      <el-tooltip
+        :content="t('commerce.recharge.review.manualConfirmBanner', { count: manualConfirmCount })"
+        placement="top"
+      >
+        <status-tag
+          tone="warning"
+          round
+          class="saber-mono"
+          :label="t('commerce.recharge.review.manualConfirmBadge', { count: manualConfirmCount })"
+        />
+      </el-tooltip>
       <el-button
         v-if="filters.state !== 'MANUAL_CONFIRM'"
         type="warning"
@@ -55,15 +68,6 @@
         {{ t('commerce.recharge.review.manualConfirmQuickFilter') }}
       </el-button>
     </template>
-
-    <el-alert
-      v-if="manualConfirmCount > 0"
-      class="refund-review-alert"
-      :title="t('commerce.recharge.review.manualConfirmBanner', { count: manualConfirmCount })"
-      type="warning"
-      show-icon
-      :closable="false"
-    />
 
     <el-table
       v-loading="loading"
@@ -107,14 +111,11 @@
             </el-button>
             <span v-else class="saber-mono">{{ row.recharge.merchant_order_no }}</span>
             <span class="refund-review-cell__sub">{{ row.recharge.order.package_name }}</span>
-            <el-tag
+            <status-tag
               v-if="isDirectFallbackOrder(row as RefundReviewRecord)"
-              size="small"
-              type="warning"
-              effect="plain"
-            >
-              {{ t('commerce.recharge.directFallbackPendingBadge') }}
-            </el-tag>
+              tone="warning"
+              :label="t('commerce.recharge.directFallbackPendingBadge')"
+            />
             <span
               v-if="row.recharge.order.direct_order_id"
               class="refund-review-cell__sub saber-mono"
@@ -139,22 +140,20 @@
       <el-table-column :label="t('commerce.recharge.review.initiatorFilter')" min-width="175">
         <template #default="{ row }">
           <div class="refund-review-tags">
-            <el-tag
-              size="small"
-              :type="row.refund.initiator_type === 'USER' ? 'primary' : 'info'"
-              effect="light"
-            >
-              {{
+            <status-tag
+              variant="category"
+              :label="
                 t(
                   row.refund.initiator_type === 'USER'
                     ? 'commerce.recharge.review.initiatorUser'
                     : 'commerce.recharge.review.initiatorAdmin'
                 )
-              }}
-            </el-tag>
-            <el-tag size="small" :type="holdModeTagType(row.refund.hold_mode)" effect="plain">
-              {{ holdModeLabel(row.refund.hold_mode) }}
-            </el-tag>
+              "
+            />
+            <status-tag
+              :tone="holdModeTagType(row.refund.hold_mode)"
+              :label="holdModeLabel(row.refund.hold_mode)"
+            />
           </div>
         </template>
       </el-table-column>
@@ -207,7 +206,6 @@
 <script setup lang="ts">
 import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { TagProps } from 'element-plus';
 import {
   listRefundReviews,
   type RechargeRefundState,
@@ -222,6 +220,7 @@ import SearchPanel from '@/components/search-panel/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import type { PaginationChange } from '@/types/list';
+import type { StatusTone } from '@/types/primitives';
 import {
   formatRechargeMoney,
   refundStateLabelKey,
@@ -284,7 +283,7 @@ const sanitizeQuery = (input: RefundReviewQuery): RefundReviewQuery => ({
   merchant_order_no: (input.merchant_order_no || '').trim(),
 });
 
-const { data, page, loading, load, search, reset, changePage, changeSize } = usePagedList({
+const { data, page, loading, failed, load, search, reset, changePage, changeSize } = usePagedList({
   fetcher: (current, size, query) => listRefundReviews(current, size, sanitizeQuery(query)),
   createInitialQuery: emptyFilters,
   resolveResponse: response => {
@@ -321,7 +320,7 @@ const holdModeLabel = (mode: RefundHoldMode) => {
   return t('commerce.recharge.review.holdModeNone');
 };
 
-const holdModeTagType = (mode: RefundHoldMode): TagProps['type'] => {
+const holdModeTagType = (mode: RefundHoldMode): StatusTone => {
   if (mode === 'POINTS') return 'success';
   if (mode === 'CREDIT_PAUSE') return 'primary';
   return 'warning';
@@ -403,9 +402,6 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
-.refund-review-alert {
-  margin-bottom: var(--saber-space-4);
-}
 .refund-review-cell {
   display: flex;
   flex-direction: column;

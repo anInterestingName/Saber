@@ -28,12 +28,10 @@
 
     <div class="field-hint">{{ t('commerce.cardFormat.sectionHint') }}</div>
 
-    <el-alert
+    <inline-hint
       v-if="hasExistingStock"
-      type="info"
-      :closable="false"
-      show-icon
-      :title="
+      tone="info"
+      :text="
         t('commerce.cardFormat.existingStockCompatHint', {
           count: formatPoints(existingStock),
         })
@@ -119,13 +117,7 @@
         </div>
       </div>
 
-      <el-alert
-        v-if="validationError"
-        type="warning"
-        :closable="false"
-        show-icon
-        :title="validationError"
-      />
+      <inline-hint v-if="validationError" tone="danger" :text="validationError" />
 
       <div class="card-format-preview">
         <div class="card-format-preview__label">
@@ -142,7 +134,7 @@
             v-for="(field, idx) in fields"
             :key="idx"
             size="small"
-            :type="field.required ? 'primary' : 'info'"
+            type="info"
             effect="plain"
           >
             {{ field.label.trim() || `#${idx + 1}` }} ·
@@ -166,6 +158,7 @@ import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus } from '@element-plus/icons-vue';
 import type { CardFormat, CardFormatField, CardFormatMode } from '@/api/commerce/selfService';
+import InlineHint from '@/components/inline-hint/main.vue';
 import {
   getCardFormatPreset,
   validateCardFormat,

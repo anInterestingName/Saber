@@ -30,6 +30,12 @@ export const ruleLevels = {
   UI015: 'error',
   UI016: 'error',
   UI017: 'error',
+  UI018: 'error',
+  UI019: 'error',
+  UI020: 'error',
+  UI021: 'error',
+  UI022: 'error',
+  UI023: 'error',
 };
 
 export const ruleNames = {
@@ -50,6 +56,12 @@ export const ruleNames = {
   UI015: 'direct-descriptions',
   UI016: 'direct-basic-container',
   UI017: 'direct-pagination',
+  UI018: 'restricted-el-alert',
+  UI019: 'direct-confirm-box',
+  UI020: 'raw-accent-text-color',
+  UI021: 'feedback-overlay-override',
+  UI022: 'primitive-token-leak',
+  UI023: 'undefined-saber-token',
 };
 
 export const pageLayouts = {
@@ -183,7 +195,6 @@ export const exceptions = [
       'global-style',
     ],
     ['src/styles/iconfont.scss', '图标字体声明需要确保字体族和字号不被业务样式覆盖。', 'icon'],
-    ['src/styles/normalize.scss', '浏览器 normalize 保留标准兼容优先级。', 'global-style'],
     ['src/styles/tags.scss', '标签栏工具定位需要覆盖历史内联定位。', 'navigation'],
     ['src/styles/top.scss', '顶部导航需要覆盖 Element Plus 横向菜单默认颜色和边界。', 'navigation'],
     [
@@ -202,23 +213,33 @@ export const exceptions = [
   })),
   ...createValueExceptions(
     'src/config/website.ts',
-    ['#1677ff'],
+    ['#2563eb'],
     'theme-preview',
     '默认主色与主题工具的默认值保持一致。',
     'website'
   ),
   ...createValueExceptions(
-    'src/views/commerce/styles/pay-tokens.scss',
+    'src/views/commerce/styles/cover-tokens.scss',
     [
-      '#1677ff',
-      '#07c160',
-      '#6366f1',
-      '#e1251b',
-      '#4096ff',
-      '#2bd47d',
-      '#818cf8',
-      '#f87171',
+      'rgba(255, 255, 255, 0.86)',
+      'rgba(15, 23, 42, 0.08)',
+      'rgba(15, 23, 42, 0.1)',
+      'rgba(15, 23, 42, 0.42)',
+      'rgba(22, 27, 34, 0.82)',
+      'rgba(255, 255, 255, 0.12)',
+      'rgba(13, 16, 20, 0.78)',
+      'rgba(255, 255, 255, 0.14)',
+      'rgba(0, 0, 0, 0.62)',
+      'rgba(var(--el-color-primary-rgb), 0.22)',
+      'rgba(var(--el-color-primary-rgb), 0.36)',
     ],
+    'data-color',
+    '商品封面占位渐变、半透明遮罩与徽标边界独立于通用语义并区分浅深主题。',
+    'commerce'
+  ),
+  ...createValueExceptions(
+    'src/views/commerce/styles/pay-tokens.scss',
+    ['#1677ff', '#07c160', '#6366f1', '#e1251b', '#4096ff', '#2bd47d', '#818cf8', '#f87171'],
     'data-color',
     '支付渠道品牌识别色独立于应用主色并区分浅深主题。',
     'commerce'
@@ -231,30 +252,69 @@ export const exceptions = [
     'global-style'
   ),
   ...createValueExceptions(
-    'src/styles/mixin.scss',
-    ['hsla(220, 4%, 58%, 0.3)'],
-    'third-party-adapter',
-    '全局滚动条兼容样式保留独立半透明色。',
-    'global-style'
-  ),
-  ...createValueExceptions(
     'src/utils/theme.ts',
     [
+      '#2563eb',
+      '#ffffff',
+      '#f7f8fa',
+      '#1f2329',
+      '#161b22',
+      '#0d1014',
+      '#12151a',
+      '#000000',
+      '#f4f4f5',
+      '#1d4ed8',
+      '#3b82f6',
+      '#60a5fa',
+      '#4f46e5',
+      '#4338ca',
+      '#6366f1',
+      '#818cf8',
+      '#18181b',
+      '#7c3aed',
+      '#6d28d9',
+      '#8b5cf6',
+      '#a78bfa',
+      '#0d9488',
+      '#0f766e',
+      '#14b8a6',
+      '#2dd4bf',
+      '#059669',
+      '#047857',
+      '#10b981',
+      '#34d399',
+      '#e11d48',
+      '#be123c',
+      '#f43f5e',
+      '#fb7185',
       '#1677ff',
       '#1890ff',
+      '#2f54eb',
+      '#722ed1',
+      '#13c2c2',
+      '#52c41a',
       '#f5222d',
       '#fa541c',
       '#faad14',
-      '#13c2c2',
-      '#52c41a',
-      '#2f54eb',
-      '#722ed1',
-      '#161b22',
-      '#ffffff',
-      '#000000',
+      '#d97706',
+      '#ea580c',
+      '#fbbf24',
+      '#fb923c',
+      '#e7ebf0',
+      '#5f6875',
+      '#6b7280',
+      '#b45309',
+      '#b91c1c',
+      '#0369a1',
+      '#262e3a',
+      'rgba(255, 255, 255, 0.92)',
+      'rgba(255, 255, 255, 0.72)',
+      'rgba(255, 255, 255, 0.52)',
+      '#f87171',
+      '#38bdf8',
     ],
     'theme-preview',
-    '主色选项与动态色阶混合目标需要保留可验证的固定颜色。',
+    '主色双端预设、历史 9 色迁移、OKLCH 动态色阶与 JS/Canvas 运行时无 DOM 兜底色板需要保留可验证的固定颜色。',
     'theme'
   ),
   ...createExceptions(
@@ -264,5 +324,133 @@ export const exceptions = [
     'third-party-adapter',
     '图标字体家族声明需要保留 iconfont 字体标识。',
     'icon'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/components/email-recovery-dialog/main.vue',
+    ['login.recoveryDialogManualWarning'],
+    'restricted-alert-whitelist',
+    '邮箱找回/绑定确认弹窗保留人工核验不可逆风险阻断警示。',
+    'auth'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/asset/components/prompt-action-dialog.vue',
+    ['consequenceTitle'],
+    'restricted-alert-whitelist',
+    '提示词高危停用/变更二次确认弹窗保留后果提示警示。',
+    'asset'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/asset.vue',
+    ['commerce.asset.pendingAlert'],
+    'restricted-alert-whitelist',
+    '资产发放/操作未确认幂等重试态保留防重复执行警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/card-import-dialog.vue',
+    ['uncertain && message'],
+    'restricted-alert-whitelist',
+    '卡密批量导入结果未确认态保留幂等核对阻断警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/payment-merchant-drawer.vue',
+    ['commerce.payment.merchantDrawer.encryptionUnavailableAlert'],
+    'restricted-alert-whitelist',
+    '支付密钥未就绪阻断凭据写入，保留不可绕过安全前提警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/promo-code-create-dialog.vue',
+    ['commerce.promo.code.retrySameRequestHint'],
+    'restricted-alert-whitelist',
+    '优惠码生成未确认重试态保留同一请求幂等安全警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/recharge-dialog.vue',
+    ['commerce.myAssets.statusFrozen'],
+    'restricted-alert-whitelist',
+    '积分/余额账户冻结时阻断充值提交，保留资金状态警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/recharge-orders.vue',
+    ['commerce.recharge.refundHint'],
+    'restricted-alert-whitelist',
+    '充值退款确认弹窗保留金额与积分双边扣减不可逆警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/refund-review-drawer.vue',
+    ['isPendingReview && approveBlockedReason'],
+    'restricted-alert-whitelist',
+    '退款审核主抽屉保留审批阻断或需人工核验的互斥高危警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/refund-review-drawer.vue',
+    ['commerce.recharge.review.manualConfirmDialogWarning'],
+    'restricted-alert-whitelist',
+    '退款人工确认二次弹窗保留资金不可逆出账警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/commerce/components/shop-redemption-modal.vue',
+    ['vpnQuoteFailed || vpnQuote?.reason'],
+    'restricted-alert-whitelist',
+    '商城续费/兑换购买前报价失败或资格受阻保留下单阻断警示。',
+    'commerce'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/report/reportlist.vue',
+    ['report.sessionExpired'],
+    'restricted-alert-whitelist',
+    '报表预览临时会话过期后阻断继续预览，保留失效重开警示。',
+    'report'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/system/client.vue',
+    ['system.client.pendingAlert'],
+    'restricted-alert-whitelist',
+    '应用客户端创建/变更未确认重试态保留幂等防重警示。',
+    'system'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/system/client.vue',
+    ['system.client.secretAlert'],
+    'restricted-alert-whitelist',
+    '应用客户端一次性密钥展示弹窗保留不可再现保存警示。',
+    'system'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/system/components/mail-channel-drawer.vue',
+    ['system.mail.policy.keyringNotReadyTitle'],
+    'restricted-alert-whitelist',
+    '邮件通道抽屉在密钥环未就绪时阻断明文凭据保存，保留安全前提警示。',
+    'system'
+  ),
+  ...createExceptions(
+    'UI018',
+    'src/views/system/components/mail-channel-panel.vue',
+    ['blockingAlert.title'],
+    'restricted-alert-whitelist',
+    '邮件投递策略面板在密钥未就绪或通道未配置时保留唯一互斥阻断警示。',
+    'system'
   ),
 ];

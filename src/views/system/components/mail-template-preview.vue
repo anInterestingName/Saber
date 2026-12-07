@@ -52,39 +52,53 @@
       <span class="mail-preview-panel__subject-value">{{ previewResult.subject }}</span>
     </div>
 
-    <div v-if="serverMissingVars.length || serverUnknownVars.length" class="mail-preview-panel__alerts">
-      <el-alert
-        v-if="serverMissingVars.length"
-        type="warning"
-        :title="
-          t('system.mail.templates.missingRequiredAlert', {
-            vars: serverMissingVars.map(formatMailVariableToken).join(', '),
-          })
-        "
-        :closable="false"
-        show-icon
+    <div v-if="serverMissingVars.length || serverUnknownVars.length" class="mail-preview-panel__status-bar">
+      <status-tag
+        :tone="serverUnknownVars.length ? 'danger' : 'warning'"
+        :label="t('system.mail.templates.preview.variableCheck')"
       />
-      <el-alert
-        v-if="serverUnknownVars.length"
-        type="error"
-        :title="
-          t('system.mail.templates.unknownVariablesAlert', {
-            vars: serverUnknownVars.map(formatMailVariableToken).join(', '),
-          })
-        "
-        :closable="false"
-        show-icon
-      />
+      <div class="mail-preview-panel__status-hints">
+        <inline-hint
+          v-if="serverMissingVars.length"
+          tone="warning"
+          compact
+          :text="
+            t('system.mail.templates.missingRequiredAlert', {
+              vars: serverMissingVars.map(formatMailVariableToken).join(', '),
+            })
+          "
+        />
+        <inline-hint
+          v-if="serverUnknownVars.length"
+          tone="danger"
+          compact
+          :text="
+            t('system.mail.templates.unknownVariablesAlert', {
+              vars: serverUnknownVars.map(formatMailVariableToken).join(', '),
+            })
+          "
+        />
+      </div>
     </div>
 
     <div v-loading="loading" class="mail-preview-stage">
       <div v-if="errorMessage" class="mail-preview-stage__state">
-        <el-alert
-          type="warning"
-          :title="errorMessage"
-          :closable="false"
-          show-icon
-        />
+        <el-result
+          status="error"
+          :title="t('common.loadFailed')"
+          :sub-title="errorMessage"
+        >
+          <template #extra>
+            <el-button
+              type="primary"
+              :loading="loading"
+              :disabled="!canPreview"
+              @click="triggerImmediatePreview"
+            >
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
       </div>
 
       <div v-else-if="!previewResult" class="mail-preview-stage__empty">
@@ -130,6 +144,8 @@ import { useI18n } from 'vue-i18n';
 import DOMPurify from 'dompurify';
 import { Promotion, Refresh } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import {
   previewMailTemplate,
   type MailBrandProfile,
@@ -426,11 +442,23 @@ onBeforeUnmount(() => {
   overflow-wrap: anywhere;
 }
 
-.mail-preview-panel__alerts {
+.mail-preview-panel__status-bar {
   display: flex;
-  flex-direction: column;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--saber-space-2);
-  padding: var(--saber-space-3) var(--saber-space-5) 0;
+  padding: var(--saber-space-3) var(--saber-space-5);
+  border-bottom: 1px solid var(--saber-border);
+  background: var(--saber-surface);
+}
+
+.mail-preview-panel__status-hints {
+  display: flex;
+  flex: 1 1 auto;
+  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .mail-preview-stage {

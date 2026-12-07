@@ -36,6 +36,7 @@ export default {
       selectAtLeastOne: '请选择至少一条数据',
       copySuccess: '复制成功!',
       operationSuccess: '操作成功!',
+      confirmDeleteTitle: '删除代码配置',
       confirmDelete: '确定将选择数据删除?',
       buildConfirmTitle: '代码生成确认',
       buildConfirmMessage:
@@ -64,6 +65,7 @@ export default {
       remarkPlaceholder: '请输入备注',
       selectAtLeastOne: '请选择至少一条数据',
       operationSuccess: '操作成功!',
+      confirmDeleteTitle: '删除数据源',
       confirmDelete: '确定将选择数据删除?',
     },
   },

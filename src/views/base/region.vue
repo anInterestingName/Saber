@@ -48,24 +48,20 @@
             </el-tooltip>
           </header>
 
-          <el-alert
-            v-if="rootFailed"
-            class="region-alert"
-            :title="t('base.region.treeLoadFailed')"
-            type="error"
-            :closable="false"
-            show-icon
-          >
-            <template #default>
-              <el-button type="primary" link :icon="Refresh" @click="rebuildTree">
-                {{ t('common.reload') }}
-              </el-button>
-            </template>
-          </el-alert>
-
           <div v-loading="rootLoading" class="region-tree-scroll">
+            <el-result
+              v-if="rootFailed"
+              icon="error"
+              :title="t('base.region.treeLoadFailed')"
+            >
+              <template #extra>
+                <el-button type="primary" :icon="Refresh" @click="rebuildTree">
+                  {{ t('common.reload') }}
+                </el-button>
+              </template>
+            </el-result>
             <el-tree
-              v-if="!rootFailed"
+              v-else
               :key="treeVersion"
               ref="treeRef"
               node-key="id"
@@ -105,131 +101,123 @@
             <status-tag :tone="modeTone" :label="modeLabel" />
           </header>
 
-          <el-alert
-            v-if="mode === 'idle'"
-            class="region-alert"
-            :title="t('base.region.selectPrompt')"
-            type="info"
-            :closable="false"
-            show-icon
-          />
-          <el-alert
+          <el-empty v-if="mode === 'idle'" :description="t('base.region.selectPrompt')" />
+          <el-result
             v-else-if="mode === 'error'"
-            class="region-alert"
+            icon="error"
             :title="t('base.region.detailLoadFailed')"
-            type="error"
-            :closable="false"
-            show-icon
           >
-            <template #default>
-              <el-button type="primary" link :icon="Refresh" @click="retryDetail">
+            <template #extra>
+              <el-button type="primary" :icon="Refresh" @click="retryDetail">
                 {{ t('common.reload') }}
               </el-button>
             </template>
-          </el-alert>
-          <el-alert
-            v-if="dictionaryFailed"
-            class="region-alert"
-            :title="t('base.region.levelLoadFailed')"
-            type="error"
-            :closable="false"
-            show-icon
-          />
+          </el-result>
 
-          <detail-section
-            v-if="mode === 'edit' || mode === 'add-child'"
-            class="region-context-summary"
-            variant="bordered"
-            :columns="2"
-            :divided="false"
-          >
-            <field-value
-              :label="t('base.region.parentCode')"
-              :value="form.parentCode"
-              mono
-              copyable
-            />
-            <field-value :label="t('base.region.parentName')" :value="form.parentName" />
-            <field-value
-              :label="t('base.region.fullCode')"
-              :value="mode === 'add-child' ? codePreview : form.code"
-              mono
-              copyable
-            />
-            <field-value
-              v-if="mode === 'edit'"
-              :label="t('base.region.subCode')"
-              :value="form.subCode"
-              mono
-              copyable
-            />
-          </detail-section>
-
-          <el-form
-            ref="formRef"
-            v-loading="formLoading"
-            :model="form"
-            :rules="formRules"
-            :disabled="formDisabled"
-            label-width="auto"
-          >
-            <form-section :columns="2" :divided="false">
-              <el-form-item
-                v-if="mode === 'add-child'"
-                class="region-form-span-full"
-                :label="t('base.region.subCode')"
-                prop="subCode"
-              >
-                <el-input v-model="form.subCode" class="saber-mono" maxlength="12">
-                  <template v-if="codePrefix" #prepend>{{ codePrefix }}</template>
-                </el-input>
-              </el-form-item>
-              <el-form-item :label="t('base.region.name')" prop="name">
-                <el-input v-model="form.name" maxlength="32" show-word-limit />
-              </el-form-item>
-              <el-form-item :label="t('base.region.level')" prop="level">
-                <dict-select
-                  :model-value="form.level"
-                  code="region"
-                  value-type="number"
-                  :placeholder="t('base.region.levelPlaceholder')"
-                  @update:model-value="handleLevelChange"
-                  @load-error="dictionaryFailed = true"
-                  @load-success="dictionaryFailed = false"
-                />
-              </el-form-item>
-              <el-form-item :label="t('base.region.sort')" prop="sort">
-                <el-input-number v-model="form.sort" :min="0" controls-position="right" />
-              </el-form-item>
-              <el-form-item
-                class="region-form-span-full"
-                :label="t('base.region.remark')"
-                prop="remark"
-              >
-                <el-input
-                  v-model="form.remark"
-                  type="textarea"
-                  :rows="4"
-                  maxlength="255"
-                  show-word-limit
-                />
-              </el-form-item>
-            </form-section>
-          </el-form>
-
-          <div v-if="mode === 'edit' || mode === 'add-child'" class="region-form-actions">
-            <el-button :disabled="operationLocked" @click="handleCancel">
-              {{ t('common.cancel') }}
-            </el-button>
-            <el-button
-              type="primary"
-              :loading="submitting"
-              :disabled="deleting || dictionaryFailed"
-              @click="handleSubmit"
+          <template v-else>
+            <detail-section
+              v-if="mode === 'edit' || mode === 'add-child'"
+              class="region-context-summary"
+              variant="bordered"
+              :columns="2"
+              :divided="false"
             >
-              {{ t('common.save') }}
-            </el-button>
-          </div>
+              <field-value
+                :label="t('base.region.parentCode')"
+                :value="form.parentCode"
+                mono
+                copyable
+              />
+              <field-value :label="t('base.region.parentName')" :value="form.parentName" />
+              <field-value
+                :label="t('base.region.fullCode')"
+                :value="mode === 'add-child' ? codePreview : form.code"
+                mono
+                copyable
+              />
+              <field-value
+                v-if="mode === 'edit'"
+                :label="t('base.region.subCode')"
+                :value="form.subCode"
+                mono
+                copyable
+              />
+            </detail-section>
+
+            <el-form
+              ref="formRef"
+              v-loading="formLoading"
+              :model="form"
+              :rules="formRules"
+              :disabled="formDisabled"
+              label-width="auto"
+            >
+              <form-section :columns="2" :divided="false">
+                <el-form-item
+                  v-if="mode === 'add-child'"
+                  class="region-form-span-full"
+                  :label="t('base.region.subCode')"
+                  prop="subCode"
+                >
+                  <el-input v-model="form.subCode" class="saber-mono" maxlength="12">
+                    <template v-if="codePrefix" #prepend>{{ codePrefix }}</template>
+                  </el-input>
+                </el-form-item>
+                <el-form-item :label="t('base.region.name')" prop="name">
+                  <el-input v-model="form.name" maxlength="32" show-word-limit />
+                </el-form-item>
+                <el-form-item :label="t('base.region.level')" prop="level">
+                  <dict-select
+                    ref="levelSelectRef"
+                    :model-value="form.level"
+                    code="region"
+                    value-type="number"
+                    :placeholder="t('base.region.levelPlaceholder')"
+                    @update:model-value="handleLevelChange"
+                    @load-error="dictionaryFailed = true"
+                    @load-success="dictionaryFailed = false"
+                  />
+                  <inline-hint
+                    v-if="dictionaryFailed"
+                    tone="danger"
+                    :text="t('base.region.levelLoadFailed')"
+                    :action-text="t('common.reload')"
+                    @action="retryLevelDictionary"
+                  />
+                </el-form-item>
+                <el-form-item :label="t('base.region.sort')" prop="sort">
+                  <el-input-number v-model="form.sort" :min="0" controls-position="right" />
+                </el-form-item>
+                <el-form-item
+                  class="region-form-span-full"
+                  :label="t('base.region.remark')"
+                  prop="remark"
+                >
+                  <el-input
+                    v-model="form.remark"
+                    type="textarea"
+                    :rows="4"
+                    maxlength="255"
+                    show-word-limit
+                  />
+                </el-form-item>
+              </form-section>
+            </el-form>
+
+            <div v-if="mode === 'edit' || mode === 'add-child'" class="region-form-actions">
+              <el-button :disabled="operationLocked" @click="handleCancel">
+                {{ t('common.cancel') }}
+              </el-button>
+              <el-button
+                type="primary"
+                :loading="submitting"
+                :disabled="deleting || dictionaryFailed"
+                @click="handleSubmit"
+              >
+                {{ t('common.save') }}
+              </el-button>
+            </div>
+          </template>
         </section>
       </div>
 
@@ -365,8 +353,6 @@ import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh, VideoPlay } from '@element-plus/icons-vue';
 import {
   ElForm,
-  ElMessage,
-  ElMessageBox,
   ElTree,
   type FormItemRule,
   type FormRules,
@@ -378,7 +364,9 @@ import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
@@ -471,6 +459,7 @@ const form = ref<RegionForm>(createInitialForm());
 const submitting = ref(false);
 const deleting = ref(false);
 const dictionaryFailed = ref(false);
+const levelSelectRef = ref<InstanceType<typeof DictSelect>>();
 
 const { dirty: formDirty, markClean } = useFormDirty(form, {
   enabled: () => mode.value === 'edit' || mode.value === 'add-child',
@@ -483,7 +472,7 @@ const treeProps = {
 };
 
 const detail = useRemoteDetail<RegionEntity, string>(async code => {
-  const response = await getDetail<RegionEntity>(code);
+  const response = await getDetail<RegionEntity>(code, { silentError: true });
   return response.data.data;
 });
 const { loading: detailLoading } = detail;
@@ -548,16 +537,13 @@ const formRules = computed<FormRules>(() => ({
 
 const confirmDiscardDirty = async () => {
   if (!formDirty.value) return true;
-  try {
-    await ElMessageBox.confirm(t('common.overlayGuard.message'), t('common.overlayGuard.title'), {
-      confirmButtonText: t('common.overlayGuard.confirm'),
-      cancelButtonText: t('common.overlayGuard.cancel'),
-      type: 'warning',
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  return await confirmAction({
+    title: t('common.overlayGuard.title'),
+    message: t('common.overlayGuard.message'),
+    type: 'warning',
+    confirmText: t('common.overlayGuard.confirm'),
+    cancelText: t('common.overlayGuard.cancel'),
+  });
 };
 
 const replaceSetValue = (target: typeof failedNodeCodes, value: string, add: boolean) => {
@@ -583,7 +569,10 @@ const loadTreeNode: LoadFunction = async (node, resolve) => {
     rootFailed.value = false;
   }
   try {
-    const response = await getLazyTree<RegionTreeNode>(parentCode);
+    const response = await getLazyTree<RegionTreeNode>(
+      parentCode,
+      isRoot ? { silentError: true } : undefined
+    );
     if (currentTreeVersion !== treeVersion.value) {
       resolve([]);
       return;
@@ -687,7 +676,7 @@ const openAddChild = async () => {
   if (!canAdd.value || operationLocked.value) return;
   const current = detail.data.value;
   if (mode.value !== 'edit' || !current || current.code !== selectedCode.value) {
-    ElMessage.warning(t('base.region.selectFirst'));
+    showWarningMessage(t('base.region.selectFirst'));
     return;
   }
   if (!(await confirmDiscardDirty())) return;
@@ -721,6 +710,10 @@ const handleCancel = () => {
     dictionaryFailed.value = false;
     nextTick(() => formRef.value?.clearValidate());
   }
+};
+
+const retryLevelDictionary = () => {
+  void levelSelectRef.value?.retry();
 };
 
 const handleLevelChange = (value: DictionaryValue | DictionaryValue[] | null | undefined) => {
@@ -792,7 +785,7 @@ const handleSubmit = async () => {
   submitting.value = true;
   try {
     await submit(payload);
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
     markClean();
     submitting.value = false;
 
@@ -832,28 +825,32 @@ const handleDelete = async () => {
   if (!canDelete.value) return;
   const current = detail.data.value;
   if (mode.value !== 'edit' || !current || current.code !== selectedCode.value) {
-    ElMessage.warning(t('base.region.selectFirst'));
+    showWarningMessage(t('base.region.selectFirst'));
     return;
   }
   const code = current.code;
   const parentCode = current.parentCode;
+  const confirmed = await confirmAction({
+    title: t('base.region.deleteConfirmTitle'),
+    message: t('base.region.deleteConfirm', { name: current.name }),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (
+    !confirmed ||
+    !canDelete.value ||
+    mode.value !== 'edit' ||
+    selectedCode.value !== code ||
+    detail.data.value?.code !== code
+  ) {
+    return;
+  }
+  deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('base.region.deleteConfirm', { name: current.name }), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning',
-    });
-    if (
-      !canDelete.value ||
-      mode.value !== 'edit' ||
-      selectedCode.value !== code ||
-      detail.data.value?.code !== code
-    ) {
-      return;
-    }
-    deleting.value = true;
     await remove(code);
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
     deleting.value = false;
     clearSelectionAndForm();
     if (parentCode === ROOT_CODE) {
@@ -863,7 +860,7 @@ const handleDelete = async () => {
       await refreshParentChildren(parentCode);
     }
   } catch {
-    // 用户取消或接口失败时保留当前选择和表单。
+    // 接口失败时保留当前选择和表单。
   } finally {
     deleting.value = false;
   }
@@ -973,10 +970,6 @@ onBeforeUnmount(() => {
   font-weight: 600;
   line-height: var(--saber-line-height-tight);
   letter-spacing: 0;
-}
-
-.region-alert {
-  margin-bottom: var(--saber-space-4);
 }
 
 .region-context-summary {

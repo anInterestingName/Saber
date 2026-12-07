@@ -273,7 +273,7 @@ const handleClear = () => {
   &:hover,
   &.is-active {
     border-color: var(--el-color-primary);
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
   }
 
   &:focus-visible {

@@ -14,7 +14,7 @@
             >
               <span
                 class="auth-toolbar__color-dot"
-                :style="{ '--swatch-color': setting.colorPrimary }"
+                :style="{ '--swatch-color': resolvePresetPreviewColor(setting.colorPrimary, setting.theme) }"
               />
             </button>
           </template>
@@ -30,13 +30,13 @@
                 <button
                   type="button"
                   class="auth-color-popover__swatch"
-                  :class="{ 'is-active': setting.colorPrimary === item.value }"
-                  :style="{ '--swatch-color': item.value }"
+                  :class="{ 'is-active': isPrimaryColorActive(item) }"
+                  :style="{ '--swatch-color': resolvePresetPreviewColor(item, setting.theme) }"
                   :aria-label="t(item.labelKey)"
-                  :aria-pressed="setting.colorPrimary === item.value"
+                  :aria-pressed="isPrimaryColorActive(item)"
                   @click="setPrimaryColor(item.value)"
                 >
-                  <el-icon v-if="setting.colorPrimary === item.value"><Check /></el-icon>
+                  <el-icon v-if="isPrimaryColorActive(item)"><Check /></el-icon>
                 </button>
               </el-tooltip>
             </div>
@@ -118,7 +118,14 @@ import { storeToRefs } from 'pinia';
 import BrandMark from '@/components/brand-mark/main.vue';
 import topLang from '@/page/index/top/top-lang.vue';
 import { useCommonStore } from '@/store/common';
-import { applyTheme, primaryColorOptions, resolveThemeMode } from '@/utils/theme';
+import {
+  applyTheme,
+  normalizePrimaryColor,
+  primaryColorOptions,
+  resolvePresetPreviewColor,
+  resolveThemeMode,
+  type PrimaryColorOption,
+} from '@/utils/theme';
 import type { ThemeMode } from '@/types/setting';
 
 const commonStore = useCommonStore();
@@ -126,17 +133,20 @@ const { setting } = storeToRefs(commonStore);
 const { t } = useI18n();
 const currentYear = new Date().getFullYear();
 const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
+const normalizedColorPrimary = computed(() => normalizePrimaryColor(setting.value.colorPrimary));
+const isPrimaryColorActive = (item: PrimaryColorOption) =>
+  normalizedColorPrimary.value === item.value || normalizedColorPrimary.value === item.darkValue;
 const gildedDunesUrl = `${import.meta.env?.BASE_URL || '/'}img/auth-gilded-dunes.jpg`;
 const capabilities = ['login.brandDesk', 'login.brandSystem', 'login.brandResource'] as const;
 
 const setThemeMode = (theme: ThemeMode) => {
   commonStore.setSetting({ theme });
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
 };
 
 const setPrimaryColor = (colorPrimary: string) => {
   commonStore.setSetting({ colorPrimary });
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
 };
 
 const toggleTheme = () => {

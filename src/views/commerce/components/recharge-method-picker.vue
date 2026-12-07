@@ -142,8 +142,8 @@ const { t } = useI18n();
 
 .method-card--selected {
   border-color: var(--el-color-primary);
-  background: var(--saber-pay-selected-bg);
-  box-shadow: var(--saber-pay-selected-shadow);
+  background: var(--saber-state-selected);
+  box-shadow: var(--saber-focus-ring-primary);
 }
 
 .method-card__body {

@@ -1,0 +1,76 @@
+// 基础设计原语（仅定义客观中性色阶、语义原语与图表分类色，不含主题切换逻辑）
+:root {
+  // 冷灰中性阶梯（由浅至深严格递增）
+  --saber-neutral-0: #ffffff;
+  --saber-neutral-50: #fafbfd;
+  --saber-neutral-100: #f7f8fa;
+  --saber-neutral-150: #f4f6f9;
+  --saber-neutral-200: #edf1f5;
+  --saber-neutral-250: #e7ebf0;
+  --saber-neutral-300: #d6dce4;
+  --saber-neutral-400: #b4bbc5;
+  --saber-neutral-500: #6b7280;
+  --saber-neutral-600: #5f6875;
+  --saber-neutral-700: #374151;
+  --saber-neutral-750: #27303e;
+  --saber-neutral-800: #262e3a;
+  --saber-neutral-825: #202733;
+  --saber-neutral-840: #1f2329;
+  --saber-neutral-850: #1a2028;
+  --saber-neutral-875: #191f27;
+  --saber-neutral-900: #161b22;
+  --saber-neutral-925: #12151a;
+  --saber-neutral-950: #0d1014;
+
+  // 单轨语义原语：Emerald（成功）
+  --saber-emerald-400: #34d399;
+  --saber-emerald-500: #10b981;
+  --saber-emerald-600: #059669;
+  --saber-emerald-700: #047857;
+
+  // 单轨语义原语：Amber（警告）
+  --saber-amber-400: #fbbf24;
+  --saber-amber-500: #f59e0b;
+  --saber-amber-600: #d97706;
+  --saber-amber-700: #b45309;
+
+  // 单轨语义原语：Rose-Red（危险/错误）
+  --saber-red-400: #f87171;
+  --saber-red-500: #ef4444;
+  --saber-red-600: #dc2626;
+  --saber-red-700: #b91c1c;
+
+  // 单轨语义原语：Sky（信息）
+  --saber-sky-400: #38bdf8;
+  --saber-sky-500: #0ea5e9;
+  --saber-sky-600: #0284c7;
+  --saber-sky-700: #0369a1;
+
+  // 中性信息原语：Slate（冷灰中性标签与次要标记）
+  --saber-slate-100: #f1f5f9;
+  --saber-slate-400: #94a3b8;
+  --saber-slate-500: #64748b;
+  --saber-slate-600: #475569;
+  --saber-slate-700: #334155;
+
+  // 图表与主色辅助原语
+  --saber-blue-400: #60a5fa;
+  --saber-blue-500: #3b82f6;
+  --saber-blue-600: #2563eb;
+  --saber-blue-700: #1d4ed8;
+
+  --saber-violet-400: #a78bfa;
+  --saber-violet-600: #7c3aed;
+
+  --saber-rose-400: #fb7185;
+  --saber-rose-600: #e11d48;
+
+  --saber-teal-400: #2dd4bf;
+  --saber-teal-600: #0d9488;
+
+  --saber-orange-400: #fb923c;
+  --saber-orange-600: #ea580c;
+
+  --saber-indigo-400: #818cf8;
+  --saber-indigo-600: #4f46e5;
+}

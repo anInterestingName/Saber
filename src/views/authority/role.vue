@@ -332,14 +332,14 @@
                 </span>
               </template>
               <div v-loading="dataScopeLoading" class="role-grant-pane">
-                <el-alert
-                  v-if="!isAdmin"
-                  class="role-grant-pane__alert"
-                  type="warning"
-                  :closable="false"
-                  show-icon
-                  :title="t('authority.role.adminOnlyDataScope')"
-                />
+                <div v-if="!isAdmin" class="role-grant-pane__status">
+                  <span class="role-grant-pane__status-title">
+                    {{ t('authority.role.dataScopeTab') }}
+                  </span>
+                  <el-tooltip :content="t('authority.role.adminOnlyDataScope')" placement="top">
+                    <status-tag tone="neutral" :label="t('common.readOnly')" />
+                  </el-tooltip>
+                </div>
                 <el-result
                   v-if="dataScopeFailed"
                   icon="error"
@@ -371,13 +371,9 @@
                       />
                     </el-select>
                   </el-form-item>
-                  <el-alert
-                    class="role-grant-pane__alert"
-                    type="info"
-                    :closable="false"
-                    show-icon
-                    :title="currentDataScopeDescription"
-                  />
+                  <div class="role-grant-pane__hint">
+                    <inline-hint tone="info" :text="currentDataScopeDescription" />
+                  </div>
                   <el-form-item
                     v-if="dataScopeType === 2"
                     :label="t('authority.role.customDeptLabel')"
@@ -421,8 +417,6 @@ import { useI18n } from 'vue-i18n';
 import { Delete, Key, Plus, Refresh } from '@element-plus/icons-vue';
 import {
   ElForm,
-  ElMessage,
-  ElMessageBox,
   type FormRules,
   type TableInstance,
   type TabPaneName,
@@ -438,7 +432,14 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import {
+  confirmAction,
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import CopyChip from '@/components/copy-chip/main.vue';
 import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
 import { useUserStore } from '@/store/user';
@@ -774,7 +775,7 @@ const handleSubmit = async () => {
   }
   if (mode.value === 'add' ? !canAdd.value : !canEdit.value) return;
   if (form.value.parentId && currentAndDescendantIds.value.has(String(form.value.parentId))) {
-    ElMessage.warning(t('authority.role.parentSelfOrChild'));
+    showWarningMessage(t('authority.role.parentSelfOrChild'));
     return;
   }
   const valid = await formRef.value.validate().catch(() => false);
@@ -785,11 +786,11 @@ const handleSubmit = async () => {
     if (mode.value === 'edit' && detailRow.value) {
       const current = await getFreshRole(detailRow.value.id);
       if (!current) {
-        ElMessage.error(t('authority.role.roleNotFound'));
+        showErrorMessage(t('authority.role.roleNotFound'));
         return;
       }
       if (serializeForm(normalizeFormFromRecord(current)) !== initialFormSnapshot.value) {
-        ElMessage.warning(t('authority.role.roleChanged'));
+        showWarningMessage(t('authority.role.roleChanged'));
         return;
       }
     }
@@ -800,7 +801,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refreshAll();
-    ElMessage.success(t('authority.role.operationSuccess'));
+    showSuccessMessage(t('authority.role.operationSuccess'));
   } catch {
     // Axios 已处理错误提示，保留当前输入供用户修正后重试。
   } finally {
@@ -810,20 +811,23 @@ const handleSubmit = async () => {
 
 const confirmDelete = async (deleteIds: string) => {
   if (!canDelete.value || deleting.value || submitting.value || !deleteIds) return;
+  const confirmed = await confirmAction({
+    title: t('authority.role.confirmDeleteTitle'),
+    message: t('authority.role.confirmDelete'),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed || !canDelete.value) return;
   deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('authority.role.confirmDelete'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning',
-    });
-    if (!canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refreshAll();
-    ElMessage.success(t('authority.role.operationSuccess'));
+    showSuccessMessage(t('authority.role.operationSuccess'));
   } catch {
-    // 用户取消或接口拒绝时保持当前列表状态。
+    // 接口拒绝时保持当前列表状态。
   } finally {
     deleting.value = false;
   }
@@ -835,7 +839,7 @@ const handleRowDelete = (row: RoleEntity) => {
 
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('authority.role.selectAtLeastOne'));
+    showWarningMessage(t('authority.role.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -1043,7 +1047,7 @@ const openGrantDialog = (role: RoleEntity) => {
 
 const openGrantFromSelection = () => {
   if (selectedRows.value.length !== 1) {
-    ElMessage.warning(t('authority.role.selectOneToGrant'));
+    showWarningMessage(t('authority.role.selectOneToGrant'));
     return;
   }
   openGrantDialog(selectedRows.value[0]);
@@ -1094,7 +1098,7 @@ const submitGrant = async () => {
   let selectedDeptIds: string[] = [];
   if (saveDataScope) {
     if (!isAdmin.value) {
-      ElMessage.warning(t('authority.role.adminOnlySubmit'));
+      showWarningMessage(t('authority.role.adminOnlySubmit'));
       return;
     }
     const validTreeIds = collectTreeKeySet(deptTree.value);
@@ -1104,7 +1108,7 @@ const submitGrant = async () => {
         : [];
     if (dataScopeType.value === 2 && selectedDeptIds.length === 0) {
       activeGrantTab.value = 'dataScope';
-      ElMessage.warning(t('authority.role.customDeptRequired'));
+      showWarningMessage(t('authority.role.customDeptRequired'));
       return;
     }
   }
@@ -1124,11 +1128,11 @@ const submitGrant = async () => {
     clearGrant();
     await refreshAll();
     if (saveMenu && saveDataScope) {
-      ElMessage.success(t('authority.role.operationSuccess'));
+      showSuccessMessage(t('authority.role.operationSuccess'));
     } else if (saveMenu) {
-      ElMessage.success(t('authority.role.menuGrantSaved'));
+      showSuccessMessage(t('authority.role.menuGrantSaved'));
     } else {
-      ElMessage.success(t('authority.role.dataScopeSaved'));
+      showSuccessMessage(t('authority.role.dataScopeSaved'));
     }
   } catch {
     if (saveMenu && saveDataScope && !menuDirty.value) {
@@ -1183,14 +1187,27 @@ watch(canList, allowed => {
   width: 6px;
   height: 6px;
   border-radius: var(--saber-radius-round);
-  background: var(--el-color-warning);
+  background: var(--saber-status-warning-dot);
 }
 
 .role-grant-pane {
   min-height: 260px;
 }
 
-.role-grant-pane__alert {
+.role-grant-pane__status {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  margin-bottom: var(--saber-space-4);
+}
+
+.role-grant-pane__status-title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+}
+
+.role-grant-pane__hint {
   margin-bottom: var(--saber-space-4);
 }
 

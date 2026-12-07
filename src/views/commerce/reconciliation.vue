@@ -60,11 +60,26 @@
       </search-panel>
 
       <list-panel
-        v-if="result && scope"
-        v-loading="loading"
+        v-if="(result && scope) || loadFailed"
+        :loading="loading"
+        :failed="loadFailed"
         :title="t('commerce.reconciliation.resultTitle', { page })"
+        @retry="retryReconcile"
       >
-        <div class="reconcile-result-body">
+        <template v-if="result?.truncated && !loadFailed" #actions>
+          <el-tooltip
+            :content="
+              result.next_cursor
+                ? t('commerce.reconciliation.truncatedNext')
+                : t('commerce.reconciliation.truncatedNarrow')
+            "
+            placement="top"
+          >
+            <status-tag type="warning" :label="t('commerce.reconciliation.truncatedBadge')" />
+          </el-tooltip>
+        </template>
+
+        <div v-if="result && scope" class="reconcile-result-body">
           <detail-section variant="bordered" :columns="3" :divided="false">
             <field-value
               :label="t('commerce.reconciliation.checkedAtLabel')"
@@ -99,18 +114,6 @@
             />
           </detail-section>
 
-          <el-alert
-            v-if="result.truncated"
-            :title="
-              result.next_cursor
-                ? t('commerce.reconciliation.truncatedNext')
-                : t('commerce.reconciliation.truncatedNarrow')
-            "
-            type="warning"
-            :closable="false"
-            show-icon
-          />
-
           <el-table
             :data="result.records"
             :empty-text="
@@ -138,7 +141,7 @@
           </el-table>
         </div>
 
-        <template v-if="result.next_cursor" #footer>
+        <template v-if="result?.next_cursor && !loadFailed" #footer>
           <div class="reconcile-footer">
             <el-button :disabled="!sameScope" :loading="loading" @click="nextPage">
               {{ t('commerce.reconciliation.nextPage') }}
@@ -249,11 +252,17 @@ const reset = () => {
   filters.value = blank();
   scope.value = undefined;
   result.value = undefined;
+  loadFailed.value = false;
+  lastAction.value = null;
   form.value?.clearValidate();
 };
+const loadFailed = ref(false);
+const lastAction = ref<'start' | 'next' | null>(null);
 watch(rowAccount, reset);
 const start = async () => {
   if (!canCheck.value || loading.value || !form.value) return;
+  lastAction.value = 'start';
+  loadFailed.value = false;
   loading.value = true;
   try {
     if (!(await form.value.validate().catch(() => false)) || !filters.value.dates) return;
@@ -270,6 +279,7 @@ const start = async () => {
     scope.value = query;
     page.value = 1;
   } catch {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }
@@ -283,6 +293,8 @@ const nextPage = async () => {
     !result.value?.next_cursor
   )
     return;
+  lastAction.value = 'next';
+  loadFailed.value = false;
   loading.value = true;
   try {
     const currentScope = scope.value;
@@ -291,9 +303,16 @@ const nextPage = async () => {
     result.value = next;
     page.value++;
   } catch {
+    loadFailed.value = true;
   } finally {
     loading.value = false;
   }
+};
+const retryReconcile = () => {
+  if (lastAction.value === 'next' && result.value?.next_cursor) {
+    return nextPage();
+  }
+  return start();
 };
 </script>
 

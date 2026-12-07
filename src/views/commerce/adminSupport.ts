@@ -1,8 +1,8 @@
 import { computed, ref } from 'vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import { t } from '@/lang';
 import { useUserStore } from '@/store/user';
+import { confirmAction, showSuccessMessage } from '@/utils/feedback';
 import { hasActionPermission } from '@/utils/permission';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 
@@ -21,10 +21,14 @@ export const useConfirmedAction = () => {
     if (!generation || busy.value) return;
     busy.value = true;
     try {
-      await ElMessageBox.confirm(prompt, t('commerce.common.confirmAction'), { type: 'warning' });
-      if (!isSessionCurrent(generation)) return;
+      const accepted = await confirmAction({
+        title: t('commerce.common.confirmAction'),
+        message: prompt,
+        type: 'warning',
+      });
+      if (!accepted || !isSessionCurrent(generation)) return;
       await action();
-      if (isSessionCurrent(generation)) ElMessage.success(t('common.operationSuccess'));
+      if (isSessionCurrent(generation)) showSuccessMessage(t('common.operationSuccess'));
     } catch {
       // 取消不写入；服务端错误由 Axios 提示。
     } finally {

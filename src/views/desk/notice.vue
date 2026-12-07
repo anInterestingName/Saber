@@ -33,22 +33,6 @@
     </template>
 
     <div class="notice-management-page">
-      <el-alert
-        v-if="showUpdatedBanner"
-        class="notice-management-page__banner"
-        :title="t('desk.notice.updatedBanner')"
-        type="info"
-        :closable="true"
-        show-icon
-        @close="dismissedRevision = realtime.noticeRevision"
-      >
-        <template #default>
-          <el-button type="primary" link :icon="Refresh" @click="handleRefreshFromBanner">
-            {{ t('desk.notice.refreshNow') }}
-          </el-button>
-        </template>
-      </el-alert>
-
       <search-panel
         :model="searchForm"
         :loading="loading"
@@ -96,14 +80,19 @@
           </el-button>
         </template>
         <template #tools>
-          <el-tooltip :content="t('common.refresh')" placement="top">
-            <el-button
-              circle
-              :icon="Refresh"
-              :loading="loading"
-              :aria-label="t('common.refresh')"
-              @click="refresh"
-            />
+          <el-tooltip
+            :content="showUpdatedBanner ? t('desk.notice.updatedBanner') : t('common.refresh')"
+            placement="top"
+          >
+            <el-badge :is-dot="showUpdatedBanner">
+              <el-button
+                circle
+                :icon="Refresh"
+                :loading="loading"
+                :aria-label="t('common.refresh')"
+                @click="refresh"
+              />
+            </el-badge>
           </el-tooltip>
         </template>
 
@@ -210,13 +199,10 @@
             </div>
           </header>
 
-          <el-alert
+          <inline-hint
             v-if="viewCompatibilityRisk"
-            class="notice-article__alert"
-            type="warning"
-            :closable="false"
-            :title="t('desk.notice.compatibilityRisk')"
-            show-icon
+            tone="warning"
+            :text="t('desk.notice.compatibilityRisk')"
           />
 
           <div class="notice-article__body">
@@ -243,12 +229,12 @@
         :entity-name="t('desk.notice.entityName')"
         :submitting="submitting"
         :loading="detailLoading"
-        :failed="detailFailed"
+        :failed="formDialogFailed"
         :dirty="formDirty"
         :confirm-disabled="formUnavailable"
         size="lg"
         destroy-on-close
-        @retry="retryDetail"
+        @retry="retryFormDialog"
         @confirm="handleSubmit"
         @cancel="handleDialogCancel"
       >
@@ -279,28 +265,9 @@
               />
             </el-form-item>
             <el-form-item class="notice-form-span-full" :label="t('desk.notice.content')">
-              <el-alert
-                v-if="contentCompatibilityRisk"
-                class="notice-management-page__editor-alert"
-                type="warning"
-                :closable="false"
-                :title="t('desk.notice.compatibilityRisk')"
-                show-icon
-              />
-              <el-alert
-                v-if="editorFailed"
-                class="notice-management-page__editor-alert"
-                type="error"
-                :closable="false"
-                :title="t('desk.notice.editorLoadFailed')"
-                show-icon
-              >
-                <template #default>
-                  <el-button type="primary" link :icon="Refresh" @click="retryEditor">
-                    {{ t('desk.notice.reloadEditor') }}
-                  </el-button>
-                </template>
-              </el-alert>
+              <div v-if="contentCompatibilityRisk" class="notice-management-page__editor-hint">
+                <inline-hint tone="warning" :text="t('desk.notice.compatibilityRisk')" />
+              </div>
               <notice-editor
                 v-if="mode === 'add' || detailData"
                 :key="editorVersion"
@@ -323,18 +290,25 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import NoticeEditor from '@/views/desk/components/notice-editor.vue';
+import {
+  confirmAction,
+  notifyAction,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
@@ -520,6 +494,7 @@ const viewCompatibilityRisk = computed(() =>
 );
 const viewSafeHtml = computed(() => sanitizeNoticeHtml(viewDetailData.value?.content));
 
+const formDialogFailed = computed(() => detailFailed.value || editorFailed.value);
 const formUnavailable = computed(
   () =>
     detailLoading.value ||
@@ -640,6 +615,11 @@ const retryDetail = () => {
   void requestDetail();
 };
 
+const retryFormDialog = () => {
+  if (detailFailed.value) retryDetail();
+  else if (editorFailed.value) retryEditor();
+};
+
 const resetDialogState = () => {
   formRef.value?.clearValidate();
   clearDetail();
@@ -682,7 +662,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
   } catch {
     // Axios 已处理错误提示，保留标题、时间和富文本内容供用户重试。
   } finally {
@@ -691,18 +671,22 @@ const handleSubmit = async () => {
 };
 
 const confirmDelete = async (deleteIds: string) => {
+  const confirmed = await confirmAction({
+    title: t('desk.notice.confirmDeleteTitle'),
+    message: t('common.confirmDelete'),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
   try {
-    await ElMessageBox.confirm(t('common.confirmDelete'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning',
-    });
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
   } catch {
-    // 用户取消或接口失败时保留当前列表和选择状态。
+    // 接口失败时保留当前列表和选择状态。
   }
 };
 
@@ -712,11 +696,28 @@ const handleRowDelete = (row: NoticeListItem) => {
 
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('desk.notice.selectAtLeastOne'));
+    showWarningMessage(t('desk.notice.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
 };
+
+watch(showUpdatedBanner, updated => {
+  if (!updated) return;
+  notifyAction({
+    key: 'desk-notice-updated',
+    title: t('common.noticeRealtime.updatedTitle'),
+    message: t('desk.notice.updatedBanner'),
+    type: 'info',
+    duration: 6000,
+    actions: [
+      {
+        label: t('desk.notice.refreshNow'),
+        onClick: handleRefreshFromBanner,
+      },
+    ],
+  });
+});
 
 onMounted(() => {
   void load();
@@ -735,10 +736,6 @@ onMounted(() => {
   gap: var(--saber-space-2);
 }
 
-.notice-management-page__banner {
-  margin-bottom: var(--saber-space-4);
-}
-
 .notice-title-link {
   max-width: 100%;
   justify-content: flex-start;
@@ -749,9 +746,9 @@ onMounted(() => {
   grid-column: 1 / -1;
 }
 
-.notice-management-page__editor-alert {
+.notice-management-page__editor-hint {
   width: 100%;
-  margin-bottom: var(--saber-space-3);
+  margin-bottom: var(--saber-space-2);
 }
 
 .notice-article {

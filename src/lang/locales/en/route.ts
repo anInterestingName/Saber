@@ -65,6 +65,7 @@ export default {
     info: 'Profile',
     website: 'Website',
     dashboard: 'Home',
+    workspace: 'Workspace',
     more: 'Dashboard',
     login: 'Sign In',
     lock: 'Lock Screen',

@@ -6,23 +6,6 @@
     :sub-title="t('common.runtimeSettings.noPermissionDesc')"
   />
   <div v-else class="runtime-settings">
-    <div v-if="!canEdit || loadError" class="runtime-settings__banners">
-      <el-alert
-        v-if="!canEdit"
-        :title="t('common.runtimeSettings.readOnlyAlert')"
-        type="info"
-        show-icon
-        :closable="false"
-      />
-      <el-alert v-if="loadError" :title="loadError" type="warning" show-icon :closable="false">
-        <template #default>
-          <el-button link type="primary" :disabled="loading || saving" @click="load('cached')">
-            {{ t('common.reload') }}
-          </el-button>
-        </template>
-      </el-alert>
-    </div>
-
     <div
       class="runtime-settings__shell"
       :class="{ 'runtime-settings__shell--single': !showRail }"
@@ -91,6 +74,23 @@
                     : `${t('common.runtimeSettings.enabledCount', { count: enabledCount })} · ${t('common.runtimeSettings.disabledCount', { count: disabledCount })}`
               }}
             </span>
+            <el-tooltip
+              v-if="!canEdit"
+              :content="t('common.runtimeSettings.readOnlyAlert')"
+              placement="top"
+            >
+              <status-tag tone="info" :label="t('common.readOnly')" />
+            </el-tooltip>
+            <el-button
+              v-if="loadError && cards.length > 0"
+              link
+              type="primary"
+              size="small"
+              :disabled="loading || saving"
+              @click="load('cached')"
+            >
+              {{ t('common.reload') }}
+            </el-button>
           </div>
 
           <div class="runtime-settings__ribbon-meta saber-mono">
@@ -116,6 +116,16 @@
           <div v-for="index in 2" :key="index" class="runtime-settings__skeleton">
             <el-skeleton :rows="2" animated />
           </div>
+        </div>
+
+        <div v-else-if="loadError && cards.length === 0" class="runtime-settings__panel">
+          <el-result status="error" :title="loadError" :sub-title="t('common.loadFailedHint')">
+            <template #extra>
+              <el-button type="primary" :disabled="loading || saving" @click="load('cached')">
+                {{ t('common.reload') }}
+              </el-button>
+            </template>
+          </el-result>
         </div>
 
         <div v-else-if="!loading && !loadError && cards.length === 0" class="runtime-settings__panel">
@@ -181,6 +191,11 @@
                             : t('common.runtimeSettings.pendingDisable')
                         "
                       />
+                      <status-tag
+                        v-if="card.conflict"
+                        tone="danger"
+                        :label="t('common.conflictTitle')"
+                      />
                     </div>
                     <p class="runtime-settings__note">{{ card.value.description }}</p>
                   </div>
@@ -219,38 +234,16 @@
                   </div>
                 </div>
 
-                <el-alert
+                <inline-hint
                   v-if="card.conflict"
-                  :title="t('common.runtimeSettings.conflictTitle')"
-                  type="warning"
-                  show-icon
-                  :closable="false"
-                >
-                  <template #default>
-                    <el-button
-                      link
-                      type="primary"
-                      :disabled="loading || saving"
-                      @click="load('authoritative', card.value.key)"
-                    >
-                      {{ t('common.runtimeSettings.loadAuthoritative') }}
-                    </el-button>
-                  </template>
-                </el-alert>
-                <el-alert
-                  v-else-if="card.error"
-                  :title="card.error"
-                  type="warning"
-                  show-icon
-                  :closable="false"
+                  tone="danger"
+                  compact
+                  :text="t('common.runtimeSettings.conflictTitle')"
+                  :action-text="t('common.runtimeSettings.loadAuthoritative')"
+                  :action-disabled="loading || saving"
+                  @action="load('authoritative', card.value.key)"
                 />
-                <el-alert
-                  v-else-if="card.notice"
-                  :title="card.notice"
-                  type="info"
-                  show-icon
-                  :closable="false"
-                />
+                <inline-hint v-else-if="card.notice" tone="info" :text="card.notice" />
 
                 <div class="runtime-settings__meta">
                   <detail-section variant="plain" :columns="2" :divided="false">
@@ -318,16 +311,17 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
 import dayjs from 'dayjs';
 import { BladeBusinessError } from '@/axios';
 import type { RuntimeSetting, RuntimeSettingsAPI, SettingReadMode } from '@/api/runtimeSettings';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import SettingsRail from '@/components/settings-rail/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
 import type { SettingsRailGroup } from '@/types/primitives';
+import { notifyConflictReload, showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 
 export interface RuntimeSettingsSummary {
   canView: boolean;
@@ -626,17 +620,25 @@ const save = async (card: SettingCard) => {
     if (writes.get(key) !== request) return;
     card.value = result.data.data;
     card.draftEnabled = card.value.enabled;
-    ElMessage.success(t('common.runtimeSettings.saveSuccess'));
+    showSuccessMessage(t('common.runtimeSettings.saveSuccess'));
   } catch (error) {
     if (writes.get(key) !== request) return;
     if (error instanceof BladeBusinessError && error.code === 48302) {
       card.conflict = true;
+      void notifyConflictReload({
+        title: t('common.conflictTitle'),
+        message: t('common.runtimeSettings.conflictTitle'),
+        reloadLabel: t('common.runtimeSettings.loadAuthoritative'),
+        onReload: () => load('authoritative', key),
+      });
       return;
     }
-    card.error =
+    const message =
       error instanceof BladeBusinessError
         ? error.message
         : t('common.runtimeSettings.saveFailedRetry');
+    card.error = message;
+    showErrorMessage(message);
   } finally {
     if (writes.get(key) === request) {
       writes.delete(key);
@@ -684,12 +686,6 @@ defineExpose({
   display: flex;
   flex-direction: column;
   gap: var(--saber-space-4);
-}
-
-.runtime-settings__banners {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-3);
 }
 
 .runtime-settings__shell {

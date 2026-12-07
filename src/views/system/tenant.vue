@@ -32,7 +32,13 @@
         </el-col>
       </search-panel>
 
-      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :failed="failed"
+        :loading="loading"
+        @clear-selection="clearTableSelection"
+        @retry="refresh"
+      >
         <template v-if="canAdd" #actions>
           <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
@@ -288,7 +294,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -306,6 +312,7 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { add, getList, info, remove, update } from '@/api/system/tenant';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import type { CrudMode } from '@/types/crud';
 import type { PaginationChange } from '@/types/list';
 
@@ -366,7 +373,7 @@ const formRules = computed<FormRules>(() => ({
   linkman: [{ required: true, message: t('system.tenant.linkmanPlaceholder'), trigger: 'blur' }],
 }));
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
+const { data, page, loading, failed, load, search, reset, refresh } = usePagedList<
   TenantEntity,
   TenantQuery,
   TenantListResponse
@@ -498,7 +505,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch {
     // Axios 已处理错误提示，保留弹窗和输入供用户修正后重试。
   } finally {
@@ -513,16 +520,20 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
     const message = targetName
       ? t('system.common.confirmDeleteNamed', { name: targetName })
       : t('system.common.confirmBatchDeleteCount', { count: selectedRows.value.length });
-    await ElMessageBox.confirm(message, {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
+    const confirmed = await confirmAction({
+      title: targetName
+        ? t('system.common.deleteConfirmTitle')
+        : t('system.common.batchDeleteConfirmTitle'),
+      message,
       type: 'warning',
+      danger: true,
+      confirmText: t('common.delete'),
     });
-    if (!canDelete.value) return;
+    if (!confirmed || !canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保留当前列表和选择状态。
   } finally {
@@ -536,7 +547,7 @@ const handleRowDelete = (row: TenantEntity) => {
 
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('system.common.selectAtLeastOne'));
+    showWarningMessage(t('system.common.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);

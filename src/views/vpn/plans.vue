@@ -32,7 +32,13 @@
         @select="toggleStatusFilter"
       />
 
-      <list-panel v-if="canView">
+      <list-panel
+        v-if="canView"
+        :failed="listFailed"
+        :loading="listing"
+        :error-text="t('vpn.plan.listFailed')"
+        @retry="plans.refresh()"
+      >
         <template #actions>
           <el-segmented
             v-model="statusFilter"
@@ -54,17 +60,6 @@
             {{ t('vpn.common.clearFilters') }}
           </el-button>
         </template>
-
-        <el-alert
-          v-if="listFailed"
-          type="warning"
-          :title="t('vpn.plan.listFailed')"
-          :closable="false"
-        >
-          <el-button link type="primary" @click="plans.refresh()">{{
-            t('vpn.plan.retry')
-          }}</el-button>
-        </el-alert>
 
         <div>
           <el-table
@@ -96,7 +91,7 @@
             <el-table-column :label="t('vpn.plan.publishedVersionCol')" min-width="210">
               <template #default="{ row }">
                 <div v-if="row.published" class="plan-spec-cell">
-                  <el-tag size="small" effect="plain" class="saber-mono">
+                  <el-tag size="small" type="info" effect="plain" class="saber-mono">
                     {{ versionLabel(row.published) }}
                   </el-tag>
                   <span class="saber-mono">
@@ -115,7 +110,7 @@
             <el-table-column :label="t('vpn.plan.draftCol')" min-width="210">
               <template #default="{ row }">
                 <div v-if="row.draft" class="plan-spec-cell">
-                  <el-tag size="small" type="primary" effect="light" class="saber-mono">
+                  <el-tag size="small" type="info" effect="plain" class="saber-mono">
                     {{ versionLabel(row.draft) }}
                   </el-tag>
                   <span class="plan-note saber-mono">
@@ -154,6 +149,7 @@
             v-model:page-size="page.pageSize"
             :page-sizes="[10, 20, 50]"
             :total="page.total"
+            :disabled="listing || listFailed"
             @change="plans.load"
           />
         </template>
@@ -178,12 +174,6 @@
         />
       </template>
       <template v-if="detail">
-        <el-alert v-if="detailError" type="warning" :title="detailError" :closable="false">
-          <el-button link type="primary" @click="showDetail(detailID)">
-            {{ t('vpn.plan.refreshPlan') }}
-          </el-button>
-        </el-alert>
-
         <div class="plan-versions">
           <section
             v-for="item in overviewVersions"
@@ -211,7 +201,7 @@
                 <el-tag
                   v-if="item.key === 'draft' && quotaDiffText"
                   size="small"
-                  type="primary"
+                  type="info"
                   effect="plain"
                   class="saber-mono"
                 >
@@ -225,7 +215,14 @@
           </section>
         </div>
 
-        <list-panel v-if="previewVersion" :title="t('vpn.plan.cardPreviewTitle')" compact>
+        <list-panel
+          v-if="previewVersion"
+          :title="t('vpn.plan.cardPreviewTitle')"
+          compact
+          :failed="detailFailed"
+          :loading="detailLoading"
+          @retry="showDetail(detailID)"
+        >
           <el-segmented
             v-if="previewModeOptions.length > 1"
             v-model="previewMode"
@@ -242,7 +239,14 @@
           </p>
         </list-panel>
 
-        <list-panel :title="t('vpn.plan.publishedHistoryTitle')" compact>
+        <list-panel
+          :title="t('vpn.plan.publishedHistoryTitle')"
+          compact
+          :failed="historyFailed"
+          :loading="historyLoading"
+          :error-text="t('vpn.plan.historyFailed')"
+          @retry="history.refresh()"
+        >
           <template #tools>
             <el-tooltip :content="t('vpn.plan.refreshHistory')" placement="top">
               <el-button
@@ -254,16 +258,6 @@
               />
             </el-tooltip>
           </template>
-          <el-alert
-            v-if="historyFailed"
-            type="warning"
-            :title="t('vpn.plan.historyFailed')"
-            :closable="false"
-          >
-            <el-button link type="primary" @click="history.refresh()">
-              {{ t('vpn.plan.retry') }}
-            </el-button>
-          </el-alert>
           <el-table
             v-loading="historyLoading"
             :data="versions"
@@ -328,6 +322,7 @@
               v-model:page-size="historyPage.pageSize"
               :page-sizes="[10, 20, 50]"
               :total="historyPage.total"
+              :disabled="historyLoading || historyFailed"
               @change="history.load"
             />
           </template>
@@ -346,7 +341,7 @@
           v-if="canPublish && detail.draft && detail.state !== 'retired'"
           type="primary"
           :loading="submitting"
-          @click="confirmAction('publish', detail)"
+          @click="handlePlanStateAction('publish', detail)"
         >
           {{ t('vpn.plan.publishDraft') }}
         </el-button>
@@ -354,7 +349,7 @@
           v-if="canRetire && detail.published && detail.state !== 'retired'"
           type="danger"
           :disabled="submitting"
-          @click="confirmAction('retire', detail)"
+          @click="handlePlanStateAction('retire', detail)"
         >
           {{ t('vpn.plan.retirePlan') }}
         </el-button>
@@ -380,30 +375,13 @@
       :confirm-text="
         editing ? t('vpn.plan.saveDraftConfirm') : t('vpn.plan.createFirstDraftConfirm')
       "
-      :confirm-disabled="editorConflict"
+      :confirm-disabled="editorConflict || editing?.state === 'retired'"
       :loading="reloadingEditor"
       :submitting="submitting"
       :dirty="editorDirty"
       destroy-on-close
       @confirm="saveEditor"
     >
-      <el-alert
-        v-if="editorError"
-        class="plan-editor-error"
-        type="warning"
-        :title="editorError"
-        :closable="false"
-      >
-        <el-button
-          v-if="editorConflict && canView"
-          link
-          type="primary"
-          :loading="reloadingEditor"
-          @click="reloadEditor"
-        >
-          {{ t('vpn.plan.reloadLatestKeepInput') }}
-        </el-button>
-      </el-alert>
       <el-form ref="form" :model="fields" :rules="rules" label-position="top" @submit.prevent>
         <el-form-item v-if="!editing" :label="t('vpn.plan.codeLabel')" prop="code">
           <el-input v-model.trim="fields.code" maxlength="32" />
@@ -418,6 +396,16 @@
           <vpn-quota-input v-if="editorOpen" v-model="fields.quotaBytes" />
         </el-form-item>
       </el-form>
+      <template v-if="editorConflict" #footer-extra>
+        <inline-hint
+          tone="danger"
+          compact
+          :text="editorConflictMessage"
+          :action-text="canView ? t('vpn.plan.reloadLatestKeepInput') : undefined"
+          :action-loading="reloadingEditor"
+          @action="reloadEditor"
+        />
+      </template>
     </form-dialog>
   </page-container>
 </template>
@@ -425,7 +413,7 @@
 <script setup lang="ts">
 import dayjs from 'dayjs';
 import { Plus, Refresh, Search } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import PageContainer from '@/components/page-container/main.vue';
@@ -449,6 +437,7 @@ import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import EntitlementCard from '@/components/entitlement-card/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import MetricStrip from '@/components/metric-strip/main.vue';
@@ -459,6 +448,13 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { MetricStripItem, StatusTone } from '@/types/primitives';
+import {
+  confirmAction,
+  notifyConflictReload,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import { formatBytes, matchesVpnBackendMessage } from './accountPresentation';
 import VpnQuotaInput from './components/vpn-quota-input.vue';
 import SubscriptionGrant from './components/subscription-grant.vue';
@@ -467,7 +463,7 @@ type PlanFilterKey = 'all' | 'published' | 'has_draft' | 'retired';
 
 const { t } = useI18n();
 const stateTones: Record<VpnPlan['state'], StatusTone> = {
-  draft: 'info',
+  draft: 'neutral',
   published: 'success',
   retired: 'warning',
 };
@@ -708,10 +704,9 @@ const planDisplayItems = (terms: PlanTerms) => [
 const detailID = ref('');
 const editorOpen = ref(false);
 const editing = ref<VpnPlan>();
-const editorError = ref('');
 const editorConflict = ref(false);
+const editorConflictMessage = ref('');
 const reloadingEditor = ref(false);
-const detailError = ref('');
 const editorTitle = computed(() => {
   if (!editing.value) return t('vpn.plan.createButton');
   if (!editing.value.draft) return t('vpn.plan.newDraft');
@@ -765,7 +760,6 @@ const showDetail = (id: string) => {
   if (!id || !canView.value) return;
   if (detailID.value !== id) closeGrant();
   detailID.value = id;
-  detailError.value = '';
   versions.value = [];
   historyPage.value.total = 0;
   void remote.load(id);
@@ -787,8 +781,8 @@ const openEditor = (plan?: VpnPlan) => {
   if (submitting.value) return;
   if (plan ? !canEdit.value || plan.state === 'retired' : !canCreate.value) return;
   editing.value = plan;
-  editorError.value = '';
   editorConflict.value = false;
+  editorConflictMessage.value = '';
   const version = plan?.draft ?? plan?.published;
   Object.assign(fields, {
     code: plan?.code ?? '',
@@ -814,12 +808,16 @@ const reloadEditor = async () => {
       void history.refresh();
     }
     if (plan.state === 'retired') {
-      editorError.value = t('vpn.plan.errors.retiredCannotSave');
+      editing.value = plan;
+      editorConflict.value = false;
+      editorConflictMessage.value = '';
+      showErrorMessage(t('vpn.plan.errors.retiredCannotSave'));
       return;
     }
     editing.value = plan;
     editorConflict.value = false;
-    editorError.value = t('vpn.plan.errors.latestReloadedHint');
+    editorConflictMessage.value = '';
+    showInfoMessage(t('vpn.plan.errors.latestReloadedHint'));
     const latestVersion = plan.draft ?? plan.published;
     markEditorClean({
       code: plan.code,
@@ -829,8 +827,9 @@ const reloadEditor = async () => {
     });
   } catch (error) {
     if (startedIn === session && editorOpen.value && editing.value === previous)
-      editorError.value =
-        error instanceof BladeBusinessError ? error.message : t('vpn.plan.errors.reloadFailed');
+      showErrorMessage(
+        error instanceof BladeBusinessError ? error.message : t('vpn.plan.errors.reloadFailed')
+      );
   } finally {
     if (startedIn === session) reloadingEditor.value = false;
   }
@@ -848,7 +847,7 @@ const write = async (
   try {
     const plan = await submit(request.signal);
     if (activeWrite !== request) return false;
-    ElMessage.success(message);
+    showSuccessMessage(message);
     void plans.refresh();
     if (detailID.value === plan.id) {
       detail.value = plan;
@@ -876,7 +875,6 @@ const saveEditor = async () => {
   if (!valid || startedIn !== session || !editorOpen.value || editing.value !== plan) return;
   const { code, name, durationDays, quotaBytes } = fields;
   const terms: PlanTerms = { name, durationDays, quotaBytes };
-  editorError.value = '';
   const saved = await write(
     async signal =>
       (plan
@@ -885,22 +883,29 @@ const saveEditor = async () => {
       ).data.data,
     plan ? t('vpn.plan.draftSaved') : t('vpn.plan.created'),
     error => {
-      editorError.value = error?.message || t('vpn.plan.errors.saveDraftFailed');
-      editorConflict.value = matchesVpnBackendMessage(error?.message, 'planChanged', 'includes');
+      const msg = error?.message || t('vpn.plan.errors.saveDraftFailed');
+      const isConflict = matchesVpnBackendMessage(error?.message, 'planChanged', 'includes');
+      editorConflict.value = isConflict;
+      if (isConflict) {
+        editorConflictMessage.value = msg;
+      } else {
+        showErrorMessage(msg);
+      }
     }
   );
   if (saved && startedIn === session) editorOpen.value = false;
 };
 
-const confirmAction = async (action: 'publish' | 'retire', plan: VpnPlan) => {
+const handlePlanStateAction = async (action: 'publish' | 'retire', plan: VpnPlan) => {
   const startedIn = session;
   const publishing = action === 'publish';
   const title = publishing ? t('vpn.plan.publishDraft') : t('vpn.plan.retirePlan');
   const name = plan.published?.name ?? plan.draft?.name ?? plan.code;
   const draft = plan.draft;
   if (submitting.value || (publishing && !draft)) return;
-  try {
-    await ElMessageBox.confirm(
+  const confirmed = await confirmAction({
+    title,
+    message:
       publishing && draft
         ? t('vpn.plan.publishConfirmMessage', {
             name,
@@ -910,17 +915,11 @@ const confirmAction = async (action: 'publish' | 'retire', plan: VpnPlan) => {
             quota: formatBytes(draft.quotaBytes),
           })
         : t('vpn.plan.retireConfirmMessage', { name }),
-      title,
-      {
-        type: 'warning',
-        confirmButtonText: title,
-        confirmButtonType: publishing ? 'primary' : 'danger',
-        autofocus: false,
-      }
-    );
-  } catch {
-    return;
-  }
+    type: 'warning',
+    confirmText: title,
+    danger: !publishing,
+  });
+  if (!confirmed) return;
   if (
     startedIn !== session ||
     detail.value !== plan ||
@@ -928,11 +927,23 @@ const confirmAction = async (action: 'publish' | 'retire', plan: VpnPlan) => {
   )
     return;
   const submit = publishing ? publishPlan : retirePlan;
-  detailError.value = '';
   void write(
     async signal => (await submit({ id: plan.id, revision: plan.revision }, signal)).data.data,
     publishing ? t('vpn.plan.publishedSuccess') : t('vpn.plan.retiredSuccess'),
-    error => (detailError.value = error?.message || t('vpn.plan.errors.actionFailed'))
+    error => {
+      const msg = error?.message || t('vpn.plan.errors.actionFailed');
+      if (matchesVpnBackendMessage(error?.message, 'planChanged', 'includes')) {
+        void notifyConflictReload({
+          message: msg,
+          onReload: () => {
+            showDetail(plan.id);
+            void plans.refresh();
+          },
+        });
+      } else {
+        showErrorMessage(msg);
+      }
+    }
   );
 };
 
@@ -1037,10 +1048,6 @@ onScopeDispose(() => {
 
 .plan-version h3 {
   font-size: var(--saber-font-size-sm);
-}
-
-.plan-editor-error {
-  margin-bottom: var(--saber-space-3);
 }
 
 .plan-card-preview {

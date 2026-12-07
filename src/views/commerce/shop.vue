@@ -84,44 +84,6 @@
         </el-tab-pane>
       </el-tabs>
     </template>
-    <el-alert
-      v-if="completedOrder && !visible"
-      :type="completedRefundMeta ? 'warning' : 'success'"
-      show-icon
-      class="shop-alert"
-      :title="
-        completedRefundMeta?.label ??
-        (completedRenewalLabel ||
-          (completedServiceOrder ? t('commerce.shop.serviceOrderSuccess') : t('commerce.shop.redeemSuccess')))
-      "
-    >
-      <template #default>
-        <div class="shop-alert__body">
-          <span>{{ t('commerce.shop.orderNoLabel', { orderNo: completedOrder }) }}</span>
-          <div class="shop-alert__actions">
-            <el-button
-              v-if="!completedRefundMeta && completedCardOrder && canDeliver"
-              link
-              type="primary"
-              @click="cardDialogVisible = true"
-            >
-              {{ t('commerce.shop.useCardNow') }}
-            </el-button>
-            <el-button link type="primary" @click="goTo('/commerce/my-orders')">
-              {{ t('commerce.shop.viewMyOrders') }}
-            </el-button>
-            <el-button
-              v-if="!completedRefundMeta && completedServiceOrder && canViewSubscriptions"
-              link
-              type="primary"
-              @click="goTo('/vpn/my-subscriptions')"
-            >
-              {{ t('commerce.shop.goToVpnSubscriptions') }}
-            </el-button>
-          </div>
-        </div>
-      </template>
-    </el-alert>
 
     <div class="shop-shell">
       <section class="shop-toolbar" :aria-label="t('commerce.shop.filterBarAria')">
@@ -234,8 +196,21 @@
       </div>
 
       <div v-if="loading && !data.length" class="shop-skeleton-grid">
-        <div v-for="idx in 3" :key="idx" class="shop-skeleton-card">
-          <el-skeleton :rows="4" animated />
+        <div v-for="idx in 4" :key="idx" class="shop-skeleton-card">
+          <el-skeleton animated>
+            <template #template>
+              <el-skeleton-item variant="image" class="shop-skeleton-card__cover" />
+              <div class="shop-skeleton-card__body">
+                <el-skeleton-item variant="text" class="shop-skeleton-card__meta" />
+                <el-skeleton-item variant="h3" class="shop-skeleton-card__title" />
+                <el-skeleton-item variant="text" class="shop-skeleton-card__desc" />
+                <div class="shop-skeleton-card__footer">
+                  <el-skeleton-item variant="text" class="shop-skeleton-card__price" />
+                  <el-skeleton-item variant="button" class="shop-skeleton-card__btn" />
+                </div>
+              </div>
+            </template>
+          </el-skeleton>
         </div>
       </div>
 
@@ -243,11 +218,19 @@
         <shop-product-card
           v-for="item in visibleShelfItems"
           :key="item.key"
+          :mode="item.mode"
           :product="item.product"
           :sku="item.sku"
+          :skus="item.skus"
+          :cover-url="item.coverUrl"
+          :sku-previews="item.skuPreviews"
+          :extra-sku-count="item.extraSkuCount"
+          :min-price-fen="item.minPriceFen"
+          :has-price-range="item.hasPriceRange"
           :display-title="item.displayTitle"
           :category-name="categoryNames.get(item.product.category_id) ?? ''"
           :quote="item.sku ? cardQuotes[item.sku.id] : null"
+          :quotes="cardQuotes"
           :balance="balance"
           :can-redeem="canRedeem"
           :action-disabled="Boolean(pending) || Boolean(directPending) || submitting"
@@ -378,7 +361,6 @@
 import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import { Refresh, Search } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import {
@@ -423,10 +405,10 @@ import {
   buildShopActiveFilterChips,
   computeMixedPayBreakdown,
   deliveryTypeMeta,
-  flattenShopShelfItems,
   formatBalanceMoney,
   formatEpoch,
   isCardSkuInStock,
+  normalizeShelfDisplayMode,
   orderFulfillmentMeta,
   parseBigIntSafe,
   purchaseActionText,
@@ -439,11 +421,22 @@ import {
   settlementRefundMeta,
   shopSortOptions,
   sortShopShelfItems,
+  toShopShelfItems,
   type ShopActiveFilterChip,
+  type ShopShelfItem,
 } from './selfServicePresentation';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
+import {
+  confirmAction,
+  notifyAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+  showWarningMessage,
+  type NotifyActionButton,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction } from './adminSupport';
 import type { PaginationChange } from '@/types/list';
@@ -565,6 +558,50 @@ const changedQuote = ref('');
 const selected = ref<Sku | null>(null);
 const quantity = ref(1);
 const visible = ref(false);
+let lastNotifiedOrderNo = '';
+watch(
+  [completedOrder, visible],
+  ([orderNo, isModalOpen]) => {
+    if (!orderNo) {
+      lastNotifiedOrderNo = '';
+      return;
+    }
+    if (isModalOpen || lastNotifiedOrderNo === orderNo) return;
+    lastNotifiedOrderNo = orderNo;
+    const actions: NotifyActionButton[] = [];
+    if (!completedRefundMeta.value && completedCardOrder.value && canDeliver.value) {
+      actions.push({
+        label: t('commerce.shop.useCardNow'),
+        onClick: () => {
+          cardDialogVisible.value = true;
+        },
+      });
+    }
+    actions.push({
+      label: t('commerce.shop.viewMyOrders'),
+      onClick: () => goTo('/commerce/my-orders'),
+    });
+    if (!completedRefundMeta.value && completedServiceOrder.value && canViewSubscriptions.value) {
+      actions.push({
+        label: t('commerce.shop.goToVpnSubscriptions'),
+        onClick: () => goTo('/vpn/my-subscriptions'),
+      });
+    }
+    notifyAction({
+      key: `commerce-shop-completed-${orderNo}`,
+      type: completedRefundMeta.value ? 'warning' : 'success',
+      duration: 6000,
+      title:
+        completedRefundMeta.value?.label ??
+        (completedRenewalLabel.value ||
+          (completedServiceOrder.value
+            ? t('commerce.shop.serviceOrderSuccess')
+            : t('commerce.shop.redeemSuccess'))),
+      message: t('commerce.shop.orderNoLabel', { orderNo }),
+      actions,
+    });
+  }
+);
 const rechargeOpen = ref(false);
 const productId = ref('');
 
@@ -720,7 +757,10 @@ const isCardSkuSelectable = (product: Product, sku: Sku): boolean => {
 const cardQuotes = ref<Record<string, VpnPurchasePreview>>({});
 const cardPrice = (sku: Sku) => cardQuotes.value[sku.id]?.points_price ?? sku.points_price;
 
-const shelfItems = computed(() => flattenShopShelfItems(data.value));
+const shelfDisplayMode = computed(() =>
+  normalizeShelfDisplayMode(shopPolicy.value?.shelf_display_mode)
+);
+const shelfItems = computed(() => toShopShelfItems(data.value, shelfDisplayMode.value));
 
 const isItemAvailableOnShelf = (product: Product, sku: Sku): boolean => {
   if (!isCardSkuSelectable(product, sku)) return false;
@@ -730,12 +770,32 @@ const isItemAvailableOnShelf = (product: Product, sku: Sku): boolean => {
   return true;
 };
 
+const resolveShelfItemSortPrice = (item: ShopShelfItem): string | undefined => {
+  if (item.mode === 'grouped' && item.skus.length > 0) {
+    let minVal: bigint | null = null;
+    for (const sku of item.skus) {
+      const parsed = parseBigIntSafe(cardPrice(sku));
+      if (parsed === null) continue;
+      if (minVal === null || parsed < minVal) minVal = parsed;
+    }
+    return minVal !== null ? minVal.toString() : item.minPriceFen || undefined;
+  }
+  return item.sku ? cardPrice(item.sku) : item.minPriceFen || undefined;
+};
+
+const isShelfItemAvailable = (item: ShopShelfItem): boolean => {
+  if (item.mode === 'grouped' && item.skus.length > 0) {
+    return item.skus.some(sku => isItemAvailableOnShelf(item.product, sku));
+  }
+  return Boolean(item.sku && isItemAvailableOnShelf(item.product, item.sku));
+};
+
 const visibleShelfItems = computed(() =>
   sortShopShelfItems(
     shelfItems.value,
     filters.value.sort_by,
-    item => (item.sku ? cardPrice(item.sku) : undefined),
-    item => Boolean(item.sku && isItemAvailableOnShelf(item.product, item.sku))
+    resolveShelfItemSortPrice,
+    isShelfItemAvailable
   )
 );
 
@@ -754,11 +814,19 @@ const fetchCardSkuPreview = async (sku: Sku, signal?: AbortSignal) => {
   }
 };
 
-const activeVpnCardSkus = computed(() =>
-  shelfItems.value
-    .map(item => item.sku)
-    .filter((sku): sku is Sku => Boolean(sku && sku.vpn_purchase_preview && sku.redeemable))
-);
+const activeVpnCardSkus = computed(() => {
+  const seen = new Set<string>();
+  const result: Sku[] = [];
+  for (const item of shelfItems.value) {
+    const list = item.skus.length ? item.skus : item.sku ? [item.sku] : [];
+    for (const sku of list) {
+      if (!sku.vpn_purchase_preview || !sku.redeemable || seen.has(sku.id)) continue;
+      seen.add(sku.id);
+      result.push(sku);
+    }
+  }
+  return result;
+});
 
 watch([activeVpnCardSkus, canRedeem, storageKey], async ([candidates, allowed, key], _, onCleanup) => {
   if (!allowed || !key) {
@@ -1159,7 +1227,7 @@ const open = async (id: string, preferredSkuId?: string, syncUrl = true) => {
     const confirmedUnavailable =
       (loaded && !loaded.product?.id) || unavailableDetailSeq === seqAtOpen;
     if (syncUrl && confirmedUnavailable) {
-      ElMessage.warning(t('commerce.shop.sharedProductUnavailable'));
+      showWarningMessage(t('commerce.shop.sharedProductUnavailable'));
       visible.value = false;
       syncProductQuery();
     }
@@ -1341,13 +1409,14 @@ const submit = async (draft: PendingRedemption, key: string) => {
               ? t('commerce.shop.balanceDisabledHint')
               : t('commerce.shop.noPaymentMethodsAvailable')
             : t('commerce.shop.comboDisabledHint');
-        ElMessage.warning(t('commerce.shop.methodsRefreshedNotice'));
+        showWarningMessage(t('commerce.shop.methodsRefreshedNotice'));
       } else if (error.code === 48206 || error.code === 48219) {
         const latest = await open(draft.productId, draft.request.sku_id, true);
         if (storageKey.value !== key) return;
         const updated = latest?.skus.find(sku => sku.id === draft.request.sku_id);
         if (updated?.vpn_purchase_preview && updated.redeemable) {
           changedQuote.value = error.code === 48206 ? t('commerce.renewal.quoteChanged') : '';
+          if (changedQuote.value) showWarningMessage(changedQuote.value);
           await selectSku(updated.id);
         } else {
           changedQuote.value = updated
@@ -1358,6 +1427,7 @@ const submit = async (draft: PendingRedemption, key: string) => {
             : t('commerce.shop.quoteChangedUnavailable', {
                 oldPrice: formatBalanceMoney(draft.unitPrice),
               });
+          showWarningMessage(changedQuote.value);
         }
       } else {
         redeemError.value = redemptionMessages.value[error.code] ?? error.message;
@@ -1554,16 +1624,15 @@ const cancelDirectPurchaseIntent = async (intent: DirectPurchase) => {
   const isContextStale = () =>
     (generation ? !isSessionCurrent(generation) : false) || directStorageKey.value !== key;
   if (!key || directCancelling.value || submitting.value) return;
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.directPay.checkout.confirmCancel'),
-      t('commerce.directPay.checkout.cancelPayment'),
-      { type: 'warning' }
-    );
-  } catch {
-    return;
-  }
-  if (isContextStale()) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.directPay.checkout.cancelPayment'),
+    message: t('commerce.directPay.checkout.confirmCancel'),
+    type: 'warning',
+    danger: true,
+    confirmText: t('commerce.directPay.checkout.cancelPayment'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed || isContextStale()) return;
   directCancelling.value = true;
   try {
     const updated = await cancelMyDirectPurchase(intent.id);
@@ -1572,10 +1641,10 @@ const cancelDirectPurchaseIntent = async (intent: DirectPurchase) => {
       stopDirectTimers();
       completeDirectAttempt(key);
       directCheckout.value = { intent: updated };
-      ElMessage.success(t('commerce.directPay.checkout.cancelSuccess'));
+      showSuccessMessage(t('commerce.directPay.checkout.cancelSuccess'));
       if (canViewBalance.value) void readBalance();
     } else {
-      ElMessage.info(t('commerce.directPay.checkout.cancelAlreadyPaid'));
+      showInfoMessage(t('commerce.directPay.checkout.cancelAlreadyPaid'));
       await refreshDirectStatus(false);
     }
   } catch (error) {
@@ -1583,12 +1652,12 @@ const cancelDirectPurchaseIntent = async (intent: DirectPurchase) => {
       return;
     }
     if (error instanceof BladeBusinessError && (error.code === 48236 || error.code === 48205)) {
-      ElMessage.info(t('commerce.directPay.checkout.cancelAlreadyPaid'));
+      showInfoMessage(t('commerce.directPay.checkout.cancelAlreadyPaid'));
       await refreshDirectStatus(false);
     } else {
       const message =
         error instanceof BladeBusinessError ? error.message : t('errors.http.requestFailed');
-      ElMessage.error(message || t('errors.http.requestFailed'));
+      showErrorMessage(message || t('errors.http.requestFailed'));
     }
   } finally {
     directCancelling.value = false;
@@ -1680,12 +1749,13 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
         if (balancePayEnabled.value === true) {
           settlementChoice.value = 'BALANCE';
           changedQuote.value = t('commerce.directPay.checkout.balanceSufficientRedirect');
+          showWarningMessage(changedQuote.value);
         } else {
           syncDefaultSettlement(true);
           redeemError.value = directPayAvailable.value
             ? t('commerce.shop.balanceDisabledHint')
             : t('commerce.shop.noPaymentMethodsAvailable');
-          ElMessage.warning(t('commerce.shop.methodsRefreshedNotice'));
+          showWarningMessage(t('commerce.shop.methodsRefreshedNotice'));
         }
       } else if (error.code === 48237 || error.code === 48238) {
         await loadDirectPayOptions();
@@ -1701,7 +1771,7 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
               ? t('commerce.shop.balanceDisabledHint')
               : t('commerce.shop.noPaymentMethodsAvailable')
             : t('commerce.shop.comboDisabledHint');
-        ElMessage.warning(t('commerce.shop.methodsRefreshedNotice'));
+        showWarningMessage(t('commerce.shop.methodsRefreshedNotice'));
       } else if (error.code === 48206 || error.code === 48219) {
         const [latest] = await Promise.all([
           open(draft.productId, draft.request.sku_id, true),
@@ -1713,6 +1783,7 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
           selected.value = updated;
         }
         changedQuote.value = t('commerce.directPay.checkout.balanceOrPriceChanged');
+        showWarningMessage(changedQuote.value);
       } else if (error.code === 48233) {
         await loadDirectPayOptions();
         if (directStorageKey.value !== key) return;
@@ -1868,23 +1939,6 @@ onMounted(async () => {
 </script>
 
 <style scoped>
-.shop-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
-.shop-alert__body {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-3);
-}
-
-.shop-alert__actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--saber-space-3);
-}
-
 .shop-shell {
   display: grid;
   gap: var(--saber-space-5);
@@ -2038,15 +2092,58 @@ onMounted(async () => {
 .shop-product-grid,
 .shop-skeleton-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--saber-space-4);
 }
 
 .shop-skeleton-card {
-  padding: var(--saber-space-4);
+  overflow: hidden;
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface);
+}
+
+.shop-skeleton-card__cover {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 4 / 3;
+}
+
+.shop-skeleton-card__body {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-4);
+}
+
+.shop-skeleton-card__meta {
+  width: 42%;
+}
+
+.shop-skeleton-card__title {
+  width: 82%;
+}
+
+.shop-skeleton-card__desc {
+  width: 68%;
+}
+
+.shop-skeleton-card__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  margin-top: var(--saber-space-2);
+  padding-top: var(--saber-space-3);
+  border-top: 1px solid var(--saber-border);
+}
+
+.shop-skeleton-card__price {
+  width: 34%;
+}
+
+.shop-skeleton-card__btn {
+  width: 28%;
 }
 
 .shop-pagination {
@@ -2060,7 +2157,21 @@ onMounted(async () => {
 }
 
 .redemption-error {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
+}
+
+@media (max-width: 1200px) {
+  .shop-product-grid,
+  .shop-skeleton-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 860px) {
+  .shop-product-grid,
+  .shop-skeleton-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 @media (max-width: 767px) {
@@ -2089,10 +2200,10 @@ onMounted(async () => {
   }
 }
 
-@media (max-width: 640px) {
+@media (max-width: 560px) {
   .shop-product-grid,
   .shop-skeleton-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

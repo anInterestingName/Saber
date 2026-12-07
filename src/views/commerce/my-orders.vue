@@ -15,21 +15,6 @@
       <status-tabs v-model="activeTab" :items="statusTabItems" />
     </template>
 
-    <el-alert
-      v-if="showUnpaidBanner"
-      type="warning"
-      show-icon
-      :closable="false"
-      :title="t('commerce.orders.unpaidBannerTitle', { count: unpaidDirectCount })"
-      class="my-orders-unpaid-banner"
-    >
-      <template #default>
-        <el-button link type="primary" @click="goToUnpaidTab">
-          {{ t('commerce.orders.unpaidBannerAction') }}
-        </el-button>
-      </template>
-    </el-alert>
-
     <direct-purchase-list
       v-if="isDirectView"
       ref="directPurchaseListRef"
@@ -84,9 +69,6 @@ const directPurchaseListRef = ref<InstanceType<typeof DirectPurchaseList>>();
 
 const isDirectView = computed(() => canDirectPayView.value && activeTab.value === 'DIRECT');
 const activeLoading = computed(() => (isDirectView.value ? directLoading.value : listLoading.value));
-const showUnpaidBanner = computed(
-  () => canDirectPayView.value && activeTab.value === 'ALL' && (unpaidDirectCount.value ?? 0) > 0
-);
 
 const statusTabItems = computed(() =>
   toBuyerOrderStatusTabs({
@@ -95,11 +77,6 @@ const statusTabItems = computed(() =>
     canDirectPayView: canDirectPayView.value,
   })
 );
-
-const goToUnpaidTab = () => {
-  if (!canDirectPayView.value) return;
-  activeTab.value = 'DIRECT';
-};
 
 const activeStatus = computed(() =>
   activeTab.value === 'ALL' || activeTab.value === 'DIRECT' ? '' : activeTab.value
@@ -189,9 +166,3 @@ const refreshOrders = () => {
   void prefetchUnpaidDirectCount();
 };
 </script>
-
-<style scoped>
-.my-orders-unpaid-banner {
-  margin-bottom: var(--saber-space-4);
-}
-</style>

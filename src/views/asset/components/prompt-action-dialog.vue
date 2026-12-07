@@ -114,23 +114,13 @@
       </el-form-item>
     </el-form>
 
-    <el-alert
-      v-if="conflict"
-      :title="t('asset.actionDialog.conflictTitle')"
-      type="error"
-      :closable="false"
-      show-icon
-    >
-      <el-button @click="reloadContext">{{ t('asset.actionDialog.loadLatestState') }}</el-button>
-    </el-alert>
-
     <template #footer="{ close }">
       <div class="prompt-action-dialog__footer">
         <el-button :disabled="submitting" @click="close">{{ t('common.cancel') }}</el-button>
         <el-button
           :type="action === 'disable' ? 'danger' : 'primary'"
           :loading="submitting"
-          :disabled="!detail || submitting || conflict || !actionAllowed"
+          :disabled="!detail || submitting || !actionAllowed"
           @click="confirmAction"
         >
           {{ confirmText }}
@@ -143,13 +133,18 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElForm, ElMessage, type FormRules } from 'element-plus';
+import { ElForm, type FormRules } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
+import {
+  notifyConflictReload,
+  showErrorMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import {
   disablePrompt,
   publishPrompt,
@@ -190,7 +185,6 @@ const { t } = useI18n();
 const form = ref({ note: '' });
 const formRef = ref<InstanceType<typeof ElForm>>();
 const submitting = ref(false);
-const conflict = ref(false);
 
 const { dirty: formDirty, markClean } = useFormDirty(form);
 
@@ -255,12 +249,6 @@ const getComparisonRowClass = ({ row }: { row: ComparisonRow }) =>
   row.changed ? 'prompt-action-row--changed' : '';
 
 const reloadContext = () => emit('reload');
-watch(
-  () => props.detail,
-  () => {
-    conflict.value = false;
-  }
-);
 const republish = computed(() => props.action === 'publish' && props.detail?.status === 2);
 const title = computed(() => {
   if (props.action === 'disable') return t('asset.actionDialog.titleDisable');
@@ -318,24 +306,21 @@ watch(
     if (value) {
       form.value = { note: '' };
       markClean();
-      conflict.value = false;
       void nextTick(() => formRef.value?.clearValidate());
     }
   }
 );
 
 const confirmAction = async () => {
-  if (!props.detail || !formRef.value || submitting.value || conflict.value || !actionAllowed.value)
-    return;
+  if (!props.detail || !formRef.value || submitting.value || !actionAllowed.value) return;
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid || submitting.value) return;
   if (props.action === 'rollback' && !props.targetVersion) {
-    ElMessage.error(t('asset.actionDialog.rollbackTargetInvalid'));
+    showErrorMessage(t('asset.actionDialog.rollbackTargetInvalid'));
     return;
   }
   const note = form.value.note.trim();
   submitting.value = true;
-  conflict.value = false;
   try {
     let response;
     if (props.action === 'disable') {
@@ -361,7 +346,7 @@ const confirmAction = async () => {
     const mutation = response.data.data;
     markClean();
     visible.value = false;
-    ElMessage.success(
+    showSuccessMessage(
       props.action === 'disable'
         ? t('asset.actionDialog.disableSuccess')
         : mutation.versionNo
@@ -370,7 +355,13 @@ const confirmAction = async () => {
     );
     emit('completed', mutation);
   } catch (error) {
-    if (error instanceof BladeBusinessError && error.code === 48004) conflict.value = true;
+    if (error instanceof BladeBusinessError && error.code === 48004) {
+      void notifyConflictReload({
+        message: t('asset.actionDialog.conflictTitle'),
+        reloadLabel: t('asset.actionDialog.loadLatestState'),
+        onReload: reloadContext,
+      });
+    }
   } finally {
     submitting.value = false;
   }
@@ -379,7 +370,6 @@ const confirmAction = async () => {
 const resetState = () => {
   form.value = { note: '' };
   markClean();
-  conflict.value = false;
   submitting.value = false;
   formRef.value?.clearValidate();
 };

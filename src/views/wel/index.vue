@@ -1,7 +1,7 @@
 <template>
   <page-container
     layout="content"
-    :title="t('wel.workspace.pageTitle')"
+    :title="workspaceTitle"
     :show-breadcrumb="false"
   >
     <template #actions>
@@ -14,9 +14,7 @@
       <section class="workspace-hero">
         <div class="workspace-hero__main">
           <div class="workspace-hero__eyebrow">
-            <el-tag size="small" effect="plain" type="primary">
-              {{ roleLabel }}
-            </el-tag>
+            <status-tag variant="category" :label="roleLabel" />
             <span v-if="userStore.tenantId" class="workspace-hero__tenant saber-mono">
               {{ t('wel.workspace.tenantLabel', { tenant: userStore.tenantId }) }}
             </span>
@@ -24,20 +22,49 @@
           <h2 class="workspace-hero__title">
             {{ t('wel.workspace.greetingLine', { greeting: greetingText, name: displayName }) }}
           </h2>
-          <p class="workspace-hero__subtitle">{{ t('wel.workspace.heroSubtitle') }}</p>
+          <p class="workspace-hero__subtitle">
+            {{ isAdminView ? t('wel.workspace.adminHeroSubtitle') : t('wel.workspace.userHeroSubtitle') }}
+          </p>
         </div>
 
         <div class="workspace-hero__actions">
-          <el-button v-if="canViewShop" type="primary" :icon="ShoppingBag" @click="goTo('/commerce/shop')">
-            {{ t('wel.workspace.goShop') }}
-          </el-button>
-          <el-button
-            v-if="canViewSubscriptions"
-            :icon="Connection"
-            @click="goTo('/vpn/my-subscriptions')"
-          >
-            {{ t('wel.workspace.goSubscriptions') }}
-          </el-button>
+          <template v-if="!isAdminView">
+            <el-button v-if="canViewShop" type="primary" :icon="ShoppingBag" @click="goTo('/commerce/shop')">
+              {{ t('wel.workspace.goShop') }}
+            </el-button>
+            <el-button
+              v-if="canViewSubscriptions"
+              :icon="Connection"
+              @click="goTo('/vpn/my-subscriptions')"
+            >
+              {{ t('wel.workspace.goSubscriptions') }}
+            </el-button>
+          </template>
+          <template v-else>
+            <el-button
+              v-if="canViewRefundReviews"
+              type="primary"
+              :icon="Tickets"
+              @click="goTo('/commerce/orders', { tab: 'refund-review' })"
+            >
+              {{ t('wel.workspace.goRefundReviews') }}
+            </el-button>
+            <el-button
+              v-if="canViewPaymentDiscrepancies"
+              :type="canViewRefundReviews ? undefined : 'primary'"
+              :icon="DocumentChecked"
+              @click="goTo('/commerce/reconciliation')"
+            >
+              {{ t('wel.workspace.goReconciliation') }}
+            </el-button>
+            <el-button
+              v-if="canManageNotices"
+              :icon="Bell"
+              @click="goTo('/desk/notice')"
+            >
+              {{ t('wel.workspace.goManageNotices') }}
+            </el-button>
+          </template>
           <el-button :icon="User" @click="goTo('/info/index')">
             {{ t('wel.workspace.goProfile') }}
           </el-button>
@@ -45,109 +72,239 @@
       </section>
 
       <div class="workspace-cards">
-        <!-- 我的积分卡 -->
-        <section v-if="canViewAssets" class="workspace-card">
-          <header class="workspace-card__header">
-            <span class="workspace-card__label">{{ t('wel.workspace.pointsTitle') }}</span>
-            <status-tag
-              v-if="!assetLoading && assetAccount"
-              :tone="assetStatusTone"
-              :label="assetStatusText"
-            />
-          </header>
+        <template v-if="!isAdminView">
+          <!-- 我的可用余额卡 -->
+          <section v-if="canViewAssets" class="workspace-card">
+            <header class="workspace-card__header">
+              <span class="workspace-card__label">{{ t('wel.workspace.pointsTitle') }}</span>
+              <status-tag
+                v-if="!assetLoading && assetAccount"
+                :tone="assetStatusTone"
+                :label="assetStatusText"
+              />
+            </header>
 
-          <el-skeleton v-if="assetLoading" :rows="2" animated />
-          <template v-else>
-            <div class="workspace-card__metric-row">
-              <strong class="workspace-card__metric saber-mono">
-                {{ assetFailed ? '—' : formatBalanceMoney(assetAccount?.available) }}
-              </strong>
+            <el-skeleton v-if="assetLoading" :rows="2" animated />
+            <template v-else>
+              <div class="workspace-card__metric-row">
+                <strong class="workspace-card__metric saber-mono">
+                  {{ assetFailed ? '—' : formatBalanceMoney(assetAccount?.available) }}
+                </strong>
+              </div>
+              <p class="workspace-card__hint">
+                {{ assetFailed ? t('commerce.myAssets.loadFailed') : t('wel.workspace.pointsHint') }}
+              </p>
+            </template>
+
+            <footer class="workspace-card__footer">
+              <el-button link type="primary" @click="goTo('/commerce/my-assets')">
+                {{ t('wel.workspace.viewAssets') }}
+              </el-button>
+              <el-button v-if="canViewShop" link type="primary" @click="goTo('/commerce/shop')">
+                {{ t('wel.workspace.redeemPoints') }}
+              </el-button>
+            </footer>
+          </section>
+
+          <!-- 当前有效订阅卡 -->
+          <section v-if="canViewSubscriptions" class="workspace-card">
+            <header class="workspace-card__header">
+              <span class="workspace-card__label">{{ t('wel.workspace.subscriptionTitle') }}</span>
+              <status-tag
+                v-if="!subscriptionLoading && activeSubscription"
+                :tone="subscriptionTones[activeSubscription.state]"
+                :label="t(`vpn.subscription.states.${activeSubscription.state}`)"
+              />
+            </header>
+
+            <el-skeleton v-if="subscriptionLoading" :rows="2" animated />
+            <template v-else-if="activeSubscription">
+              <div class="workspace-sub__title-row">
+                <strong class="workspace-sub__name">
+                  {{ activeSubscription.planName || t('vpn.subscription.defaultPlanName') }}
+                </strong>
+                <status-tag
+                  v-if="subscriptionCountdown"
+                  :tone="subscriptionCountdown.tone"
+                  :label="subscriptionCountdown.label"
+                />
+              </div>
+              <vpn-traffic-meter
+                compact
+                :used-bytes="activeSubscription.usedBytes"
+                :quota-bytes="activeSubscription.quotaBytes"
+                :unavailable="activeSubscription.usageState !== 'available'"
+              />
+              <p class="workspace-card__hint saber-mono">
+                {{
+                  t('wel.workspace.expiryDate', {
+                    date: dateText(
+                      activeSubscription.state === 'scheduled'
+                        ? activeSubscription.startsAt
+                        : activeSubscription.serviceExpiresAt ?? activeSubscription.expiresAt
+                    ),
+                  })
+                }}
+              </p>
+            </template>
+            <div v-else class="workspace-sub__empty">
+              <p class="workspace-card__hint">
+                {{ subscriptionFailed ? t('vpn.subscription.loadFailed') : t('wel.workspace.noSubscription') }}
+              </p>
             </div>
-            <p class="workspace-card__hint">
-              {{ assetFailed ? t('commerce.myAssets.loadFailed') : t('wel.workspace.pointsHint') }}
-            </p>
-          </template>
 
-          <footer class="workspace-card__footer">
-            <el-button link type="primary" @click="goTo('/commerce/my-assets')">
-              {{ t('wel.workspace.viewAssets') }}
-            </el-button>
-            <el-button v-if="canViewShop" link type="primary" @click="goTo('/commerce/shop')">
-              {{ t('wel.workspace.redeemPoints') }}
-            </el-button>
-          </footer>
-        </section>
-
-        <!-- 当前有效订阅卡 -->
-        <section v-if="canViewSubscriptions" class="workspace-card">
-          <header class="workspace-card__header">
-            <span class="workspace-card__label">{{ t('wel.workspace.subscriptionTitle') }}</span>
-            <status-tag
-              v-if="!subscriptionLoading && activeSubscription"
-              :tone="subscriptionTones[activeSubscription.state]"
-              :label="t(`vpn.subscription.states.${activeSubscription.state}`)"
-            />
-          </header>
-
-          <el-skeleton v-if="subscriptionLoading" :rows="2" animated />
-          <template v-else-if="activeSubscription">
-            <div class="workspace-sub__title-row">
-              <strong class="workspace-sub__name">
-                {{ activeSubscription.planName || t('vpn.subscription.defaultPlanName') }}
-              </strong>
-              <el-tag
-                v-if="subscriptionCountdown"
-                size="small"
-                :type="subscriptionCountdown.type"
-                effect="light"
+            <footer class="workspace-card__footer">
+              <el-button link type="primary" @click="goTo('/vpn/my-subscriptions')">
+                {{ t('wel.workspace.manageSubscription') }}
+              </el-button>
+              <el-button
+                v-if="canViewShop && !activeSubscription"
+                link
+                type="primary"
+                @click="goTo('/commerce/shop')"
               >
-                {{ subscriptionCountdown.label }}
-              </el-tag>
-            </div>
-            <vpn-traffic-meter
-              compact
-              :used-bytes="activeSubscription.usedBytes"
-              :quota-bytes="activeSubscription.quotaBytes"
-              :unavailable="activeSubscription.usageState !== 'available'"
-            />
-            <p class="workspace-card__hint saber-mono">
-              {{
-                t('wel.workspace.expiryDate', {
-                  date: dateText(
-                    activeSubscription.state === 'scheduled'
-                      ? activeSubscription.startsAt
-                      : activeSubscription.serviceExpiresAt ?? activeSubscription.expiresAt
-                  ),
-                })
-              }}
-            </p>
-          </template>
-          <div v-else class="workspace-sub__empty">
-            <p class="workspace-card__hint">
-              {{ subscriptionFailed ? t('vpn.subscription.loadFailed') : t('wel.workspace.noSubscription') }}
-            </p>
-          </div>
+                {{ t('wel.workspace.activateSubscription') }}
+              </el-button>
+            </footer>
+          </section>
+        </template>
 
-          <footer class="workspace-card__footer">
-            <el-button link type="primary" @click="goTo('/vpn/my-subscriptions')">
-              {{ t('wel.workspace.manageSubscription') }}
-            </el-button>
-            <el-button
-              v-if="canViewShop && !activeSubscription"
-              link
-              type="primary"
-              @click="goTo('/commerce/shop')"
-            >
-              {{ t('wel.workspace.activateSubscription') }}
-            </el-button>
-          </footer>
-        </section>
+        <template v-else>
+          <!-- 管理端：待办与消息摘要卡 -->
+          <section class="workspace-card">
+            <header class="workspace-card__header">
+              <span class="workspace-card__label">{{ t('wel.workspace.adminInboxTitle') }}</span>
+              <status-tag
+                v-if="inboxOpenCount > 0"
+                tone="warning"
+                :label="t('wel.workspace.inbox.pendingBadge', { count: inboxOpenCount })"
+              />
+            </header>
+
+            <el-skeleton v-if="inboxLoading" :rows="2" animated />
+            <template v-else>
+              <div class="workspace-card__metric-row">
+                <strong class="workspace-card__metric saber-mono">{{ inboxOpenCount }}</strong>
+              </div>
+              <p class="workspace-card__hint">
+                {{
+                  inboxOpenCount > 0 || inboxUnreadCount > 0
+                    ? t('wel.workspace.adminInboxHint', {
+                        open: inboxOpenCount,
+                        unread: inboxUnreadCount,
+                      })
+                    : t('wel.workspace.adminInboxClear')
+                }}
+              </p>
+            </template>
+
+            <footer class="workspace-card__footer">
+              <el-button link type="primary" @click="openInboxCenter">
+                {{ t('wel.workspace.inbox.openCenter') }}
+              </el-button>
+            </footer>
+          </section>
+
+          <!-- 管理端：退款待审核计数卡 -->
+          <section v-if="canViewRefundReviews" class="workspace-card">
+            <header class="workspace-card__header">
+              <span class="workspace-card__label">{{ t('wel.workspace.refundReviewTitle') }}</span>
+              <status-tag
+                v-if="!refundReviewLoading && !refundReviewFailed && pendingRefundCount > 0"
+                tone="warning"
+                :label="t('wel.workspace.inbox.pendingBadge', { count: pendingRefundCount })"
+              />
+            </header>
+
+            <el-skeleton v-if="refundReviewLoading" :rows="2" animated />
+            <template v-else>
+              <div class="workspace-card__metric-row">
+                <strong class="workspace-card__metric saber-mono">
+                  {{ refundReviewFailed ? '—' : pendingRefundCount }}
+                </strong>
+              </div>
+              <p class="workspace-card__hint">
+                {{
+                  refundReviewFailed
+                    ? t('wel.workspace.refundReviewLoadFailed')
+                    : pendingRefundCount > 0
+                      ? t('wel.workspace.refundReviewHint')
+                      : t('wel.workspace.refundReviewClear')
+                }}
+              </p>
+              <p
+                v-if="!refundReviewFailed && manualConfirmCount > 0"
+                class="workspace-card__hint workspace-card__hint--warning"
+              >
+                {{ t('wel.workspace.refundReviewManualHint', { count: manualConfirmCount }) }}
+              </p>
+            </template>
+
+            <footer class="workspace-card__footer">
+              <el-button
+                link
+                type="primary"
+                @click="goTo('/commerce/orders', { tab: 'refund-review' })"
+              >
+                {{ t('wel.workspace.refundReviewAction') }}
+              </el-button>
+            </footer>
+          </section>
+
+          <!-- 管理端：支付对账未解决差异计数卡 -->
+          <section v-if="canViewPaymentDiscrepancies" class="workspace-card">
+            <header class="workspace-card__header">
+              <span class="workspace-card__label">
+                {{ t('wel.workspace.paymentDiscrepancyTitle') }}
+              </span>
+              <status-tag
+                v-if="!discrepancyLoading && !discrepancyFailed && openDiscrepancyCount > 0"
+                tone="danger"
+                :dot="false"
+                :label="String(openDiscrepancyCount)"
+                class="saber-mono"
+              />
+            </header>
+
+            <el-skeleton v-if="discrepancyLoading" :rows="2" animated />
+            <template v-else>
+              <div class="workspace-card__metric-row">
+                <strong class="workspace-card__metric saber-mono">
+                  {{ discrepancyFailed ? '—' : openDiscrepancyCount }}
+                </strong>
+              </div>
+              <p class="workspace-card__hint">
+                {{
+                  discrepancyFailed
+                    ? t('wel.workspace.paymentDiscrepancyLoadFailed')
+                    : openDiscrepancyCount > 0
+                      ? t('wel.workspace.paymentDiscrepancyHint')
+                      : t('wel.workspace.paymentDiscrepancyClear')
+                }}
+              </p>
+            </template>
+
+            <footer class="workspace-card__footer">
+              <el-button link type="primary" @click="goTo('/commerce/reconciliation')">
+                {{ t('wel.workspace.paymentDiscrepancyAction') }}
+              </el-button>
+            </footer>
+          </section>
+        </template>
 
         <!-- 快捷导航卡 -->
         <section class="workspace-card workspace-card--links">
           <header class="workspace-card__header">
-            <span class="workspace-card__label">{{ t('wel.workspace.quickLinksTitle') }}</span>
-            <span class="workspace-card__meta">{{ t('wel.workspace.quickLinksCount', { count: quickLinks.length }) }}</span>
+            <span class="workspace-card__label">
+              {{
+                isAdminView
+                  ? t('wel.workspace.adminQuickLinksTitle')
+                  : t('wel.workspace.quickLinksTitle')
+              }}
+            </span>
+            <span class="workspace-card__meta">
+              {{ t('wel.workspace.quickLinksCount', { count: quickLinks.length }) }}
+            </span>
           </header>
 
           <div v-if="quickLinks.length" class="quick-links-grid">
@@ -171,17 +328,26 @@
       </div>
 
       <div class="workspace-panels">
-        <!-- 我的待办与消息（个人定向通知，独立于公共公告） -->
+        <!-- 待办与消息（个人定向通知，独立于公共公告） -->
         <section class="workspace-panel workspace-panel--inbox">
           <header class="workspace-panel__header">
             <div class="workspace-panel__title-group">
-              <h3 class="workspace-panel__title">{{ t('wel.workspace.inbox.title') }}</h3>
-              <el-tag v-if="inboxOpenCount > 0" size="small" type="warning" effect="light">
-                {{ t('wel.workspace.inbox.pendingBadge', { count: inboxOpenCount }) }}
-              </el-tag>
-              <el-tag v-if="inboxUnreadCount > 0" size="small" type="primary" effect="plain">
-                {{ t('wel.workspace.inbox.unreadBadge', { count: inboxUnreadCount }) }}
-              </el-tag>
+              <h3 class="workspace-panel__title">
+                {{
+                  isAdminView ? t('wel.workspace.adminInboxTitle') : t('wel.workspace.inbox.title')
+                }}
+              </h3>
+              <status-tag
+                v-if="inboxOpenCount > 0"
+                tone="warning"
+                :label="t('wel.workspace.inbox.pendingBadge', { count: inboxOpenCount })"
+              />
+              <status-tag
+                v-if="inboxUnreadCount > 0"
+                tone="primary"
+                :dot="false"
+                :label="t('wel.workspace.inbox.unreadBadge', { count: inboxUnreadCount })"
+              />
             </div>
             <el-button link type="primary" @click="openInboxCenter">
               {{ t('wel.workspace.inbox.openCenter') }}
@@ -191,16 +357,16 @@
           <el-skeleton v-if="inboxLoading" :rows="3" animated />
           <div v-else-if="inboxItems.length" class="workspace-list">
             <component
-              :is="resolveInboxTarget(item) ? 'button' : 'div'"
+              :is="resolveAuthorizedInboxTarget(item) ? 'button' : 'div'"
               v-for="item in inboxItems"
               :key="item.id"
-              :type="resolveInboxTarget(item) ? 'button' : undefined"
+              :type="resolveAuthorizedInboxTarget(item) ? 'button' : undefined"
               class="workspace-list__item"
               :class="{
-                'workspace-list__item--static': !resolveInboxTarget(item),
+                'workspace-list__item--static': !resolveAuthorizedInboxTarget(item),
                 'workspace-list__item--unread': !item.is_read,
               }"
-              @click="resolveInboxTarget(item) ? openInboxItem(item) : undefined"
+              @click="resolveAuthorizedInboxTarget(item) ? openInboxItem(item) : undefined"
             >
               <div class="workspace-list__main">
                 <div class="workspace-list__title-row">
@@ -221,10 +387,11 @@
                 </span>
               </div>
               <div class="workspace-list__aside">
-                <el-tag size="small" :type="inboxStatusTagType(item.action_status)" effect="light">
-                  {{ inboxStatusLabel(item.action_status) }}
-                </el-tag>
-                <span v-if="resolveInboxTarget(item)" class="workspace-list__action">
+                <status-tag
+                  :tone="inboxStatusTone(item.action_status)"
+                  :label="inboxStatusLabel(item.action_status)"
+                />
+                <span v-if="resolveAuthorizedInboxTarget(item)" class="workspace-list__action">
                   {{
                     item.action_status === 'OPEN'
                       ? t('wel.workspace.inbox.goToHandle')
@@ -237,8 +404,8 @@
           <el-empty v-else :description="t('wel.workspace.inbox.empty')" :image-size="72" />
         </section>
 
-        <!-- 最近订单 -->
-        <section v-if="canViewOrders" class="workspace-panel">
+        <!-- 最近订单（仅用户端展示） -->
+        <section v-if="!isAdminView && canViewOrders" class="workspace-panel">
           <header class="workspace-panel__header">
             <h3 class="workspace-panel__title">{{ t('wel.workspace.recentOrdersTitle') }}</h3>
             <el-button link type="primary" @click="goTo('/commerce/my-orders')">
@@ -281,24 +448,22 @@
           </el-empty>
         </section>
 
-        <!-- 最新公告 -->
+        <!-- 最新公告（双角色均可点击原地打开只读抽屉） -->
         <section v-if="notices.length" class="workspace-panel">
           <header class="workspace-panel__header">
             <h3 class="workspace-panel__title">{{ t('wel.workspace.noticesTitle') }}</h3>
-            <el-button v-if="canViewNoticePage" link type="primary" @click="goTo('/desk/notice')">
-              {{ t('wel.workspace.viewAll') }}
+            <el-button v-if="canManageNotices" link type="primary" @click="goTo('/desk/notice')">
+              {{ t('wel.workspace.manageNoticesAction') }}
             </el-button>
           </header>
 
           <div class="workspace-list">
-            <component
-              :is="canViewNoticePage ? 'button' : 'div'"
+            <button
               v-for="notice in notices"
               :key="notice.id"
-              :type="canViewNoticePage ? 'button' : undefined"
+              type="button"
               class="workspace-list__item"
-              :class="{ 'workspace-list__item--static': !canViewNoticePage }"
-              @click="canViewNoticePage ? goTo('/desk/notice') : undefined"
+              @click="openNoticeReader(notice.id)"
             >
               <div class="workspace-list__main">
                 <strong class="workspace-list__title">{{ notice.title }}</strong>
@@ -307,18 +472,23 @@
                 </span>
               </div>
               <div class="workspace-list__aside">
-                <el-tag size="small" type="info" effect="plain">
-                  {{ t('wel.workspace.noticeTag') }}
-                </el-tag>
-                <span v-if="canViewNoticePage" class="workspace-list__action">
-                  {{ t('wel.workspace.inbox.viewResult') }}
+                <status-tag variant="category" :label="t('wel.workspace.noticeTag')" />
+                <span class="workspace-list__action">
+                  {{ t('wel.workspace.readNoticeAction') }}
                 </span>
               </div>
-            </component>
+            </button>
           </div>
         </section>
       </div>
     </div>
+
+    <notice-reader-drawer
+      v-model="noticeDrawerVisible"
+      :notice-id="selectedNoticeId"
+      :can-manage-notices="canManageNotices"
+      @manage="goTo('/desk/notice')"
+    />
   </page-container>
 </template>
 
@@ -326,9 +496,18 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
-import { useRouter, type RouteLocationRaw } from 'vue-router';
-import { Connection, Grid, Refresh, ShoppingBag, User } from '@element-plus/icons-vue';
-import type { TagProps } from 'element-plus';
+import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
+import {
+  Bell,
+  Connection,
+  DocumentChecked,
+  Grid,
+  Refresh,
+  ShoppingBag,
+  Tickets,
+  User,
+} from '@element-plus/icons-vue';
+import { getPaymentDiscrepancies, listRefundReviews } from '@/api/commerce/payment';
 import { getMyAsset, getOrders, type Account, type Order } from '@/api/commerce/selfService';
 import {
   listMyInbox,
@@ -344,8 +523,15 @@ import { useInboxStore } from '@/store/inbox';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
 import type { StatusTone } from '@/types/primitives';
+import { resolveInboxTarget } from '@/utils/inboxRoute';
 import { validateNull } from '@/utils/validate';
-import { useCommerceAction } from '@/views/commerce/adminSupport';
+import {
+  collectAuthorizedRoutePaths,
+  hasAuthorizedRoute,
+  isAdminWorkspace,
+  isWorkspaceHomePath,
+  resolveWorkspaceHomeTitle,
+} from '@/utils/workspaceView';
 import {
   formatBalanceMoney,
   formatDateTime,
@@ -353,6 +539,7 @@ import {
 } from '@/views/commerce/selfServicePresentation';
 import { dateText, expiryCountdown } from '@/views/vpn/accountPresentation';
 import VpnTrafficMeter from '@/views/vpn/components/vpn-traffic-meter.vue';
+import NoticeReaderDrawer from '@/views/wel/components/notice-reader-drawer.vue';
 
 defineOptions({ name: 'wel' });
 
@@ -365,18 +552,82 @@ interface QuickLinkEntry {
 }
 
 const { t, te } = useI18n();
+const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const inboxStore = useInboxStore();
 const { unreadCount: inboxUnreadCount, openCount: inboxOpenCount } = storeToRefs(inboxStore);
 
-const canViewShop = useCommerceAction('shop:view');
-const canViewAssets = useCommerceAction('me:assets');
-const canViewOrders = useCommerceAction('me:orders');
-const canViewSubscriptions = computed(() => userStore.permission?.['vpn:subscription:self'] === true);
-const canViewNoticePage = computed(() =>
-  quickLinksAll.value.some(item => item.path === '/desk/notice')
+const isAdminView = computed(() =>
+  isAdminWorkspace({ isAdmin: userStore.isAdmin, permission: userStore.permission })
 );
+const workspaceTitle = computed(() => resolveWorkspaceHomeTitle(t, isAdminView.value));
+
+watch(
+  [workspaceTitle, () => route.path],
+  ([title, path]) => {
+    if (isWorkspaceHomePath(path)) {
+      router.$dynamicRouter?.setTitle(title);
+    }
+  },
+  { immediate: true }
+);
+
+const authorizedMenus = computed(() =>
+  userStore.menuAll.length ? userStore.menuAll : userStore.menu
+);
+const authorizedPaths = computed(() => collectAuthorizedRoutePaths(authorizedMenus.value));
+
+const canViewShop = computed(() =>
+  hasAuthorizedRoute(
+    userStore.permission,
+    authorizedPaths.value,
+    'commerce:shop:view',
+    '/commerce/shop'
+  )
+);
+const canViewAssets = computed(() =>
+  hasAuthorizedRoute(
+    userStore.permission,
+    authorizedPaths.value,
+    'commerce:me:assets',
+    '/commerce/my-assets'
+  )
+);
+const canViewOrders = computed(() =>
+  hasAuthorizedRoute(
+    userStore.permission,
+    authorizedPaths.value,
+    'commerce:me:orders',
+    '/commerce/my-orders'
+  )
+);
+const canViewSubscriptions = computed(() =>
+  hasAuthorizedRoute(
+    userStore.permission,
+    authorizedPaths.value,
+    'vpn:subscription:self',
+    '/vpn/my-subscriptions'
+  )
+);
+
+const canViewRefundReviews = computed(() =>
+  hasAuthorizedRoute(
+    userStore.permission,
+    authorizedPaths.value,
+    ['commerce:payment:recharge:view', 'commerce:payment:refund'],
+    '/commerce/orders'
+  )
+);
+const canViewPaymentDiscrepancies = computed(() =>
+  hasAuthorizedRoute(
+    userStore.permission,
+    authorizedPaths.value,
+    'commerce:payment:reconcile:view',
+    '/commerce/reconciliation'
+  )
+);
+const canManageNotices = computed(() => authorizedPaths.value.has('/desk/notice'));
 
 const displayName = computed(
   () => userStore.userInfo?.userName || userStore.userInfo?.account || '-'
@@ -400,8 +651,8 @@ const quickLinksAll = computed<QuickLinkEntry[]>(() => {
   const walk = (nodes: MenuItem[]) => {
     for (const node of nodes) {
       if (validateNull(node.children)) {
-        if (!node.path || node.path === '/wel/index' || node.meta?.target) continue;
-        const title = router.$dynamicRouter.generateTitle(node) || node.name || node.path;
+        if (!node.path || isWorkspaceHomePath(node.path) || node.meta?.target) continue;
+        const title = router.$dynamicRouter?.generateTitle(node) || node.name || node.path;
         const iconName = node.source || '';
         result.push({
           path: node.path,
@@ -415,7 +666,7 @@ const quickLinksAll = computed<QuickLinkEntry[]>(() => {
       }
     }
   };
-  walk(userStore.menu);
+  walk(authorizedMenus.value);
   return result;
 });
 
@@ -426,9 +677,9 @@ const subscriptionTones: Record<VpnSubscription['state'], StatusTone> = {
   scheduled: 'info',
   uncertain: 'warning',
   active: 'success',
-  disabled: 'info',
+  disabled: 'neutral',
   limited: 'warning',
-  expired: 'info',
+  expired: 'neutral',
   not_delivered: 'danger',
 };
 
@@ -444,11 +695,34 @@ const activeSubscription = ref<VpnSubscription | null>(null);
 const ordersLoading = ref(false);
 const recentOrders = ref<Order[]>([]);
 
+const refundReviewLoading = ref(false);
+const refundReviewFailed = ref(false);
+const pendingRefundCount = ref(0);
+const manualConfirmCount = ref(0);
+
+const discrepancyLoading = ref(false);
+const discrepancyFailed = ref(false);
+const openDiscrepancyCount = ref(0);
+
 const inboxLoading = ref(false);
 const inboxItems = ref<InboxItem[]>([]);
 
 const notices = ref<NoticeRecord[]>([]);
+const noticeDrawerVisible = ref(false);
+const selectedNoticeId = ref<string>();
 let activeAbort: AbortController | undefined;
+
+const openNoticeReader = (id: string) => {
+  if (!id) return;
+  selectedNoticeId.value = id;
+  noticeDrawerVisible.value = true;
+};
+
+watch(noticeDrawerVisible, visible => {
+  if (!visible) {
+    selectedNoticeId.value = undefined;
+  }
+});
 
 const mergeInboxPreview = (openList: InboxItem[], allList: InboxItem[]): InboxItem[] => {
   const merged: InboxItem[] = [];
@@ -463,30 +737,24 @@ const mergeInboxPreview = (openList: InboxItem[], allList: InboxItem[]): InboxIt
   return merged;
 };
 
-const resolveInboxTarget = (item: InboxItem): RouteLocationRaw | null => {
-  const raw = (item.action_url || '').trim();
-  if (raw.startsWith('/') && !raw.startsWith('//')) {
-    if (item.event_type === 'PAYMENT_REFUND_PENDING') {
-      const parsed = new URL(raw, 'http://localhost');
-      if (parsed.pathname === '/commerce/orders') {
-        const query: Record<string, string> = {};
-        parsed.searchParams.forEach((value, key) => {
-          query[key] = value;
-        });
-        if (!query.tab) query.tab = 'refund-review';
-        if (!query.refund_id && item.biz_id) query.refund_id = item.biz_id;
-        return { path: parsed.pathname, query };
-      }
-    }
-    return raw;
+const extractTargetPathname = (target: RouteLocationRaw): string => {
+  const rawPath = typeof target === 'string' ? target : target.path ?? '';
+  const pathname = rawPath.split(/[?#]/, 1)[0].trim();
+  return pathname.replace(/\/+$/, '') || '/';
+};
+
+const isSafeInboxTarget = (target: RouteLocationRaw): boolean => {
+  const pathname = extractTargetPathname(target);
+  if (isWorkspaceHomePath(pathname) || pathname === '/info/index') {
+    return true;
   }
-  if (!raw && item.event_type === 'PAYMENT_REFUND_PENDING' && item.biz_id) {
-    return {
-      path: '/commerce/orders',
-      query: { tab: 'refund-review', refund_id: item.biz_id },
-    };
-  }
-  return null;
+  return authorizedPaths.value.has(pathname);
+};
+
+const resolveAuthorizedInboxTarget = (item: InboxItem): RouteLocationRaw | null => {
+  const target = resolveInboxTarget(item);
+  if (!target) return null;
+  return isSafeInboxTarget(target) ? target : null;
 };
 
 const inboxStatusLabel = (status: InboxActionStatus) => {
@@ -494,10 +762,10 @@ const inboxStatusLabel = (status: InboxActionStatus) => {
   return te(key) ? t(key) : status;
 };
 
-const inboxStatusTagType = (status: InboxActionStatus): TagProps['type'] => {
+const inboxStatusTone = (status: InboxActionStatus): StatusTone => {
   if (status === 'OPEN') return 'warning';
   if (status === 'HANDLED') return 'success';
-  return 'info';
+  return 'neutral';
 };
 
 const formatInboxResolved = (name?: string, result?: string) => {
@@ -515,7 +783,7 @@ const openInboxCenter = () => {
 };
 
 const openInboxItem = (item: InboxItem) => {
-  const target = resolveInboxTarget(item);
+  const target = resolveAuthorizedInboxTarget(item);
   if (!item.is_read && item.id) {
     item.is_read = true;
     void inboxStore.markRead(item.id).catch(() => undefined);
@@ -532,23 +800,23 @@ const assetStatusText = computed(() => {
 });
 
 const assetStatusTone = computed<StatusTone>(() => {
-  if (!assetAccount.value?.id) return 'info';
+  if (!assetAccount.value?.id) return 'neutral';
   return assetAccount.value.status === 1 ? 'success' : 'danger';
 });
 
-const subscriptionCountdown = computed<{ label: string; type: TagProps['type'] } | undefined>(() => {
+const subscriptionCountdown = computed<{ label: string; tone: StatusTone } | undefined>(() => {
   const sub = activeSubscription.value;
   if (!sub) return undefined;
   const target = sub.state === 'scheduled' ? sub.startsAt : sub.serviceExpiresAt ?? sub.expiresAt;
   const info = expiryCountdown(target);
   if (!info) return undefined;
-  if (info.state === 'unlimited') return { label: t('vpn.accountRecords.permanent'), type: 'info' };
+  if (info.state === 'unlimited') return { label: t('vpn.accountRecords.permanent'), tone: 'neutral' };
   if (info.state === 'expired') {
-    return { label: t('vpn.accountRecords.expiredDays', { days: info.days ?? 0 }), type: 'danger' };
+    return { label: t('vpn.accountRecords.expiredDays', { days: info.days ?? 0 }), tone: 'danger' };
   }
   return {
     label: t('vpn.accountRecords.remainingDays', { days: info.days ?? 0 }),
-    type: info.state === 'soon' ? 'warning' : 'success',
+    tone: info.state === 'soon' ? 'warning' : 'success',
   };
 });
 
@@ -563,7 +831,7 @@ const loadWorkspace = async () => {
   refreshing.value = true;
   const tasks: Array<Promise<void>> = [];
 
-  if (canViewAssets.value) {
+  if (!isAdminView.value && canViewAssets.value) {
     assetLoading.value = true;
     assetFailed.value = false;
     tasks.push(
@@ -579,10 +847,12 @@ const loadWorkspace = async () => {
         })
     );
   } else {
+    assetLoading.value = false;
+    assetFailed.value = false;
     assetAccount.value = null;
   }
 
-  if (canViewSubscriptions.value) {
+  if (!isAdminView.value && canViewSubscriptions.value) {
     subscriptionLoading.value = true;
     subscriptionFailed.value = false;
     tasks.push(
@@ -606,10 +876,12 @@ const loadWorkspace = async () => {
         })
     );
   } else {
+    subscriptionLoading.value = false;
+    subscriptionFailed.value = false;
     activeSubscription.value = null;
   }
 
-  if (canViewOrders.value) {
+  if (!isAdminView.value && canViewOrders.value) {
     ordersLoading.value = true;
     tasks.push(
       getOrders(true, 1, 5, { order_no: '', from_time: '', to_time: '' })
@@ -624,7 +896,54 @@ const loadWorkspace = async () => {
         })
     );
   } else {
+    ordersLoading.value = false;
     recentOrders.value = [];
+  }
+
+  if (isAdminView.value && canViewRefundReviews.value) {
+    refundReviewLoading.value = true;
+    refundReviewFailed.value = false;
+    tasks.push(
+      listRefundReviews(1, 1, {}, true)
+        .then(res => {
+          if (isStale()) return;
+          pendingRefundCount.value = Number(res.pending_count ?? 0) || 0;
+          manualConfirmCount.value = Number(res.manual_confirm_count ?? 0) || 0;
+        })
+        .catch(() => {
+          if (!isStale()) refundReviewFailed.value = true;
+        })
+        .finally(() => {
+          if (!isStale()) refundReviewLoading.value = false;
+        })
+    );
+  } else {
+    refundReviewLoading.value = false;
+    refundReviewFailed.value = false;
+    pendingRefundCount.value = 0;
+    manualConfirmCount.value = 0;
+  }
+
+  if (isAdminView.value && canViewPaymentDiscrepancies.value) {
+    discrepancyLoading.value = true;
+    discrepancyFailed.value = false;
+    tasks.push(
+      getPaymentDiscrepancies(1, 1, { merchant_id: '', state: 'OPEN' }, true)
+        .then(res => {
+          if (isStale()) return;
+          openDiscrepancyCount.value = Number(res.total ?? 0) || 0;
+        })
+        .catch(() => {
+          if (!isStale()) discrepancyFailed.value = true;
+        })
+        .finally(() => {
+          if (!isStale()) discrepancyLoading.value = false;
+        })
+    );
+  } else {
+    discrepancyLoading.value = false;
+    discrepancyFailed.value = false;
+    openDiscrepancyCount.value = 0;
   }
 
   inboxLoading.value = true;
@@ -663,9 +982,12 @@ watch(
   [
     () => userStore.sessionGeneration,
     () => userStore.userInfo?.userId,
+    isAdminView,
     canViewAssets,
     canViewSubscriptions,
     canViewOrders,
+    canViewRefundReviews,
+    canViewPaymentDiscrepancies,
   ],
   () => {
     void loadWorkspace();
@@ -838,16 +1160,15 @@ onScopeDispose(() => {
   line-height: var(--saber-line-height-tight);
 }
 
-.workspace-card__unit {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-sm);
-}
-
 .workspace-card__hint {
   margin: 0;
   color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-xs);
   line-height: var(--saber-line-height-normal);
+}
+
+.workspace-card__hint--warning {
+  color: var(--saber-status-warning-text);
 }
 
 .workspace-card__footer {
@@ -905,7 +1226,7 @@ onScopeDispose(() => {
 
   &:hover {
     border-color: var(--el-color-primary-light-5);
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
     background: var(--saber-accent-soft);
   }
 }
@@ -993,7 +1314,7 @@ onScopeDispose(() => {
 }
 
 .workspace-list__action {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
 }

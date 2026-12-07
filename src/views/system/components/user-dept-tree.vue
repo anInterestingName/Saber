@@ -58,15 +58,17 @@
         </div>
 
         <div v-if="failed" class="user-dept-tree__error">
-          <el-alert
-            type="error"
-            :closable="false"
-            show-icon
+          <el-result
+            status="error"
             :title="t('system.user.deptLoadFailed')"
-          />
-          <el-button type="primary" plain :loading="loading" @click="loadDepartments">
-            {{ t('common.reload') }}
-          </el-button>
+            :sub-title="t('common.loadFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :loading="loading" @click="loadDepartments">
+                {{ t('common.reload') }}
+              </el-button>
+            </template>
+          </el-result>
         </div>
 
         <div v-else v-loading="loading" class="user-dept-tree__body">
@@ -184,7 +186,7 @@ const loadDepartments = async () => {
   loading.value = true;
   failed.value = false;
   try {
-    const response = await getDeptTree();
+    const response = await getDeptTree(undefined, { silentError: true });
     if (version !== requestVersion) return;
     deptTree.value = response.data.data;
     await nextTick();
@@ -352,8 +354,8 @@ defineExpose({
   }
 
   &.is-active {
-    background: var(--el-color-primary-light-9);
-    color: var(--el-color-primary);
+    background: var(--saber-accent-soft);
+    color: var(--saber-accent-text);
     font-weight: 600;
   }
 }

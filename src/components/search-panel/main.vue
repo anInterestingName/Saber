@@ -361,7 +361,7 @@ defineExpose({
   margin-bottom: var(--saber-space-4);
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface, var(--el-border-radius-base));
-  background: var(--saber-surface-muted);
+  background: var(--saber-surface);
 }
 
 .search-panel__row {
@@ -415,7 +415,7 @@ defineExpose({
   padding: 0 var(--saber-space-1);
   border-radius: var(--saber-radius-round);
   background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
   line-height: 1;

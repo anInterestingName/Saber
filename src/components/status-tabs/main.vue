@@ -23,6 +23,7 @@
               {
                 'is-active': activeTab === tab.name,
                 'is-highlight': tab.highlight,
+                'is-zero': isZeroCount(tab),
               },
             ]"
           >
@@ -61,8 +62,11 @@ const activeTab = computed({
   },
 });
 
+const isZeroCount = (tab: StatusTabItem) =>
+  tab.count === 0 || (typeof tab.count === 'string' && tab.count.trim() === '0');
+
 const showDot = (tab: StatusTabItem) => {
-  if (tab.dot === false) return false;
+  if (tab.dot === false || isZeroCount(tab)) return false;
   return Boolean(tab.dot || (tab.tone && tab.tone !== 'neutral'));
 };
 </script>
@@ -109,8 +113,10 @@ const showDot = (tab: StatusTabItem) => {
 
 .status-tabs__badge {
   --badge-bg: var(--saber-surface-subtle);
-  --badge-border: var(--saber-border);
+  --badge-border: transparent;
   --badge-text: var(--saber-text-secondary);
+  --badge-highlight-bg: var(--saber-surface-subtle);
+  --badge-highlight-text: var(--saber-text-secondary);
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -127,43 +133,45 @@ const showDot = (tab: StatusTabItem) => {
 }
 
 .status-tabs__badge--success {
-  --badge-bg: var(--saber-status-success-soft);
-  --badge-border: var(--saber-status-success-border);
-  --badge-text: var(--saber-status-success-text);
+  --badge-highlight-bg: var(--saber-status-success-soft);
+  --badge-highlight-text: var(--saber-status-success-text);
 }
 
 .status-tabs__badge--warning {
-  --badge-bg: var(--saber-status-warning-soft);
-  --badge-border: var(--saber-status-warning-border);
-  --badge-text: var(--saber-status-warning-text);
+  --badge-highlight-bg: var(--saber-status-warning-soft);
+  --badge-highlight-text: var(--saber-status-warning-text);
 }
 
 .status-tabs__badge--danger {
-  --badge-bg: var(--saber-status-danger-soft);
-  --badge-border: var(--saber-status-danger-border);
-  --badge-text: var(--saber-status-danger-text);
+  --badge-highlight-bg: var(--saber-status-danger-soft);
+  --badge-highlight-text: var(--saber-status-danger-text);
 }
 
 .status-tabs__badge--info {
-  --badge-bg: var(--saber-status-info-soft);
-  --badge-border: var(--saber-status-info-border);
-  --badge-text: var(--saber-status-info-text);
+  --badge-highlight-bg: var(--saber-status-info-soft);
+  --badge-highlight-text: var(--saber-status-info-text);
 }
 
 .status-tabs__badge--primary {
-  --badge-bg: var(--saber-accent-soft);
-  --badge-border: var(--saber-settings-accent-border);
-  --badge-text: var(--el-color-primary);
+  --badge-highlight-bg: var(--saber-accent-soft);
+  --badge-highlight-text: var(--saber-accent-text);
+}
+
+.status-tabs__badge.is-zero:not(.is-active) {
+  --badge-text: var(--saber-text-tertiary);
 }
 
 .status-tabs__badge.is-active {
-  border-color: var(--el-color-primary);
-  background: var(--el-color-primary);
-  color: var(--saber-text-on-primary);
+  --badge-bg: var(--saber-accent-soft);
+  --badge-border: transparent;
+  --badge-text: var(--saber-accent-text);
   font-weight: 600;
 }
 
-.status-tabs__badge.is-highlight:not(.is-active) {
+.status-tabs__badge.is-highlight:not(.is-active):not(.is-zero) {
+  --badge-bg: var(--badge-highlight-bg);
+  --badge-border: transparent;
+  --badge-text: var(--badge-highlight-text);
   font-weight: 600;
 }
 </style>

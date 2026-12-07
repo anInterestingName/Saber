@@ -41,7 +41,8 @@ export default {
     },
     oss: {
       title: 'Object Storage',
-      description: 'Manage object storage drivers and default upload configurations.',
+      description:
+        'Manage object storage drivers and default upload configurations. Switching only affects future uploads; referenced configs cannot be deleted or relocated, and the memory driver is for single-process development only.',
       alert:
         'Switching only affects future uploads; configurations referenced by attachments cannot be deleted or relocated. The memory driver is for single-process development only.',
       code: 'Resource Code',

@@ -25,6 +25,7 @@ export default {
       editorLoadFailed: '富文本编辑器加载失败，已禁止提交。',
       reloadEditor: '重新加载编辑器',
       reloadMedia: '重新加载图片',
+      confirmDeleteTitle: '删除通知公告',
       selectAtLeastOne: '请选择至少一条数据',
       selectImageFile: '请选择图片文件',
       selectVideoFile: '请选择视频文件',

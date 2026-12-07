@@ -3,17 +3,12 @@
     v-model="visible"
     size="sm"
     :title="t('commerce.inventory.transferDialogTitle')"
+    :subtitle="t('commerce.inventory.transferReencryptHint')"
     :submitting="submitting"
     :dirty="dirty"
     @close="handleClose"
   >
     <div class="transfer-dialog-body">
-      <el-alert
-        :title="t('commerce.inventory.transferReencryptHint')"
-        type="info"
-        :closable="false"
-        show-icon
-      />
 
       <div class="transfer-summary-card">
         <span class="transfer-summary-card__text saber-mono">
@@ -93,13 +88,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance } from 'element-plus';
+import type { FormInstance } from 'element-plus';
 import {
   transferCards,
   type BatchCardOperationResult,
   type InventorySkuOption,
 } from '@/api/commerce/inventory';
 import AppDialog from '@/components/app-dialog/main.vue';
+import { showSuccessMessage } from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { positiveInt64 } from '../adminInput';
 import { formatPoints } from '../selfServicePresentation';
@@ -218,7 +214,7 @@ const submitTransfer = async () => {
     });
     if (!isSessionCurrent(generation)) return;
     visible.value = false;
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.inventory.transferSuccess', {
         count: result.succeeded_count,
         batchId: result.transfer_batch_id || '—',

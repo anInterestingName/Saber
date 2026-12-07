@@ -21,7 +21,7 @@
     />
 
     <div class="product-workspace__main">
-      <list-panel title="">
+      <list-panel title="" :failed="failed" :loading="loading" @retry="refresh">
         <div class="product-workspace__toolbar-head">
           <status-tabs
             :model-value="statusTab"
@@ -281,6 +281,7 @@
           v-show="viewMode === 'grid'"
           :products="data"
           :category-paths="categoryPaths"
+          :skus-by-product-id="loadedSkusByProductId"
           :selected-ids="selectedIds"
           :loading="loading"
           :busy="busy || batchBusy || Boolean(restockPreparingId)"
@@ -353,22 +354,6 @@
     @saved="handleCategorySaved"
   />
 
-  <product-editor-drawer
-    v-model="oneStopVisible"
-    :product-id="oneStopProductId"
-    :default-category-id="filters.category_id"
-    :categories="categories"
-    :can-edit="canEdit"
-    :can-publish="canPublish"
-    :can-delete="canDelete"
-    :can-bind="canBind"
-    :can-import="canImport"
-    :initial-focus="oneStopInitialFocus"
-    :initial-action="oneStopInitialAction"
-    :focus-sku-id="oneStopFocusSkuId"
-    @saved="handleOneStopSaved"
-  />
-
   <product-preview-dialog
     v-model:visible="previewVisible"
     v-model:sku-id="previewSkuId"
@@ -389,6 +374,14 @@
     @update:uncertain="val => (restockUncertain = val)"
     @imported="handleCardImported"
   />
+
+  <batch-result-dialog
+    v-model="batchResultDialogVisible"
+    :title="batchFailureSummary?.title"
+    :items="batchResultItems"
+    :total="batchResultTotal"
+    :success-count="batchResultSuccessCount"
+  />
 </template>
 
 <script setup lang="ts">
@@ -403,11 +396,18 @@ import {
   watch,
 } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox, type TableInstance, type TagProps } from 'element-plus';
+import { useRoute, useRouter, type LocationQueryRaw } from 'vue-router';
+import type { NotificationHandle, TableInstance, TagProps } from 'element-plus';
 import { Grid, Menu } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import { useUserStore } from '@/store/user';
+import {
+  confirmAction,
+  notifyAction,
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { hasActionPermission } from '@/utils/permission';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import {
@@ -434,6 +434,7 @@ import type { BatchSummary } from '@/api/commerce/inventory';
 import { getBuyerShopPolicy, type StockDisplayMode } from '@/api/commerce/selfService';
 import { getShopPolicy } from '@/api/commerce/settings';
 import AppDialog from '@/components/app-dialog/main.vue';
+import BatchResultDialog, { type BatchResultItem } from '@/components/batch-result-dialog/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
@@ -457,7 +458,6 @@ import CategoryTreePanel from './category-tree-panel.vue';
 import StatusTabs from '@/components/status-tabs/main.vue';
 import ProductCardGrid from './product-card-grid.vue';
 import ProductCoverThumb from './product-cover-thumb.vue';
-import ProductEditorDrawer from './product-editor-drawer.vue';
 import ProductFilterToolbar, {
   type ProductBatchFailureSummary as BatchFailureSummary,
 } from './product-filter-toolbar.vue';
@@ -488,6 +488,7 @@ const emit = defineEmits<{
   categoriesChanged: [];
   'update:header-state': [state: { loading: boolean; busy: boolean }];
   'update:statusCounts': [counts: ProductStatusCounts | undefined];
+  'update:categories': [categories: Category[]];
 }>();
 
 const { t } = useI18n();
@@ -509,6 +510,7 @@ const { busy, run } = useConfirmedAction();
 
 const treeCollapsed = ref(false);
 const categories = ref<Category[]>([]);
+watch(categories, value => emit('update:categories', value), { immediate: true });
 const categoryTree = computed(() => buildCategoryTree(categories.value));
 const categoryPaths = computed(() => categoryTree.value.pathMap);
 const categorySelectOptions = computed(() => toCategorySelectOptions(categoryTree.value.roots));
@@ -522,6 +524,11 @@ const selectedRows = ref<Product[]>([]);
 const selectedIds = computed(() => new Set(selectedRows.value.map(row => row.id)));
 const batchBusy = ref(false);
 const batchFailureSummary = ref<BatchFailureSummary | null>(null);
+const batchResultDialogVisible = ref(false);
+const batchResultItems = ref<BatchResultItem[]>([]);
+const batchResultTotal = ref(0);
+const batchResultSuccessCount = ref(0);
+let batchFailureNotification: NotificationHandle | undefined;
 const moveCategoryVisible = ref(false);
 const moveTargetCategoryId = ref('');
 
@@ -564,7 +571,7 @@ const emptyProductPage = (current = 1, size = 10): ProductPageResult => ({
 
 const statusCounts = ref<ProductStatusCounts>();
 const filters = ref<ProductQuery>(initialQuery());
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
+const { data, page, loading, failed, load, search, reset, refresh } = usePagedList<
   Product,
   ProductQuery,
   { scope: number; result: ProductPageResult }
@@ -622,6 +629,12 @@ const clearTableSelection = () => {
 
 const clearBatchFailureSummary = () => {
   batchFailureSummary.value = null;
+  batchResultDialogVisible.value = false;
+  batchResultItems.value = [];
+  batchResultTotal.value = 0;
+  batchResultSuccessCount.value = 0;
+  batchFailureNotification?.close();
+  batchFailureNotification = undefined;
 };
 
 const handleSelectionChange = (rows: Product[]) => {
@@ -714,12 +727,34 @@ const handlePageChange = () => {
 const cardImportDialogRef = ref<InstanceType<typeof CardImportDialog>>();
 const restockPreparingId = ref('');
 const restockUncertain = ref(false);
+let restockUncertainNotification: NotificationHandle | undefined;
 let restockRequestSeq = 0;
 
 const resumeRestock = () => {
   if (!canImport.value || !restockUncertain.value) return;
   cardImportDialogRef.value?.resumePending();
 };
+
+watch(restockUncertain, uncertain => {
+  if (uncertain) {
+    restockUncertainNotification = notifyAction({
+      key: 'commerce-product-restock-uncertain',
+      type: 'warning',
+      duration: 0,
+      title: t('commerce.inventory.importUncertain'),
+      message: t('commerce.inventory.importUncertain'),
+      actions: [
+        {
+          label: t('commerce.inventory.resumeImport'),
+          onClick: () => resumeRestock(),
+        },
+      ],
+    });
+    return;
+  }
+  restockUncertainNotification?.close();
+  restockUncertainNotification = undefined;
+});
 
 const handleQuickRestock = async (row: Product, sku?: Sku) => {
   if (
@@ -738,7 +773,7 @@ const handleQuickRestock = async (row: Product, sku?: Sku) => {
   const cached = expandedStates[row.id];
   if (cached && !cached.loading && !cached.failed && cached.detail) {
     if (cached.detail.skus.length === 0) {
-      ElMessage.warning(t('commerce.inventory.quickRestockNoCardSku'));
+      showWarningMessage(t('commerce.inventory.quickRestockNoCardSku'));
       return;
     }
     const targetSkuId = sku?.id || pickAlertSkuForProduct(cached.detail.skus);
@@ -766,7 +801,7 @@ const handleQuickRestock = async (row: Product, sku?: Sku) => {
     }
     expandedStates[row.id] = { loading: false, failed: false, detail: fetched };
     if (fetched.skus.length === 0) {
-      ElMessage.warning(t('commerce.inventory.quickRestockNoCardSku'));
+      showWarningMessage(t('commerce.inventory.quickRestockNoCardSku'));
       return;
     }
     const targetSkuId = sku?.id || pickAlertSkuForProduct(fetched.skus);
@@ -802,6 +837,28 @@ const handleCardImported = async (payload: {
 
 const expandedRowKeys = ref<string[]>([]);
 const expandedStates = reactive<Record<string, ExpandedProductState>>({});
+
+const loadedSkusByProductId = computed<Record<string, Sku[]>>(() => {
+  const map: Record<string, Sku[]> = {};
+  for (const [id, state] of Object.entries(expandedStates)) {
+    if (state?.detail?.skus) {
+      map[id] = state.detail.skus;
+    }
+  }
+  return map;
+});
+
+watch(
+  () => [viewMode.value, data.value] as const,
+  ([mode, rows]) => {
+    if (mode !== 'grid' || !canView.value) return;
+    for (const row of rows) {
+      if ((row.sku_count ?? 0) > 1 && !expandedStates[row.id]) {
+        void loadExpandedDetail(row.id);
+      }
+    }
+  }
+);
 
 const loadExpandedDetail = async (id: string, force = false) => {
   const existing = expandedStates[id];
@@ -917,24 +974,24 @@ const runBatchMutation = async (
   options?: {
     onCompleted?: () => void;
     removeExpandedOnSuccess?: boolean;
+    danger?: boolean;
   }
 ) => {
   if (batchBusy.value || busy.value || selectedRows.value.length === 0) return;
   if (selectedRows.value.length > 50) {
-    ElMessage.warning(t('commerce.product.batchLimitWarning'));
+    showWarningMessage(t('commerce.product.batchLimitWarning'));
     return;
   }
   const generation = getAuthSession()?.generation;
   if (!generation) return;
 
-  try {
-    await ElMessageBox.confirm(confirmText, t('commerce.common.confirmAction'), {
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: confirmText,
+    type: 'warning',
+    danger: options?.danger,
+  });
+  if (!confirmed || !isSessionCurrent(generation)) return;
 
   const snapshotRows = [...selectedRows.value];
   const nameById = new Map(snapshotRows.map(row => [row.id, row.name]));
@@ -964,9 +1021,9 @@ const runBatchMutation = async (
     }
 
     if (result.failed_count === 0) {
-      batchFailureSummary.value = null;
+      clearBatchFailureSummary();
       clearTableSelection();
-      ElMessage.success(
+      showSuccessMessage(
         t('commerce.product.batchResultAllSuccess', { count: result.succeeded_count })
       );
       await Promise.all([refreshCatalogKeepingValidPage(), loadCategories()]);
@@ -990,7 +1047,28 @@ const runBatchMutation = async (
         }),
       })),
     };
-    ElMessage.warning(title);
+    batchResultItems.value = result.failures.map(failure => ({
+      id: failure.id,
+      label: nameById.get(failure.id) || failure.id,
+      reason: failure.message,
+    }));
+    batchResultTotal.value = items.length;
+    batchResultSuccessCount.value = result.succeeded_count;
+    batchFailureNotification = notifyAction({
+      key: 'commerce-product-batch-failure',
+      type: 'warning',
+      duration: 0,
+      title,
+      message: t('commerce.product.batchFailureNotifyMessage'),
+      actions: [
+        {
+          label: t('common.viewDetails'),
+          onClick: () => {
+            batchResultDialogVisible.value = true;
+          },
+        },
+      ],
+    });
 
     await Promise.all([refreshCatalogKeepingValidPage(), loadCategories()]);
     if (!isSessionCurrent(generation)) return;
@@ -1023,7 +1101,7 @@ const executeBatchStatus = (status: 2 | 3) => {
 const openBatchMoveDialog = () => {
   if (!canEdit.value || batchBusy.value || busy.value || selectedRows.value.length === 0) return;
   if (selectedRows.value.length > 50) {
-    ElMessage.warning(t('commerce.product.batchLimitWarning'));
+    showWarningMessage(t('commerce.product.batchLimitWarning'));
     return;
   }
   moveTargetCategoryId.value = '';
@@ -1053,7 +1131,7 @@ const executeBatchDelete = () => {
   return runBatchMutation(
     t('commerce.product.batchDeleteConfirm', { count: selectedRows.value.length }),
     items => batchRemoveProducts(items),
-    { removeExpandedOnSuccess: true }
+    { removeExpandedOnSuccess: true, danger: true }
   );
 };
 
@@ -1125,7 +1203,7 @@ const clearRecordMap = (target: Record<string, boolean | number>) => {
   }
 };
 
-// 构造合法的 saveSku 写入载荷，严禁透传只读字段，且按交付类型保护 SERVICE 绑定字段
+// 构造合法的 saveSku 写入载荷，严禁透传只读字段，并强制透传 cover_attach_id 避免行内改价/启停误清 SKU 封面
 const buildSkuSavePayload = (
   product: Product,
   sku: Sku,
@@ -1140,6 +1218,7 @@ const buildSkuSavePayload = (
     points_price: overrides.points_price ?? sku.points_price,
     status: overrides.status ?? sku.status,
     sort: sku.sort ?? 0,
+    cover_attach_id: sku.cover_attach_id || '',
   };
   if (product.delivery_type === 'SERVICE') {
     const providerCode = (sku.provider_code ?? '').trim();
@@ -1149,7 +1228,7 @@ const buildSkuSavePayload = (
       ''
     ).trim();
     if (!providerCode || !versionId) {
-      ElMessage.warning(t('commerce.product.unboundVersionHint'));
+      showWarningMessage(t('commerce.product.unboundVersionHint'));
       return { ok: false };
     }
     payload.provider_code = providerCode;
@@ -1195,7 +1274,7 @@ const handleSaveMainRowPrice = async (row: Product, nextPrice: string) => {
       detailData = fetched;
     }
     if (detailData.skus.length !== 1) {
-      ElMessage.warning(t('commerce.product.reloadSkuWarning'));
+      showWarningMessage(t('commerce.product.reloadSkuWarning'));
       await refresh();
       return;
     }
@@ -1209,7 +1288,7 @@ const handleSaveMainRowPrice = async (row: Product, nextPrice: string) => {
 
     inlinePriceConflict[key] = false;
     inlinePriceSaveSeq[key] = (inlinePriceSaveSeq[key] ?? 0) + 1;
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.product.inlinePriceSaved', {
         name: row.name,
         price: formatBalanceMoney(nextPrice),
@@ -1221,9 +1300,9 @@ const handleSaveMainRowPrice = async (row: Product, nextPrice: string) => {
     if (!fetchedDetailReady) return;
     if (versionConflict(error)) {
       inlinePriceConflict[key] = true;
-      ElMessage.warning(t('commerce.product.inlinePriceConflict'));
+      showWarningMessage(t('commerce.product.inlinePriceConflict'));
     } else {
-      ElMessage.error(
+      showErrorMessage(
         error instanceof BladeBusinessError ? error.message : t('commerce.product.saveUnconfirmed')
       );
     }
@@ -1269,7 +1348,7 @@ const handleSaveExpandSkuPrice = async (product: Product, sku: Sku, nextPrice: s
     if (!isSessionCurrent(generation) || scope !== productScopeVersion) return;
     skuPriceConflict[sku.id] = false;
     skuPriceSaveSeq[sku.id] = (skuPriceSaveSeq[sku.id] ?? 0) + 1;
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.product.inlinePriceSaved', {
         name: sku.name,
         price: formatBalanceMoney(nextPrice),
@@ -1280,9 +1359,9 @@ const handleSaveExpandSkuPrice = async (product: Product, sku: Sku, nextPrice: s
     if (!isSessionCurrent(generation) || scope !== productScopeVersion) return;
     if (versionConflict(error)) {
       skuPriceConflict[sku.id] = true;
-      ElMessage.warning(t('commerce.product.inlinePriceConflict'));
+      showWarningMessage(t('commerce.product.inlinePriceConflict'));
     } else {
-      ElMessage.error(
+      showErrorMessage(
         error instanceof BladeBusinessError ? error.message : t('commerce.product.saveUnconfirmed')
       );
     }
@@ -1331,7 +1410,7 @@ const handleToggleSkuStatus = async (product: Product, sku: Sku, enabled: boolea
   try {
     await saveSku(built.payload);
     if (!isSessionCurrent(generation) || scope !== productScopeVersion) return;
-    ElMessage.success(
+    showSuccessMessage(
       t(enabled ? 'commerce.product.skuToggleEnabled' : 'commerce.product.skuToggleDisabled', {
         name: sku.name,
       })
@@ -1340,10 +1419,10 @@ const handleToggleSkuStatus = async (product: Product, sku: Sku, enabled: boolea
   } catch (error) {
     if (!isSessionCurrent(generation) || scope !== productScopeVersion) return;
     if (versionConflict(error)) {
-      ElMessage.warning(t('commerce.product.conflictAlert'));
+      showWarningMessage(t('commerce.product.conflictAlert'));
       await syncAfterSkuMutation(product.id);
     } else {
-      ElMessage.error(
+      showErrorMessage(
         error instanceof BladeBusinessError ? error.message : t('commerce.product.saveUnconfirmed')
       );
     }
@@ -1365,27 +1444,23 @@ const handleQuickPublishSwitch = async (row: Product, nextPublished: boolean) =>
       row.active_sku_count === 0 || (row.active_sku_count === undefined && row.sku_count === 0);
     const hasUnbound = row.delivery_type !== 'CARD' && (row.unbound_sku_count ?? 0) > 0;
     if (noActiveSku || hasUnbound) {
-      ElMessage.warning(t('commerce.product.quickPublishBlockedHint'));
+      showWarningMessage(t('commerce.product.quickPublishBlockedHint'));
       return;
     }
   } else {
-    try {
-      await ElMessageBox.confirm(
-        t('commerce.product.confirmUnpublish', { name: row.name }),
-        t('commerce.common.confirmAction'),
-        { type: 'warning' }
-      );
-    } catch {
-      return;
-    }
-    if (!isSessionCurrent(generation) || scope !== productScopeVersion) return;
+    const confirmed = await confirmAction({
+      title: t('commerce.common.confirmAction'),
+      message: t('commerce.product.confirmUnpublish', { name: row.name }),
+      type: 'warning',
+    });
+    if (!confirmed || !isSessionCurrent(generation) || scope !== productScopeVersion) return;
   }
 
   publishingIds[row.id] = true;
   try {
     await setProductStatus(row, nextPublished ? 2 : 3);
     if (!isSessionCurrent(generation) || scope !== productScopeVersion) return;
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
     await syncAfterSkuMutation(row.id);
   } catch {
     // setProductStatus 未启用 silentError，失败提示已由 axios 统一处理
@@ -1511,19 +1586,32 @@ const resetBuyerPreview = () => {
   previewLowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
 };
 
-const oneStopVisible = ref(false);
 const oneStopProductId = ref('');
-const oneStopInitialFocus = ref<'basic' | 'skus'>('basic');
-const oneStopInitialAction = ref<'add-sku' | undefined>(undefined);
-const oneStopFocusSkuId = ref('');
+
+const pushWorkbenchRoute = (queryPatch: Record<string, string>) => {
+  if (typeof router.push !== 'function') return;
+  const nextQuery: LocationQueryRaw = { ...(route?.query ?? {}) };
+  delete nextQuery.view;
+  delete nextQuery.id;
+  delete nextQuery.focus;
+  delete nextQuery.action;
+  delete nextQuery.skuId;
+  delete nextQuery.categoryId;
+  delete nextQuery.editProductId;
+  void router.push({
+    path: route?.path || '/commerce/catalog',
+    query: { ...nextQuery, ...queryPatch },
+  });
+};
 
 const openOneStopCreate = () => {
   if (!canEdit.value || batchBusy.value) return;
   oneStopProductId.value = '';
-  oneStopInitialFocus.value = 'basic';
-  oneStopInitialAction.value = undefined;
-  oneStopFocusSkuId.value = '';
-  oneStopVisible.value = true;
+  const query: Record<string, string> = { view: 'create' };
+  if (filters.value.category_id) {
+    query.categoryId = filters.value.category_id;
+  }
+  pushWorkbenchRoute(query);
 };
 
 const openInventoryForSku = (skuId: string) => {
@@ -1550,17 +1638,25 @@ const openOneStopEdit = (
   action?: 'add-sku',
   focusSkuId = ''
 ) => {
-  if (!canView.value || batchBusy.value) return;
+  if (!canView.value || batchBusy.value || !id) return;
   oneStopProductId.value = id;
-  oneStopInitialFocus.value = focus;
-  oneStopInitialAction.value = action;
-  oneStopFocusSkuId.value = focusSkuId;
-  oneStopVisible.value = true;
+  const query: Record<string, string> = { view: 'editor', id };
+  if (focus === 'skus') {
+    query.focus = 'skus';
+  }
+  if (action === 'add-sku') {
+    query.action = 'add-sku';
+  }
+  if (focusSkuId) {
+    query.skuId = focusSkuId;
+  }
+  pushWorkbenchRoute(query);
 };
 
-const handleOneStopSaved = async () => {
-  if (oneStopProductId.value) {
-    await refreshExpandedIfOpen(oneStopProductId.value);
+const handleOneStopSaved = async (savedProductId?: string) => {
+  const targetId = savedProductId || oneStopProductId.value;
+  if (targetId) {
+    await refreshExpandedIfOpen(targetId);
   }
   await Promise.all([refreshCatalogKeepingValidPage(), loadCategories()]);
 };
@@ -1628,13 +1724,13 @@ const handleDuplicateProduct = async (row: Product) => {
   if (!canEdit.value || busy.value || batchBusy.value) return;
   try {
     const res = await duplicateProduct({ id: row.id, lock_version: row.lock_version });
-    ElMessage.success(t('commerce.product.duplicateSuccess', { name: row.name }));
+    showSuccessMessage(t('commerce.product.duplicateSuccess', { name: row.name }));
     await Promise.all([refresh(), loadCategories()]);
     if (res?.id) {
       openOneStopEdit(res.id);
     }
   } catch (error) {
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('commerce.product.saveUnconfirmed')
     );
   }
@@ -1757,44 +1853,10 @@ watch(
   }
 );
 
-const clearDeepLinkQuery = () => {
-  if (!route?.query?.editProductId && !route?.query?.skuId) return;
-  if (typeof router.replace !== 'function') return;
-  const nextQuery = { ...(route.query ?? {}) };
-  delete nextQuery.editProductId;
-  delete nextQuery.skuId;
-  void router.replace({ query: nextQuery });
-};
-
-const handleDeepLinkFromRoute = () => {
-  const rawProductId = route?.query?.editProductId;
-  const editProductId = typeof rawProductId === 'string' ? rawProductId.trim() : '';
-  if (!editProductId || !canView.value || batchBusy.value) return;
-  const rawSkuId = route?.query?.skuId;
-  const skuId = typeof rawSkuId === 'string' ? rawSkuId.trim() : '';
-  openOneStopEdit(editProductId, skuId ? 'skus' : 'basic', undefined, skuId);
-};
-
-watch(
-  () => [route?.query?.editProductId, route?.query?.skuId] as const,
-  ([nextProductId]) => {
-    if (typeof nextProductId === 'string' && nextProductId.trim()) {
-      handleDeepLinkFromRoute();
-    }
-  }
-);
-
-watch(oneStopVisible, open => {
-  if (!open) {
-    clearDeepLinkQuery();
-  }
-});
-
 onMounted(() => {
   if (canView.value) {
     void load();
     void loadCategories();
-    handleDeepLinkFromRoute();
   }
 });
 
@@ -1805,6 +1867,7 @@ defineExpose({
   openCreate: () => openOneStopCreate(),
   openOneStopCreate,
   openOneStopEdit,
+  handleOneStopSaved,
   handleDuplicateProduct,
   selectStatusTab,
   reload,
@@ -1883,7 +1946,7 @@ defineExpose({
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
   }
 
   &:focus-visible {

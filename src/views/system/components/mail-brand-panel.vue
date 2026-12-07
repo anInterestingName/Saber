@@ -30,54 +30,34 @@
           />
           <status-tag
             v-if="!canEdit"
-            tone="warning"
+            tone="neutral"
             :label="t('system.mail.page.readOnlyBadge')"
           />
         </div>
       </header>
 
-      <div class="mail-brand-card__alerts">
-        <el-alert
-          v-if="loadFailed"
-          type="error"
-          :title="t('system.mail.page.loadFailed')"
-          :closable="false"
-          show-icon
-        >
-          <template #default>
-            <div class="mail-brand-alert-action">
-              <el-button size="small" plain :icon="Refresh" @click="refresh">
-                {{ t('system.mail.page.reloadLatest') }}
-              </el-button>
-            </div>
-          </template>
-        </el-alert>
-
-        <el-alert
-          v-if="conflictDetected"
-          type="warning"
-          :title="t('system.mail.brand.conflictPrompt')"
-          :closable="false"
-          show-icon
-        >
-          <template #default>
-            <div class="mail-brand-alert-action">
-              <el-button size="small" type="warning" plain :icon="Refresh" @click="refresh">
-                {{ t('system.mail.page.reloadLatest') }}
-              </el-button>
-            </div>
-          </template>
-        </el-alert>
-      </div>
-
       <div class="mail-brand-card__body">
+        <el-result
+          v-if="loadFailed"
+          status="error"
+          :title="t('system.mail.page.loadFailed')"
+          :sub-title="t('common.loadFailedHint')"
+        >
+          <template #extra>
+            <el-button type="primary" :loading="loading" @click="refresh">
+              {{ t('system.mail.page.reloadLatest') }}
+            </el-button>
+          </template>
+        </el-result>
+
         <el-form
+          v-else
           ref="formRef"
           :model="form"
           :rules="rules"
           label-position="top"
           autocomplete="off"
-          :disabled="!canEdit || saving || conflictDetected || loadFailed"
+          :disabled="!canEdit || saving || conflictDetected"
         >
           <form-section
             :title="t('system.mail.brand.sectionIdentity')"
@@ -192,20 +172,33 @@
       </div>
 
       <footer v-if="canEdit" class="mail-brand-card__footer">
-        <el-button
-          :disabled="!formDirty || saving || loading"
-          @click="handleResetForm"
-        >
-          {{ t('system.mail.brand.resetForm') }}
-        </el-button>
-        <el-button
-          type="primary"
-          :loading="saving"
-          :disabled="!formDirty || loading || loadFailed || conflictDetected"
-          @click="handleSave"
-        >
-          {{ t('system.mail.brand.save') }}
-        </el-button>
+        <div class="mail-brand-card__footer-extra">
+          <inline-hint
+            v-if="conflictDetected"
+            tone="danger"
+            compact
+            :text="t('system.mail.brand.conflictPrompt')"
+            :action-text="t('common.reloadLatest')"
+            :action-loading="loading"
+            @action="refresh"
+          />
+        </div>
+        <div class="mail-brand-card__footer-actions">
+          <el-button
+            :disabled="!formDirty || saving || loading"
+            @click="handleResetForm"
+          >
+            {{ t('system.mail.brand.resetForm') }}
+          </el-button>
+          <el-button
+            type="primary"
+            :loading="saving"
+            :disabled="!formDirty || loading || loadFailed || conflictDetected"
+            @click="handleSave"
+          >
+            {{ t('system.mail.brand.save') }}
+          </el-button>
+        </div>
       </footer>
     </article>
 
@@ -264,14 +257,15 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-import { Refresh } from '@element-plus/icons-vue';
+import type { FormInstance, FormRules } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
+import { showErrorMessage, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import {
   getMailBrandProfile,
   MAIL_ERROR_CODES,
@@ -540,15 +534,15 @@ const handleSave = async () => {
     conflictDetected.value = false;
     markClean(nextDraft);
     formRef.value?.clearValidate();
-    ElMessage.success(t('system.mail.brand.saveSuccess'));
+    showSuccessMessage(t('system.mail.brand.saveSuccess'));
     emit('saved', saved);
   } catch (error) {
     if (error instanceof BladeBusinessError && error.code === MAIL_ERROR_CODES.templateConflict) {
       conflictDetected.value = true;
-      ElMessage.warning(error.message || t('errors.48410'));
+      showWarningMessage(error.message || t('errors.48410'));
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('errors.api.saveFailed')
     );
   } finally {
@@ -620,21 +614,6 @@ defineExpose({
   gap: var(--saber-space-2);
 }
 
-.mail-brand-card__alerts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-3);
-  padding: 0 var(--saber-space-6);
-
-  &:not(:empty) {
-    padding-top: var(--saber-space-4);
-  }
-}
-
-.mail-brand-alert-action {
-  margin-top: var(--saber-space-2);
-}
-
 .mail-brand-card__body {
   padding: var(--saber-space-5) var(--saber-space-6);
 }
@@ -643,11 +622,20 @@ defineExpose({
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: var(--saber-space-3);
   padding: var(--saber-space-4) var(--saber-space-6);
   border-top: 1px solid var(--saber-border);
   background: var(--saber-surface-muted);
+}
+
+.mail-brand-card__footer-extra,
+.mail-brand-card__footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
 }
 
 .mail-brand-panel__full {
@@ -716,8 +704,7 @@ defineExpose({
 @media (max-width: 767px) {
   .mail-brand-card__header,
   .mail-brand-card__body,
-  .mail-brand-card__footer,
-  .mail-brand-card__alerts {
+  .mail-brand-card__footer {
     padding-inline: var(--saber-space-4);
   }
 }

@@ -121,35 +121,6 @@
       {{ t('commerce.product.clearAllFilters') }}
     </el-button>
   </div>
-
-  <el-alert
-    v-if="batchFailureSummary"
-    class="product-batch-alert"
-    type="warning"
-    :title="batchFailureSummary.title"
-    show-icon
-    closable
-    @close="emit('clear-batch-failure')"
-  >
-    <ul class="product-batch-alert__list">
-      <li v-for="item in batchFailureSummary.items" :key="item.id">
-        {{ item.text }}
-      </li>
-    </ul>
-  </el-alert>
-
-  <el-alert
-    v-if="restockUncertain"
-    class="product-batch-alert"
-    type="warning"
-    :title="t('commerce.inventory.importUncertain')"
-    :closable="false"
-    show-icon
-  >
-    <el-button link type="primary" @click="emit('resume-restock')">
-      {{ t('commerce.inventory.resumeImport') }}
-    </el-button>
-  </el-alert>
 </template>
 
 <script setup lang="ts">
@@ -261,16 +232,6 @@ const deliveryFilterOptions = computed<
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
-}
-
-.product-batch-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
-.product-batch-alert__list {
-  margin: var(--saber-space-1) 0 0;
-  padding-left: var(--saber-space-4);
-  font-size: var(--saber-font-size-xs);
 }
 
 @media (max-width: 1023px) {

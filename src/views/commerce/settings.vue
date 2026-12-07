@@ -10,9 +10,11 @@
         <el-tag type="info" effect="plain" class="saber-mono">
           {{ t('commerce.settings.tenantBadge', { tenant: tenantLabel }) }}
         </el-tag>
-        <el-tag v-if="!canEditGeneral" type="warning" effect="light">
-          {{ t('commerce.settings.readOnlyBadge') }}
-        </el-tag>
+        <status-tag
+          v-if="!canEditGeneral"
+          tone="neutral"
+          :label="t('commerce.settings.readOnlyBadge')"
+        />
       </div>
     </template>
 
@@ -39,14 +41,18 @@
             ? policySummary.loading
             : activeSection === 'general-stock'
               ? stockSummary.loading
-              : salesSummary.loading && !salesSummary.refreshingAuthoritative
+              : activeSection === 'general-shelf'
+                ? shelfSummary.loading
+                : salesSummary.loading && !salesSummary.refreshingAuthoritative
         "
         :disabled="
           activeSection === 'general-policy'
             ? policySummary.saving
             : activeSection === 'general-stock'
               ? stockSummary.saving
-              : salesSummary.loading
+              : activeSection === 'general-shelf'
+                ? shelfSummary.saving
+                : salesSummary.loading
         "
         @click="handleGeneralRefresh"
       >
@@ -98,6 +104,15 @@
             @saved="handleStockDisplaySaved"
           />
         </section>
+
+        <section v-show="activeSection === 'general-shelf'" class="commerce-settings-panel">
+          <commerce-shelf-display
+            ref="shelfDisplayRef"
+            :can-edit="canEditGeneral"
+            @update:summary="handleShelfSummary"
+            @saved="handleShelfDisplaySaved"
+          />
+        </section>
       </main>
     </div>
   </page-container>
@@ -105,13 +120,14 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { ElMessageBox } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { Check, Refresh } from '@element-plus/icons-vue';
 import type { ShopPolicy } from '@/api/commerce/settings';
 import PageContainer from '@/components/page-container/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
+import { confirmAction } from '@/utils/feedback';
 import { useCommerceAction } from './adminSupport';
 import CommerceExchangePolicy, {
   type ExchangePolicySummary,
@@ -120,11 +136,15 @@ import CommerceSalesSwitches, {
   type SalesSwitchesSummary,
 } from './components/commerce-sales-switches.vue';
 import CommerceSettingsRail from './components/commerce-settings-rail.vue';
+import CommerceShelfDisplay, {
+  type ShelfDisplaySummary,
+} from './components/commerce-shelf-display.vue';
 import CommerceStockDisplay, {
   type StockDisplaySummary,
 } from './components/commerce-stock-display.vue';
 import {
   DEFAULT_LOW_STOCK_THRESHOLD,
+  DEFAULT_SHELF_DISPLAY_MODE,
   DEFAULT_STOCK_DISPLAY_MODE,
 } from './selfServicePresentation';
 import {
@@ -167,6 +187,7 @@ const pageDescription = computed(() =>
 const salesSwitchesRef = ref<InstanceType<typeof CommerceSalesSwitches>>();
 const exchangePolicyRef = ref<InstanceType<typeof CommerceExchangePolicy>>();
 const stockDisplayRef = ref<InstanceType<typeof CommerceStockDisplay>>();
+const shelfDisplayRef = ref<InstanceType<typeof CommerceShelfDisplay>>();
 const salesSummary = ref<SalesSwitchesSummary>({
   loaded: false,
   loading: false,
@@ -198,6 +219,15 @@ const stockSummary = ref<StockDisplaySummary>({
   lockVersion: '0',
   hasConflict: false,
 });
+const shelfSummary = ref<ShelfDisplaySummary>({
+  loaded: false,
+  loading: false,
+  saving: false,
+  dirty: false,
+  mode: DEFAULT_SHELF_DISPLAY_MODE,
+  lockVersion: '0',
+  hasConflict: false,
+});
 
 const handleSalesSummary = (next: SalesSwitchesSummary) => {
   salesSummary.value = next;
@@ -211,42 +241,68 @@ const handleStockSummary = (next: StockDisplaySummary) => {
   stockSummary.value = next;
 };
 
-const handlePolicySaved = (policy: ShopPolicy) => {
-  if (!stockSummary.value.dirty) {
+const handleShelfSummary = (next: ShelfDisplaySummary) => {
+  shelfSummary.value = next;
+};
+
+const syncSiblingPolicies = (
+  source: 'policy' | 'stock' | 'shelf',
+  policy: ShopPolicy
+) => {
+  if (
+    source !== 'policy' &&
+    !policySummary.value.dirty &&
+    !exchangePolicyRef.value?.hasDirtyDraft?.()
+  ) {
+    exchangePolicyRef.value?.syncPolicySnapshot(policy);
+  }
+  if (
+    source !== 'stock' &&
+    !stockSummary.value.dirty &&
+    !stockDisplayRef.value?.hasDirtyDraft?.()
+  ) {
     stockDisplayRef.value?.syncPolicySnapshot(policy);
+  }
+  if (
+    source !== 'shelf' &&
+    !shelfSummary.value.dirty &&
+    !shelfDisplayRef.value?.hasDirtyDraft?.()
+  ) {
+    shelfDisplayRef.value?.syncPolicySnapshot(policy);
   }
 };
 
+const handlePolicySaved = (policy: ShopPolicy) => {
+  syncSiblingPolicies('policy', policy);
+};
+
 const handleStockDisplaySaved = (policy: ShopPolicy) => {
-  if (!policySummary.value.dirty) {
-    exchangePolicyRef.value?.syncPolicySnapshot(policy);
-  }
+  syncSiblingPolicies('stock', policy);
+};
+
+const handleShelfDisplaySaved = (policy: ShopPolicy) => {
+  syncSiblingPolicies('shelf', policy);
 };
 
 const dirtySections = computed<Partial<Record<CommerceSettingsSection, boolean>>>(() => ({
   'general-sales': salesSummary.value.dirty,
   'general-policy': policySummary.value.dirty,
   'general-stock': stockSummary.value.dirty,
+  'general-shelf': shelfSummary.value.dirty,
 }));
 
 const hasUnsavedChanges = computed(() => Object.values(dirtySections.value).some(Boolean));
 
 onBeforeRouteLeave(async () => {
   if (!hasUnsavedChanges.value) return true;
-  try {
-    await ElMessageBox.confirm(
-      t('common.overlayGuard.message'),
-      t('common.overlayGuard.title'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.overlayGuard.confirm'),
-        cancelButtonText: t('common.overlayGuard.cancel'),
-      }
-    );
-    return true;
-  } catch {
-    return false;
-  }
+  return confirmAction({
+    title: t('common.overlayGuard.title'),
+    message: t('common.overlayGuard.message'),
+    type: 'warning',
+    confirmText: t('common.overlayGuard.confirm'),
+    cancelText: t('common.overlayGuard.cancel'),
+    danger: true,
+  });
 });
 
 const sectionBadges = computed<Partial<Record<CommerceSettingsSection, CommerceSettingsSectionBadge>>>(
@@ -289,6 +345,20 @@ const sectionBadges = computed<Partial<Record<CommerceSettingsSection, CommerceS
               : 'muted',
         };
       }
+      if (shelfSummary.value.loaded) {
+        badges['general-shelf'] = {
+          text: t(
+            shelfSummary.value.mode === 'grouped'
+              ? 'commerce.settings.rail.shelfGroupedBadge'
+              : 'commerce.settings.rail.shelfFlatBadge'
+          ),
+          tone: shelfSummary.value.dirty
+            ? 'warning'
+            : shelfSummary.value.mode === 'grouped'
+              ? 'primary'
+              : 'muted',
+        };
+      }
     }
     return badges;
   }
@@ -306,6 +376,8 @@ const healthSnapshot = computed<CommerceSettingsHealthSnapshot>(() => ({
   stockLoaded: stockSummary.value.loaded,
   stockDisplayMode: stockSummary.value.mode,
   lowStockThreshold: stockSummary.value.threshold,
+  shelfLoaded: shelfSummary.value.loaded,
+  shelfDisplayMode: shelfSummary.value.mode,
   paymentLoaded: false,
   checkoutEnabled: false,
   merchantCount: 0,
@@ -339,6 +411,10 @@ const handleGeneralRefresh = () => {
   }
   if (activeSection.value === 'general-stock') {
     void stockDisplayRef.value?.loadPolicy();
+    return;
+  }
+  if (activeSection.value === 'general-shelf') {
+    void shelfDisplayRef.value?.loadPolicy();
     return;
   }
   void salesSwitchesRef.value?.load('cached');
@@ -379,6 +455,9 @@ const resetPolicyDraft = () => exchangePolicyRef.value?.resetPolicyDraft();
 const loadStockPolicy = () => stockDisplayRef.value?.loadPolicy();
 const submitStockPolicy = () => stockDisplayRef.value?.submitPolicy();
 const resetStockDraft = () => stockDisplayRef.value?.resetDraft();
+const loadShelfPolicy = () => shelfDisplayRef.value?.loadPolicy();
+const submitShelfPolicy = () => shelfDisplayRef.value?.submitPolicy();
+const resetShelfDraft = () => shelfDisplayRef.value?.resetDraft();
 const draftNotice = computed({
   get: () => exchangePolicyRef.value?.draftNotice ?? '',
   set: (value: string) => {
@@ -397,6 +476,9 @@ defineExpose({
   loadStockPolicy,
   submitStockPolicy,
   resetStockDraft,
+  loadShelfPolicy,
+  submitShelfPolicy,
+  resetShelfDraft,
   draftNotice,
   savedNotice,
   lockVersion,

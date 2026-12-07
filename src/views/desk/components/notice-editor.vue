@@ -337,6 +337,22 @@ onBeforeUnmount(() => {
 
 <style scoped lang="scss">
 .notice-editor {
+  --w-e-toolbar-bg-color: var(--saber-surface-elevated);
+  --w-e-toolbar-color: var(--saber-text-secondary);
+  --w-e-toolbar-active-bg-color: var(--saber-surface-muted);
+  --w-e-toolbar-active-color: var(--saber-text-primary);
+  --w-e-toolbar-disabled-color: var(--saber-text-disabled);
+  --w-e-toolbar-border-color: var(--saber-border);
+  --w-e-textarea-bg-color: var(--saber-surface-elevated);
+  --w-e-textarea-color: var(--saber-text-primary);
+  --w-e-textarea-border-color: var(--saber-border);
+  --w-e-textarea-slight-bg-color: var(--saber-surface-muted);
+  --w-e-textarea-slight-color: var(--saber-text-tertiary);
+  --w-e-textarea-slight-border-color: var(--saber-border);
+  --w-e-textarea-selected-border-color: var(--saber-accent-border);
+  --w-e-textarea-handler-bg-color: var(--el-color-primary);
+  --w-e-modal-button-bg-color: var(--saber-surface-muted);
+  --w-e-modal-button-border-color: var(--saber-border-strong);
   min-width: 0;
   min-height: var(--notice-editor-height);
   color: var(--saber-text-primary);
@@ -416,12 +432,75 @@ onBeforeUnmount(() => {
 }
 
 :deep(.w-e-toolbar),
-:deep(.w-e-text-container) {
+:deep(.w-e-text-container),
+:deep(.w-e-hover-bar),
+:deep(.w-e-drop-panel),
+:deep(.w-e-select-list),
+:global(.w-e-modal) {
   --w-e-toolbar-bg-color: var(--saber-surface-elevated);
-  --w-e-toolbar-color: var(--saber-text-primary);
+  --w-e-toolbar-color: var(--saber-text-secondary);
+  --w-e-toolbar-active-bg-color: var(--saber-surface-muted);
+  --w-e-toolbar-active-color: var(--saber-text-primary);
+  --w-e-toolbar-disabled-color: var(--saber-text-disabled);
   --w-e-toolbar-border-color: var(--saber-border);
   --w-e-textarea-bg-color: var(--saber-surface-elevated);
   --w-e-textarea-color: var(--saber-text-primary);
   --w-e-textarea-border-color: var(--saber-border);
+  --w-e-textarea-slight-bg-color: var(--saber-surface-muted);
+  --w-e-textarea-slight-color: var(--saber-text-tertiary);
+  --w-e-textarea-slight-border-color: var(--saber-border);
+  --w-e-textarea-selected-border-color: var(--saber-accent-border);
+  --w-e-textarea-handler-bg-color: var(--el-color-primary);
+  --w-e-modal-button-bg-color: var(--saber-surface-muted);
+  --w-e-modal-button-border-color: var(--saber-border-strong);
+}
+
+:deep(.w-e-hover-bar),
+:deep(.w-e-drop-panel),
+:deep(.w-e-select-list),
+:deep(.w-e-bar-item-menus-container),
+:global(.w-e-modal) {
+  box-shadow: var(--saber-shadow-popover);
+}
+
+:global(html.dark) .notice-editor,
+:global(html.dark .w-e-modal) {
+  --w-e-toolbar-bg-color: var(--saber-surface-elevated);
+  --w-e-toolbar-color: var(--saber-text-secondary);
+  --w-e-toolbar-active-bg-color: var(--saber-surface-subtle);
+  --w-e-toolbar-active-color: var(--saber-text-primary);
+  --w-e-toolbar-disabled-color: var(--saber-text-disabled);
+  --w-e-toolbar-border-color: var(--saber-border-strong);
+  --w-e-textarea-bg-color: var(--saber-surface-elevated);
+  --w-e-textarea-color: var(--saber-text-primary);
+  --w-e-textarea-border-color: var(--saber-border);
+  --w-e-textarea-slight-bg-color: var(--saber-surface-muted);
+  --w-e-textarea-slight-color: var(--saber-text-tertiary);
+  --w-e-textarea-slight-border-color: var(--saber-border-strong);
+  --w-e-textarea-selected-border-color: var(--saber-accent-border);
+  --w-e-textarea-handler-bg-color: var(--el-color-primary);
+  --w-e-modal-button-bg-color: var(--saber-surface-muted);
+  --w-e-modal-button-border-color: var(--saber-border-strong);
+}
+
+:global(html.dark) .notice-editor :deep(.w-e-text-container [data-slate-editor] pre > code) {
+  text-shadow: none;
+}
+
+:global(html.dark) .notice-editor :deep(.w-e-textarea-video-container) {
+  background-image: none;
+  background-color: var(--saber-surface-muted);
+}
+
+:global(html.dark .w-e-modal input[type='number']),
+:global(html.dark .w-e-modal input[type='text']),
+:global(html.dark .w-e-modal textarea) {
+  background-color: var(--saber-input-bg);
+  color: var(--saber-text-primary);
+}
+
+:global(html.dark .w-e-modal button:hover) {
+  background-color: var(--saber-surface-subtle);
+  color: var(--saber-text-primary);
 }
 </style>

@@ -1,13 +1,5 @@
 <template>
   <div class="sales-switches">
-    <el-alert
-      v-if="!canEdit"
-      :title="t('commerce.settings.sales.readOnlyAlert')"
-      type="info"
-      show-icon
-      :closable="false"
-    />
-
     <!-- 顶部精简状态条 -->
     <section class="sales-ribbon" role="status">
       <div class="sales-ribbon__left">
@@ -34,6 +26,23 @@
                   })
           }}
         </span>
+        <el-tooltip
+          v-if="!canEdit"
+          :content="t('commerce.settings.sales.readOnlyAlert')"
+          placement="top"
+        >
+          <status-tag tone="neutral" :label="t('common.readOnly')" />
+        </el-tooltip>
+        <el-button
+          v-if="loadError && items.length > 0"
+          link
+          type="primary"
+          size="small"
+          :disabled="loading || saving"
+          @click="load('cached')"
+        >
+          {{ t('commerce.settings.sales.reloadBtn') }}
+        </el-button>
       </div>
 
       <div class="sales-ribbon__meta saber-mono">
@@ -44,14 +53,6 @@
         <span v-if="lastSyncAt">{{ lastSyncAt }}</span>
       </div>
     </section>
-
-    <el-alert v-if="loadError" :title="loadError" type="warning" show-icon :closable="false">
-      <template #default>
-        <el-button link type="primary" :disabled="loading || saving" @click="load('cached')">
-          {{ t('commerce.settings.sales.reloadBtn') }}
-        </el-button>
-      </template>
-    </el-alert>
 
     <!-- 区段标题 -->
     <div class="sales-switches__head">
@@ -66,6 +67,16 @@
 
     <div v-if="loading && items.length === 0" class="sales-switches__skeleton">
       <el-skeleton :rows="4" animated />
+    </div>
+
+    <div v-else-if="loadError && items.length === 0" class="sales-switches__empty">
+      <el-result status="error" :title="loadError" :sub-title="t('common.loadFailedHint')">
+        <template #extra>
+          <el-button type="primary" :disabled="loading || saving" @click="load('cached')">
+            {{ t('commerce.settings.sales.reloadBtn') }}
+          </el-button>
+        </template>
+      </el-result>
     </div>
 
     <div
@@ -162,38 +173,16 @@
             </div>
           </div>
 
-          <el-alert
+          <inline-hint
             v-if="item.conflict"
-            :title="t('commerce.settings.sales.conflictAlert')"
-            type="warning"
-            show-icon
-            :closable="false"
-          >
-            <template #default>
-              <el-button
-                link
-                type="primary"
-                :disabled="loading || saving"
-                @click="refreshAuthoritative(item.value.key)"
-              >
-                {{ t('commerce.settings.sales.loadAuthoritativeBtn') }}
-              </el-button>
-            </template>
-          </el-alert>
-          <el-alert
-            v-else-if="item.error"
-            :title="item.error"
-            type="warning"
-            show-icon
-            :closable="false"
+            tone="danger"
+            compact
+            :text="t('commerce.settings.sales.conflictAlert')"
+            :action-text="t('commerce.settings.sales.loadAuthoritativeBtn')"
+            :action-disabled="loading || saving"
+            @action="refreshAuthoritative(item.value.key)"
           />
-          <el-alert
-            v-else-if="item.notice"
-            :title="item.notice"
-            type="info"
-            show-icon
-            :closable="false"
-          />
+          <inline-hint v-else-if="item.notice" tone="info" compact :text="item.notice" />
         </div>
 
         <footer class="sales-card__footer">
@@ -296,13 +285,19 @@ import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
-import { ElMessage } from 'element-plus';
 import { CircleCheck, Connection, CopyDocument } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import { commerceSettings } from '@/api/commerce/settings';
 import type { RuntimeSetting, SettingReadMode } from '@/api/runtimeSettings';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
 import { copyWithToast } from '@/utils/clipboard';
+import {
+  notifyConflictReload,
+  showErrorMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 
 export interface SalesSwitchesSummary {
@@ -568,7 +563,7 @@ const load = async (mode: SettingReadMode = 'cached', resetKey?: string) => {
 const refreshAuthoritative = async (resetKey?: string) => {
   await load('authoritative', resetKey);
   if (!loadError.value && loaded.value) {
-    ElMessage.success(t('commerce.settings.sales.authoritativeRefreshedToast'));
+    showSuccessMessage(t('commerce.settings.sales.authoritativeRefreshedToast'));
   }
 };
 
@@ -579,7 +574,7 @@ const revertItem = (target: SalesSwitchItem | string, silent = false) => {
   item.error = '';
   item.notice = '';
   if (!silent) {
-    ElMessage.success(t('commerce.settings.sales.revertedToast'));
+    showSuccessMessage(t('commerce.settings.sales.revertedToast'));
   }
 };
 
@@ -593,7 +588,7 @@ const revertAll = () => {
     }
   }
   if (reverted) {
-    ElMessage.success(t('commerce.settings.sales.revertedToast'));
+    showSuccessMessage(t('commerce.settings.sales.revertedToast'));
   }
 };
 
@@ -636,7 +631,7 @@ const saveItem = async (target: SalesSwitchItem | string) => {
     item.value = result.data.data;
     item.draftEnabled = item.value.enabled;
     item.conflict = false;
-    ElMessage.success(
+    showSuccessMessage(
       t(
         item.value.enabled
           ? 'commerce.settings.sales.saveSuccessOn'
@@ -654,12 +649,19 @@ const saveItem = async (target: SalesSwitchItem | string) => {
     }
     if (error instanceof BladeBusinessError && error.code === 48302) {
       item.conflict = true;
+      void notifyConflictReload({
+        title: t('common.conflictTitle'),
+        message: `${item.value.displayName}: ${t('commerce.settings.sales.conflictAlert')}`,
+        reloadLabel: t('commerce.settings.sales.loadAuthoritativeBtn'),
+        onReload: () => refreshAuthoritative(item.value.key),
+      });
       return;
     }
     item.error =
       error instanceof BladeBusinessError
         ? error.message
         : t('commerce.settings.sales.saveFailed');
+    showErrorMessage(item.error);
   } finally {
     if (writeControllers.get(key) === controller) {
       writeControllers.delete(key);
@@ -915,14 +917,14 @@ defineExpose({
 }
 
 .sales-pill--success {
-  background: var(--saber-settings-success-soft);
-  border-color: var(--saber-settings-success-border);
-  color: var(--saber-settings-success-text);
+  background: var(--saber-surface-muted);
+  border-color: transparent;
+  color: var(--saber-status-success-text);
 }
 
 .sales-pill--warning {
   background: var(--saber-settings-unsaved-bg);
-  border-color: var(--saber-settings-unsaved-border);
+  border-color: transparent;
   color: var(--saber-settings-unsaved-text);
   font-weight: 600;
 }
@@ -994,27 +996,27 @@ defineExpose({
 }
 
 .sales-matrix__value--positive {
-  background: var(--saber-settings-matrix-positive-bg);
-  border-color: var(--saber-settings-matrix-positive-border);
-  color: var(--saber-settings-matrix-positive-text);
+  background: transparent;
+  border-color: transparent;
+  color: var(--saber-status-success-text);
 }
 
 .sales-matrix__value--accent {
-  background: var(--saber-settings-matrix-accent-bg);
-  border-color: var(--saber-settings-matrix-accent-border);
-  color: var(--saber-settings-matrix-accent-text);
+  background: transparent;
+  border-color: transparent;
+  color: var(--saber-accent-text);
 }
 
 .sales-matrix__value--warning {
-  background: var(--saber-settings-matrix-warning-bg);
-  border-color: var(--saber-settings-matrix-warning-border);
-  color: var(--saber-settings-matrix-warning-text);
+  background: var(--saber-status-warning-soft);
+  border-color: transparent;
+  color: var(--saber-status-warning-text);
 }
 
 .sales-matrix__value--muted {
-  background: var(--saber-settings-matrix-muted-bg);
-  border-color: var(--saber-settings-matrix-muted-border);
-  color: var(--saber-settings-matrix-muted-text);
+  background: transparent;
+  border-color: transparent;
+  color: var(--saber-text-secondary);
 }
 
 .sales-matrix__fallback-text {
@@ -1056,7 +1058,7 @@ defineExpose({
   cursor: pointer;
 
   &:hover {
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
   }
 }
 

@@ -30,12 +30,19 @@ const setupAttach = fetchBlobImpl => {
     },
     '@/components/page-container/main.vue': { default: {} },
     '@/components/app-dialog/main.vue': { default: {} },
+    '@/components/batch-result-dialog/main.vue': { default: {} },
     '@/components/form-dialog/main.vue': { default: {} },
+    '@/components/inline-hint/main.vue': { default: {} },
     '@/components/search-panel/main.vue': { default: {} },
     '@/components/list-panel/main.vue': { default: {} },
     '@/components/list-pagination/main.vue': { default: {} },
     '@/components/row-actions/main.vue': { default: {} },
     '@/components/status-tag/main.vue': { default: {} },
+    '@/utils/feedback': {
+      confirmAction: async () => true,
+      notifyAction: () => ({ close() {} }),
+      showSuccessMessage() {},
+    },
     '@/composables/useFormDirty': { useFormDirty: () => ({ dirty: vue.ref(false), markSaved() {} }) },
     '@/composables/usePagedList': {
       usePagedList: () => ({

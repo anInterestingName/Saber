@@ -33,6 +33,29 @@
     </el-result>
 
     <el-table v-else-if="skus.length > 0" :data="skus" row-key="id" size="small">
+      <el-table-column :label="t('commerce.product.skuCoverColumn')" min-width="136">
+        <template #default="{ row: sku }">
+          <div class="sku-cover-cell">
+            <product-cover-thumb
+              :cover-url="resolveEffectiveSkuCover(sku as Sku, product)"
+              :delivery-type="product.delivery_type"
+              :alt="sku.name"
+              size="sm"
+              ratio="4/3"
+              decorative
+            />
+            <status-tag
+              variant="category"
+              :label="
+                hasOwnSkuCover(sku as Sku)
+                  ? t('commerce.product.skuCoverOwnShort')
+                  : t('commerce.product.skuCoverInheritShort')
+              "
+            />
+          </div>
+        </template>
+      </el-table-column>
+
       <el-table-column :label="t('commerce.product.skuName')" min-width="210">
         <template #default="{ row: sku }">
           <div class="sku-cell">
@@ -65,61 +88,50 @@
       <el-table-column :label="t('commerce.product.skuDeliverySummary')" min-width="250">
         <template #default="{ row: sku }">
           <div v-if="product.delivery_type === 'CARD'" class="sku-delivery-inline">
-            <el-tag
-              :type="cardStockTagType(sku.available_stock)"
-              size="small"
-              effect="light"
+            <status-tag
+              :tone="cardStockTagType(sku.available_stock)"
               class="saber-mono"
-            >
-              {{
+              :label="
                 t('commerce.product.stockCountUnit', {
                   count: formatPoints(sku.available_stock || '0'),
                 })
-              }}
-            </el-tag>
+              "
+            />
             <el-tooltip
               v-if="effectiveUrlText(sku as Sku)"
               :content="effectiveUrlText(sku as Sku)"
               placement="top"
             >
-              <el-tag
-                size="small"
-                :type="sku.redeem_url?.trim() ? 'primary' : 'info'"
-                effect="plain"
-              >
-                {{
+              <status-tag
+                variant="category"
+                :label="
                   sku.redeem_url?.trim()
                     ? t('commerce.product.customUrlBadge')
                     : t('commerce.product.inheritDefaultBadge')
-                }}
-              </el-tag>
+                "
+              />
             </el-tooltip>
-            <el-tag v-else size="small" type="info" effect="plain">
-              {{ t('commerce.product.inheritDefaultBadge') }}
-            </el-tag>
+            <status-tag v-else variant="category" :label="t('commerce.product.inheritDefaultBadge')" />
             <el-tooltip
               v-if="isStructuredFormat(sku as Sku)"
               :content="formatSummaryText(sku as Sku)"
               placement="top"
             >
-              <el-tag size="small" type="success" effect="light">
-                {{
+              <status-tag
+                variant="category"
+                :label="
                   t('commerce.product.structuredFormatBadge', {
                     count: formatFieldCount(sku as Sku),
                   })
-                }}
-              </el-tag>
+                "
+              />
             </el-tooltip>
-            <el-tag v-else size="small" type="info" effect="plain">
-              {{ t('commerce.product.plainFormatBadge') }}
-            </el-tag>
+            <status-tag v-else variant="category" :label="t('commerce.product.plainFormatBadge')" />
           </div>
 
           <div v-else-if="product.delivery_type === 'FILE'" class="sku-delivery-inline">
             <template v-if="sku.product_asset_id">
-              <el-tag type="success" size="small" effect="light">
-                {{ t('commerce.product.boundFileStatus') }}
-              </el-tag>
+              <status-tag tone="success" :label="t('commerce.product.boundFileStatus')" />
               <span
                 v-if="sku.product_asset_name"
                 class="sku-file-name saber-mono"
@@ -130,9 +142,7 @@
               <copy-chip :value="sku.product_asset_id" size="small" truncate />
             </template>
             <template v-else>
-              <el-tag type="warning" size="small" effect="light">
-                {{ t('commerce.product.unbound') }}
-              </el-tag>
+              <status-tag tone="warning" :label="t('commerce.product.unbound')" />
               <span class="sku-unbound-hint">{{ t('commerce.product.unboundFileHint') }}</span>
             </template>
           </div>
@@ -142,19 +152,15 @@
               <span class="sku-entitlement-pills__title">
                 {{ sku.entitlement_version.title }}
               </span>
-              <el-tag
+              <status-tag
                 v-for="(item, idx) in entitlementItems(sku.entitlement_version, sku.provider_code)"
                 :key="idx"
-                size="small"
-                effect="plain"
-              >
-                {{ item.label }}: {{ item.value }}
-              </el-tag>
+                variant="category"
+                :label="`${item.label}: ${item.value}`"
+              />
             </div>
             <div v-else class="sku-delivery-inline">
-              <el-tag type="warning" size="small" effect="light">
-                {{ t('commerce.product.unbound') }}
-              </el-tag>
+              <status-tag tone="warning" :label="t('commerce.product.unbound')" />
               <span class="sku-unbound-hint">{{ t('commerce.product.unboundVersionHint') }}</span>
             </div>
           </template>
@@ -178,7 +184,7 @@
           </div>
           <status-tag
             v-else
-            :type="sku.status === 1 ? 'success' : 'info'"
+            :tone="sku.status === 1 ? 'success' : 'neutral'"
             :label="sku.status === 1 ? t('common.enabled') : t('common.disabled')"
           />
         </template>
@@ -221,7 +227,12 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { formatCardFormatSummary } from '../cardUsagePresentation';
 import { DefaultLowStockThreshold } from '../catalogPresentation';
 import { entitlementItems } from '../entitlementPresentation';
-import { formatPoints } from '../selfServicePresentation';
+import {
+  formatPoints,
+  resolveEffectiveSkuCover,
+  resolveSafeCoverUrl,
+} from '../selfServicePresentation';
+import ProductCoverThumb from './product-cover-thumb.vue';
 import ProductInlinePrice from './product-inline-price.vue';
 
 const props = withDefaults(
@@ -306,6 +317,9 @@ const handleSkuAction = (key: string, sku: Sku) => {
   else if (key === 'bind') emit('bind-file', props.product, sku);
 };
 
+const hasOwnSkuCover = (sku: Sku): boolean =>
+  Boolean((sku.cover_attach_id ?? '').trim() || resolveSafeCoverUrl(sku.cover_url));
+
 const effectiveUrlText = (sku: Sku): string =>
   (sku.effective_redeem_url || sku.redeem_url || props.product.redeem_url || '').trim();
 
@@ -374,6 +388,13 @@ const cardStockTagType = (raw?: string): 'success' | 'warning' | 'danger' => {
   color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-xs);
   text-align: center;
+}
+
+.sku-cover-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
 }
 
 .sku-cell {

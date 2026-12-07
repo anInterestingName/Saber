@@ -8,6 +8,8 @@ export default {
     stateSyncPending: '同步中',
     stateDeletePending: '待删除',
     sessionRemaining: '会话有效至 {time}（剩余 {countdown}）；过期后请重新打开设计。',
+    sessionRemainingTag: '会话剩余 {countdown}',
+    sessionExpiredTag: '会话已过期',
     sessionExpired: '当前设计会话已过期，请关闭后重新打开。',
     previewDraft: '预览草稿',
     draftPreviewTitle: '模板草稿本地预览（示例数据）',

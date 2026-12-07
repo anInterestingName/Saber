@@ -1,5 +1,5 @@
 <template>
-  <div class="saber-top-menu-shell">
+  <div v-if="hasGroups" class="saber-top-menu-shell">
     <button
       v-if="hasOverflow"
       type="button"
@@ -25,45 +25,27 @@
           :ellipsis="false"
           :default-active="activeIndex"
         >
-          <template v-if="hasGroups">
-            <el-menu-item index="all" :disabled="switching" @click="selectAllMenus">
-              <template #title>
-                <el-icon class="saber-menu-icon"><Menu /></el-icon>
-                <span>{{ t('layout.topMenuDefault') }}</span>
-              </template>
-            </el-menu-item>
-            <el-menu-item
-              v-for="group in topMenuGroups"
-              :key="group.id"
-              :index="String(group.id)"
-              :disabled="switching"
-              @click="selectGroup(group)"
-            >
-              <template #title>
-                <el-icon v-if="isElementMenuIcon(iconFor(group.source))" class="saber-menu-icon">
-                  <component :is="iconFor(group.source)" />
-                </el-icon>
-                <i v-else class="saber-menu-icon" :class="iconFor(group.source)"></i>
-                <span>{{ groupTitle(group) }}</span>
-              </template>
-            </el-menu-item>
-          </template>
-          <template v-else>
-            <el-menu-item
-              v-for="(item, index) in menu"
-              :key="item.id || item.path || index"
-              :index="String(item.id || item.path || index)"
-              @click="openMenu(item)"
-            >
-              <template #title>
-                <el-icon v-if="isElementMenuIcon(iconFor(item.source))" class="saber-menu-icon">
-                  <component :is="iconFor(item.source)" />
-                </el-icon>
-                <i v-else class="saber-menu-icon" :class="iconFor(item.source)"></i>
-                <span>{{ router.$dynamicRouter?.generateTitle(item) || item.name }}</span>
-              </template>
-            </el-menu-item>
-          </template>
+          <el-menu-item index="all" :disabled="switching" @click="selectAllMenus">
+            <template #title>
+              <el-icon class="saber-menu-icon"><Menu /></el-icon>
+              <span>{{ t('layout.topMenuDefault') }}</span>
+            </template>
+          </el-menu-item>
+          <el-menu-item
+            v-for="group in topMenuGroups"
+            :key="group.id"
+            :index="String(group.id)"
+            :disabled="switching"
+            @click="selectGroup(group)"
+          >
+            <template #title>
+              <el-icon v-if="isElementMenuIcon(iconFor(group.source))" class="saber-menu-icon">
+                <component :is="iconFor(group.source)" />
+              </el-icon>
+              <i v-else class="saber-menu-icon" :class="iconFor(group.source)"></i>
+              <span>{{ groupTitle(group) }}</span>
+            </template>
+          </el-menu-item>
         </el-menu>
       </div>
     </el-scrollbar>
@@ -82,7 +64,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { useRoute, useRouter } from 'vue-router';
@@ -95,16 +77,11 @@ import { isElementMenuIcon, resolveMenuIcon } from '@/router/menu';
 import { useUserStore } from '@/store/user';
 import website from '@/config/website';
 
-interface ShellContext {
-  openMenu: (item: MenuItem) => void;
-}
-
 const { t, te } = useI18n();
-const shell = inject<ShellContext | null>('index', null);
 const router = useRouter();
 const route = useRoute();
 const userStore = useUserStore();
-const { menu, topMenuGroups, activeTopMenuId } = storeToRefs(userStore);
+const { topMenuGroups, activeTopMenuId } = storeToRefs(userStore);
 const switching = ref(false);
 const menuScrollbar = ref<ScrollbarInstance>();
 const pillHost = ref<HTMLElement | null>(null);
@@ -126,19 +103,8 @@ const groupTitle = (group: TopMenuGroupItem) => {
   return group.name;
 };
 
-const menuContainsPath = (item: MenuItem, targetPath: string): boolean => {
-  if (item.path === targetPath) return true;
-  return item.children?.some(child => menuContainsPath(child, targetPath)) ?? false;
-};
-
 const hasGroups = computed(() => topMenuGroups.value.length > 0);
-const activeIndex = computed(() => {
-  if (hasGroups.value) {
-    return activeTopMenuId.value || 'all';
-  }
-  const matched = menu.value.find(item => menuContainsPath(item, route.path));
-  return matched ? String(matched.id || matched.path || '') : '';
-});
+const activeIndex = computed(() => activeTopMenuId.value || 'all');
 
 const menuWrap = () => menuScrollbar.value?.wrapRef;
 
@@ -216,10 +182,6 @@ const firstNavigableLeaf = (items: MenuItem[]): MenuItem | undefined => {
   return undefined;
 };
 
-const openMenu = (item: MenuItem) => {
-  shell?.openMenu(item);
-};
-
 const applyMenuRoutes = async (targetGroupId: string, preferredPath?: string) => {
   if (switching.value) return;
   switching.value = true;
@@ -257,13 +219,26 @@ const selectGroup = (group: TopMenuGroupItem) => {
   void applyMenuRoutes(group.id, group.path?.trim() || undefined);
 };
 
-watch([topMenuGroups, menu], () => {
+watch(hasGroups, visible => {
+  hidePill();
+  if (visible) {
+    void nextTick(bindMenuScroll);
+  } else {
+    unbindMenuScroll();
+    hasOverflow.value = false;
+    canScrollPrev.value = false;
+    canScrollNext.value = false;
+  }
+});
+
+watch(topMenuGroups, () => {
+  if (!hasGroups.value) return;
   hidePill();
   void nextTick(refreshMenuScroll);
 });
 
 onMounted(() => {
-  void nextTick(bindMenuScroll);
+  if (hasGroups.value) void nextTick(bindMenuScroll);
   window.addEventListener('resize', refreshMenuScroll);
   void userStore.GetTopMenu();
 });

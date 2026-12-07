@@ -85,22 +85,6 @@
       label-width="auto"
       status-icon
     >
-      <el-alert
-        v-if="conflict"
-        class="tag-category-dialog__alert"
-        type="error"
-        :title="t('system.tag.categoryConflictTitle')"
-        :closable="false"
-        show-icon
-      >
-        <template #default>
-          {{ t('system.tag.conflictHint') }}
-          <el-button type="primary" link @click="loadDetail">{{
-            t('system.tag.reloadLatestDetail')
-          }}</el-button>
-        </template>
-      </el-alert>
-
       <form-section :title="t('system.common.basicInfo')" :columns="1">
         <el-form-item :label="t('system.tag.categoryName')" prop="categoryName">
           <el-input
@@ -157,6 +141,17 @@
         </el-form-item>
       </form-section>
     </el-form>
+
+    <template v-if="conflict" #footer-extra>
+      <inline-hint
+        tone="danger"
+        compact
+        :text="t('system.tag.categoryConflictTitle')"
+        :action-text="t('common.reloadLatest')"
+        :action-loading="detailLoading"
+        @action="loadDetail"
+      />
+    </template>
   </form-dialog>
 </template>
 
@@ -164,13 +159,15 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
-import { ElForm, ElMessage, type FormRules } from 'element-plus';
+import { ElForm, type FormRules } from 'element-plus';
 import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { BladeBusinessError } from '@/axios';
+import { showSuccessMessage } from '@/utils/feedback';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import {
@@ -375,7 +372,7 @@ const handleSubmit = async () => {
       });
     }
     markClean(form.value);
-    ElMessage.success(t('common.saveSuccess'));
+    showSuccessMessage(t('common.saveSuccess'));
     emit('saved');
     visible.value = false;
   } catch (error) {
@@ -399,10 +396,6 @@ function resetDialog() {
 </script>
 
 <style scoped lang="scss">
-.tag-category-dialog__alert {
-  margin-bottom: var(--saber-space-5);
-}
-
 :deep(.el-input-number),
 :deep(.el-segmented) {
   width: 100%;

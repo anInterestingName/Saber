@@ -469,6 +469,11 @@ test('H24: lock 与 user/info 在远程 LogOut 异常且本地无会话时提示
           '@/components/auth-layout/main.vue': { default: {} },
           '@/store/common': { useCommonStore: () => ({ clearLock() {} }) },
           '@/store/tags': { useTagsStore: () => ({}) },
+          '@/utils/feedback': {
+            confirmAction: async () => true,
+            showWarningMessage: msg => warnings.push(msg),
+            showErrorMessage() {},
+          },
           '@/store/user': {
             useUserStore: () => ({
               userInfo: { userName: 'alice' },
@@ -539,6 +544,15 @@ test('H24: lock 与 user/info 在远程 LogOut 异常且本地无会话时提示
           '@/components/detail-section/main.vue': { default: {} },
           '@/components/email-code-form/main.vue': { default: {} },
           '@/components/field-value/main.vue': { default: {} },
+          '@/components/inline-hint/main.vue': { default: {} },
+          '@/components/status-tag/main.vue': { default: {} },
+          '@/utils/feedback': {
+            confirmAction: async () => true,
+            showWarningMessage: msg => warnings.push(msg),
+            showErrorMessage() {},
+            showSuccessMessage() {},
+            showInfoMessage() {},
+          },
           '@/composables/useEmailLoginConfig': {
             useEmailLoginConfig: () => ({ enabled: vue.ref(false), loading: vue.ref(false), failed: vue.ref(false), load: async () => {} }),
           },

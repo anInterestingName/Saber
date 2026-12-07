@@ -12,7 +12,13 @@
       @select="toggleStatusFilter"
     />
 
-    <list-panel :compact="!!panelId">
+    <list-panel
+      :compact="!!panelId"
+      :failed="failed"
+      :loading="loading"
+      :error-text="t('vpn.accountRecords.listUnavailable')"
+      @retry="reloadList"
+    >
       <template v-if="$slots.actions" #actions>
         <slot name="actions" />
       </template>
@@ -61,13 +67,9 @@
       </div>
 
       <div v-if="canView">
-        <el-table v-loading="loading" :data="failed ? [] : rows" row-key="id">
+        <el-table v-loading="loading" :data="rows" row-key="id">
           <template #empty>
             <span v-if="loading" role="status">{{ t('vpn.accountRecords.loading') }}</span>
-            <div v-else-if="failed" class="account-list-error" role="status">
-              <span>{{ t('vpn.accountRecords.listUnavailable') }}</span>
-              <el-button link type="primary" @click="reloadList">{{ t('common.reload') }}</el-button>
-            </div>
             <div v-else-if="hasFilters" class="account-list-error">
               <span>{{ t('vpn.common.filterEmpty') }}</span>
               <el-button link type="primary" @click="clearFilters">
@@ -135,14 +137,11 @@
             <template #default="{ row }">
               <div class="account-expiry-cell">
                 <span class="saber-mono">{{ dateText(row.snapshot?.expiresAt) }}</span>
-                <el-tag
+                <status-tag
                   v-if="expiryBadge(row.snapshot?.expiresAt)"
-                  size="small"
-                  :type="expiryBadge(row.snapshot?.expiresAt)?.type"
-                  effect="light"
-                >
-                  {{ expiryBadge(row.snapshot?.expiresAt)?.label }}
-                </el-tag>
+                  :tone="expiryBadge(row.snapshot?.expiresAt)?.tone"
+                  :label="expiryBadge(row.snapshot?.expiresAt)?.label"
+                />
               </div>
             </template>
           </el-table-column>
@@ -203,13 +202,11 @@
       <section class="account-summary-card">
         <div class="account-summary-card__head">
           <span class="account-summary-card__title">{{ t('vpn.accountRecords.trafficCardTitle') }}</span>
-          <el-tag
+          <status-tag
             v-if="expiryBadge(detail.snapshot?.expiresAt)"
-            size="small"
-            :type="expiryBadge(detail.snapshot?.expiresAt)?.type"
-          >
-            {{ expiryBadge(detail.snapshot?.expiresAt)?.label }}
-          </el-tag>
+            :tone="expiryBadge(detail.snapshot?.expiresAt)?.tone"
+            :label="expiryBadge(detail.snapshot?.expiresAt)?.label"
+          />
         </div>
         <vpn-traffic-meter
           :used-bytes="detail.snapshot?.usedBytes"
@@ -289,12 +286,10 @@
           </el-button>
         </div>
       </div>
-      <el-alert
+      <inline-hint
         v-if="detail.subscription"
-        type="info"
-        :title="t('vpn.accountRecords.subscriptionRuleNote')"
-        :closable="false"
-        show-icon
+        tone="info"
+        :text="t('vpn.accountRecords.subscriptionRuleNote')"
       />
     </div>
     <template #failed="{ retry }">
@@ -318,7 +313,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import type { TagProps } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import { BladeBusinessError } from '@/axios';
 import {
@@ -332,6 +326,7 @@ import {
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import MetricStrip from '@/components/metric-strip/main.vue';
@@ -340,7 +335,7 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
-import type { MetricStripItem } from '@/types/primitives';
+import type { MetricStripItem, StatusTone } from '@/types/primitives';
 import {
   dateText,
   expiryCountdown,
@@ -393,25 +388,25 @@ const handleRowAction = (key: string, row: VpnAccount) => {
 
 const expiryBadge = (
   expiresAt?: number | null
-): { label: string; type: TagProps['type'] } | undefined => {
+): { label: string; tone: StatusTone } | undefined => {
   const info = expiryCountdown(expiresAt);
   if (!info) return undefined;
-  if (info.state === 'unlimited') return { label: t('vpn.accountRecords.permanent'), type: 'info' };
+  if (info.state === 'unlimited') return { label: t('vpn.accountRecords.permanent'), tone: 'neutral' };
   if (info.state === 'expired') {
     return {
       label: t('vpn.accountRecords.expiredDays', { days: info.days ?? 0 }),
-      type: 'danger',
+      tone: 'danger',
     };
   }
   if (info.state === 'soon') {
     return {
       label: t('vpn.accountRecords.remainingDays', { days: info.days ?? 0 }),
-      type: 'warning',
+      tone: 'warning',
     };
   }
   return {
     label: t('vpn.accountRecords.remainingDays', { days: info.days ?? 0 }),
-    type: 'info',
+    tone: 'neutral',
   };
 };
 

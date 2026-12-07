@@ -252,10 +252,17 @@
       <p v-if="bindingLoading" class="auth-field-hint" role="status">
         {{ t('login.emailBindingLoading') }}
       </p>
-      <template v-else-if="bindingFailed">
-        <el-alert :title="t('login.emailBindingFailed')" type="error" :closable="false" />
-        <el-button :disabled="busy" @click="loadBinding">{{ t('login.emailRetry') }}</el-button>
-      </template>
+      <el-result
+        v-else-if="bindingFailed"
+        status="error"
+        :title="t('login.emailBindingFailed')"
+      >
+        <template #extra>
+          <el-button type="primary" :disabled="busy" @click="loadBinding">
+            {{ t('login.emailRetry') }}
+          </el-button>
+        </template>
+      </el-result>
     </div>
     <el-form
       v-if="!anonymous"
@@ -426,7 +433,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ElForm, ElInput, ElMessage, ElMessageBox, type FormRules } from 'element-plus';
+import { ElForm, ElInput, ElMessage, type FormRules } from 'element-plus';
 import { ArrowLeft, ArrowRight, CircleCheck } from '@element-plus/icons-vue';
 import { isAxiosError } from 'axios';
 import { useI18n } from 'vue-i18n';
@@ -445,6 +452,7 @@ import AppDialog from '@/components/app-dialog/main.vue';
 import CaptchaImage from '@/components/captcha-image/main.vue';
 import BrowserSessionChoice from '@/components/browser-session-choice/main.vue';
 import { useRememberLoginPreference } from '@/composables/useRememberLoginPreference';
+import { confirmAction } from '@/utils/feedback';
 import { getRememberedLoginAccount } from '@/utils/rememberLogin';
 
 const props = withDefaults(
@@ -839,14 +847,15 @@ const unbind = async () => {
   const version = revision;
   try {
     if (!(await validate('unbind')) || !isCurrent(version)) return;
-    try {
-      await ElMessageBox.confirm(t('login.emailUnbindWarning'), t('login.emailUnbindConfirm'), {
-        type: 'warning',
-      });
-    } catch {
-      return;
-    }
-    if (!isCurrent(version)) return;
+    const confirmed = await confirmAction({
+      title: t('login.emailUnbindConfirm'),
+      message: t('login.emailUnbindWarning'),
+      type: 'warning',
+      confirmText: t('login.emailUnbind'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    });
+    if (!confirmed || !isCurrent(version)) return;
     await removeEmailBinding(form.value.password);
     if (!isCurrent(version)) return;
     form.value.code = '';
@@ -989,10 +998,10 @@ onBeforeUnmount(() => {
   gap: var(--saber-space-2);
 }
 .auth-steps .is-current {
-  color: var(--saber-auth-accent);
+  color: var(--saber-accent-text);
 }
 .auth-steps .is-complete {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 .auth-steps__number {
   display: inline-flex;
@@ -1018,7 +1027,7 @@ onBeforeUnmount(() => {
   align-items: center;
   gap: var(--saber-space-2);
   margin: 0 0 var(--saber-space-3);
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
   font-size: 12px;
 }
 .auth-email-delivery {
@@ -1038,7 +1047,7 @@ onBeforeUnmount(() => {
 }
 .auth-email-resend .el-button {
   margin: 0;
-  color: var(--saber-auth-accent);
+  color: var(--saber-accent-text);
   font-size: 12px;
 }
 .auth-email-resend .el-button.is-disabled {
@@ -1056,7 +1065,7 @@ onBeforeUnmount(() => {
 }
 .auth-captcha-error {
   margin: 0 0 var(--saber-space-3);
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-size: 13px;
   line-height: 1.7;
 }

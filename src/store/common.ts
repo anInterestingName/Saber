@@ -4,7 +4,13 @@ import 'dayjs/locale/zh-cn';
 import website from '@/config/website';
 import { setI18nLanguage } from '@/lang';
 import { normalizeLanguage, toHtmlLang, type AppLanguage } from '@/lang/locale';
-import type { AppSetting, ContentWidthMode, LayoutMode, ThemeMode } from '@/types/setting';
+import type {
+  AppSetting,
+  ContentWidthMode,
+  LayoutMode,
+  SidebarThemeMode,
+  ThemeMode,
+} from '@/types/setting';
 import { getStore, removeStore, setStore } from '@/utils/store';
 import { normalizePrimaryColor } from '@/utils/theme';
 import { SIDEBAR_MOBILE_BREAKPOINT } from '@/utils/util';
@@ -35,12 +41,21 @@ const isThemeMode = (value: string | undefined): value is ThemeMode => {
   return value === 'light' || value === 'dark' || value === 'system';
 };
 
-const createSetting = (storedSetting?: object | string | number | boolean | null): AppSetting => {
+export const isSidebarThemeMode = (value: string | undefined): value is SidebarThemeMode => {
+  return value === 'auto' || value === 'dark';
+};
+
+export const createSetting = (
+  storedSetting?: object | string | number | boolean | null
+): AppSetting => {
   const stored = isSetting(storedSetting) ? storedSetting : {};
   const legacyLayout: LayoutMode =
     stored.sidebar === 'horizontal' ? 'top' : stored.menu === false ? 'side' : 'mix';
   const layout = isLayoutMode(stored.layout) ? stored.layout : legacyLayout;
   const theme = isThemeMode(stored.theme) ? stored.theme : website.setting.theme;
+  const sidebarTheme = isSidebarThemeMode(stored.sidebarTheme)
+    ? stored.sidebarTheme
+    : (website.setting.sidebarTheme ?? 'auto');
   const contentWidth = isContentWidthMode(stored.contentWidth)
     ? stored.contentWidth
     : website.setting.contentWidth;
@@ -50,6 +65,7 @@ const createSetting = (storedSetting?: object | string | number | boolean | null
     ...stored,
     theme,
     colorPrimary: normalizePrimaryColor(stored.colorPrimary),
+    sidebarTheme,
     layout,
     contentWidth,
     ...layoutSetting[layout],

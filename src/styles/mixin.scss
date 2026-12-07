@@ -1,4 +1,7 @@
 @mixin scrollBar {
+  :root {
+    scrollbar-color: var(--saber-scrollbar-thumb) transparent;
+  }
   ::-webkit-scrollbar-track-piece {
     background-color: transparent;
   }
@@ -9,6 +12,9 @@
   }
   ::-webkit-scrollbar-thumb {
     border-radius: var(--saber-radius-control);
-    background-color: hsla(220, 4%, 58%, 0.3);
+    background-color: var(--saber-scrollbar-thumb);
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background-color: var(--saber-scrollbar-thumb-hover);
   }
 }

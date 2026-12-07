@@ -11,15 +11,6 @@
     @confirm="handleSubmit"
     @cancel="handleCloseReset"
   >
-    <el-alert
-      v-if="submitError"
-      :title="submitError"
-      type="error"
-      show-icon
-      :closable="false"
-      class="promo-campaign-form__alert"
-    />
-
     <el-form
       ref="formRef"
       :model="form"
@@ -245,7 +236,7 @@
             <span class="promo-campaign-form__preview-summary">{{ liveBenefitSummary }}</span>
             <el-tag
               size="small"
-              :type="liveMinPayable.isDefault ? 'info' : 'warning'"
+              type="info"
               effect="plain"
               class="saber-mono"
             >
@@ -303,7 +294,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import {
   savePromoCampaign,
   type PromoBenefitType,
@@ -315,6 +306,11 @@ import { BladeBusinessError } from '@/axios';
 import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
 import type { CrudMode } from '@/types/crud';
+import {
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import { fenToYuanInput, nonNegativeYuanTextToFen, yuanTextToFen } from '../money';
@@ -862,7 +858,7 @@ const handleSubmit = async () => {
   try {
     const saved = await savePromoCampaign(payload, { silentError: true });
     if (generation && !isSessionCurrent(generation)) return;
-    ElMessage.success(t('commerce.promo.campaign.saved'));
+    showSuccessMessage(t('commerce.promo.campaign.saved'));
     visible.value = false;
     handleCloseReset();
     emit('saved', saved);
@@ -870,11 +866,13 @@ const handleSubmit = async () => {
     if (generation && !isSessionCurrent(generation)) return;
     if (error instanceof BladeBusinessError && versionConflict(error)) {
       submitError.value = t('commerce.promo.campaign.versionConflict');
+      showWarningMessage(submitError.value);
       emit('conflict');
       return;
     }
     submitError.value =
       error instanceof BladeBusinessError ? error.message : t('errors.api.saveFailed');
+    showErrorMessage(submitError.value);
   } finally {
     submitting.value = false;
   }
@@ -887,10 +885,6 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
-.promo-campaign-form__alert {
-  margin-bottom: var(--saber-space-4);
-}
-
 .promo-campaign-form__full {
   grid-column: 1 / -1;
 }
@@ -916,7 +910,7 @@ defineExpose({
 }
 
 .promo-campaign-form__hint--warn {
-  color: var(--el-color-warning);
+  color: var(--saber-status-warning-text);
 }
 
 .promo-campaign-form__switch-row {

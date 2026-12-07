@@ -405,8 +405,8 @@ const handleApplyQuickAmount = (fen: string) => {
 .offer-card--selected {
   border-style: solid;
   border-color: var(--el-color-primary);
-  background: var(--saber-pay-selected-bg);
-  box-shadow: var(--saber-pay-selected-shadow);
+  background: var(--saber-state-selected);
+  box-shadow: var(--saber-focus-ring-primary);
 }
 
 .offer-card__head {
@@ -503,7 +503,7 @@ const handleApplyQuickAmount = (fen: string) => {
 }
 
 .offer-card--selected .offer-card__price {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .offer-card__limit {
@@ -610,7 +610,7 @@ const handleApplyQuickAmount = (fen: string) => {
 
 .quick-pill:hover {
   border-color: var(--el-color-primary-light-3);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .quick-pill:focus-visible {
@@ -621,7 +621,7 @@ const handleApplyQuickAmount = (fen: string) => {
 .quick-pill--active {
   border-color: var(--el-color-primary);
   background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-weight: 600;
 }
 
@@ -648,7 +648,7 @@ const handleApplyQuickAmount = (fen: string) => {
 }
 
 .custom-quote__total {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-lg);
   font-weight: 700;
 }

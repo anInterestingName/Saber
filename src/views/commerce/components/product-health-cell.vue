@@ -1,12 +1,8 @@
 <template>
   <div class="product-health-cell">
     <div class="product-health-cell__tags">
-      <el-tag :type="deliveryTone" size="small" effect="light">
-        {{ deliveryLabel }}
-      </el-tag>
-      <el-tag :type="health.tagType" size="small" effect="light">
-        {{ health.label }}
-      </el-tag>
+      <status-tag variant="category" :label="deliveryLabel" />
+      <status-tag :tone="health.tagType" :label="health.label" />
     </div>
     <span
       v-if="health.detail"
@@ -21,8 +17,8 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { TagProps } from 'element-plus';
 import type { Product } from '@/api/commerce/catalog';
+import StatusTag from '@/components/status-tag/main.vue';
 import { resolveProductHealthBadge } from '../catalogPresentation';
 
 const props = defineProps<{
@@ -36,12 +32,6 @@ const deliveryLabel = computed(() => {
   if (props.product.delivery_type === 'CARD') return t('commerce.product.deliveryCard');
   if (props.product.delivery_type === 'FILE') return t('commerce.product.deliveryFile');
   return t('commerce.product.deliveryService');
-});
-
-const deliveryTone = computed<TagProps['type']>(() => {
-  if (props.product.delivery_type === 'CARD') return 'success';
-  if (props.product.delivery_type === 'SERVICE') return 'primary';
-  return 'info';
 });
 
 // 统一复用 catalogPresentation 的健康度计算契约

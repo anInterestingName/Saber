@@ -1,0 +1,489 @@
+// 全局语义 Token（排版、层叠表面、文字层级、状态色、图表色板与可选深色侧栏）
+:root {
+  color-scheme: light;
+  --saber-font-sans: 'Inter Variable', 'Inter', 'Noto Sans SC Variable', 'Noto Sans SC',
+    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC',
+    'MiSans', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'Helvetica Neue', Arial, sans-serif;
+  --saber-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular,
+    'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans SC Variable', 'PingFang SC',
+    monospace;
+  --saber-tracking-tight: -0.015em;
+  --saber-tracking-display: -0.02em;
+  --saber-font-size-xs: 12px;
+  --saber-font-size-sm: 13px;
+  --saber-font-size-base: 14px;
+  --saber-font-size-md: 15px;
+  --saber-font-size-lg: 16px;
+  --saber-font-size-xl: 18px;
+  --saber-font-size-2xl: 20px;
+  --saber-font-size-3xl: 24px;
+  --saber-line-height-tight: 1.4;
+  --saber-line-height-normal: 1.55;
+  --saber-line-height-relaxed: 1.7;
+
+  // 默认主色初始值对齐 Ocean 蓝（运行时由 theme.ts 动态覆写）
+  --el-color-primary: var(--saber-blue-600);
+  --el-color-primary-rgb: 37, 99, 235;
+  --el-color-primary-light-3: #6692f1;
+  --el-color-primary-light-5: #92b1f5;
+  --el-color-primary-light-7: #bed0f9;
+  --el-color-primary-light-8: #d3e0fb;
+  --el-color-primary-light-9: #e9effd;
+  --el-color-primary-dark-2: #1e4fbc;
+
+  --saber-space-1: 4px;
+  --saber-space-2: 8px;
+  --saber-space-3: 12px;
+  --saber-space-4: 16px;
+  --saber-space-5: 20px;
+  --saber-space-6: 24px;
+  --saber-space-7: 32px;
+  --saber-space-8: 40px;
+  --saber-space-9: 48px;
+  --saber-page-gutter-x: 24px;
+  --saber-page-gutter-x-wide: 32px;
+  --saber-page-gutter-x-mobile: 16px;
+  --saber-section-gap: 24px;
+  --saber-form-row-gap: 20px;
+  --saber-content-max-width: 1280px;
+  --saber-control-height: 36px;
+  --saber-control-height-small: 28px;
+  --saber-control-height-large: 44px;
+  --saber-nav-item-height: 36px;
+  --saber-nav-sub-item-height: 32px;
+  --saber-nav-top-item-height: 32px;
+  --saber-nav-item-gap-y: 2px;
+  --saber-nav-item-gap-x: 8px;
+  --saber-nav-item-padding-x: 12px;
+  --saber-nav-sub-level-step: 16px;
+  --saber-nav-icon-size: 16px;
+  --saber-nav-sub-icon-size: 15px;
+  --saber-nav-icon-gap: 10px;
+  --saber-nav-top-icon-gap: 6px;
+  --saber-nav-top-item-padding-x: 11px;
+  --saber-nav-top-item-gap: 4px;
+  --saber-nav-popup-padding: 6px;
+  --saber-nav-popup-radius: 10px;
+  --saber-nav-anchor-border-radius: 0 3px 3px 0;
+  --saber-nav-spring-ease: cubic-bezier(0.34, 1.35, 0.64, 1);
+  --saber-tags-height: 46px;
+  --saber-table-header-padding-y: 10px;
+  --saber-table-cell-padding-y: 10px;
+  --saber-table-cell-padding-y-compact: 6px;
+  --saber-table-stripe-bg: var(--saber-neutral-50);
+  --saber-radius-xs: 4px;
+  --saber-radius-control: 6px;
+  --saber-radius-surface: 8px;
+  --saber-radius-overlay: 12px;
+  --saber-radius-drawer: 0px;
+  --saber-radius-round: 999px;
+  --saber-motion-fast: 160ms;
+  --saber-motion-normal: 200ms;
+  --saber-transition-route: 180ms;
+  --saber-nav-duration: 260ms;
+  --saber-nav-ease: cubic-bezier(0.22, 1, 0.36, 1);
+
+  // 浅色三档表面层叠：画布 #f7f8fa < 导航壳/纯白卡片 #ffffff < 弱底 #f4f6f9 < 微沉底 #edf1f5
+  --saber-canvas: var(--saber-neutral-100);
+  --saber-chrome-bg: var(--saber-neutral-0);
+  --saber-page-bg: var(--saber-canvas);
+  --saber-surface: var(--saber-neutral-0);
+  --saber-surface-hero: linear-gradient(
+    135deg,
+    var(--saber-surface) 0%,
+    color-mix(in srgb, var(--el-color-primary) 4%, var(--saber-surface)) 100%
+  );
+  --saber-surface-elevated: var(--saber-surface);
+  --saber-surface-muted: var(--saber-neutral-150);
+  --saber-surface-overlay: var(--saber-neutral-0);
+  --saber-surface-drawer: var(--saber-neutral-0);
+  --saber-surface-subtle: var(--saber-neutral-200);
+  --saber-input-bg: var(--saber-neutral-0);
+  --saber-compact-table-bg: var(--saber-neutral-0);
+  --saber-list-table-bg: var(--saber-surface);
+  --saber-border: var(--saber-neutral-250);
+  --saber-border-strong: var(--saber-neutral-300);
+  --saber-overlay-border: var(--saber-border);
+  --saber-text-primary: var(--saber-neutral-840);
+  --saber-text-secondary: var(--saber-neutral-600);
+  // 浅色三级文字加深至 #6b7280（白底 4.83:1、画布 4.55:1，全面达标 WCAG AA）
+  --saber-text-tertiary: var(--saber-neutral-500);
+  --saber-text-disabled: var(--saber-neutral-400);
+  --saber-text-on-accent: var(--saber-neutral-0);
+  --saber-ink-on-bright: var(--saber-neutral-840);
+  --saber-text-on-primary: var(--saber-text-on-accent);
+  --saber-backdrop: rgba(0, 0, 0, 0.7);
+  --saber-overlay-backdrop: rgba(15, 23, 42, 0.42);
+  --saber-mobile-backdrop: rgba(15, 23, 42, 0.48);
+
+  // 标准交互状态层（Hover / Active / Selected / Disabled）
+  --saber-state-hover: rgba(31, 35, 41, 0.045);
+  --saber-state-active: rgba(31, 35, 41, 0.085);
+  --saber-state-selected: var(--saber-accent-soft);
+  --saber-state-selected-hover: color-mix(
+    in srgb,
+    var(--el-color-primary) 16%,
+    var(--saber-surface)
+  );
+  --saber-state-disabled-bg: var(--saber-surface-subtle);
+  --saber-state-disabled-text: var(--saber-text-disabled);
+  --saber-state-disabled-border: var(--saber-border);
+
+  // 中性信息语义（Slate 冷灰，与 Sky 信息蓝 --saber-status-info-* 分离）
+  --saber-neutral-info-soft: var(--saber-slate-100);
+  --saber-neutral-info-border: color-mix(in srgb, var(--saber-slate-500) 24%, transparent);
+  --saber-neutral-info-text: var(--saber-slate-600);
+
+  // Tooltip 浮层语义（浅色深墨高对比，暗黑冷灰浮层消除亮白反转）
+  --saber-tooltip-bg: #181c24;
+  --saber-tooltip-border: #181c24;
+  --saber-tooltip-text: var(--saber-neutral-0);
+
+  // 单轨状态语义色（浅色柔底均达标 >= 4.5:1）
+  --saber-status-success-soft: color-mix(in srgb, var(--saber-emerald-500) 8%, transparent);
+  --saber-status-success-border: color-mix(in srgb, var(--saber-emerald-500) 18%, transparent);
+  --saber-status-success-text: var(--saber-emerald-700);
+  --saber-status-success-dot: var(--saber-emerald-500);
+  --saber-status-warning-soft: color-mix(in srgb, var(--saber-amber-500) 8%, transparent);
+  --saber-status-warning-border: color-mix(in srgb, var(--saber-amber-500) 20%, transparent);
+  --saber-status-warning-text: var(--saber-amber-700);
+  --saber-status-warning-dot: var(--saber-amber-500);
+  --saber-status-danger-soft: color-mix(in srgb, var(--saber-red-500) 8%, transparent);
+  --saber-status-danger-border: color-mix(in srgb, var(--saber-red-500) 18%, transparent);
+  --saber-status-danger-text: var(--saber-red-700);
+  --saber-status-danger-dot: var(--saber-red-500);
+  --saber-status-info-soft: color-mix(in srgb, var(--saber-sky-500) 8%, transparent);
+  --saber-status-info-border: color-mix(in srgb, var(--saber-sky-500) 18%, transparent);
+  --saber-status-info-text: var(--saber-sky-700);
+  --saber-status-info-dot: var(--saber-sky-500);
+
+  // 财务正负变化语义（自动随明暗切换至高对比状态文本色）
+  --saber-delta-positive: var(--saber-status-success-text);
+  --saber-delta-negative: var(--saber-status-danger-text);
+
+  // 8 色无障碍可视化分类色板
+  --saber-chart-1: var(--saber-blue-600);
+  --saber-chart-2: var(--saber-emerald-600);
+  --saber-chart-3: var(--saber-amber-600);
+  --saber-chart-4: var(--saber-violet-600);
+  --saber-chart-5: var(--saber-rose-600);
+  --saber-chart-6: var(--saber-teal-600);
+  --saber-chart-7: var(--saber-orange-600);
+  --saber-chart-8: var(--saber-indigo-600);
+
+  // 弹层尺寸与搜索列宽
+  --saber-dialog-size-sm: 600px;
+  --saber-dialog-size-md: 760px;
+  --saber-dialog-size-lg: 920px;
+  --saber-drawer-size-xs: 320px;
+  --saber-drawer-size-sm: 480px;
+  --saber-drawer-size-md: 640px;
+  --saber-drawer-size-lg: 840px;
+  --saber-drawer-size-xl: 1040px;
+  --saber-overlay-header-height: 56px;
+  --saber-overlay-body-padding: 24px;
+  --saber-overlay-footer-height: 60px;
+  --saber-drawer-bar-padding-y: var(--saber-space-3);
+  --saber-search-column-width: clamp(224px, 25%, 368px);
+
+  // 顶栏与侧栏语义
+  --saber-header-bg: var(--saber-chrome-bg);
+  --saber-sidebar-bg: var(--saber-chrome-bg);
+  --saber-sidebar-hover: rgba(31, 35, 41, 0.055);
+  --saber-sidebar-hover-text: var(--saber-text-primary);
+  --saber-sidebar-icon: var(--saber-text-tertiary);
+  --saber-sidebar-guide: rgba(31, 35, 41, 0.11);
+  --saber-sidebar-active: var(--saber-accent-soft);
+  --saber-sidebar-text: var(--saber-text-secondary);
+  --saber-sidebar-text-active: var(--saber-accent-text);
+  --saber-sidebar-tip-bg: var(--saber-surface);
+  --saber-sidebar-border: var(--saber-border);
+
+  // 阴影与动效
+  --saber-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --saber-shadow-card-hover: 0 10px 26px -12px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.05);
+  --saber-shadow-auth-action: 0 8px 20px rgba(var(--el-color-primary-rgb), 0.18);
+  --saber-shadow-popover: 0 8px 24px rgba(31, 35, 41, 0.1);
+  --saber-shadow-overlay: 0 18px 48px rgba(31, 35, 41, 0.16);
+  --saber-shadow-drawer: -12px 0 36px rgba(31, 35, 41, 0.12);
+
+  // 认证视觉与主题预览缩略图
+  --saber-auth-accent: var(--el-color-primary);
+  --saber-auth-accent-hover: var(--saber-accent-hover-strong, var(--el-color-primary-dark-2));
+  --saber-auth-canvas-bg: #eef2f7;
+  --saber-auth-card-radius: 20px;
+  --saber-auth-card-shadow: 0 28px 70px -24px rgba(15, 23, 42, 0.22),
+    0 4px 16px -4px rgba(15, 23, 42, 0.08);
+  --saber-auth-visual-bg: #07090e;
+  --saber-auth-visual-scrim: linear-gradient(
+    180deg,
+    rgba(6, 8, 14, 0.46) 0%,
+    rgba(6, 8, 14, 0.1) 44%,
+    rgba(6, 8, 14, 0.88) 100%
+  );
+  --saber-auth-visual-text: #f8f6f1;
+  --saber-auth-visual-muted: rgba(248, 246, 241, 0.78);
+  --saber-auth-visual-accent: #e0a028;
+  --saber-auth-glass-bg: rgba(10, 14, 22, 0.52);
+  --saber-auth-glass-border: rgba(255, 255, 255, 0.16);
+  --saber-auth-pill-bg: rgba(255, 255, 255, 0.08);
+  --saber-auth-preview-bar: rgba(15, 23, 42, 0.09);
+  --saber-auth-swatch-ring: 0 0 0 2px var(--saber-surface), 0 0 0 4px var(--saber-text-primary);
+  --saber-preview-light-bg: #f5f5f5;
+  --saber-preview-light-surface: #ffffff;
+  --saber-preview-light-border: #e5e7eb;
+  --saber-preview-dark-bg: #0f1115;
+  --saber-preview-dark-surface: #171a21;
+  --saber-preview-dark-header: #1d2028;
+  --saber-preview-dark-card: #242832;
+  --saber-preview-system-bg: linear-gradient(135deg, #f5f5f5 0 50%, #0f1115 50% 100%);
+
+  // 主色三角色语义槽位（fill / text / on-primary）与通用强调边界
+  --saber-accent: var(--el-color-primary);
+  --saber-accent-text: var(--saber-blue-700);
+  --saber-accent-text-dark: var(--saber-blue-400);
+  --saber-accent-soft: var(--el-color-primary-light-9);
+  --saber-accent-soft-dark: color-mix(in srgb, var(--saber-accent-text-dark) 16%, transparent);
+  --saber-accent-hover: var(--el-color-primary-light-9);
+  --saber-accent-hover-strong: var(--el-color-primary-dark-2);
+  --saber-accent-border: rgba(var(--el-color-primary-rgb), 0.28);
+  --saber-focus-ring-color: var(--el-color-primary-light-5);
+  --saber-focus-ring: 0 0 0 2px var(--saber-surface), 0 0 0 4px var(--saber-focus-ring-color);
+  --saber-focus-ring-primary: 0 0 0 1px var(--el-color-primary) inset,
+    0 0 0 3px color-mix(in srgb, var(--el-color-primary) 18%, transparent);
+  --saber-focus-ring-danger: 0 0 0 1px var(--el-color-danger) inset,
+    0 0 0 3px color-mix(in srgb, var(--el-color-danger) 18%, transparent);
+  --saber-focus-ring-inset: inset 0 0 0 2px var(--saber-focus-ring-color);
+
+  // 滚动条明暗自适应变量（供 mixin.scss 消费）
+  --saber-scrollbar-thumb: rgba(31, 35, 41, 0.22);
+  --saber-scrollbar-thumb-hover: rgba(31, 35, 41, 0.38);
+
+  --saber-qr-bg: var(--saber-neutral-0);
+  --saber-qr-fg: #111827;
+}
+
+html.dark {
+  color-scheme: dark;
+
+  --el-color-primary: var(--saber-blue-500);
+  --el-color-primary-rgb: 59, 130, 246;
+  --el-color-primary-light-3: #639cf8;
+  --el-color-primary-light-5: #294f8c;
+  --el-color-primary-light-7: #213a62;
+  --el-color-primary-light-8: #1e2f4c;
+  --el-color-primary-light-9: #1a2537;
+  --el-color-primary-dark-2: #2f68c5;
+
+  --saber-auth-accent: var(--el-color-primary);
+  --saber-auth-accent-hover: var(--saber-accent-hover-strong, var(--el-color-primary-light-3));
+  --saber-accent-text: var(--saber-accent-text-dark);
+  --saber-accent-soft: color-mix(in srgb, var(--el-color-primary) 16%, var(--saber-surface));
+  --saber-accent-hover: color-mix(in srgb, var(--el-color-primary) 12%, var(--saber-surface));
+  --saber-accent-hover-strong: var(--el-color-primary-light-3);
+  --saber-accent-border: rgba(var(--el-color-primary-rgb), 0.38);
+  --saber-auth-canvas-bg: #090c12;
+  --saber-auth-card-shadow: 0 32px 80px -20px rgba(0, 0, 0, 0.72), 0 1px 2px rgba(0, 0, 0, 0.45);
+  --saber-auth-preview-bar: rgba(255, 255, 255, 0.14);
+
+  --saber-canvas: var(--saber-neutral-950);
+  --saber-chrome-bg: var(--saber-neutral-925);
+  --saber-surface: var(--saber-neutral-900);
+  --saber-surface-hero: linear-gradient(
+    135deg,
+    var(--saber-surface) 0%,
+    color-mix(in srgb, var(--el-color-primary) 9%, var(--saber-surface)) 100%
+  );
+  --saber-surface-overlay: var(--saber-neutral-850);
+  --saber-surface-drawer: var(--saber-surface-overlay);
+  --saber-surface-elevated: var(--saber-surface-overlay);
+  --saber-surface-muted: var(--saber-neutral-825);
+  --saber-surface-subtle: var(--saber-neutral-750);
+  --saber-input-bg: #11151b;
+  --saber-compact-table-bg: var(--saber-surface);
+  --saber-list-table-bg: var(--saber-surface);
+  --saber-table-stripe-bg: var(--saber-neutral-875);
+  --saber-border: var(--saber-neutral-800);
+  --saber-border-strong: var(--saber-neutral-700);
+  --saber-overlay-border: var(--saber-border-strong);
+  --saber-text-primary: rgba(255, 255, 255, 0.92);
+  --saber-text-secondary: rgba(255, 255, 255, 0.72);
+  --saber-text-tertiary: rgba(255, 255, 255, 0.52);
+  --saber-text-disabled: rgba(255, 255, 255, 0.32);
+  --saber-backdrop: rgba(0, 0, 0, 0.78);
+  --saber-overlay-backdrop: rgba(2, 6, 23, 0.68);
+  --saber-mobile-backdrop: rgba(0, 0, 0, 0.65);
+
+  // 暗黑交互状态层
+  --saber-state-hover: rgba(255, 255, 255, 0.06);
+  --saber-state-active: rgba(255, 255, 255, 0.11);
+  --saber-state-selected-hover: color-mix(
+    in srgb,
+    var(--el-color-primary) 22%,
+    var(--saber-surface)
+  );
+  --saber-state-disabled-bg: var(--saber-surface);
+
+  // 暗黑中性信息语义（Slate 冷灰，柔底基于 var(--saber-surface) 14% 混色）
+  --saber-neutral-info-soft: color-mix(in srgb, var(--saber-slate-400) 14%, var(--saber-surface));
+  --saber-neutral-info-border: color-mix(in srgb, var(--saber-slate-400) 28%, transparent);
+  --saber-neutral-info-text: var(--saber-slate-400);
+
+  // 暗黑 Tooltip 冷灰浮层语义
+  --saber-tooltip-bg: var(--saber-neutral-750);
+  --saber-tooltip-border: var(--saber-border-strong);
+  --saber-tooltip-text: var(--saber-text-primary);
+
+  // 暗黑单轨状态语义色
+  --saber-status-success-soft: color-mix(in srgb, var(--saber-emerald-400) 13%, transparent);
+  --saber-status-success-border: color-mix(in srgb, var(--saber-emerald-400) 22%, transparent);
+  --saber-status-success-text: var(--saber-emerald-400);
+  --saber-status-success-dot: var(--saber-emerald-400);
+  --saber-status-warning-soft: color-mix(in srgb, var(--saber-amber-400) 13%, transparent);
+  --saber-status-warning-border: color-mix(in srgb, var(--saber-amber-400) 22%, transparent);
+  --saber-status-warning-text: var(--saber-amber-400);
+  --saber-status-warning-dot: var(--saber-amber-400);
+  --saber-status-danger-soft: color-mix(in srgb, var(--saber-red-400) 13%, transparent);
+  --saber-status-danger-border: color-mix(in srgb, var(--saber-red-400) 22%, transparent);
+  --saber-status-danger-text: var(--saber-red-400);
+  --saber-status-danger-dot: var(--saber-red-400);
+  --saber-status-info-soft: color-mix(in srgb, var(--saber-sky-400) 13%, transparent);
+  --saber-status-info-border: color-mix(in srgb, var(--saber-sky-400) 22%, transparent);
+  --saber-status-info-text: var(--saber-sky-400);
+  --saber-status-info-dot: var(--saber-sky-400);
+
+  // 暗黑 8 色图表色板
+  --saber-chart-1: var(--saber-blue-400);
+  --saber-chart-2: var(--saber-emerald-400);
+  --saber-chart-3: var(--saber-amber-400);
+  --saber-chart-4: var(--saber-violet-400);
+  --saber-chart-5: var(--saber-rose-400);
+  --saber-chart-6: var(--saber-teal-400);
+  --saber-chart-7: var(--saber-orange-400);
+  --saber-chart-8: var(--saber-indigo-400);
+
+  --saber-sidebar-hover: rgba(255, 255, 255, 0.065);
+  --saber-sidebar-guide: rgba(255, 255, 255, 0.11);
+  --saber-sidebar-active: var(--saber-accent-soft);
+  --saber-sidebar-text-active: var(--saber-accent-text);
+  --saber-sidebar-tip-bg: rgba(255, 255, 255, 0.06);
+
+  --saber-scrollbar-thumb: rgba(255, 255, 255, 0.2);
+  --saber-scrollbar-thumb-hover: rgba(255, 255, 255, 0.34);
+
+  --saber-shadow: 0 1px 3px rgba(0, 0, 0, 0.32);
+  --saber-shadow-card-hover: 0 14px 32px -12px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.32);
+  --saber-shadow-popover: 0 10px 28px rgba(0, 0, 0, 0.44);
+  --saber-shadow-overlay: 0 24px 56px rgba(0, 0, 0, 0.56);
+  --saber-shadow-drawer: -12px 0 40px rgba(0, 0, 0, 0.46);
+}
+
+// 可选深色侧栏（浅色主内容下独立呈现暗色侧栏，复用暗色侧栏语义且全预设高对比）
+html[data-sidebar-tone='dark'] {
+  --saber-sidebar-bg: var(--saber-neutral-925);
+  --saber-sidebar-hover: rgba(255, 255, 255, 0.065);
+  --saber-sidebar-hover-text: rgba(255, 255, 255, 0.92);
+  --saber-sidebar-text: rgba(255, 255, 255, 0.72);
+  --saber-sidebar-icon: rgba(255, 255, 255, 0.56);
+  --saber-sidebar-guide: rgba(255, 255, 255, 0.11);
+  --saber-sidebar-active: var(--saber-accent-soft-dark, var(--saber-accent-soft));
+  --saber-sidebar-text-active: var(--saber-accent-text-dark, var(--saber-accent-text));
+  --saber-sidebar-tip-bg: rgba(255, 255, 255, 0.06);
+  --saber-sidebar-border: var(--saber-neutral-800);
+}
+
+html,
+body {
+  font-family: var(--saber-font-sans);
+  font-size: var(--saber-font-size-base);
+  line-height: var(--saber-line-height-normal);
+  font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  font-optical-sizing: auto;
+  color: var(--saber-text-primary);
+  background-color: var(--saber-page-bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+code,
+kbd,
+pre,
+samp {
+  font-family: var(--saber-font-mono);
+  font-feature-settings: normal;
+}
+
+// 高对比度无障碍增强（语义 Token 覆写集中维护于主题目录，避免业务与公共样式直引原语）
+@media (prefers-contrast: more) {
+  :root {
+    --saber-border: var(--saber-neutral-500);
+    --saber-border-strong: var(--saber-neutral-700);
+    --saber-overlay-border: var(--saber-neutral-700);
+    --saber-text-secondary: var(--saber-neutral-840);
+    --saber-text-tertiary: var(--saber-neutral-700);
+    --saber-focus-ring-color: var(--saber-accent-text);
+    --saber-focus-ring: 0 0 0 2px var(--saber-surface), 0 0 0 4px currentColor;
+    --saber-focus-ring-primary: 0 0 0 2px var(--el-color-primary) inset,
+      0 0 0 4px var(--saber-accent-text);
+    --saber-focus-ring-danger: 0 0 0 2px var(--el-color-danger) inset,
+      0 0 0 4px var(--saber-status-danger-text);
+    --saber-focus-ring-inset: inset 0 0 0 2px currentColor;
+  }
+
+  html.dark {
+    --saber-border: var(--saber-neutral-500);
+    --saber-border-strong: var(--saber-neutral-400);
+    --saber-overlay-border: var(--saber-neutral-400);
+    --saber-tooltip-border: var(--saber-neutral-400);
+    --saber-text-secondary: var(--saber-text-primary);
+    --saber-text-tertiary: var(--saber-neutral-300);
+    --saber-focus-ring-color: var(--saber-accent-text);
+    --saber-focus-ring: 0 0 0 2px var(--saber-surface), 0 0 0 4px currentColor;
+    --saber-focus-ring-primary: 0 0 0 2px var(--el-color-primary) inset,
+      0 0 0 4px var(--saber-accent-text);
+    --saber-focus-ring-danger: 0 0 0 2px var(--el-color-danger) inset,
+      0 0 0 4px var(--saber-status-danger-text);
+    --saber-focus-ring-inset: inset 0 0 0 2px currentColor;
+  }
+}
+
+// 打印预览：强制高对比黑白文本与细边框，去除彩色柔底与投影开销
+@media print {
+  :root,
+  html.dark {
+    color-scheme: light;
+    --saber-canvas: var(--saber-neutral-0);
+    --saber-page-bg: var(--saber-neutral-0);
+    --saber-chrome-bg: var(--saber-neutral-0);
+    --saber-surface: var(--saber-neutral-0);
+    --saber-surface-elevated: var(--saber-neutral-0);
+    --saber-surface-muted: var(--saber-neutral-0);
+    --saber-surface-subtle: var(--saber-neutral-0);
+    --saber-surface-overlay: var(--saber-neutral-0);
+    --saber-surface-drawer: var(--saber-neutral-0);
+    --saber-table-stripe-bg: var(--saber-neutral-0);
+    --saber-border: var(--saber-neutral-400);
+    --saber-border-strong: var(--saber-neutral-600);
+    --saber-overlay-border: var(--saber-neutral-600);
+    --saber-text-primary: var(--saber-neutral-950);
+    --saber-text-secondary: var(--saber-neutral-840);
+    --saber-text-tertiary: var(--saber-neutral-700);
+    --saber-accent-soft: transparent;
+    --saber-neutral-info-soft: transparent;
+    --saber-status-success-soft: transparent;
+    --saber-status-warning-soft: transparent;
+    --saber-status-danger-soft: transparent;
+    --saber-status-info-soft: transparent;
+    --saber-state-hover: transparent;
+    --saber-state-active: transparent;
+    --saber-state-selected: transparent;
+    --saber-state-selected-hover: transparent;
+    --saber-shadow: none;
+    --saber-shadow-card-hover: none;
+    --saber-shadow-popover: none;
+    --saber-shadow-overlay: none;
+    --saber-shadow-drawer: none;
+  }
+}

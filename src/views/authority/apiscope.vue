@@ -219,14 +219,6 @@
         </detail-section>
 
         <template v-else>
-          <el-alert
-            v-if="dictionaryFailed"
-            class="scope-form__alert"
-            type="error"
-            :closable="false"
-            show-icon
-            :title="t('authority.apiScope.dictLoadFailed')"
-          />
           <el-form ref="formRef" :model="form" :rules="formRules" label-width="auto">
             <form-section :columns="2" :divided="false">
               <el-form-item :label="t('authority.apiScope.scopeName')" prop="scopeName">
@@ -254,6 +246,7 @@
               </el-form-item>
               <el-form-item :label="t('authority.apiScope.scopeType')" prop="scopeType">
                 <dict-select
+                  ref="dictSelectRef"
                   :model-value="form.scopeType"
                   code="api_scope_type"
                   value-type="number"
@@ -261,6 +254,13 @@
                   @update:model-value="handleScopeTypeChange"
                   @load-error="dictionaryFailed = true"
                   @load-success="dictionaryFailed = false"
+                />
+                <inline-hint
+                  v-if="dictionaryFailed"
+                  tone="danger"
+                  :text="t('authority.apiScope.dictLoadFailed')"
+                  :action-text="t('common.reload')"
+                  @action="retryDictionary"
                 />
               </el-form-item>
               <el-form-item
@@ -288,7 +288,7 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import { storeToRefs } from 'pinia';
 import ScopeMenuBrowser from '@/views/authority/components/scope-menu-browser.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -304,6 +304,8 @@ import CopyChip from '@/components/copy-chip/main.vue';
 import { useUserStore } from '@/store/user';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
@@ -368,6 +370,7 @@ const dialogVisible = ref(false);
 const submitting = ref(false);
 const deleting = ref(false);
 const dictionaryFailed = ref(false);
+const dictSelectRef = ref<InstanceType<typeof DictSelect>>();
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
 let menuContextVersion = 0;
@@ -534,6 +537,10 @@ const switchToEdit = () => {
 
 const handleDialogCancel = () => resetDialogState();
 
+const retryDictionary = () => {
+  void dictSelectRef.value?.retry();
+};
+
 const handleScopeTypeChange = (value: DictionaryValue | DictionaryValue[] | null | undefined) => {
   if (Array.isArray(value) || value === null || value === undefined || value === '') {
     form.value.scopeType = undefined;
@@ -572,7 +579,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('authority.apiScope.operationSuccess'));
+    showSuccessMessage(t('authority.apiScope.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留表单和菜单上下文供重试。
   } finally {
@@ -584,27 +591,31 @@ const confirmDelete = async (deleteIds: string) => {
   if (!canConfigure.value || !activeMenu.value || deleting.value) return;
   const contextVersion = menuContextVersion;
   const menuId = activeMenu.value.id;
+  const confirmed = await confirmAction({
+    title: t('authority.apiScope.confirmDeleteTitle'),
+    message: t('authority.apiScope.confirmDelete'),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (
+    !confirmed ||
+    !canConfigure.value ||
+    contextVersion !== menuContextVersion ||
+    menuId !== activeMenu.value?.id
+  ) {
+    return;
+  }
+  deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('authority.apiScope.confirmDelete'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning',
-    });
-    if (
-      !canConfigure.value ||
-      contextVersion !== menuContextVersion ||
-      menuId !== activeMenu.value?.id
-    ) {
-      return;
-    }
-    deleting.value = true;
     await removeApiScope(deleteIds);
     if (contextVersion !== menuContextVersion || menuId !== activeMenu.value?.id) return;
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('authority.apiScope.operationSuccess'));
+    showSuccessMessage(t('authority.apiScope.operationSuccess'));
   } catch {
-    // 用户取消或接口失败时保留列表、查询和选择状态。
+    // 接口失败时保留列表、查询和选择状态。
   } finally {
     deleting.value = false;
   }
@@ -613,7 +624,7 @@ const confirmDelete = async (deleteIds: string) => {
 const handleRowDelete = (row: ApiScopeEntity) => void confirmDelete(row.id);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('authority.apiScope.selectAtLeastOne'));
+    showWarningMessage(t('authority.apiScope.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -624,10 +635,6 @@ const handleBatchDelete = () => {
 .scope-page,
 .scope-drawer__body {
   min-width: 0;
-}
-
-.scope-form__alert {
-  margin-bottom: var(--saber-space-4);
 }
 
 .scope-form-span-full {

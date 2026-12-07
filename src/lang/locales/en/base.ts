@@ -48,6 +48,7 @@ export default {
       levelRequired: 'Please select region level',
       sortRequired: 'Please enter sort order',
       selectFirst: 'Please select a region first',
+      deleteConfirmTitle: 'Delete Region',
       deleteConfirm: 'Are you sure you want to delete [{name}]?',
     },
   },

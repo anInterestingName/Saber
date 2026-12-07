@@ -71,6 +71,23 @@ export default {
     clear: 'Clear',
     iconGeneral: 'General Icons',
     iconSystem: 'System Icons',
+    readOnly: 'Read-only',
+    viewDetails: 'View Details',
+    reloadLatest: 'Load Latest',
+    conflictTitle: 'Content Updated',
+    conflictMessage:
+      'This record has been modified by someone else. Please load the latest data before continuing.',
+    batchResult: {
+      title: 'Batch Operation Result',
+      summaryTotal: 'Total {count}',
+      summarySuccess: '{count} succeeded',
+      summaryFailed: '{count} failed',
+      targetColumn: 'Target',
+      reasonColumn: 'Failure Reason',
+      empty: 'No failed items',
+      retryFailed: 'Retry Failed',
+      retrying: 'Retrying…',
+    },
     dialog: {
       createEntity: 'Create {entity}',
       editEntity: 'Edit {entity}',

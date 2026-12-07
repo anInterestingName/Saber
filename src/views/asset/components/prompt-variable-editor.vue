@@ -260,8 +260,8 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ArrowDown, ArrowUp, Delete, Plus } from '@element-plus/icons-vue';
-import { ElMessageBox } from 'element-plus';
 import StatusTag from '@/components/status-tag/main.vue';
+import { confirmAction } from '@/utils/feedback';
 import type {
   PromptValidationIssue,
   PromptValue,
@@ -366,20 +366,17 @@ const hasConfiguredValue = (variable: PromptVariable) =>
 const removeVariable = async (index: number) => {
   const variable = props.modelValue[index];
   if (hasConfiguredValue(variable)) {
-    try {
-      await ElMessageBox.confirm(
-        t('asset.variableEditor.removeConfirm', {
-          name: variable.name || variable.displayName || index + 1,
-        }),
-        {
-          confirmButtonText: t('common.delete'),
-          cancelButtonText: t('common.cancel'),
-          type: 'warning',
-        }
-      );
-    } catch {
-      return;
-    }
+    const confirmed = await confirmAction({
+      title: t('asset.variableEditor.removeConfirmTitle'),
+      message: t('asset.variableEditor.removeConfirm', {
+        name: variable.name || variable.displayName || index + 1,
+      }),
+      type: 'warning',
+      confirmText: t('common.delete'),
+      cancelText: t('common.cancel'),
+      danger: true,
+    });
+    if (!confirmed) return;
   }
   const variables = [...props.modelValue];
   variables.splice(index, 1);
@@ -427,15 +424,14 @@ const handleTypeChange = async (index: number, type: PromptVariableType) => {
     (!isPromptTextType(type) && typeof variable.maxLength === 'number');
 
   if (clearsValue) {
-    try {
-      await ElMessageBox.confirm(t('asset.variableEditor.typeChangeConfirm'), {
-        confirmButtonText: t('asset.variableEditor.continueAction'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning',
-      });
-    } catch {
-      return;
-    }
+    const confirmed = await confirmAction({
+      title: t('asset.variableEditor.typeChangeConfirmTitle'),
+      message: t('asset.variableEditor.typeChangeConfirm'),
+      type: 'warning',
+      confirmText: t('asset.variableEditor.continueAction'),
+      cancelText: t('common.cancel'),
+    });
+    if (!confirmed) return;
   }
 
   const variables = [...props.modelValue];

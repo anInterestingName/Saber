@@ -1,5 +1,6 @@
 .auth-shell {
   --auth-accent: var(--saber-auth-accent);
+  --auth-accent-text: var(--saber-accent-text, var(--el-color-primary));
   --auth-accent-hover: var(--saber-auth-accent-hover);
   --auth-text: var(--saber-text-primary);
   --auth-muted: var(--saber-text-secondary);
@@ -278,7 +279,7 @@
     cursor: pointer;
   }
   &__button:hover {
-    color: var(--auth-accent);
+    color: var(--auth-accent-text);
     background: var(--auth-field-muted);
   }
   &__color-dot {
@@ -316,7 +317,7 @@
     padding: 0;
     border: 0;
     border-radius: var(--saber-radius-round);
-    color: var(--saber-text-on-accent);
+    color: var(--saber-text-on-primary);
     background: var(--swatch-color);
     cursor: pointer;
     transition: transform 0.16s, box-shadow 0.16s;
@@ -391,7 +392,7 @@
     }
 
     &.is-active {
-      color: var(--auth-accent);
+      color: var(--auth-accent-text);
       background: var(--auth-field);
       box-shadow: var(--saber-shadow);
     }
@@ -431,7 +432,7 @@
     font-size: 12px;
   }
   .el-button--primary {
-    color: var(--auth-accent);
+    color: var(--auth-accent-text);
   }
 }
 
@@ -527,7 +528,7 @@
   margin-top: var(--saber-space-2);
   border: 0;
   border-radius: var(--saber-radius-control);
-  color: var(--saber-text-on-accent);
+  color: var(--saber-text-on-primary);
   font-size: 16px;
   font-weight: 500;
   background: var(--auth-accent);
@@ -535,7 +536,7 @@
 
   &:hover,
   &:focus {
-    color: var(--saber-text-on-accent);
+    color: var(--saber-text-on-primary);
     background: var(--auth-accent-hover);
   }
 }
@@ -631,7 +632,7 @@
   justify-content: center;
   margin-bottom: var(--saber-space-3);
   border-radius: var(--saber-radius-round);
-  color: var(--auth-accent);
+  color: var(--auth-accent-text);
   font-size: 28px;
   background: var(--auth-field-muted);
 }
@@ -639,7 +640,7 @@
 .lock-user {
   display: block;
   margin-bottom: var(--saber-space-2);
-  color: var(--auth-accent);
+  color: var(--auth-accent-text);
   font-size: 14px;
   font-weight: 500;
 }
@@ -683,7 +684,7 @@
   &:hover,
   &:focus {
     border-color: var(--auth-accent);
-    color: var(--auth-accent);
+    color: var(--auth-accent-text);
     background: var(--auth-field-muted);
   }
 }

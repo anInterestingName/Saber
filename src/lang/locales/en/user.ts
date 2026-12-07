@@ -89,6 +89,8 @@ export default {
     themeSystemDesc: 'Automatically match your operating system light or dark preference',
     accentCardTitle: 'Accent Color',
     accentCardDesc: 'Synced live across workspace controls and the login form accent',
+    sidebarToneDarkDesc: 'Keep a dark sidebar in light mode for classic workspace contrast',
+    sidebarToneDarkTopHint: 'Unavailable in top navigation mode; switch to side or mix layout to enable',
     authPreviewLabel: 'Floating Split Sign-in Preview',
     languageCardTitle: 'Language',
     languageCardDesc: 'Switch global interface language',

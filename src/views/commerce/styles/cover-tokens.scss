@@ -1,0 +1,66 @@
+// 商城商品封面专属语义 Token（从全局 tokens.scss 下沉至 commerce 模块维护）
+:global(:root) {
+  --saber-commerce-cover-surface: var(--saber-surface-muted);
+  --saber-commerce-cover-card-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--saber-status-success-dot) 16%, var(--saber-surface)) 0%,
+    color-mix(in srgb, var(--saber-status-success-dot) 5%, var(--saber-surface-muted)) 100%
+  );
+  --saber-commerce-cover-card-ink: var(--saber-status-success-text);
+  --saber-commerce-cover-card-border: var(--saber-status-success-border);
+  --saber-commerce-cover-service-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--el-color-primary) 17%, var(--saber-surface)) 0%,
+    color-mix(in srgb, var(--el-color-primary) 5%, var(--saber-surface-muted)) 100%
+  );
+  --saber-commerce-cover-service-ink: var(--saber-accent-text);
+  --saber-commerce-cover-service-border: var(--el-color-primary-light-7);
+  --saber-commerce-cover-file-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--saber-status-warning-dot) 16%, var(--saber-surface)) 0%,
+    color-mix(in srgb, var(--saber-status-warning-dot) 5%, var(--saber-surface-muted)) 100%
+  );
+  --saber-commerce-cover-file-ink: var(--saber-status-warning-text);
+  --saber-commerce-cover-file-border: var(--saber-status-warning-border);
+  --saber-commerce-cover-icon-plate-bg: rgba(255, 255, 255, 0.86);
+  --saber-commerce-cover-icon-plate-border: rgba(15, 23, 42, 0.08);
+  --saber-commerce-cover-badge-bg: rgba(255, 255, 255, 0.86);
+  --saber-commerce-cover-badge-border: rgba(15, 23, 42, 0.1);
+  --saber-commerce-cover-badge-ink: var(--saber-text-primary);
+  --saber-commerce-cover-scrim: linear-gradient(
+    180deg,
+    rgba(15, 23, 42, 0) 50%,
+    rgba(15, 23, 42, 0.42) 100%
+  );
+  --saber-commerce-cover-thumb-active-border: var(--el-color-primary);
+  --saber-commerce-cover-thumb-active-ring: 0 0 0 2px rgba(var(--el-color-primary-rgb), 0.22);
+}
+
+:global(html.dark) {
+  --saber-commerce-cover-card-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--saber-status-success-dot) 22%, var(--saber-surface)) 0%,
+    color-mix(in srgb, var(--saber-status-success-dot) 7%, var(--saber-canvas)) 100%
+  );
+  --saber-commerce-cover-service-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--el-color-primary) 24%, var(--saber-surface)) 0%,
+    color-mix(in srgb, var(--el-color-primary) 8%, var(--saber-canvas)) 100%
+  );
+  --saber-commerce-cover-service-border: rgba(var(--el-color-primary-rgb), 0.36);
+  --saber-commerce-cover-file-bg: linear-gradient(
+    135deg,
+    color-mix(in srgb, var(--saber-status-warning-dot) 22%, var(--saber-surface)) 0%,
+    color-mix(in srgb, var(--saber-status-warning-dot) 7%, var(--saber-canvas)) 100%
+  );
+  --saber-commerce-cover-icon-plate-bg: rgba(22, 27, 34, 0.82);
+  --saber-commerce-cover-icon-plate-border: rgba(255, 255, 255, 0.12);
+  --saber-commerce-cover-badge-bg: rgba(13, 16, 20, 0.78);
+  --saber-commerce-cover-badge-border: rgba(255, 255, 255, 0.14);
+  --saber-commerce-cover-scrim: linear-gradient(
+    180deg,
+    rgba(0, 0, 0, 0) 48%,
+    rgba(0, 0, 0, 0.62) 100%
+  );
+  --saber-commerce-cover-thumb-active-ring: 0 0 0 2px rgba(var(--el-color-primary-rgb), 0.36);
+}

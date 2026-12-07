@@ -8,7 +8,6 @@
     :dirty="editorDirty"
     @close="openRequestedHistory"
   >
-    <el-alert v-if="submitError" :title="submitError" type="warning" show-icon :closable="false" />
     <detail-section v-if="result" variant="bordered" :columns="1" :divided="false">
       <field-value :label="t('vpn.accountManagement.actionLabel')" :value="actionTitle" />
       <field-value
@@ -129,6 +128,9 @@
         />
       </el-form-item>
     </el-form>
+    <template v-if="!result && payload && submitError" #footer-extra>
+      <inline-hint tone="warning" compact :text="submitError" />
+    </template>
     <template #footer="{ close }">
       <el-button :disabled="submitting" @click="close">
         {{ result || payload ? t('common.close') : t('common.cancel') }}
@@ -163,23 +165,18 @@
     <p v-if="panelName" class="account-hint history-entry-hint">
       {{ t('vpn.accountManagement.historyEntryHint', { panel: panelName }) }}
     </p>
-    <el-alert
-      v-if="historyError"
-      :title="historyError"
-      type="warning"
-      show-icon
-      :closable="false"
-    />
-    <list-panel compact>
+    <list-panel
+      compact
+      :failed="!!historyError"
+      :loading="historyLoading"
+      :error-text="historyError || t('vpn.accountManagement.historyUnavailable')"
+      @retry="loadHistory"
+    >
       <el-table
         v-loading="historyLoading"
         :data="history"
         row-key="id"
-        :empty-text="
-          historyError
-            ? t('vpn.accountManagement.historyUnavailable')
-            : t('vpn.accountManagement.historyEmpty')
-        "
+        :empty-text="t('vpn.accountManagement.historyEmpty')"
       >
         <el-table-column type="expand" width="48">
           <template #default="{ row }">
@@ -290,10 +287,12 @@ import AppDialog from '@/components/app-dialog/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
 import type { StatusTone } from '@/types/primitives';
+import { showErrorMessage } from '@/utils/feedback';
 import { dateText, formatQuota, timestampText } from '../accountPresentation';
 import VpnOptionSelect from './vpn-option-select.vue';
 import VpnQuotaInput from './vpn-quota-input.vue';
@@ -484,10 +483,12 @@ const submit = async () => {
   } catch (error) {
     if (!request.signal.aborted) {
       const businessError = error instanceof BladeBusinessError ? error : undefined;
-      submitError.value =
+      const message =
         businessError?.code === 48306
           ? t('vpn.accountManagement.errors.tenantPaused')
           : businessError?.message || t('vpn.accountManagement.errors.submitUnconfirmed');
+      submitError.value = message;
+      showErrorMessage(message);
       if (businessError?.code === 400) payload.value = undefined;
     }
   } finally {
@@ -640,7 +641,7 @@ defineExpose({ open, showHistory });
 }
 
 .operation-error {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-size: var(--saber-font-size-xs);
   overflow-wrap: anywhere;
 }

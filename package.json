@@ -5,6 +5,8 @@
     "test:session": "node --test scripts/browser-session.test.mjs scripts/email-enrollment.test.mjs scripts/login-capabilities.test.mjs scripts/registration.test.mjs scripts/password-reset.test.mjs",
     "test:oidc": "node --test scripts/oidc.test.mjs",
     "test:i18n": "node --test scripts/i18n.test.mjs",
+    "test": "node --test \"scripts/*.test.mjs\"",
+    "check": "pnpm run type-check && pnpm run style-audit && pnpm run i18n-audit && pnpm run test",
     "i18n-audit": "node scripts/i18n-audit.mjs",
     "dev": "vite --host",
     "prod": "vite --mode production",

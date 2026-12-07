@@ -282,7 +282,7 @@ watch(
 
   &.is-active {
     background: var(--saber-accent-soft);
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
     font-weight: 600;
   }
 }

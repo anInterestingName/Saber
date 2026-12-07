@@ -57,15 +57,25 @@
             <button
               type="button"
               class="app-setting__swatch"
-              :class="{ 'is-active': setting.colorPrimary === item.value }"
-              :style="{ '--swatch-color': item.value }"
+              :class="{ 'is-active': isPrimaryColorActive(item) }"
+              :style="{ '--swatch-color': resolvePresetPreviewColor(item, setting.theme) }"
               :aria-label="t(item.labelKey)"
-              :aria-pressed="setting.colorPrimary === item.value"
+              :aria-pressed="isPrimaryColorActive(item)"
               @click="setPrimaryColor(item.value)"
             >
-              <el-icon v-if="setting.colorPrimary === item.value"><Check /></el-icon>
+              <el-icon v-if="isPrimaryColorActive(item)"><Check /></el-icon>
             </button>
           </el-tooltip>
+        </div>
+
+        <div v-if="setting.layout !== 'top'" class="app-setting__switches app-setting__switches--spaced">
+          <div class="app-setting__switch-row">
+            <span>{{ t('layout.sidebarToneDark') }}</span>
+            <el-switch
+              :model-value="setting.sidebarTheme === 'dark'"
+              @change="setSidebarTheme"
+            />
+          </div>
         </div>
       </section>
 
@@ -159,8 +169,14 @@ import { Check, RefreshLeft, Setting } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import { useCommonStore } from '@/store/common';
-import { applyTheme, primaryColorOptions } from '@/utils/theme';
-import type { ContentWidthMode, LayoutMode, ThemeMode } from '@/types/setting';
+import {
+  applyTheme,
+  normalizePrimaryColor,
+  primaryColorOptions,
+  resolvePresetPreviewColor,
+  type PrimaryColorOption,
+} from '@/utils/theme';
+import type { ContentWidthMode, LayoutMode, SidebarThemeMode, ThemeMode } from '@/types/setting';
 
 type BooleanSettingKey = 'tag' | 'collapse' | 'search' | 'fullscreen' | 'lock' | 'debug';
 
@@ -184,6 +200,9 @@ const { setting } = storeToRefs(commonStore);
 const show = ref(false);
 
 const themeMode = computed<ThemeMode>(() => setting.value.theme);
+const normalizedColorPrimary = computed(() => normalizePrimaryColor(setting.value.colorPrimary));
+const isPrimaryColorActive = (item: PrimaryColorOption) =>
+  normalizedColorPrimary.value === item.value || normalizedColorPrimary.value === item.darkValue;
 
 const themeOptions = computed<Array<{ label: string; value: ThemeMode }>>(() => [
   { label: t('layout.themeLight'), value: 'light' },
@@ -215,16 +234,23 @@ const toolOptions = computed<SettingOption[]>(() => [
 
 const setThemeMode = (mode: ThemeMode) => {
   commonStore.setSetting({ theme: mode });
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
 };
 
 const setPrimaryColor = (colorPrimary: string) => {
   commonStore.setSetting({ colorPrimary });
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
+};
+
+const setSidebarTheme = (enabled: string | number | boolean) => {
+  const sidebarTheme: SidebarThemeMode = enabled ? 'dark' : 'auto';
+  commonStore.setSetting({ sidebarTheme });
+  applyTheme(setting.value, { transition: true });
 };
 
 const setLayout = (layout: LayoutMode) => {
   commonStore.setLayout(layout);
+  applyTheme(setting.value);
 };
 
 const setContentWidth = (contentWidth: string | number | boolean) => {
@@ -238,7 +264,7 @@ const updateSetting = (key: BooleanSettingKey, value: string | number | boolean)
 
 const resetSetting = () => {
   commonStore.resetSetting();
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
   ElMessage.success(t('layout.settingResetSuccess'));
 };
 </script>
@@ -260,7 +286,7 @@ const resetSetting = () => {
 
   &:hover,
   &:focus-visible {
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
     background-color: transparent;
   }
 }
@@ -324,7 +350,7 @@ const resetSetting = () => {
       }
 
       .app-setting__choice-label {
-        color: var(--el-color-primary);
+        color: var(--saber-accent-text);
         font-weight: 600;
       }
     }
@@ -341,7 +367,7 @@ const resetSetting = () => {
     position: absolute;
     right: 4px;
     bottom: 4px;
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
     font-size: 15px;
   }
 
@@ -464,7 +490,7 @@ const resetSetting = () => {
     width: 24px;
     height: 24px;
     padding: 0;
-    color: var(--saber-text-on-accent);
+    color: var(--saber-text-on-primary);
     background: var(--swatch-color);
     border: 0;
     border-radius: var(--saber-radius-xs);
@@ -564,6 +590,12 @@ const resetSetting = () => {
   &__switches {
     display: grid;
     gap: var(--saber-space-4);
+
+    &--spaced {
+      margin-top: var(--saber-space-4);
+      padding-top: var(--saber-space-4);
+      border-top: 1px solid var(--saber-border);
+    }
   }
 
   &__switch-row {

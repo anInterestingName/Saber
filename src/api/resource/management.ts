@@ -54,10 +54,12 @@ export const bindAttachmentStorage = (id: string, storageConfigId: string) =>
 export const getOssList = (
   current: number,
   size: number,
-  params: { oss_code?: string; category?: string }
+  params: { oss_code?: string; category?: string },
+  config?: { silentError?: boolean }
 ) =>
   request<BladeResponse<PageResult<OssConfig>>>({
     url: '/blade-resource/oss/list',
+    meta: config?.silentError ? { silentError: true } : undefined,
     params: { current, size, ...params },
   });
 

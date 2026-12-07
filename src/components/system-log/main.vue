@@ -8,6 +8,15 @@
       @reset="resetQuery"
     >
       <el-col :xs="24" :sm="12" :md="8" :lg="6">
+        <el-form-item :label="t('monitor.service')">
+          <el-input
+            v-model="searchForm.serviceName"
+            clearable
+            :placeholder="t('monitor.serviceNamePlaceholder')"
+          />
+        </el-form-item>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="8" :lg="6">
         <el-form-item :label="t('monitor.account')">
           <el-input v-model="searchForm.account" clearable />
         </el-form-item>
@@ -58,6 +67,20 @@
             v-model="searchForm.errorType"
             clearable
             :placeholder="t('monitor.errorTypePlaceholder')"
+          />
+        </el-form-item>
+      </el-col>
+      <el-col :xs="24" :sm="24" :md="12" :lg="8">
+        <el-form-item :label="t('monitor.timeRange')">
+          <el-date-picker
+            v-model="searchForm.dateRange"
+            class="system-log-date-range"
+            type="datetimerange"
+            unlink-panels
+            clearable
+            :default-time="defaultDateRangeTime"
+            :start-placeholder="t('monitor.startTimePlaceholder')"
+            :end-placeholder="t('monitor.endTimePlaceholder')"
           />
         </el-form-item>
       </el-col>
@@ -175,7 +198,7 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            <span class="saber-mono">{{ row.createdAt || '—' }}</span>
+            <span class="saber-mono">{{ formatLogTime(row.createdAt) }}</span>
           </template>
         </el-table-column>
         <el-table-column :label="t('monitor.actions')" width="96" fixed="right" align="center">
@@ -205,46 +228,55 @@
       :title="t('monitor.detailTitle')"
       :subtitle="t('monitor.detailSubtitle')"
       size="lg"
+      :loading="detailLoading"
+      :failed="detailFailed"
+      @retry="retryDetail"
+      @close="handleDrawerClose"
     >
-      <el-alert type="info" :closable="false" :title="t('monitor.detailAlert')" show-icon />
-      <template v-if="snapshot">
+      <template v-if="detailData">
         <detail-section :title="t('monitor.basicInfo')" :columns="2" variant="bordered">
-          <field-value :label="t('monitor.logId')" :value="snapshot.id" mono copyable />
-          <field-value :label="t('monitor.tenantId')" :value="snapshot.tenantId" mono />
-          <field-value :label="t('monitor.service')" :value="snapshot.serviceName" />
-          <field-value :label="t('monitor.userId')" :value="snapshot.userId" mono />
-          <field-value :label="t('monitor.operatorAccount')" :value="snapshot.account" />
-          <field-value :label="t('monitor.requestMethod')" :value="snapshot.method">
+          <field-value :label="t('monitor.logId')" :value="detailData.id" mono copyable />
+          <field-value :label="t('monitor.tenantId')" :value="detailData.tenantId" mono />
+          <field-value :label="t('monitor.service')" :value="detailData.serviceName" />
+          <field-value :label="t('monitor.userId')" :value="detailData.userId" mono />
+          <field-value :label="t('monitor.operatorAccount')" :value="detailData.account" />
+          <field-value :label="t('monitor.requestMethod')" :value="detailData.method">
             <status-tag
-              v-if="snapshot.method"
-              :tone="getHttpMethodTone(snapshot.method)"
+              v-if="detailData.method"
+              :tone="getHttpMethodTone(detailData.method)"
               :dot="false"
-              :label="snapshot.method"
+              :label="detailData.method"
             />
           </field-value>
-          <field-value :label="t('monitor.statusCode')" :value="snapshot.statusCode">
+          <field-value :label="t('monitor.statusCode')" :value="detailData.statusCode">
             <status-tag
-              :tone="getStatusCodeTone(snapshot.statusCode)"
-              :label="String(snapshot.statusCode)"
+              :tone="getStatusCodeTone(detailData.statusCode)"
+              :label="String(detailData.statusCode)"
             />
           </field-value>
           <field-value
             :label="t('monitor.durationLabel')"
-            :value="typeof snapshot.durationMs === 'number' ? `${snapshot.durationMs} ms` : undefined"
+            :value="
+              typeof detailData.durationMs === 'number' ? `${detailData.durationMs} ms` : undefined
+            "
             mono
           />
-          <field-value :label="t('monitor.clientIp')" :value="snapshot.clientIp" mono copyable />
-          <field-value :label="t('monitor.createdAt')" :value="snapshot.createdAt" mono />
+          <field-value :label="t('monitor.clientIp')" :value="detailData.clientIp" mono copyable />
+          <field-value
+            :label="t('monitor.createdAt')"
+            :value="formatLogTime(detailData.createdAt)"
+            mono
+          />
           <field-value
             :label="t('monitor.traceId')"
-            :value="snapshot.traceId"
+            :value="detailData.traceId"
             mono
             copyable
             span="full"
           />
           <field-value
             :label="t('monitor.requestPath')"
-            :value="snapshot.path"
+            :value="detailData.path"
             mono
             copyable
             span="full"
@@ -266,11 +298,11 @@
             multiline
             copyable
           />
-          <field-value :label="t('monitor.errorType')" :value="snapshot.errorType" mono copyable />
-          <field-value :label="t('monitor.errorMsg')" :value="snapshot.errorMsg" multiline />
+          <field-value :label="t('monitor.errorType')" :value="detailData.errorType" mono copyable />
+          <field-value :label="t('monitor.errorMsg')" :value="detailData.errorMsg" multiline />
         </detail-section>
 
-        <section v-if="snapshot.stackTrace" class="system-log-stack">
+        <section v-if="detailData.stackTrace" class="system-log-stack">
           <header class="system-log-stack__header">
             <h4>{{ t('monitor.stackTrace') }}</h4>
             <div class="system-log-stack__tools">
@@ -279,7 +311,7 @@
                 text
                 size="small"
                 :icon="CopyDocument"
-                @click="copyWithToast(snapshot.stackTrace)"
+                @click="copyWithToast(detailData.stackTrace)"
               >
                 {{ t('monitor.copyContent') }}
               </el-button>
@@ -288,12 +320,12 @@
           <pre
             class="system-log-stack__code saber-mono"
             :class="{ 'system-log-stack__code--nowrap': !wrapStack }"
-            >{{ snapshot.stackTrace }}</pre
+            >{{ detailData.stackTrace }}</pre
           >
         </section>
       </template>
 
-      <template v-if="snapshot && activeIndex >= 0" #footer-extra>
+      <template v-if="activeIndex >= 0" #footer-extra>
         <div class="system-log-nav">
           <el-button :disabled="!hasPrev" :icon="ArrowLeft" @click="navigateRecord(-1)">
             {{ t('monitor.prevRecord') }}
@@ -329,7 +361,9 @@ import FieldValue from '@/components/field-value/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
+import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import {
+  getSystemLogDetail,
   getSystemLogs,
   type SystemLogKind,
   type SystemLogRecord,
@@ -340,10 +374,16 @@ import { hasActionPermission } from '@/utils/permission';
 import { copyWithToast } from '@/utils/clipboard';
 import {
   formatJsonPretty,
+  formatLogTime,
   getDurationTone,
   getHttpMethodTone,
   getStatusCodeTone,
+  toLogQueryTime,
 } from './format';
+
+interface SystemLogSearchForm extends LogQuery {
+  dateRange: [Date, Date] | null;
+}
 
 const props = defineProps<{ kind: SystemLogKind }>();
 const { t } = useI18n();
@@ -354,9 +394,16 @@ const canRead = computed(() =>
 
 const httpMethodOptions = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS', 'HEAD'];
 const statusCodePresets = [200, 400, 401, 403, 404, 500, 502, 503];
+const defaultDateRangeTime: [Date, Date] = [
+  new Date(2000, 0, 1, 0, 0, 0),
+  new Date(2000, 0, 1, 23, 59, 59),
+];
 
 const createInitialQuery = (): LogQuery => ({});
-const searchForm = ref<LogQuery>(createInitialQuery());
+const createInitialSearchForm = (): SystemLogSearchForm => ({
+  dateRange: null,
+});
+const searchForm = ref<SystemLogSearchForm>(createInitialSearchForm());
 const statusCodeInput = ref<string>();
 const wrapStack = ref(true);
 
@@ -376,6 +423,17 @@ const {
   createInitialQuery,
 });
 
+const {
+  data: detailData,
+  loading: detailLoading,
+  failed: detailFailed,
+  load: loadDetail,
+  clear: clearDetail,
+} = useRemoteDetail<SystemLogRecord, string>(async id => {
+  const response = await getSystemLogDetail(props.kind, id);
+  return response.data.data;
+});
+
 const resolveStatusCode = (): number | undefined => {
   const raw = statusCodeInput.value?.trim();
   if (!raw) return undefined;
@@ -388,18 +446,24 @@ const handleSearch = () => {
   if (statusCode === undefined && statusCodeInput.value) {
     statusCodeInput.value = undefined;
   }
+  const [rangeStart, rangeEnd] = Array.isArray(searchForm.value.dateRange)
+    ? searchForm.value.dateRange
+    : [];
   void search({
+    serviceName: searchForm.value.serviceName?.trim() || undefined,
     account: searchForm.value.account?.trim() || undefined,
     method: searchForm.value.method || undefined,
     path: searchForm.value.path?.trim() || undefined,
     traceId: searchForm.value.traceId?.trim() || undefined,
     statusCode,
     errorType: props.kind === 'error' ? searchForm.value.errorType?.trim() || undefined : undefined,
+    startTime: toLogQueryTime(rangeStart),
+    endTime: toLogQueryTime(rangeEnd),
   });
 };
 
 const resetQuery = () => {
-  searchForm.value = createInitialQuery();
+  searchForm.value = createInitialSearchForm();
   statusCodeInput.value = undefined;
   void reset();
 };
@@ -409,13 +473,13 @@ const filterByTraceId = (traceId: string) => {
   handleSearch();
 };
 
-const snapshot = ref<SystemLogRecord>();
+const detailId = ref<string>();
 const visible = ref(false);
 
-const formattedQueryParams = computed(() => formatJsonPretty(snapshot.value?.queryParams));
-const formattedRequestBody = computed(() => formatJsonPretty(snapshot.value?.requestBody));
+const formattedQueryParams = computed(() => formatJsonPretty(detailData.value?.queryParams));
+const formattedRequestBody = computed(() => formatJsonPretty(detailData.value?.requestBody));
 const activeIndex = computed(() =>
-  snapshot.value ? data.value.findIndex(item => item.id === snapshot.value?.id) : -1
+  detailId.value ? data.value.findIndex(item => item.id === detailId.value) : -1
 );
 const hasPrev = computed(() => activeIndex.value > 0);
 const hasNext = computed(
@@ -423,24 +487,44 @@ const hasNext = computed(
 );
 
 const openDetail = (row: SystemLogRecord) => {
-  if (canRead.value) {
-    snapshot.value = { ...row };
-    visible.value = true;
-  }
+  if (!canRead.value) return;
+  clearDetail();
+  detailId.value = row.id;
+  visible.value = true;
+  void loadDetail(row.id);
 };
 
 const navigateRecord = (offset: -1 | 1) => {
   const next = data.value[activeIndex.value + offset];
-  if (next) snapshot.value = { ...next };
+  if (next) openDetail(next);
+};
+
+const retryDetail = () => {
+  if (detailId.value) void loadDetail(detailId.value);
+};
+
+const handleDrawerClose = () => {
+  clearDetail();
+  detailId.value = undefined;
 };
 
 watch(canRead, allowed => {
   if (!allowed) {
     visible.value = false;
-    snapshot.value = undefined;
+    clearDetail();
+    detailId.value = undefined;
     data.value = [];
   }
 });
+
+watch(
+  () => props.kind,
+  () => {
+    visible.value = false;
+    clearDetail();
+    detailId.value = undefined;
+  }
+);
 
 onMounted(() => {
   if (canRead.value) void load();
@@ -449,6 +533,10 @@ onMounted(() => {
 
 <style scoped lang="scss">
 :deep(.el-select) {
+  width: 100%;
+}
+
+.system-log-date-range {
   width: 100%;
 }
 

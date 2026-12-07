@@ -106,7 +106,7 @@ watch(
 }
 .captcha-image:hover:enabled .captcha-image__refresh,
 .captcha-image:focus-visible .captcha-image__refresh {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 .captcha-image--large {
   width: 100%;

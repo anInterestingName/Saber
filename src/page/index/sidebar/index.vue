@@ -13,7 +13,7 @@
     </button>
 
     <el-scrollbar ref="menuScrollbar" class="saber-menu">
-      <div v-if="menu && menu.length === 0 && !isHorizontal" class="saber-sidebar--tip">
+      <div v-if="displayMenu.length === 0 && !isHorizontal" class="saber-sidebar--tip">
         {{ t('menuTip') }}
       </div>
       <div ref="pillHost" class="saber-menu-track has-hover-pill">
@@ -39,7 +39,7 @@
           @open="hidePill"
           @close="hidePill"
         >
-          <sidebar-item :menu="menu" />
+          <sidebar-item :menu="displayMenu" />
         </el-menu>
       </div>
     </el-scrollbar>
@@ -72,6 +72,7 @@ import userActions from '../user-actions.vue';
 import { useNavHoverPill } from '@/composables/useNavHoverPill';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
+import { isAdminWorkspace, prependFixedHomeMenu } from '@/utils/workspaceView';
 
 defineOptions({
   name: 'sidebar',
@@ -101,6 +102,10 @@ const effectiveMenuMode = computed<'horizontal' | 'vertical'>(() =>
   isMobile.value ? 'vertical' : sidebarMode.value
 );
 const showMenuArrows = computed(() => isHorizontal.value && !isMobile.value);
+const isAdminView = computed(() =>
+  isAdminWorkspace({ isAdmin: userStore.isAdmin, permission: userStore.permission })
+);
+const displayMenu = computed(() => prependFixedHomeMenu(menu.value, isAdminView.value));
 const activeMenu = computed(() => {
   if (typeof route.meta?.activeMenu === 'string' && route.meta.activeMenu) {
     return route.meta.activeMenu;
@@ -166,7 +171,7 @@ const scrollMenu = (direction: -1 | 1) => {
   wrap.scrollTo({ left, behavior: 'smooth' });
 };
 
-watch(menu, () => {
+watch(displayMenu, () => {
   hidePill();
   void nextTick(refreshMenuScroll);
 });

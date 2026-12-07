@@ -20,15 +20,6 @@
       class="promo-code-create__alert"
     />
 
-    <el-alert
-      v-if="submitError"
-      :title="submitError"
-      type="error"
-      show-icon
-      :closable="false"
-      class="promo-code-create__alert"
-    />
-
     <el-form
       ref="formRef"
       :model="form"
@@ -158,7 +149,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import {
   createPromoCodes,
   type CreatePromoCodesInput,
@@ -169,6 +160,7 @@ import {
 import { BladeBusinessError } from '@/axios';
 import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import {
   MAX_PROMO_GENERATED_COUNT,
@@ -454,7 +446,7 @@ const handleSubmit = async () => {
   try {
     const batch = await createPromoCodes(payload, { silentError: true });
     if (generation && !isSessionCurrent(generation)) return;
-    ElMessage.success(t('commerce.promo.code.createdSuccess', { count: batch.code_count }));
+    showSuccessMessage(t('commerce.promo.code.createdSuccess', { count: batch.code_count }));
     visible.value = false;
     handleCloseReset();
     emit('created', batch);
@@ -465,12 +457,14 @@ const handleSubmit = async () => {
       lastAttemptFingerprint.value = '';
       unconfirmedRetry.value = false;
       submitError.value = error.message;
+      showErrorMessage(submitError.value);
       return;
     }
     // 网络超时或非确定性失败：保留原 request_id 供原样幂等重试
     unconfirmedRetry.value = true;
     submitError.value =
       error instanceof BladeBusinessError ? error.message : t('errors.http.networkFailed');
+    showErrorMessage(submitError.value);
   } finally {
     submitting.value = false;
   }

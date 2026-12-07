@@ -41,7 +41,13 @@
         </el-col>
       </search-panel>
 
-      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :failed="failed"
+        :loading="loading"
+        @clear-selection="clearTableSelection"
+        @retry="refresh"
+      >
         <template v-if="canAdd" #actions>
           <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
@@ -125,7 +131,7 @@
           <el-table-column :label="t('system.dict.nodeType')" min-width="110">
             <template #default="{ row }">
               <status-tag
-                :tone="isRootNode(row.parentId) ? 'info' : 'neutral'"
+                variant="category"
                 :label="
                   isRootNode(row.parentId)
                     ? t('system.dict.typeCategory')
@@ -210,7 +216,7 @@
         <detail-section v-if="mode === 'view'" :title="t('system.common.basicInfo')" :columns="2">
           <field-value :label="t('system.dict.nodeType')" :value="form.parentId">
             <status-tag
-              :tone="!hasParentSelected ? 'info' : 'neutral'"
+              variant="category"
               :label="
                 !hasParentSelected ? t('system.dict.typeCategory') : t('system.dict.typeItem')
               "
@@ -238,13 +244,10 @@
           :disabled="formLoading || dialogLoadFailed"
           label-width="auto"
         >
-          <el-alert
+          <inline-hint
             v-if="!hasParentSelected"
             class="dict-dialog__hint"
-            type="info"
-            :closable="false"
-            show-icon
-            :title="t('system.dict.dictKeyRootHint')"
+            :text="t('system.dict.dictKeyRootHint')"
           />
           <form-section :title="t('system.common.basicInfo')" :columns="2">
             <el-form-item :label="t('system.dict.code')" prop="code">
@@ -320,7 +323,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Expand, Fold, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -330,7 +333,9 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
@@ -422,6 +427,7 @@ const formRules = computed<FormRules>(() => ({
 const {
   data,
   loading,
+  failed,
   expandedRowKeys,
   isAllExpanded,
   load,
@@ -685,7 +691,7 @@ const handleSubmit = async () => {
     form.value.parentId &&
     currentAndDescendantIds.value.has(String(form.value.parentId))
   ) {
-    ElMessage.warning(t('system.dict.parentSelfOrChild'));
+    showWarningMessage(t('system.dict.parentSelfOrChild'));
     return;
   }
 
@@ -697,7 +703,7 @@ const handleSubmit = async () => {
     if (mode.value === 'edit' && detailTarget.value) {
       const current = await getFreshDict(detailTarget.value.id, detailTarget.value.code);
       if (!current || serializeSnapshot(current) !== loadedRecordSnapshot.value) {
-        ElMessage.warning(t('system.dict.staleRecord'));
+        showWarningMessage(t('system.dict.staleRecord'));
         return;
       }
     }
@@ -725,7 +731,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留当前输入供重试。
   } finally {
@@ -740,16 +746,20 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
     const message = targetName
       ? t('system.common.confirmDeleteTreeNode', { name: targetName })
       : t('system.common.confirmBatchDeleteTree', { count: selectedRows.value.length });
-    await ElMessageBox.confirm(message, {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
+    const confirmed = await confirmAction({
+      title: targetName
+        ? t('system.common.deleteConfirmTitle')
+        : t('system.common.batchDeleteConfirmTitle'),
+      message,
       type: 'warning',
+      danger: true,
+      confirmText: t('common.delete'),
     });
-    if (!canDelete.value) return;
+    if (!confirmed || !canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保持当前列表与选中状态。
   } finally {
@@ -760,7 +770,7 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
 const handleRowDelete = (row: DictEntity) => void confirmDelete(row.id, row.dictValue || row.code);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('system.common.selectAtLeastOne'));
+    showWarningMessage(t('system.common.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -775,6 +785,7 @@ onMounted(() => void load());
 }
 
 .dict-dialog__hint {
+  display: flex;
   margin-bottom: var(--saber-space-4);
 }
 

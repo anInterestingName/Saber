@@ -220,8 +220,10 @@
     :parent-id="editorParentId"
     :tree="data"
     :tree-ready="treeReady"
+    :tree-loading="loading"
     :can-create="canCreate"
     :can-edit="canEdit"
+    @retry-tree="loadTree"
     @saved="handleEditorSaved"
   />
 </template>
@@ -230,7 +232,6 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Expand, Fold, Plus, Refresh, RefreshLeft } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
@@ -241,6 +242,7 @@ import RowActions from '@/components/row-actions/main.vue';
 import TagEditorDialog from './tag-editor-dialog.vue';
 import { BladeBusinessError } from '@/axios';
 import { useTreeList } from '@/composables/useTreeList';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import {
   changeTagStatus,
   getTagTree,
@@ -373,7 +375,7 @@ const recoverActionError = async (error: object) => {
     visible.value = false;
     emit('changed');
   } else if (error.code === 48102 || error.code === 48112) {
-    if (error.code === 48112) ElMessage.warning(t('system.tag.treeRefreshedNotice'));
+    if (error.code === 48112) showWarningMessage(t('system.tag.treeRefreshedNotice'));
     await loadTree();
   }
 };
@@ -383,26 +385,21 @@ const handleStatusChange = async (row: TagTreeNode, enabled: boolean) => {
   const nextStatus = enabled ? 1 : 0;
   if (nextStatus === row.status) return;
 
-  try {
-    await ElMessageBox.confirm(
-      enabled ? t('system.tag.enableTagConfirm') : t('system.tag.disableTagConfirm'),
-      enabled ? t('system.tag.enableTagTitle') : t('system.tag.disableTagTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: enabled ? t('system.tag.enableTagTitle') : t('system.tag.disableTagTitle'),
+    message: enabled ? t('system.tag.enableTagConfirm') : t('system.tag.disableTagConfirm'),
+    type: 'warning',
+    danger: !enabled,
+    confirmText: enabled ? t('common.enabled') : t('common.disabled'),
+  });
+  if (!confirmed) return;
 
   tagActionId.value = row.id;
   try {
     await changeTagStatus({ id: row.id, status: nextStatus, lockVersion: row.lockVersion });
     await loadTree();
     emit('changed');
-    ElMessage.success(t('system.tag.statusUpdateSuccess'));
+    showSuccessMessage(t('system.tag.statusUpdateSuccess'));
   } catch (error) {
     await recoverActionError(
       error instanceof Error ? error : new Error(t('system.tag.statusUpdateFailed'))
@@ -415,30 +412,25 @@ const handleStatusChange = async (row: TagTreeNode, enabled: boolean) => {
 const handleDelete = async (row: TagTreeNode) => {
   if (!props.canDelete || tagActionId.value) return;
   if (row.children?.length) {
-    ElMessage.warning(t('system.tag.deleteChildTagsFirst'));
+    showWarningMessage(t('system.tag.deleteChildTagsFirst'));
     return;
   }
 
-  try {
-    await ElMessageBox.confirm(
-      t('system.tag.deleteTagConfirm', { name: row.tagName }),
-      t('system.tag.deleteTagTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('system.tag.deleteTagTitle'),
+    message: t('system.tag.deleteTagConfirm', { name: row.tagName }),
+    type: 'warning',
+    danger: true,
+    confirmText: t('common.delete'),
+  });
+  if (!confirmed) return;
 
   tagActionId.value = row.id;
   try {
     await removeTag({ id: row.id, lockVersion: row.lockVersion });
     await loadTree();
     emit('changed');
-    ElMessage.success(t('common.deleteSuccess'));
+    showSuccessMessage(t('common.deleteSuccess'));
   } catch (error) {
     await recoverActionError(
       error instanceof Error ? error : new Error(t('system.tag.deleteFailed'))

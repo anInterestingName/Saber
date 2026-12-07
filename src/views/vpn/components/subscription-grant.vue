@@ -30,17 +30,12 @@
         mono
       />
     </detail-section>
-    <el-alert
-      v-if="submitError"
+    <el-result
+      v-if="deliveredFailure"
+      status="error"
+      :title="deliveredFailureMessage"
       class="grant-feedback"
-      type="warning"
-      :title="submitError"
-      :closable="false"
-    >
-      <el-button v-if="bindingChanged" link type="primary" :disabled="loading" @click="loadPanels">
-        {{ t('vpn.grant.reQueryPanels') }}
-      </el-button>
-    </el-alert>
+    />
     <detail-section
       v-if="pending"
       variant="bordered"
@@ -82,6 +77,7 @@
           v-model="fields.panelId"
           :loading="loading"
           :disabled="submitting || loading || !panels.length"
+          :no-data-text="t('vpn.grant.noAvailableBinding')"
         >
           <el-option
             v-for="panel in panels"
@@ -94,29 +90,49 @@
             "
           />
         </el-select>
-        <el-alert
+        <inline-hint
           v-if="failed"
-          type="warning"
-          :title="t('vpn.grant.panelsUnavailable')"
-          :closable="false"
-        >
-          <el-button link type="primary" @click="loadPanels">{{ t('vpn.grant.retry') }}</el-button>
-        </el-alert>
-        <el-alert
+          class="grant-field-hint"
+          tone="warning"
+          compact
+          :text="t('vpn.grant.panelsUnavailable')"
+          :action-text="t('vpn.grant.retry')"
+          :action-loading="loading"
+          @action="loadPanels"
+        />
+        <inline-hint
           v-else-if="!loading && !panels.length"
-          type="info"
-          :title="t('vpn.grant.noAvailableBinding')"
-          :closable="false"
+          class="grant-field-hint"
+          tone="info"
+          compact
+          :text="t('vpn.grant.noAvailableBinding')"
         />
       </el-form-item>
     </el-form>
+    <template v-if="bindingChanged || pending" #footer-extra>
+      <inline-hint
+        v-if="bindingChanged"
+        tone="danger"
+        compact
+        :text="bindingChangedMessage"
+        :action-text="t('vpn.grant.reQueryPanels')"
+        :action-loading="loading"
+        @action="loadPanels"
+      />
+      <inline-hint
+        v-else-if="pending"
+        tone="warning"
+        compact
+        :text="t('vpn.grant.errors.unknownResult')"
+      />
+    </template>
   </form-dialog>
 </template>
 
 <script setup lang="ts">
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import type { PlanVersion } from '@/api/vpn/plans';
 import {
@@ -127,8 +143,10 @@ import {
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useUserStore } from '@/store/user';
+import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import { formatBytes, matchesVpnBackendMessage } from '../accountPresentation';
 import { getGrantPausedMessage, subscriptionFailureText } from '../subscriptionPresentation';
 import VpnOptionSelect from './vpn-option-select.vue';
@@ -164,10 +182,11 @@ const panels = ref<Panel[]>([]);
 const loading = ref(false);
 const failed = ref(false);
 const submitting = ref(false);
-const submitError = ref('');
 const ownerLabel = ref('');
 const deliveredFailure = ref(false);
+const deliveredFailureMessage = ref('');
 const bindingChanged = ref(false);
+const bindingChangedMessage = ref('');
 let reading: AbortController | undefined;
 let writing: AbortController | undefined;
 
@@ -193,7 +212,7 @@ const loadPanels = async () => {
       ? panels.value[0].id
       : '';
     if (initialAutoSelect) markGrantClean();
-    if (bindingChanged.value) submitError.value = '';
+    if (bindingChanged.value) bindingChangedMessage.value = '';
     bindingChanged.value = false;
   } catch {
     if (reading === controller) failed.value = true;
@@ -208,7 +227,7 @@ const submit = async () => {
   const controller = new AbortController();
   writing = controller;
   submitting.value = true;
-  submitError.value = '';
+  deliveredFailureMessage.value = '';
   let attempt = pending.value;
   try {
     if (!attempt) {
@@ -231,12 +250,14 @@ const submit = async () => {
     delete pendingAttempts.value[versionId];
     if (result.data.data.state === 'not_delivered') {
       deliveredFailure.value = true;
-      submitError.value = t('vpn.grant.errors.notDeliveredPrefix', {
+      const reasonMsg = t('vpn.grant.errors.notDeliveredPrefix', {
         reason: subscriptionFailureText(result.data.data.failureCode),
       });
+      deliveredFailureMessage.value = reasonMsg;
+      showErrorMessage(reasonMsg);
       return;
     }
-    ElMessage.success(t('vpn.grant.success'));
+    showSuccessMessage(t('vpn.grant.success'));
     emit('close');
   } catch (error) {
     if (writing !== controller || !attempt) return;
@@ -251,15 +272,19 @@ const submit = async () => {
       fields.ownerUserId = attempt.payload.ownerUserId;
       fields.panelId = attempt.payload.panelId;
       ownerLabel.value = attempt.ownerLabel;
-      bindingChanged.value = matchesVpnBackendMessage(error.message, 'noValidBinding', 'includes');
-      submitError.value = error.code === 48304 ? getGrantPausedMessage() : error.message;
-      if (replaying && !bindingChanged.value) void loadPanels();
+      const changed = matchesVpnBackendMessage(error.message, 'noValidBinding', 'includes');
+      bindingChanged.value = changed;
+      const msg = error.code === 48304 ? getGrantPausedMessage() : error.message;
+      bindingChangedMessage.value = changed ? msg : '';
+      showErrorMessage(msg);
+      if (replaying && !changed) void loadPanels();
     } else {
       pendingAttempts.value[versionId] = attempt;
-      submitError.value =
+      showErrorMessage(
         error instanceof BladeBusinessError
           ? `${error.message} ${t('vpn.grant.errors.unknownResult')}`
-          : t('vpn.grant.errors.unknownResult');
+          : t('vpn.grant.errors.unknownResult')
+      );
     }
   } finally {
     if (writing === controller) {
@@ -278,8 +303,9 @@ const reset = () => {
   submitting.value = false;
   failed.value = false;
   bindingChanged.value = false;
+  bindingChangedMessage.value = '';
   deliveredFailure.value = false;
-  submitError.value = '';
+  deliveredFailureMessage.value = '';
   ownerLabel.value = '';
   fields.ownerUserId = '';
   fields.panelId = '';
@@ -292,8 +318,7 @@ watch(
   () => {
     reset();
     if (!open.value) return;
-    if (pending.value) submitError.value = t('vpn.grant.errors.unknownResult');
-    else void loadPanels();
+    if (!pending.value) void loadPanels();
   },
   { immediate: true }
 );
@@ -317,6 +342,10 @@ onScopeDispose(reset);
 <style scoped>
 .grant-feedback {
   margin-block: var(--saber-space-3);
+}
+
+.grant-field-hint {
+  margin-top: var(--saber-space-1);
 }
 
 .grant-request {

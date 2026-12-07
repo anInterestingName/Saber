@@ -3,19 +3,13 @@
     :model-value="modelValue"
     size="md"
     :title="t('system.user.importTitle')"
+    :subtitle="t('system.user.importInfo')"
     :submitting="importing"
     @update:model-value="emit('update:modelValue', $event)"
     @cancel="resetState"
     @close="resetState"
   >
     <div class="user-import-dialog">
-      <el-alert
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('system.user.importInfo')"
-      />
-
       <el-upload
         v-if="!importResult"
         v-model:file-list="importFiles"
@@ -41,19 +35,6 @@
       </el-upload>
 
       <div v-else class="user-import-dialog__result">
-        <el-alert
-          :type="importResult.errors.length ? 'warning' : 'success'"
-          :closable="false"
-          show-icon
-          :title="
-            t('system.user.importSummary', {
-              imported: importResult.imported,
-              failed: importResult.errors.length,
-            })
-          "
-          :description="importResult.errors.length ? t('system.user.importPartialHint') : undefined"
-        />
-
         <div class="user-import-dialog__metrics">
           <status-tag
             tone="success"
@@ -65,6 +46,12 @@
             :label="t('system.user.importFailureCount', { failed: importResult.errors.length })"
           />
         </div>
+
+        <inline-hint
+          v-if="importResult.errors.length"
+          tone="warning"
+          :text="t('system.user.importPartialHint')"
+        />
 
         <p v-if="importResult.ids.length" class="user-import-dialog__ids saber-mono">
           {{ t('system.user.successIds', { ids: importResult.ids.join(', ') }) }}
@@ -113,11 +100,13 @@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Download, UploadFilled } from '@element-plus/icons-vue';
-import { ElMessage, type UploadUserFile } from 'element-plus';
+import type { UploadUserFile } from 'element-plus';
 import AppDialog from '@/components/app-dialog/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { downloadUserTemplate, importUsers, type UserImportResult } from '@/api/system/user';
 import { downloadBlob } from '@/utils/download';
+import { showWarningMessage } from '@/utils/feedback';
 
 interface UserImportDialogProps {
   modelValue: boolean;
@@ -155,7 +144,7 @@ const startImport = async () => {
   const file = importFiles.value[0]?.raw;
   if (!props.canImport || importing.value || importResult.value || !file) return;
   if (!/\.csv$/i.test(file.name)) {
-    ElMessage.warning(t('system.user.selectCsvWarning'));
+    showWarningMessage(t('system.user.selectCsvWarning'));
     return;
   }
   importing.value = true;
@@ -186,7 +175,7 @@ const startImport = async () => {
 
 .user-import-dialog__upload-icon {
   font-size: var(--saber-font-size-3xl);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   margin-bottom: var(--saber-space-2);
 }
 

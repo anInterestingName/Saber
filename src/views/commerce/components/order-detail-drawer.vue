@@ -21,8 +21,16 @@
       <section class="order-status-banner" :class="`order-status-banner--${statusMeta.tagType}`">
         <div class="order-status-banner__main">
           <div class="order-status-banner__badges">
-            <status-tag :type="statusMeta.tagType" :label="statusMeta.label" />
-            <status-tag :type="paymentMeta.tagType || 'info'" :label="paymentMeta.label" />
+            <status-tag
+              :type="statusMeta.tagType"
+              :variant="
+                statusMeta.tagType === 'warning' || statusMeta.tagType === 'danger'
+                  ? 'minimal'
+                  : 'auto'
+              "
+              :label="statusMeta.label"
+            />
+            <status-tag variant="category" :label="paymentMeta.label" />
             <span class="order-status-banner__settled">{{ settlementLabel }}</span>
           </div>
           <p class="order-status-banner__hint">{{ refundMeta?.hint ?? statusMeta.hint }}</p>
@@ -72,31 +80,42 @@
       </detail-section>
 
       <section class="order-summary-card">
-        <div class="order-summary-card__left">
-          <div class="order-summary-card__title-row">
-            <h3 class="order-summary-card__title">{{ detail.item.product_name }}</h3>
-            <el-tag :type="deliveryMeta.tagType" size="small" effect="plain">
-              {{ deliveryMeta.label }}
-            </el-tag>
-            <status-tag
-              :type="isRefundable ? 'success' : 'warning'"
-              :label="
-                t(isRefundable ? 'commerce.orders.refundableTag' : 'commerce.orders.nonRefundableTag')
-              "
+        <div class="order-summary-card__identity">
+          <div class="order-summary-card__cover">
+            <product-cover-thumb
+              :cover-url="orderCoverUrl"
+              :delivery-type="detail.item.delivery_type"
+              :alt="t('commerce.orders.coverSnapshotAlt', { product: detail.item.product_name })"
+              size="fluid"
+              ratio="4/3"
+              frameless
+              :decorative="false"
             />
           </div>
-          <div class="order-summary-card__meta">
-            <span>{{ detail.item.sku_name }}</span>
-            <span>·</span>
-            <span class="saber-mono">
-              {{
-                t('commerce.orders.summaryCardPointsFormula', {
-                  price: formatBalanceMoney(detail.item.points_price),
-                  qty: detail.item.quantity,
-                })
-              }}
-            </span>
-            <code v-if="detail.item.sku_code" class="sku-code-chip saber-mono">{{ detail.item.sku_code }}</code>
+          <div class="order-summary-card__left">
+            <div class="order-summary-card__title-row">
+              <h3 class="order-summary-card__title">{{ detail.item.product_name }}</h3>
+              <status-tag variant="category" :label="deliveryMeta.label" />
+              <status-tag
+                :type="isRefundable ? 'success' : 'warning'"
+                :label="
+                  t(isRefundable ? 'commerce.orders.refundableTag' : 'commerce.orders.nonRefundableTag')
+                "
+              />
+            </div>
+            <div class="order-summary-card__meta">
+              <span>{{ detail.item.sku_name }}</span>
+              <span>·</span>
+              <span class="saber-mono">
+                {{
+                  t('commerce.orders.summaryCardPointsFormula', {
+                    price: formatBalanceMoney(detail.item.points_price),
+                    qty: detail.item.quantity,
+                  })
+                }}
+              </span>
+              <code v-if="detail.item.sku_code" class="sku-code-chip saber-mono">{{ detail.item.sku_code }}</code>
+            </div>
           </div>
         </div>
         <div class="order-summary-card__right">
@@ -106,7 +125,7 @@
             }}</span>
           </div>
           <div class="order-summary-card__payment">
-            <status-tag :type="paymentMeta.tagType || 'info'" :label="paymentMeta.label" />
+            <status-tag variant="category" :label="paymentMeta.label" />
           </div>
           <div
             v-if="paymentMeta.method !== 'BALANCE'"
@@ -128,7 +147,7 @@
         :divided="true"
       >
         <field-value :label="t('commerce.orders.paymentMethodLabel')">
-          <status-tag :type="paymentMeta.tagType || 'info'" :label="paymentMeta.label" />
+          <status-tag variant="category" :label="paymentMeta.label" />
         </field-value>
         <field-value
           :label="t('commerce.orders.balanceDeductedLabel')"
@@ -158,9 +177,11 @@
           >
             {{ t('commerce.orders.goToVpnSubscriptions') }}
           </el-button>
-          <el-tag v-else size="small" type="info" effect="plain">
-            {{ t('commerce.orders.snapshotImmutableTag') }}
-          </el-tag>
+          <status-tag
+            v-else
+            variant="category"
+            :label="t('commerce.orders.snapshotImmutableTag')"
+          />
         </div>
 
         <div class="snapshot-card">
@@ -177,21 +198,18 @@
       <section v-else-if="detail.item.delivery_type === 'CARD'" class="delivery-section">
         <div class="delivery-section__header">
           <h3 class="delivery-section__title">{{ t('commerce.orders.deliveryContentTitle') }}</h3>
-          <el-tag
+          <status-tag
             v-if="personal && detail.order.fulfillment_status === 'DELIVERED'"
-            :type="cardDrawerProgress.tagType"
-            size="small"
-            effect="light"
-          >
-            {{
+            :tone="cardDrawerProgress.tagType === 'info' ? 'neutral' : cardDrawerProgress.tagType"
+            :label="
               cardDrawerProgress.allUsed
                 ? t('commerce.orders.cardAllUsed')
                 : t('commerce.orders.cardUsageProgress', {
                     used: cardDrawerProgress.used,
                     total: cardDrawerProgress.total,
                   })
-            }}
-          </el-tag>
+            "
+          />
         </div>
 
         <div v-if="!personal" class="security-notice-card">
@@ -222,12 +240,10 @@
             />
           </detail-section>
           <div v-if="snapshotStructuredFields.length > 0" class="snapshot-card-format__tags">
-            <el-tag
+            <status-tag
               v-for="(field, idx) in snapshotStructuredFields"
               :key="idx"
-              size="small"
-              :type="field.required ? 'primary' : 'info'"
-              effect="plain"
+              variant="category"
             >
               {{ field.label }} ·
               {{
@@ -238,7 +254,7 @@
               <template v-if="field.sensitive">
                 · {{ t('commerce.cardFormat.fieldSensitiveTag') }}
               </template>
-            </el-tag>
+            </status-tag>
           </div>
         </div>
       </section>
@@ -289,12 +305,23 @@
           </div>
         </div>
 
-        <el-alert
+        <el-result
           v-if="canDeliver && deliveryFailed"
+          status="error"
           :title="t('commerce.orders.deliveryLoadFailed')"
-          type="error"
-          :closable="false"
-        />
+        >
+          <template #extra>
+            <el-button
+              type="primary"
+              plain
+              size="small"
+              :loading="deliveryLoading"
+              @click="loadDelivery(orderId)"
+            >
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
       </section>
 
       <section
@@ -499,7 +526,6 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { CircleCheck, CopyDocument, Document, Lock } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
 import { getMyDelivery, getMyDownload, getOrder } from '@/api/commerce/selfService';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
@@ -510,6 +536,7 @@ import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import { entitlementItems } from '../entitlementPresentation';
 import { copyText } from '@/utils/clipboard';
+import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import {
   deliveryTypeMeta,
   formatBalanceMoney,
@@ -528,6 +555,7 @@ import {
   parseUsageSteps,
   resolveDirectRedeemUrl,
 } from '../cardUsagePresentation';
+import ProductCoverThumb from './product-cover-thumb.vue';
 
 interface OrderDetailDrawerProps {
   modelValue: boolean;
@@ -589,6 +617,9 @@ const isRefundable = computed(() =>
 );
 const settlementLabel = computed(() => refundMeta.value?.label ?? t('commerce.orders.pointsSettled'));
 const deliveryMeta = computed(() => deliveryTypeMeta(detail.value?.item.delivery_type));
+const orderCoverUrl = computed(
+  () => detail.value?.item.cover_url || detail.value?.order.cover_url || ''
+);
 const cardDrawerProgress = computed(() =>
   cardUsageProgressMeta(detail.value?.item.quantity ?? 0, detail.value?.order.card_used_count ?? 0)
 );
@@ -629,7 +660,7 @@ const refreshFulfillment = async (notify: boolean) => {
   if (!props.orderId) return;
   await loadDetail(props.orderId);
   if (!detailFailed.value && detail.value && notify) {
-    ElMessage.success(t('commerce.orders.refreshedStatusToast'));
+    showSuccessMessage(t('commerce.orders.refreshedStatusToast'));
     emit('refreshed');
   }
 };
@@ -637,9 +668,9 @@ const refreshFulfillment = async (notify: boolean) => {
 const copyValue = async (value: string | undefined, successKey: string) => {
   if (!value) return;
   if (await copyText(value)) {
-    ElMessage.success(t(successKey));
+    showSuccessMessage(t(successKey));
   } else {
-    ElMessage.error(t('commerce.orders.clipboardUnavailable'));
+    showErrorMessage(t('commerce.orders.clipboardUnavailable'));
   }
 };
 
@@ -661,7 +692,7 @@ const download = async (id: string) => {
     if (url.protocol === 'https:' || url.protocol === 'http:') {
       window.open(url.href, '_blank', 'noopener,noreferrer');
     } else {
-      ElMessage.error(t('commerce.orders.invalidDownloadUrl'));
+      showErrorMessage(t('commerce.orders.invalidDownloadUrl'));
     }
   } catch {
     return;
@@ -708,7 +739,9 @@ watch(
 );
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/views/commerce/styles/cover-tokens';
+
 .order-status-banner {
   display: flex;
   flex-wrap: wrap;
@@ -718,39 +751,27 @@ watch(
   padding: var(--saber-space-4);
   margin-bottom: var(--saber-space-4);
   border: 1px solid var(--saber-border);
-  border-left-width: var(--saber-space-1);
   border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-subtle);
+  background: var(--saber-surface-muted);
 }
 
-.order-status-banner--success {
-  background: var(--el-color-success-light-9);
-  border-color: var(--el-color-success-light-7);
-  border-left-color: var(--el-color-success);
-}
-
-.order-status-banner--primary {
-  background: var(--el-color-primary-light-9);
-  border-color: var(--el-color-primary-light-7);
-  border-left-color: var(--el-color-primary);
+.order-status-banner--success,
+.order-status-banner--primary,
+.order-status-banner--info {
+  border-color: var(--saber-border);
+  background: var(--saber-surface-muted);
 }
 
 .order-status-banner--warning {
-  background: var(--el-color-warning-light-9);
-  border-color: var(--el-color-warning-light-7);
-  border-left-color: var(--el-color-warning);
+  border-color: var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
+  background: var(--saber-status-warning-soft);
 }
 
 .order-status-banner--danger {
-  background: var(--el-color-danger-light-9);
-  border-color: var(--el-color-danger-light-7);
-  border-left-color: var(--el-color-danger);
-}
-
-.order-status-banner--info {
-  background: var(--el-color-info-light-9);
-  border-color: var(--el-color-info-light-7);
-  border-left-color: var(--el-color-info);
+  border-color: var(--saber-border);
+  border-left: 3px solid var(--saber-status-danger-dot);
+  background: var(--saber-status-danger-soft);
 }
 
 .order-status-banner__main {
@@ -798,7 +819,7 @@ watch(
   border: 1px solid var(--el-color-danger-light-7);
   border-radius: var(--saber-radius-xs);
   background: var(--saber-surface);
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-family: var(--saber-font-mono);
   font-size: var(--saber-font-size-xs);
   cursor: pointer;
@@ -814,6 +835,24 @@ watch(
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface-muted);
+}
+
+.order-summary-card__identity {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.order-summary-card__cover {
+  width: calc(var(--saber-space-9) + var(--saber-space-8));
+  aspect-ratio: 4 / 3;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-commerce-cover-surface);
 }
 
 .order-summary-card__left {
@@ -890,7 +929,7 @@ watch(
   align-items: center;
   justify-content: flex-end;
   gap: var(--saber-space-1);
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
   font-size: var(--saber-font-size-xs);
 }
 
@@ -981,7 +1020,7 @@ watch(
 }
 
 .security-notice-card__icon {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
   flex-shrink: 0;
 }
 
@@ -999,7 +1038,7 @@ watch(
 }
 
 .file-delivery-card__icon {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   flex-shrink: 0;
 }
 
@@ -1095,6 +1134,10 @@ watch(
     grid-template-columns: minmax(0, 1fr);
   }
 
+  .order-summary-card__cover {
+    width: calc(var(--saber-space-9) + var(--saber-space-6));
+  }
+
   .order-summary-card__right {
     text-align: left;
   }
@@ -1137,7 +1180,7 @@ watch(
 .snapshot-url-line {
   padding-top: var(--saber-space-2);
   border-top: 1px solid var(--saber-border);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   word-break: break-all;
 }

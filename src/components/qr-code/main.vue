@@ -66,6 +66,11 @@ const pathData = computed(() => {
   color: var(--saber-qr-fg);
 }
 
+:global(html.dark) .qr-code {
+  border-color: var(--saber-border-strong);
+  box-shadow: var(--saber-shadow);
+}
+
 .qr-code__svg {
   display: block;
 }

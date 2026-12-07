@@ -1,46 +1,56 @@
 <template>
   <section class="payment-configuration" :aria-label="t('commerce.payment.title')">
-    <!-- 版本冲突 / 加载失败告警 -->
-    <el-alert
-      v-if="reloadRequired || loadError"
-      :title="
-        t(reloadRequired ? 'commerce.payment.versionConflict' : 'commerce.payment.loadFailed')
-      "
-      type="warning"
-      show-icon
-      :closable="false"
+    <!-- 初次加载失败错误态 -->
+    <el-result
+      v-if="!settings && loadError"
+      status="error"
+      :title="t('commerce.payment.loadFailed')"
+      :sub-title="t('common.loadFailedHint')"
     >
-      <el-button link type="primary" :loading="loading" :disabled="busy" @click="load">
-        {{ t('commerce.payment.reloadNow') }}
-      </el-button>
-    </el-alert>
-
-    <!-- 只读权限提示 -->
-    <el-alert
-      v-if="settings && !canEdit"
-      :title="t('commerce.payment.readOnly')"
-      type="info"
-      :closable="false"
-      show-icon
-    />
+      <template #extra>
+        <el-button type="primary" :loading="loading" :disabled="busy" @click="load">
+          {{ t('commerce.payment.reloadNow') }}
+        </el-button>
+      </template>
+    </el-result>
 
     <!-- 初次加载骨架屏 -->
-    <div v-if="!settings && loading" class="payment-configuration__skeleton">
+    <div v-else-if="!settings && loading" class="payment-configuration__skeleton">
       <el-skeleton :rows="6" animated />
     </div>
 
     <template v-if="settings">
+      <div
+        v-if="!canEdit || reloadRequired || loadError"
+        class="payment-configuration__status-bar"
+      >
+        <el-tooltip v-if="!canEdit" :content="t('commerce.payment.readOnly')" placement="top">
+          <status-tag tone="neutral" :label="t('common.readOnly')" />
+        </el-tooltip>
+        <inline-hint
+          v-if="reloadRequired || loadError"
+          tone="danger"
+          compact
+          :text="
+            t(reloadRequired ? 'commerce.payment.versionConflict' : 'commerce.payment.loadFailed')
+          "
+          :action-text="t('commerce.payment.reloadNow')"
+          :action-loading="loading"
+          :action-disabled="busy"
+          @action="load"
+        />
+      </div>
+
       <!-- 3 步直付开店上线向导（聚焦直付核心前置项，充值档位作为可选拓展不阻塞进度） -->
       <section
         v-if="currentTab === 'providers'"
         class="launch-wizard"
         :class="{
-          'launch-wizard--ready': allReady,
           'launch-wizard--compact': allReady && wizardCollapsed,
         }"
         :aria-label="t('commerce.payment.wizard.title')"
       >
-        <!-- 全部就绪且折叠态：精简绿条 -->
+        <!-- 全部就绪且折叠态：L2 中性状态摘要栏 -->
         <div v-if="allReady && wizardCollapsed" class="launch-wizard__compact-bar">
           <div class="launch-wizard__compact-info">
             <span class="launch-wizard__status-badge launch-wizard__status-badge--ok">
@@ -52,11 +62,8 @@
             <span class="launch-wizard__compact-desc">
               {{ t('commerce.payment.wizard.allDirectReadyTitle') }}
             </span>
-            <span
-              v-if="hideTabs"
-              class="launch-wizard__enc-pill launch-wizard__enc-pill--ok"
-            >
-              <span class="launch-wizard__enc-dot launch-wizard__enc-dot--ok" />
+            <span v-if="hideTabs" class="launch-wizard__enc-pill">
+              <span class="launch-wizard__enc-dot launch-wizard__enc-dot--ok" aria-hidden="true" />
               <span>{{ t('commerce.payment.webhooks.encryptionReady') }}</span>
             </span>
           </div>
@@ -85,28 +92,17 @@
               <div class="launch-wizard__titles">
                 <div class="launch-wizard__title-row">
                   <h2 class="launch-wizard__title">{{ t('commerce.payment.wizard.title') }}</h2>
-                  <el-tag
-                    size="small"
-                    :type="allReady ? 'success' : 'warning'"
-                    effect="light"
+                  <status-tag
+                    :tone="allReady ? 'success' : 'warning'"
                     class="saber-mono"
-                  >
-                    {{
+                    :label="
                       t('commerce.payment.wizard.progress', {
                         done: completedWizardCount,
                         total: wizardSteps.length,
                       })
-                    }}
-                  </el-tag>
-                  <span
-                    v-if="hideTabs"
-                    class="launch-wizard__enc-pill"
-                    :class="
-                      settings.encryption_ready
-                        ? 'launch-wizard__enc-pill--ok'
-                        : 'launch-wizard__enc-pill--warn'
                     "
-                  >
+                  />
+                  <span v-if="hideTabs" class="launch-wizard__enc-pill">
                     <span
                       class="launch-wizard__enc-dot"
                       :class="
@@ -114,6 +110,7 @@
                           ? 'launch-wizard__enc-dot--ok'
                           : 'launch-wizard__enc-dot--warn'
                       "
+                      aria-hidden="true"
                     />
                     <span>
                       {{
@@ -169,15 +166,16 @@
             >
               <div class="wizard-step__top">
                 <span class="wizard-step__title">{{ step.title }}</span>
-                <el-tag size="small" :type="step.done ? 'success' : 'warning'" effect="light">
-                  {{
+                <status-tag
+                  :tone="step.done ? 'success' : 'warning'"
+                  :label="
                     t(
                       step.done
                         ? 'commerce.payment.wizard.doneTag'
                         : 'commerce.payment.wizard.pendingTag'
                     )
-                  }}
-                </el-tag>
+                  "
+                />
               </div>
               <p class="wizard-step__desc">{{ step.desc }}</p>
               <span class="wizard-step__action">
@@ -202,7 +200,6 @@
       <section
         v-if="currentTab === 'providers'"
         class="direct-pay-card"
-        :class="{ 'direct-pay-card--open': settings.direct_pay_enabled }"
         :aria-label="t('commerce.payment.directPay.title')"
       >
         <div class="direct-pay-card__header">
@@ -213,7 +210,7 @@
                 settings.direct_pay_enabled
                   ? 'launch-wizard__status-badge--ok'
                   : directPayReadinessIssues.length === 0
-                    ? 'launch-wizard__status-badge--ready'
+                    ? 'launch-wizard__status-badge--muted'
                     : 'launch-wizard__status-badge--warn'
               "
             >
@@ -225,20 +222,16 @@
             <div class="direct-pay-card__titles">
               <div class="direct-pay-card__title-row">
                 <h2 class="direct-pay-card__title">{{ t('commerce.payment.directPay.title') }}</h2>
-                <el-tag
-                  size="small"
-                  :type="settings.direct_pay_enabled ? 'success' : 'info'"
-                  effect="light"
-                  round
-                >
-                  {{
+                <status-tag
+                  :tone="settings.direct_pay_enabled ? 'success' : 'neutral'"
+                  :label="
                     t(
                       settings.direct_pay_enabled
                         ? 'commerce.payment.directPay.statusOpen'
                         : 'commerce.payment.directPay.statusClosed'
                     )
-                  }}
-                </el-tag>
+                  "
+                />
               </div>
               <p class="direct-pay-card__desc">{{ t('commerce.payment.directPay.desc') }}</p>
             </div>
@@ -284,9 +277,94 @@
           </ul>
         </div>
 
-        <div v-else class="direct-pay-card__readiness direct-pay-card__readiness--ready">
-          <el-icon class="direct-pay-card__ready-icon"><CircleCheckFilled /></el-icon>
-          <span>{{ t('commerce.payment.directPay.readyHint') }}</span>
+        <div v-else class="direct-pay-card__ready-footer">
+          <inline-hint tone="success" :text="t('commerce.payment.directPay.readyHint')" />
+        </div>
+      </section>
+
+      <!-- 独立「开放余额充值」总开关与就绪检查卡片（与商品在线直付卡片视觉对称） -->
+      <section
+        v-if="currentTab === 'pricing'"
+        class="direct-pay-card recharge-availability-card"
+        :aria-label="t('commerce.payment.openRecharge')"
+      >
+        <div class="direct-pay-card__header">
+          <div class="direct-pay-card__heading">
+            <span
+              class="launch-wizard__status-badge"
+              :class="
+                settings.enabled
+                  ? 'launch-wizard__status-badge--ok'
+                  : readinessIssues.length === 0
+                    ? 'launch-wizard__status-badge--muted'
+                    : 'launch-wizard__status-badge--warn'
+              "
+            >
+              <el-icon>
+                <CircleCheckFilled v-if="settings.enabled || readinessIssues.length === 0" />
+                <WarningFilled v-else />
+              </el-icon>
+            </span>
+            <div class="direct-pay-card__titles">
+              <div class="direct-pay-card__title-row">
+                <h2 class="direct-pay-card__title">{{ t('commerce.payment.openRecharge') }}</h2>
+                <status-tag
+                  :tone="settings.enabled ? 'success' : 'neutral'"
+                  :label="
+                    t(
+                      settings.enabled
+                        ? 'commerce.payment.statusRechargeOpen'
+                        : 'commerce.payment.statusRechargeClosed'
+                    )
+                  "
+                />
+              </div>
+              <p class="direct-pay-card__desc">{{ t('commerce.payment.newOrdersHint') }}</p>
+            </div>
+          </div>
+
+          <div class="direct-pay-card__control">
+            <span class="direct-pay-card__switch-label">
+              {{ t('commerce.payment.openCheckout') }}
+            </span>
+            <el-switch
+              :model-value="Boolean(settings.enabled)"
+              :loading="toggling"
+              :disabled="rechargeToggleDisabled"
+              :aria-label="t('commerce.payment.openRecharge')"
+              @change="val => changeCheckoutAvailability(Boolean(val))"
+            />
+          </div>
+        </div>
+
+        <div
+          v-if="readinessIssues.length > 0"
+          class="direct-pay-card__readiness direct-pay-card__readiness--pending"
+        >
+          <div class="direct-pay-card__readiness-title">
+            {{ t('commerce.payment.readiness') }}
+          </div>
+          <ul class="direct-pay-card__issues">
+            <li
+              v-for="issueCode in readinessIssues"
+              :key="issueCode"
+              class="direct-pay-card__issue"
+            >
+              <span class="direct-pay-card__issue-text">{{ directPayIssueText(issueCode) }}</span>
+              <el-button
+                link
+                type="primary"
+                size="small"
+                @click="handleReadinessIssueClick(issueCode)"
+              >
+                {{ t('commerce.payment.wizard.goConfigure') }}
+              </el-button>
+            </li>
+          </ul>
+        </div>
+
+        <div v-else class="direct-pay-card__ready-footer">
+          <inline-hint tone="success" :text="t('commerce.payment.wizard.allReadyTitle')" />
         </div>
       </section>
 
@@ -328,10 +406,13 @@
           :settings="settings"
           :can-edit="canEdit"
           :busy="busy"
+          :loading="loading"
+          :load-error="loadError"
           :reload-required="reloadRequired"
           @saved-policy="handlePolicySaved"
           @saved-package="handlePackageSaved"
           @conflict="handleConflict"
+          @reload="load"
           @update:dirty="val => (pricingDirty = val)"
         />
 
@@ -399,13 +480,7 @@
           {{ t('commerce.payment.diagnostic.running') }}
         </p>
 
-        <el-alert
-          v-if="diagnosticError"
-          :title="diagnosticError"
-          type="error"
-          show-icon
-          :closable="false"
-        />
+        <el-result v-if="diagnosticError" status="error" :title="diagnosticError" />
 
         <template v-if="diagnosticResult">
           <div
@@ -431,13 +506,15 @@
                 }}
               </span>
             </div>
-            <el-tag size="small" effect="plain" type="info" class="saber-mono">
-              {{
+            <status-tag
+              variant="category"
+              class="saber-mono"
+              :label="
                 t('commerce.payment.diagnostic.latency', {
                   ms: diagnosticResult.latency_ms,
                 })
-              }}
-            </el-tag>
+              "
+            />
           </div>
 
           <ul class="diagnostic-checks">
@@ -454,15 +531,16 @@
                   <span class="diagnostic-check__name">
                     {{ t(`commerce.payment.diagnostic.checkName.${check.code}`) }}
                   </span>
-                  <el-tag size="small" :type="check.ok ? 'success' : 'danger'" effect="light">
-                    {{
+                  <status-tag
+                    :tone="check.ok ? 'success' : 'danger'"
+                    :label="
                       t(
                         check.ok
                           ? 'commerce.payment.diagnostic.passed'
                           : 'commerce.payment.diagnostic.failed'
                       )
-                    }}
-                  </el-tag>
+                    "
+                  />
                 </div>
                 <p v-if="check.detail" class="diagnostic-check__detail">{{ check.detail }}</p>
               </div>
@@ -491,7 +569,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   ArrowRight,
   CircleCheckFilled,
@@ -517,7 +594,15 @@ import {
   type ReorderPaymentMethodsReply,
 } from '@/api/commerce/payment';
 import AppDialog from '@/components/app-dialog/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
+import {
+  confirmAction,
+  notifyConflictReload,
+  showErrorMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import type { PaymentTabKey } from '../settingsNavigation';
@@ -784,6 +869,16 @@ const directPayToggleDisabled = computed(
     (!settings.value?.direct_pay_enabled && directPayReadinessIssues.value.length > 0)
 );
 
+const rechargeToggleDisabled = computed(
+  () =>
+    !canEdit.value ||
+    busy.value ||
+    loading.value ||
+    loadError.value ||
+    reloadRequired.value ||
+    (!settings.value?.enabled && readinessIssues.value.length > 0)
+);
+
 const headerState = computed<PaymentHeaderState>(() => ({
   hasSettings: Boolean(settings.value),
   enabled: settings.value?.enabled === true,
@@ -798,12 +893,7 @@ const headerState = computed<PaymentHeaderState>(() => ({
   loading: loading.value,
   toggling: toggling.value,
   busy: busy.value,
-  toggleDisabled:
-    busy.value ||
-    loading.value ||
-    loadError.value ||
-    reloadRequired.value ||
-    (!settings.value?.enabled && readinessIssues.value.length > 0),
+  toggleDisabled: rechargeToggleDisabled.value,
   merchantCount: settings.value?.merchants.length ?? 0,
   boundMethodCount: activeMethodsCount.value,
   totalMethodCount: 2,
@@ -830,10 +920,15 @@ const isPaymentSettings = (value: object): value is PaymentSettings =>
 const writeError = (error: object) => {
   if (versionConflict(error) || (error instanceof BladeBusinessError && error.code === 48302)) {
     reloadRequired.value = true;
-    ElMessage.warning(t('commerce.payment.versionConflict'));
+    void notifyConflictReload({
+      title: t('common.conflictTitle'),
+      message: t('commerce.payment.versionConflict'),
+      reloadLabel: t('commerce.payment.reloadNow'),
+      onReload: load,
+    });
     return;
   }
-  ElMessage.error(
+  showErrorMessage(
     error instanceof BladeBusinessError ? error.message : t('commerce.payment.saveUnconfirmed')
   );
 };
@@ -905,6 +1000,14 @@ const handleDirectPayIssueClick = (issueCode: string) => {
   selectTab(hasReadyMerchant ? 'routing' : 'providers');
 };
 
+const handleReadinessIssueClick = (issueCode: string) => {
+  if (issueCode === 'RECHARGE_PACKAGE') {
+    workspaceRef.value?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    return;
+  }
+  handleDirectPayIssueClick(issueCode);
+};
+
 const directPayIssueText = (issueCode: string) => {
   const key = `commerce.payment.issue.${issueCode}`;
   return te(key) ? t(key) : issueCode;
@@ -932,14 +1035,12 @@ const handleDeleteMerchant = async (merchant: PaymentMerchant) => {
     return;
   }
   try {
-    const accepted = await ElMessageBox.confirm(
-      t('commerce.payment.providerHub.confirmDelete', { name: merchant.name }),
-      t('commerce.common.confirmAction'),
-      { type: 'warning' }
-    ).then(
-      () => true,
-      () => false
-    );
+    const accepted = await confirmAction({
+      title: t('commerce.common.confirmAction'),
+      message: t('commerce.payment.providerHub.confirmDelete', { name: merchant.name }),
+      type: 'warning',
+      danger: true,
+    });
     if (!accepted || !isSessionCurrent(generation)) return;
 
     deletingMerchantId.value = merchant.id;
@@ -954,7 +1055,7 @@ const handleDeleteMerchant = async (merchant: PaymentMerchant) => {
       merchantDrawerOpen.value = false;
       editingMerchant.value = null;
     }
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
   } catch (error) {
     if (isSessionCurrent(generation)) writeError(error as object);
   } finally {
@@ -988,7 +1089,7 @@ const handleToggleMerchantEnabled = async (merchant: PaymentMerchant, nextEnable
     if (!isSessionCurrent(generation)) return;
     updateRow(current.merchants, 'id', saved);
     syncLocalReadiness(current);
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
   } catch (error) {
     if (isSessionCurrent(generation)) writeError(error as object);
   } finally {
@@ -1078,6 +1179,7 @@ const handlePolicySaved = (policy?: CustomRechargePolicy) => {
     return;
   }
   current.custom_policy = policy;
+  syncLocalReadiness(current);
 };
 
 const handlePackageSaved = (item?: RechargePackage) => {
@@ -1091,6 +1193,7 @@ const handlePackageSaved = (item?: RechargePackage) => {
     (left, right) =>
       left.sort - right.sort || left.id.localeCompare(right.id, undefined, { numeric: true })
   );
+  syncLocalReadiness(current);
 };
 
 const handleAddressesSaved = (next?: PaymentSettings) => {
@@ -1104,6 +1207,14 @@ const handleAddressesSaved = (next?: PaymentSettings) => {
 
 const handleConflict = () => {
   reloadRequired.value = true;
+  if (!merchantDrawerOpen.value) {
+    void notifyConflictReload({
+      title: t('common.conflictTitle'),
+      message: t('commerce.payment.versionConflict'),
+      reloadLabel: t('commerce.payment.reloadNow'),
+      onReload: load,
+    });
+  }
 };
 
 const handleReloadFromConflict = () => {
@@ -1116,25 +1227,22 @@ const openPreview = () => {
   previewDialogOpen.value = true;
 };
 
-const changeCheckoutAvailability = async () => {
+const changeCheckoutAvailability = async (requestedEnabled?: boolean) => {
   const current = settings.value;
   const generation = getAuthSession()?.generation;
   if (!canEdit.value || !canChange.value || !current || !generation) return;
+  const enabled = typeof requestedEnabled === 'boolean' ? requestedEnabled : !current.enabled;
+  if (enabled === Boolean(current.enabled)) return;
+  if (enabled && readinessIssues.value.length > 0) return;
+
   toggling.value = true;
-  const enabled = !current.enabled;
-  if (enabled && readinessIssues.value.length > 0) {
-    toggling.value = false;
-    return;
-  }
   try {
-    const accepted = await ElMessageBox.confirm(
-      t(enabled ? 'commerce.payment.confirmOpen' : 'commerce.payment.confirmClose'),
-      t('commerce.common.confirmAction'),
-      { type: 'warning' }
-    ).then(
-      () => true,
-      () => false
-    );
+    const accepted = await confirmAction({
+      title: t('commerce.common.confirmAction'),
+      message: t(enabled ? 'commerce.payment.confirmOpen' : 'commerce.payment.confirmClose'),
+      type: 'warning',
+      danger: !enabled,
+    });
     if (!accepted || !isSessionCurrent(generation)) return;
     const next = await savePaymentSettings({
       scope: 'RECHARGE',
@@ -1143,7 +1251,7 @@ const changeCheckoutAvailability = async () => {
     });
     if (isSessionCurrent(generation)) {
       settings.value = next;
-      ElMessage.success(t('common.operationSuccess'));
+      showSuccessMessage(t('common.operationSuccess'));
     }
   } catch (error) {
     if (isSessionCurrent(generation)) writeError(error as object);
@@ -1163,18 +1271,16 @@ const changeDirectPayAvailability = async (requestedEnabled?: boolean) => {
 
   directPayToggling.value = true;
   try {
-    const accepted = await ElMessageBox.confirm(
-      t(
+    const accepted = await confirmAction({
+      title: t('commerce.common.confirmAction'),
+      message: t(
         nextEnabled
           ? 'commerce.payment.directPay.confirmEnable'
           : 'commerce.payment.directPay.confirmDisable'
       ),
-      t('commerce.common.confirmAction'),
-      { type: 'warning' }
-    ).then(
-      () => true,
-      () => false
-    );
+      type: 'warning',
+      danger: !nextEnabled,
+    });
     if (!accepted || !isSessionCurrent(generation)) return;
     const next = await savePaymentSettings({
       scope: 'DIRECT_PAY',
@@ -1183,7 +1289,7 @@ const changeDirectPayAvailability = async (requestedEnabled?: boolean) => {
     });
     if (isSessionCurrent(generation)) {
       settings.value = next;
-      ElMessage.success(
+      showSuccessMessage(
         t(
           next.direct_pay_enabled
             ? 'commerce.payment.directPay.savedEnabled'
@@ -1222,6 +1328,13 @@ onMounted(load);
   min-width: 0;
 }
 
+.payment-configuration__status-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-3);
+}
+
 .payment-configuration__skeleton {
   padding: var(--saber-space-5);
   border: 1px solid var(--saber-border);
@@ -1236,10 +1349,6 @@ onMounted(load);
   overflow: hidden;
 }
 
-.launch-wizard--ready {
-  border-color: var(--el-color-success-light-5);
-}
-
 .launch-wizard__compact-bar {
   display: flex;
   flex-wrap: wrap;
@@ -1247,7 +1356,7 @@ onMounted(load);
   justify-content: space-between;
   gap: var(--saber-space-3);
   padding: var(--saber-space-3) var(--saber-space-4);
-  background: var(--saber-pay-success-soft);
+  background: var(--saber-surface);
 }
 
 .launch-wizard__compact-info {
@@ -1300,12 +1409,17 @@ onMounted(load);
 
 .launch-wizard__status-badge--ok {
   background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .launch-wizard__status-badge--warn {
   background: var(--saber-pay-warning-soft);
-  color: var(--el-color-warning);
+  color: var(--saber-status-warning-text);
+}
+
+.launch-wizard__status-badge--muted {
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
 }
 
 .launch-wizard__titles {
@@ -1422,7 +1536,7 @@ onMounted(load);
   display: inline-flex;
   align-items: center;
   gap: var(--saber-space-1);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
 }
@@ -1439,10 +1553,6 @@ onMounted(load);
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface);
-}
-
-.direct-pay-card--open {
-  border-color: var(--el-color-success-light-5);
 }
 
 .direct-pay-card__header {
@@ -1503,11 +1613,6 @@ onMounted(load);
   font-weight: 500;
 }
 
-.launch-wizard__status-badge--ready {
-  background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
-}
-
 .direct-pay-card__readiness {
   padding: var(--saber-space-3);
   border: 1px solid var(--saber-border);
@@ -1517,23 +1622,14 @@ onMounted(load);
 }
 
 .direct-pay-card__readiness--pending {
-  border-color: var(--el-color-warning-light-5);
-  background: var(--saber-pay-warning-soft);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
+  background: var(--saber-status-warning-soft);
 }
 
-.direct-pay-card__readiness--ready {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-  border-color: var(--el-color-success-light-5);
-  background: var(--saber-pay-success-soft);
-  color: var(--saber-text-primary);
-}
-
-.direct-pay-card__ready-icon {
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-md);
-  flex-shrink: 0;
+.direct-pay-card__ready-footer {
+  padding-top: var(--saber-space-3);
+  border-top: 1px solid var(--saber-border);
 }
 
 .direct-pay-card__readiness-title {
@@ -1559,26 +1655,18 @@ onMounted(load);
 }
 
 .launch-wizard__enc-dot {
-  width: 8px;
-  height: 8px;
+  width: 6px;
+  height: 6px;
   border-radius: var(--saber-radius-round);
   flex-shrink: 0;
 }
 
 .launch-wizard__enc-dot--ok {
-  background: var(--el-color-success);
+  background: var(--saber-status-success-dot);
 }
 
 .launch-wizard__enc-dot--warn {
-  background: var(--el-color-warning);
-}
-
-.payment-tabs__enc-dot--ok {
-  background: var(--el-color-success);
-}
-
-.payment-tabs__enc-dot--warn {
-  background: var(--el-color-warning);
+  background: var(--saber-status-warning-dot);
 }
 
 .launch-wizard__enc-pill {
@@ -1593,18 +1681,6 @@ onMounted(load);
   font-size: var(--saber-font-size-xs);
   line-height: var(--saber-line-height-normal);
   white-space: nowrap;
-}
-
-.launch-wizard__enc-pill--ok {
-  border-color: var(--saber-settings-success-border);
-  background: var(--saber-settings-success-soft);
-  color: var(--saber-settings-success-text);
-}
-
-.launch-wizard__enc-pill--warn {
-  border-color: var(--saber-settings-unsaved-border);
-  background: var(--saber-settings-unsaved-bg);
-  color: var(--saber-settings-unsaved-text);
 }
 
 .payment-configuration__workspace {
@@ -1646,13 +1722,14 @@ onMounted(load);
 }
 
 .diagnostic-summary--healthy {
-  border-color: var(--el-color-success-light-5);
-  background: var(--saber-pay-success-soft);
+  border-color: var(--saber-border);
+  background: var(--saber-surface-muted);
 }
 
 .diagnostic-summary--unhealthy {
-  border-color: var(--el-color-danger-light-5);
-  background: var(--saber-pay-danger-soft);
+  border-color: var(--saber-border);
+  border-left: 3px solid var(--saber-status-danger-dot);
+  background: var(--saber-status-danger-soft);
 }
 
 .diagnostic-summary__main {
@@ -1667,11 +1744,11 @@ onMounted(load);
 }
 
 .diagnostic-summary--healthy .diagnostic-summary__icon {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .diagnostic-summary--unhealthy .diagnostic-summary__icon {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .diagnostic-summary__title {
@@ -1706,11 +1783,11 @@ onMounted(load);
 }
 
 .diagnostic-check__icon--ok {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .diagnostic-check__icon--fail {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .diagnostic-check__content {
@@ -1755,10 +1832,6 @@ onMounted(load);
     &:last-child {
       border-bottom: 0;
     }
-  }
-
-  .payment-tabs__meta {
-    display: none;
   }
 }
 

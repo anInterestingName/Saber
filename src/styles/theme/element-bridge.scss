@@ -1,0 +1,1422 @@
+// Element Plus 语义桥接层：基础映射、单轨语义色收口、弹层反馈标准化与高频控件覆盖
+:root {
+  --el-font-family: var(--saber-font-sans);
+  --el-font-size-base: var(--saber-font-size-base);
+  --el-component-size: var(--saber-control-height);
+  --el-component-size-small: var(--saber-control-height-small);
+  --el-component-size-large: var(--saber-control-height-large);
+  --el-border-radius-base: var(--saber-radius-control);
+  --el-border-radius-small: var(--saber-radius-xs);
+  --el-border-radius-round: var(--saber-radius-round);
+  --el-bg-color: var(--saber-surface);
+  --el-bg-color-page: var(--saber-canvas);
+  --el-bg-color-overlay: var(--saber-surface-overlay);
+  --el-text-color-primary: var(--saber-text-primary);
+  --el-text-color-regular: var(--saber-text-secondary);
+  --el-text-color-secondary: var(--saber-text-tertiary);
+  --el-text-color-placeholder: var(--saber-text-tertiary);
+  --el-text-color-disabled: var(--saber-text-disabled);
+  --el-border-color: var(--saber-border);
+  --el-border-color-light: var(--saber-border);
+  --el-border-color-lighter: var(--saber-border);
+  --el-fill-color-light: var(--saber-surface-muted);
+  --el-fill-color-lighter: var(--saber-surface-subtle);
+  --el-fill-color-blank: var(--saber-input-bg);
+  --el-disabled-bg-color: var(--saber-state-disabled-bg);
+  --el-disabled-text-color: var(--saber-state-disabled-text);
+  --el-disabled-border-color: var(--saber-state-disabled-border);
+  --el-overlay-color-lighter: var(--saber-overlay-backdrop);
+  --el-mask-color: color-mix(in srgb, var(--saber-surface) 82%, transparent);
+  --el-mask-color-extra-light: color-mix(in srgb, var(--saber-surface) 45%, transparent);
+  --el-box-shadow: var(--saber-shadow-overlay);
+  --el-box-shadow-light: var(--saber-shadow-popover);
+  --el-box-shadow-lighter: var(--saber-shadow);
+
+  // 单轨语义色收口（浅色真源：Emerald / Amber / Rose-Red）
+  --el-color-success: var(--saber-emerald-600);
+  --el-color-success-rgb: 5, 150, 105;
+  --el-color-success-light-3: color-mix(
+    in srgb,
+    var(--el-color-success) 70%,
+    var(--saber-neutral-0)
+  );
+  --el-color-success-light-5: color-mix(
+    in srgb,
+    var(--el-color-success) 50%,
+    var(--saber-neutral-0)
+  );
+  --el-color-success-light-7: color-mix(
+    in srgb,
+    var(--el-color-success) 30%,
+    var(--saber-neutral-0)
+  );
+  --el-color-success-light-8: color-mix(
+    in srgb,
+    var(--el-color-success) 20%,
+    var(--saber-neutral-0)
+  );
+  --el-color-success-light-9: color-mix(
+    in srgb,
+    var(--el-color-success) 8%,
+    var(--saber-neutral-0)
+  );
+  --el-color-success-dark-2: color-mix(in srgb, var(--el-color-success) 80%, #000000);
+
+  --el-color-warning: var(--saber-amber-600);
+  --el-color-warning-rgb: 217, 119, 6;
+  --el-color-warning-light-3: color-mix(
+    in srgb,
+    var(--el-color-warning) 70%,
+    var(--saber-neutral-0)
+  );
+  --el-color-warning-light-5: color-mix(
+    in srgb,
+    var(--el-color-warning) 50%,
+    var(--saber-neutral-0)
+  );
+  --el-color-warning-light-7: color-mix(
+    in srgb,
+    var(--el-color-warning) 30%,
+    var(--saber-neutral-0)
+  );
+  --el-color-warning-light-8: color-mix(
+    in srgb,
+    var(--el-color-warning) 20%,
+    var(--saber-neutral-0)
+  );
+  --el-color-warning-light-9: color-mix(
+    in srgb,
+    var(--el-color-warning) 8%,
+    var(--saber-neutral-0)
+  );
+  --el-color-warning-dark-2: color-mix(in srgb, var(--el-color-warning) 80%, #000000);
+
+  --el-color-danger: var(--saber-red-600);
+  --el-color-danger-rgb: 220, 38, 38;
+  --el-color-danger-light-3: color-mix(in srgb, var(--el-color-danger) 70%, var(--saber-neutral-0));
+  --el-color-danger-light-5: color-mix(in srgb, var(--el-color-danger) 50%, var(--saber-neutral-0));
+  --el-color-danger-light-7: color-mix(in srgb, var(--el-color-danger) 30%, var(--saber-neutral-0));
+  --el-color-danger-light-8: color-mix(in srgb, var(--el-color-danger) 20%, var(--saber-neutral-0));
+  --el-color-danger-light-9: color-mix(in srgb, var(--el-color-danger) 8%, var(--saber-neutral-0));
+  --el-color-danger-dark-2: color-mix(in srgb, var(--el-color-danger) 80%, #000000);
+
+  --el-color-error: var(--saber-red-600);
+  --el-color-error-rgb: 220, 38, 38;
+  --el-color-error-light-3: var(--el-color-danger-light-3);
+  --el-color-error-light-5: var(--el-color-danger-light-5);
+  --el-color-error-light-7: var(--el-color-danger-light-7);
+  --el-color-error-light-8: var(--el-color-danger-light-8);
+  --el-color-error-light-9: var(--el-color-danger-light-9);
+  --el-color-error-dark-2: var(--el-color-danger-dark-2);
+
+  // 中性信息色收口（Slate 冷灰，与 Sky 信息蓝 --saber-status-info-* 明确分离）
+  --el-color-info: var(--saber-slate-500);
+  --el-color-info-rgb: 100, 116, 139;
+  --el-color-info-light-3: color-mix(in srgb, var(--el-color-info) 70%, var(--saber-neutral-0));
+  --el-color-info-light-5: color-mix(in srgb, var(--el-color-info) 50%, var(--saber-neutral-0));
+  --el-color-info-light-7: color-mix(in srgb, var(--el-color-info) 30%, var(--saber-neutral-0));
+  --el-color-info-light-8: color-mix(in srgb, var(--el-color-info) 20%, var(--saber-neutral-0));
+  --el-color-info-light-9: var(--saber-neutral-info-soft);
+  --el-color-info-dark-2: var(--saber-slate-700);
+}
+
+html.dark {
+  // 覆盖 element-plus/theme-chalk/dark/css-vars.css 的 html.dark 默认纯黑与中性灰变量
+  --el-bg-color: var(--saber-surface);
+  --el-bg-color-page: var(--saber-canvas);
+  --el-bg-color-overlay: var(--saber-surface-overlay);
+  --el-text-color-primary: var(--saber-text-primary);
+  --el-text-color-regular: var(--saber-text-secondary);
+  --el-text-color-secondary: var(--saber-text-tertiary);
+  --el-text-color-placeholder: var(--saber-text-tertiary);
+  --el-text-color-disabled: var(--saber-text-disabled);
+  --el-border-color: var(--saber-border-strong);
+  --el-border-color-light: var(--saber-border);
+  --el-border-color-lighter: var(--saber-border);
+  --el-border-color-extra-light: #1e2530;
+  --el-border-color-dark: #455164;
+  --el-border-color-darker: #526075;
+  --el-border-color-hover: #4b586c;
+  --el-fill-color: var(--saber-surface-muted);
+  --el-fill-color-light: var(--saber-surface-muted);
+  --el-fill-color-lighter: var(--saber-surface-subtle);
+  --el-fill-color-extra-light: var(--saber-neutral-875);
+  --el-fill-color-dark: #2a3240;
+  --el-fill-color-darker: #323c4c;
+  --el-fill-color-blank: var(--saber-input-bg);
+  --el-disabled-bg-color: var(--saber-state-disabled-bg);
+  --el-disabled-text-color: var(--saber-state-disabled-text);
+  --el-disabled-border-color: var(--saber-state-disabled-border);
+  --el-overlay-color-lighter: var(--saber-overlay-backdrop);
+  --el-mask-color: rgba(13, 16, 20, 0.72);
+  --el-mask-color-extra-light: rgba(13, 16, 20, 0.45);
+  --el-box-shadow: var(--saber-shadow-overlay);
+  --el-box-shadow-light: var(--saber-shadow-popover);
+  --el-box-shadow-lighter: var(--saber-shadow);
+
+  // 单轨语义色收口（暗黑真源，柔底基于 var(--saber-surface) 混色而非纯黑）
+  --el-color-success: var(--saber-emerald-400);
+  --el-color-success-rgb: 52, 211, 153;
+  --el-color-success-light-3: color-mix(
+    in srgb,
+    var(--el-color-success) 82%,
+    var(--saber-neutral-0)
+  );
+  --el-color-success-light-5: color-mix(in srgb, var(--el-color-success) 50%, var(--saber-surface));
+  --el-color-success-light-7: color-mix(in srgb, var(--el-color-success) 30%, var(--saber-surface));
+  --el-color-success-light-8: color-mix(in srgb, var(--el-color-success) 20%, var(--saber-surface));
+  --el-color-success-light-9: color-mix(in srgb, var(--el-color-success) 13%, var(--saber-surface));
+  --el-color-success-dark-2: color-mix(in srgb, var(--el-color-success) 88%, var(--saber-surface));
+
+  --el-color-warning: var(--saber-amber-400);
+  --el-color-warning-rgb: 251, 191, 36;
+  --el-color-warning-light-3: color-mix(
+    in srgb,
+    var(--el-color-warning) 82%,
+    var(--saber-neutral-0)
+  );
+  --el-color-warning-light-5: color-mix(in srgb, var(--el-color-warning) 50%, var(--saber-surface));
+  --el-color-warning-light-7: color-mix(in srgb, var(--el-color-warning) 30%, var(--saber-surface));
+  --el-color-warning-light-8: color-mix(in srgb, var(--el-color-warning) 20%, var(--saber-surface));
+  --el-color-warning-light-9: color-mix(in srgb, var(--el-color-warning) 13%, var(--saber-surface));
+  --el-color-warning-dark-2: color-mix(in srgb, var(--el-color-warning) 88%, var(--saber-surface));
+
+  --el-color-danger: var(--saber-red-400);
+  --el-color-danger-rgb: 248, 113, 113;
+  --el-color-danger-light-3: color-mix(in srgb, var(--el-color-danger) 82%, var(--saber-neutral-0));
+  --el-color-danger-light-5: color-mix(in srgb, var(--el-color-danger) 50%, var(--saber-surface));
+  --el-color-danger-light-7: color-mix(in srgb, var(--el-color-danger) 30%, var(--saber-surface));
+  --el-color-danger-light-8: color-mix(in srgb, var(--el-color-danger) 20%, var(--saber-surface));
+  --el-color-danger-light-9: color-mix(in srgb, var(--el-color-danger) 13%, var(--saber-surface));
+  --el-color-danger-dark-2: color-mix(in srgb, var(--el-color-danger) 88%, var(--saber-surface));
+
+  --el-color-error: var(--saber-red-400);
+  --el-color-error-rgb: 248, 113, 113;
+  --el-color-error-light-3: var(--el-color-danger-light-3);
+  --el-color-error-light-5: var(--el-color-danger-light-5);
+  --el-color-error-light-7: var(--el-color-danger-light-7);
+  --el-color-error-light-8: var(--el-color-danger-light-8);
+  --el-color-error-light-9: var(--el-color-danger-light-9);
+  --el-color-error-dark-2: var(--el-color-danger-dark-2);
+
+  // 中性信息色收口（暗黑 Slate 冷灰，柔底基于 var(--saber-surface) 14% 混色）
+  --el-color-info: var(--saber-slate-400);
+  --el-color-info-rgb: 148, 163, 184;
+  --el-color-info-light-3: color-mix(in srgb, var(--el-color-info) 82%, var(--saber-neutral-0));
+  --el-color-info-light-5: color-mix(in srgb, var(--el-color-info) 50%, var(--saber-surface));
+  --el-color-info-light-7: color-mix(in srgb, var(--el-color-info) 30%, var(--saber-surface));
+  --el-color-info-light-8: color-mix(in srgb, var(--el-color-info) 20%, var(--saber-surface));
+  --el-color-info-light-9: var(--saber-neutral-info-soft);
+  --el-color-info-dark-2: color-mix(in srgb, var(--el-color-info) 88%, var(--saber-surface));
+}
+
+// 主色控件前景色（绑定 --saber-text-on-primary 与 --saber-accent-text）
+.el-button--primary:not(.is-plain):not(.is-text):not(.is-link):not(.el-button--danger):not(
+    .el-button--success
+  ):not(.el-button--warning):not(.el-button--info) {
+  --el-button-text-color: var(--saber-text-on-primary);
+  --el-button-hover-text-color: var(--saber-text-on-primary);
+  --el-button-active-text-color: var(--saber-text-on-primary);
+  --el-button-disabled-text-color: var(--saber-text-on-primary);
+}
+
+.el-button--primary.is-plain {
+  --el-button-text-color: var(--saber-accent-text);
+  --el-button-hover-text-color: var(--saber-text-on-primary);
+  --el-button-active-text-color: var(--saber-text-on-primary);
+}
+
+.el-button--primary.is-link,
+.el-button--primary.is-text {
+  --el-button-text-color: var(--saber-accent-text);
+  --el-button-hover-link-text-color: var(--saber-accent-text);
+  --el-button-hover-text-color: var(--saber-accent-text);
+  --el-button-active-text-color: var(--saber-accent-text);
+}
+
+.el-pagination.is-background .el-pager li.is-active {
+  color: var(--saber-text-on-primary);
+}
+
+.el-pagination:not(.is-background) .el-pager li.is-active {
+  color: var(--saber-accent-text);
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner,
+.el-checkbox__input.is-indeterminate .el-checkbox__inner {
+  --el-checkbox-checked-icon-color: var(--saber-text-on-primary);
+}
+
+.el-checkbox__input.is-checked .el-checkbox__inner::after {
+  border-color: var(--saber-text-on-primary);
+}
+
+.el-checkbox__input.is-indeterminate .el-checkbox__inner::before {
+  background-color: var(--saber-text-on-primary);
+}
+
+.el-checkbox__input.is-checked + .el-checkbox__label {
+  color: var(--saber-accent-text);
+}
+
+.el-radio__input.is-checked .el-radio__inner::after {
+  background-color: var(--saber-text-on-primary);
+}
+
+.el-radio__input.is-checked + .el-radio__label {
+  color: var(--saber-accent-text);
+}
+
+.el-tag.el-tag--primary:not(.el-tag--dark) {
+  --el-tag-text-color: var(--saber-accent-text);
+}
+
+.el-tag--primary.el-tag--dark {
+  --el-tag-text-color: var(--saber-text-on-primary);
+}
+
+.el-segmented {
+  --el-segmented-item-selected-color: var(--saber-text-on-primary);
+  --el-segmented-item-selected-disabled-bg-color: var(--el-color-primary-light-5);
+}
+
+.el-date-table td.current:not(.disabled) .el-date-table-cell__text {
+  color: var(--saber-text-on-primary);
+}
+
+// 单轨语义 Tag 与 Neutral Info Tag 对比度对齐
+.el-tag.el-tag--success:not(.el-tag--dark) {
+  --el-tag-text-color: var(--saber-status-success-text);
+}
+
+.el-tag.el-tag--warning:not(.el-tag--dark) {
+  --el-tag-text-color: var(--saber-status-warning-text);
+}
+
+.el-tag.el-tag--danger:not(.el-tag--dark),
+.el-tag.el-tag--error:not(.el-tag--dark) {
+  --el-tag-text-color: var(--saber-status-danger-text);
+}
+
+.el-tag.el-tag--info:not(.el-tag--dark) {
+  --el-tag-bg-color: var(--saber-neutral-info-soft);
+  --el-tag-border-color: var(--saber-neutral-info-border);
+  --el-tag-text-color: var(--saber-neutral-info-text);
+}
+
+.el-tag.el-tag--info.el-tag--plain {
+  --el-tag-bg-color: var(--el-fill-color-blank);
+  --el-tag-border-color: var(--saber-neutral-info-border);
+  --el-tag-text-color: var(--saber-neutral-info-text);
+}
+
+// ElAlert 浅色模式四态升级为 L3 锚线规范（中性外框 + 左侧 3px 语义锚线 + 极轻柔底 + 中性高对比正文，info 显式保留 Sky 蓝）
+.el-alert {
+  --el-alert-border-radius-base: var(--saber-radius-surface);
+  border-radius: var(--saber-radius-surface);
+}
+
+.el-alert--success.is-light {
+  --el-alert-bg-color: var(--saber-status-success-soft);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-success-dot);
+  background-color: var(--saber-status-success-soft);
+  color: var(--saber-text-primary);
+
+  .el-alert__description {
+    color: var(--saber-text-secondary);
+  }
+
+  .el-alert__icon {
+    color: var(--saber-status-success-text);
+  }
+}
+
+.el-alert--warning.is-light {
+  --el-alert-bg-color: var(--saber-status-warning-soft);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
+  background-color: var(--saber-status-warning-soft);
+  color: var(--saber-text-primary);
+
+  .el-alert__description {
+    color: var(--saber-text-secondary);
+  }
+
+  .el-alert__icon {
+    color: var(--saber-status-warning-text);
+  }
+}
+
+.el-alert--danger.is-light,
+.el-alert--error.is-light {
+  --el-alert-bg-color: var(--saber-status-danger-soft);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-danger-dot);
+  background-color: var(--saber-status-danger-soft);
+  color: var(--saber-text-primary);
+
+  .el-alert__description {
+    color: var(--saber-text-secondary);
+  }
+
+  .el-alert__icon {
+    color: var(--saber-status-danger-text);
+  }
+}
+
+.el-alert--info.is-light {
+  --el-alert-bg-color: var(--saber-status-info-soft);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-info-dot);
+  background-color: var(--saber-status-info-soft);
+  color: var(--saber-text-primary);
+
+  .el-alert__description {
+    color: var(--saber-text-secondary);
+  }
+
+  .el-alert__icon {
+    color: var(--saber-status-info-text);
+  }
+}
+
+.el-alert--info.is-dark {
+  background-color: var(--saber-sky-700);
+  color: var(--saber-neutral-0);
+
+  .el-alert__description {
+    color: var(--saber-neutral-0);
+  }
+}
+
+// 浅色下 Amber 实心/深色标签前景使用深墨字保证 >= 4.5:1，实心 danger/success 显式锁定纯白字
+.el-button--danger:not(.is-plain):not(.is-text):not(.is-link),
+.el-button--success:not(.is-plain):not(.is-text):not(.is-link) {
+  --el-button-text-color: var(--saber-neutral-0);
+  --el-button-hover-text-color: var(--saber-neutral-0);
+  --el-button-active-text-color: var(--saber-neutral-0);
+  --el-button-disabled-text-color: var(--saber-neutral-0);
+}
+
+.el-button--warning:not(.is-plain):not(.is-text):not(.is-link) {
+  --el-button-text-color: var(--saber-ink-on-bright);
+  --el-button-hover-text-color: var(--saber-ink-on-bright);
+  --el-button-active-text-color: var(--saber-ink-on-bright);
+  --el-button-disabled-text-color: var(--saber-ink-on-bright);
+}
+
+.el-button--warning.is-plain {
+  --el-button-text-color: var(--saber-status-warning-text);
+  --el-button-hover-text-color: var(--saber-ink-on-bright);
+  --el-button-active-text-color: var(--saber-ink-on-bright);
+}
+
+.el-button--success.is-plain {
+  --el-button-text-color: var(--saber-status-success-text);
+}
+
+.el-button--danger.is-plain {
+  --el-button-text-color: var(--saber-status-danger-text);
+}
+
+.el-button--info.is-plain {
+  --el-button-bg-color: var(--saber-neutral-info-soft);
+  --el-button-border-color: var(--saber-neutral-info-border);
+  --el-button-text-color: var(--saber-neutral-info-text);
+}
+
+.el-button--success.is-link,
+.el-button--success.is-text {
+  --el-button-text-color: var(--saber-status-success-text);
+  --el-button-hover-link-text-color: var(--saber-status-success-text);
+}
+
+.el-button--warning.is-link,
+.el-button--warning.is-text {
+  --el-button-text-color: var(--saber-status-warning-text);
+  --el-button-hover-link-text-color: var(--saber-status-warning-text);
+}
+
+.el-button--danger.is-link,
+.el-button--danger.is-text {
+  --el-button-text-color: var(--saber-status-danger-text);
+  --el-button-hover-link-text-color: var(--saber-status-danger-text);
+}
+
+.el-button--info.is-link,
+.el-button--info.is-text {
+  --el-button-text-color: var(--saber-neutral-info-text);
+  --el-button-hover-link-text-color: var(--saber-text-primary);
+  --el-button-hover-text-color: var(--saber-text-primary);
+  --el-button-active-text-color: var(--saber-text-primary);
+}
+
+.el-tag--dark.el-tag--warning {
+  --el-tag-text-color: var(--saber-ink-on-bright);
+}
+
+.el-alert--warning.is-dark,
+.el-alert--warning.is-dark .el-alert__description {
+  color: var(--saber-ink-on-bright);
+}
+
+// =============================================================================
+// FE-02：弹窗、确认框、Toast、通知、遮罩、Tooltip、Popover 与 Popconfirm 标准化
+// =============================================================================
+
+// ElMessage（Toast）升级为现代卡片风：高对比正文（>=12:1）+ 左侧 3px 语义色锚线
+.el-message {
+  --el-message-bg-color: var(--saber-surface-overlay);
+  --el-message-border-color: var(--saber-overlay-border);
+  --el-message-text-color: var(--saber-text-primary);
+  --el-message-close-icon-color: var(--saber-text-tertiary);
+  --el-message-close-hover-color: var(--saber-text-primary);
+  border: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-surface);
+  background-color: var(--saber-surface-overlay);
+  box-shadow: var(--saber-shadow-popover);
+
+  &.is-plain {
+    border-color: var(--saber-overlay-border);
+    background-color: var(--saber-surface-overlay);
+    box-shadow: var(--saber-shadow-popover);
+  }
+
+  .el-message__content {
+    color: var(--saber-text-primary);
+    line-height: var(--saber-line-height-normal);
+  }
+
+  .el-message__closeBtn {
+    border-radius: var(--saber-radius-xs);
+    transition: background-color var(--saber-motion-fast), color var(--saber-motion-fast);
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--saber-state-hover);
+      color: var(--saber-text-primary);
+    }
+  }
+}
+
+.el-message--success {
+  --el-message-bg-color: var(--saber-surface-overlay);
+  --el-message-border-color: var(--saber-overlay-border);
+  --el-message-text-color: var(--saber-text-primary);
+  border-left: 3px solid var(--saber-status-success-dot);
+
+  .el-message__icon,
+  .el-message-icon--success {
+    color: var(--saber-status-success-text);
+  }
+}
+
+.el-message--warning {
+  --el-message-bg-color: var(--saber-surface-overlay);
+  --el-message-border-color: var(--saber-overlay-border);
+  --el-message-text-color: var(--saber-text-primary);
+  border-left: 3px solid var(--saber-status-warning-dot);
+
+  .el-message__icon,
+  .el-message-icon--warning {
+    color: var(--saber-status-warning-text);
+  }
+}
+
+.el-message--error {
+  --el-message-bg-color: var(--saber-surface-overlay);
+  --el-message-border-color: var(--saber-overlay-border);
+  --el-message-text-color: var(--saber-text-primary);
+  border-left: 3px solid var(--saber-status-danger-dot);
+
+  .el-message__icon,
+  .el-message-icon--error {
+    color: var(--saber-status-danger-text);
+  }
+}
+
+.el-message--info {
+  --el-message-bg-color: var(--saber-surface-overlay);
+  --el-message-border-color: var(--saber-overlay-border);
+  --el-message-text-color: var(--saber-text-primary);
+  border-left: 3px solid var(--saber-status-info-dot);
+
+  .el-message__icon,
+  .el-message-icon--info {
+    color: var(--saber-status-info-text);
+  }
+}
+
+.el-message--primary {
+  --el-message-bg-color: var(--saber-surface-overlay);
+  --el-message-border-color: var(--saber-overlay-border);
+  --el-message-text-color: var(--saber-text-primary);
+  border-left: 3px solid var(--el-color-primary);
+
+  .el-message__icon,
+  .el-message-icon--primary {
+    color: var(--saber-accent-text);
+  }
+}
+
+// ElMessageBox（confirmAction / notifyConflictReload）对齐 AppDialog 皮肤
+.el-message-box {
+  --el-messagebox-title-color: var(--saber-text-primary);
+  --el-messagebox-content-color: var(--saber-text-secondary);
+  --el-messagebox-border-radius: var(--saber-radius-overlay);
+  --el-messagebox-box-shadow: var(--saber-shadow-overlay);
+  --el-messagebox-padding-primary: var(--saber-space-5);
+  border: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-overlay);
+  background-color: var(--saber-surface-overlay);
+  box-shadow: var(--saber-shadow-overlay);
+
+  .el-message-box__title {
+    color: var(--saber-text-primary);
+    font-weight: 600;
+    letter-spacing: var(--saber-tracking-tight);
+  }
+
+  .el-message-box__content {
+    color: var(--saber-text-secondary);
+    line-height: var(--saber-line-height-normal);
+  }
+
+  .el-message-box__headerbtn {
+    border-radius: var(--saber-radius-control);
+    transition: background-color var(--saber-motion-fast), color var(--saber-motion-fast);
+
+    .el-message-box__close {
+      color: var(--saber-text-tertiary);
+    }
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--saber-state-hover);
+
+      .el-message-box__close {
+        color: var(--saber-text-primary);
+      }
+    }
+  }
+
+  .el-message-box__status.el-message-box-icon--success {
+    color: var(--saber-status-success-dot);
+  }
+
+  .el-message-box__status.el-message-box-icon--warning {
+    color: var(--saber-status-warning-dot);
+  }
+
+  .el-message-box__status.el-message-box-icon--error {
+    color: var(--saber-status-danger-dot);
+  }
+
+  .el-message-box__status.el-message-box-icon--info {
+    color: var(--saber-status-info-dot);
+  }
+}
+
+// ElNotification（notifyAction）对齐 AppDialog 浮层表面、边框、圆角与阴影
+.el-notification {
+  --el-notification-border-color: var(--saber-overlay-border);
+  --el-notification-radius: var(--saber-radius-overlay);
+  --el-notification-shadow: var(--saber-shadow-overlay);
+  --el-notification-title-color: var(--saber-text-primary);
+  --el-notification-content-color: var(--saber-text-secondary);
+  --el-notification-close-color: var(--saber-text-tertiary);
+  --el-notification-close-hover-color: var(--saber-text-primary);
+  border: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-overlay);
+  background-color: var(--saber-surface-overlay);
+  box-shadow: var(--saber-shadow-overlay);
+
+  .el-notification__title {
+    color: var(--saber-text-primary);
+    font-weight: 600;
+    letter-spacing: var(--saber-tracking-tight);
+  }
+
+  .el-notification__content {
+    color: var(--saber-text-secondary);
+    line-height: var(--saber-line-height-normal);
+  }
+
+  .el-notification__closeBtn {
+    border-radius: var(--saber-radius-xs);
+    transition: background-color var(--saber-motion-fast), color var(--saber-motion-fast);
+
+    &:hover,
+    &:focus-visible {
+      background-color: var(--saber-state-hover);
+      color: var(--saber-text-primary);
+    }
+  }
+
+  .el-notification--success {
+    --el-notification-icon-color: var(--saber-status-success-dot);
+    color: var(--saber-status-success-dot);
+  }
+
+  .el-notification--warning {
+    --el-notification-icon-color: var(--saber-status-warning-dot);
+    color: var(--saber-status-warning-dot);
+  }
+
+  .el-notification--error {
+    --el-notification-icon-color: var(--saber-status-danger-dot);
+    color: var(--saber-status-danger-dot);
+  }
+
+  .el-notification--info {
+    --el-notification-icon-color: var(--saber-status-info-dot);
+    color: var(--saber-status-info-dot);
+  }
+}
+
+// ElOverlay 模态遮罩与 ElLoading 旋转加载层
+.el-overlay {
+  background-color: var(--el-overlay-color-lighter);
+  backdrop-filter: blur(2px);
+}
+
+.el-loading-mask {
+  background-color: var(--el-mask-color);
+
+  .el-loading-spinner {
+    .path {
+      stroke: var(--el-color-primary);
+    }
+
+    .el-loading-text {
+      color: var(--saber-text-secondary);
+    }
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .el-overlay {
+    backdrop-filter: none;
+  }
+}
+
+// ElTooltip（默认 .el-popper.is-dark）：消除暗黑刺眼亮白反转并同步处理箭头
+.el-popper.is-dark {
+  --el-popper-bg-color-dark: var(--saber-tooltip-bg);
+  --el-fill-color-blank: var(--saber-tooltip-bg);
+  border: 1px solid var(--saber-tooltip-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-tooltip-bg);
+  box-shadow: var(--saber-shadow-popover);
+  color: var(--saber-tooltip-text);
+}
+
+.el-popper.is-dark > .el-popper__arrow::before {
+  border: 1px solid var(--saber-tooltip-border);
+  background: var(--saber-tooltip-bg);
+}
+
+// ElPopover / ElPopconfirm 与浅色 Popper 对齐 AppDialog 浮层语言
+.el-popper.is-light {
+  --el-popper-bg-color-light: var(--saber-surface-overlay);
+  --el-fill-color-blank: var(--saber-surface-overlay);
+  border-color: var(--saber-overlay-border);
+  background: var(--saber-surface-overlay);
+  box-shadow: var(--saber-shadow-popover);
+  color: var(--saber-text-secondary);
+}
+
+.el-popper.is-light > .el-popper__arrow::before {
+  border-color: var(--saber-overlay-border);
+  background: var(--saber-surface-overlay);
+}
+
+.el-popover.el-popper {
+  --el-popover-bg-color: var(--saber-surface-overlay);
+  --el-popover-border-color: var(--saber-overlay-border);
+  --el-popover-border-radius: var(--saber-radius-overlay);
+  --el-popover-title-text-color: var(--saber-text-primary);
+  border: 1px solid var(--saber-overlay-border);
+  border-radius: var(--saber-radius-overlay);
+  background: var(--saber-surface-overlay);
+  box-shadow: var(--saber-shadow-popover);
+  color: var(--saber-text-secondary);
+}
+
+.el-popover.el-popper.is-dark {
+  --el-popover-bg-color: var(--saber-tooltip-bg);
+  --el-popover-border-color: var(--saber-tooltip-border);
+  --el-popover-title-text-color: var(--saber-tooltip-text);
+  border: 1px solid var(--saber-tooltip-border);
+  background: var(--saber-tooltip-bg);
+  color: var(--saber-tooltip-text);
+}
+
+.el-popconfirm__main {
+  color: var(--saber-text-primary);
+}
+
+// =============================================================================
+// FE-03：高频数据与表单控件深度桥接及 Graphite 暗黑 ElSwitch 修复
+// =============================================================================
+
+// ElSwitch：开启态滑块显式绑定 --saber-text-on-primary（修复 Graphite 暗黑白轨配白点隐身）
+.el-switch {
+  --el-switch-on-color: var(--el-color-primary);
+  --el-switch-off-color: var(--saber-border-strong);
+}
+
+.el-switch:not(.is-checked) .el-switch__core {
+  --el-switch-off-color: var(--saber-border-strong);
+}
+
+.el-switch.is-checked .el-switch__core .el-switch__action {
+  background-color: var(--saber-text-on-primary);
+  color: var(--el-color-primary);
+}
+
+.el-switch.is-checked .el-switch__core .el-switch__inner .is-text,
+.el-switch.is-checked .el-switch__core .el-switch__inner .is-icon {
+  color: var(--saber-text-on-primary);
+}
+
+.el-switch:not(.is-checked) .el-switch__core .el-switch__inner .is-text,
+.el-switch:not(.is-checked) .el-switch__core .el-switch__inner .is-icon {
+  color: var(--saber-text-secondary);
+}
+
+// ElTable：当前选中行、展开行、固定列投影与排序激活箭头
+.el-table {
+  --el-table-bg-color: var(--saber-list-table-bg);
+  --el-table-tr-bg-color: var(--saber-list-table-bg);
+  --el-table-header-bg-color: var(--saber-surface-muted);
+  --el-table-header-text-color: var(--saber-text-primary);
+  --el-table-text-color: var(--saber-text-secondary);
+  --el-table-border-color: var(--saber-border);
+  --el-table-row-hover-bg-color: var(--saber-state-hover);
+  --el-table-current-row-bg-color: var(--saber-state-selected);
+  --el-table-expanded-cell-bg-color: var(--saber-surface-muted);
+  --el-table-fixed-box-shadow: var(--saber-shadow-popover);
+  --el-table-fixed-left-column: inset 10px 0 10px -10px rgba(15, 23, 42, 0.14);
+  --el-table-fixed-right-column: inset -10px 0 10px -10px rgba(15, 23, 42, 0.14);
+}
+
+.el-table__body tr.current-row > td.el-table__cell,
+.el-table__body tr.current-row > td.el-table-fixed-column--left,
+.el-table__body tr.current-row > td.el-table-fixed-column--right {
+  background-color: var(--el-table-current-row-bg-color);
+}
+
+.el-table__body tr.current-row:hover > td.el-table__cell,
+.el-table__body tr.current-row.hover-row > td.el-table__cell,
+.el-table__body tr.current-row:hover > td.el-table-fixed-column--left,
+.el-table__body tr.current-row:hover > td.el-table-fixed-column--right {
+  background-color: var(--saber-state-selected-hover);
+}
+
+.el-table td.el-table__expanded-cell {
+  background-color: var(--el-table-expanded-cell-bg-color);
+}
+
+.el-table .sort-caret.ascending {
+  border-bottom-color: var(--saber-text-tertiary);
+}
+
+.el-table .sort-caret.descending {
+  border-top-color: var(--saber-text-tertiary);
+}
+
+.el-table .ascending .sort-caret.ascending {
+  border-bottom-color: var(--saber-accent-text);
+}
+
+.el-table .descending .sort-caret.descending {
+  border-top-color: var(--saber-accent-text);
+}
+
+// ElTree：节点悬停、当前选中节点与拖拽反馈对齐交互状态层
+.el-tree {
+  --el-tree-text-color: var(--saber-text-secondary);
+  --el-tree-expand-icon-color: var(--saber-text-tertiary);
+  --el-tree-node-hover-bg-color: var(--saber-state-hover);
+  background: transparent;
+}
+
+.el-tree-node__content {
+  border-radius: var(--saber-radius-xs);
+  transition: background-color var(--saber-motion-fast);
+}
+
+.el-tree--highlight-current .el-tree-node.is-current > .el-tree-node__content {
+  background-color: var(--saber-state-selected);
+  color: var(--saber-accent-text);
+  font-weight: 500;
+
+  &:hover {
+    background-color: var(--saber-state-selected-hover);
+  }
+}
+
+.el-tree-node.is-drop-inner > .el-tree-node__content .el-tree-node__label {
+  background-color: var(--el-color-primary);
+  color: var(--saber-text-on-primary);
+}
+
+// ElInput / ElTextarea / ElSelect：输入表面、占位文字、禁用态与下拉选项态
+.el-input,
+.el-textarea {
+  --el-input-text-color: var(--saber-text-primary);
+  --el-input-bg-color: var(--saber-input-bg);
+  --el-input-border-color: var(--saber-border);
+  --el-input-hover-border-color: var(--saber-border-strong);
+  --el-input-focus-border-color: var(--el-color-primary);
+  --el-input-icon-color: var(--saber-text-tertiary);
+  --el-input-placeholder-color: var(--saber-text-tertiary);
+  --el-input-clear-hover-color: var(--saber-text-secondary);
+}
+
+.el-select {
+  --el-select-input-color: var(--saber-text-tertiary);
+  --el-select-border-color-hover: var(--saber-border-strong);
+  --el-select-input-focus-border-color: var(--el-color-primary);
+  --el-select-disabled-color: var(--saber-state-disabled-text);
+  --el-select-disabled-border: var(--saber-state-disabled-border);
+}
+
+.el-select-dropdown__item {
+  color: var(--saber-text-secondary);
+
+  &.is-hovering,
+  &:hover {
+    background-color: var(--saber-state-hover);
+    color: var(--saber-text-primary);
+  }
+
+  &:active {
+    background-color: var(--saber-state-active);
+  }
+
+  &.is-selected {
+    background-color: var(--saber-state-selected);
+    color: var(--saber-accent-text);
+    font-weight: 600;
+
+    &.is-hovering,
+    &:hover {
+      background-color: var(--saber-state-selected-hover);
+    }
+  }
+}
+
+.el-select-dropdown.is-multiple .el-select-dropdown__item.is-selected::after {
+  background-color: var(--saber-accent-text);
+}
+
+// ElDatePicker / ElDateRangePicker：区间柔底、端点反色与今日高亮对齐
+.el-date-picker,
+.el-date-range-picker {
+  --el-datepicker-bg-color: var(--saber-surface-overlay);
+  --el-datepicker-text-color: var(--saber-text-primary);
+  --el-datepicker-off-text-color: var(--saber-text-disabled);
+  --el-datepicker-header-text-color: var(--saber-text-primary);
+  --el-datepicker-icon-color: var(--saber-text-secondary);
+  --el-datepicker-border-color: var(--saber-border);
+  --el-datepicker-inner-border-color: var(--saber-border);
+  --el-datepicker-inrange-bg-color: var(--saber-accent-soft);
+  --el-datepicker-inrange-hover-bg-color: var(--saber-state-selected-hover);
+  --el-datepicker-active-color: var(--el-color-primary);
+  --el-datepicker-hover-text-color: var(--saber-accent-text);
+}
+
+.el-date-table td.today .el-date-table-cell__text {
+  color: var(--saber-accent-text);
+}
+
+.el-date-table td.start-date .el-date-table-cell,
+.el-date-table td.end-date .el-date-table-cell,
+.el-date-table td.start-date .el-date-table-cell__text,
+.el-date-table td.end-date .el-date-table-cell__text,
+.el-date-table td.today.start-date .el-date-table-cell__text,
+.el-date-table td.today.end-date .el-date-table-cell__text,
+.el-date-table td.today.current:not(.disabled) .el-date-table-cell__text {
+  color: var(--saber-text-on-primary);
+}
+
+.el-picker-panel__shortcut.active {
+  background-color: var(--saber-state-selected);
+  color: var(--saber-accent-text);
+}
+
+// ElUpload：拖拽区表面、虚线边框与拖拽悬浮态
+.el-upload-dragger {
+  border: 1px dashed var(--saber-border-strong);
+  border-radius: var(--saber-radius-surface);
+  background-color: var(--saber-surface-muted);
+  transition: border-color var(--saber-motion-fast), background-color var(--saber-motion-fast);
+
+  .el-icon--upload {
+    color: var(--saber-text-tertiary);
+  }
+
+  .el-upload__text {
+    color: var(--saber-text-secondary);
+
+    em {
+      color: var(--saber-accent-text);
+    }
+  }
+
+  &:hover,
+  &.is-dragover {
+    border-color: var(--el-color-primary);
+    background-color: var(--saber-accent-soft);
+
+    .el-icon--upload {
+      color: var(--saber-accent-text);
+    }
+  }
+}
+
+// ElSkeleton / ElEmpty / ElResult / ElProgress / ElBadge / ElTabs / ElCollapse / ElBreadcrumb
+.el-skeleton {
+  --el-skeleton-color: var(--saber-surface-muted);
+  --el-skeleton-to-color: var(--saber-surface-subtle);
+}
+
+.el-empty {
+  --el-empty-fill-color-0: var(--saber-surface);
+  --el-empty-fill-color-1: var(--saber-neutral-50);
+  --el-empty-fill-color-2: var(--saber-neutral-100);
+  --el-empty-fill-color-3: var(--saber-neutral-150);
+  --el-empty-fill-color-4: var(--saber-neutral-200);
+  --el-empty-fill-color-5: var(--saber-neutral-250);
+  --el-empty-fill-color-6: var(--saber-neutral-250);
+  --el-empty-fill-color-7: var(--saber-neutral-300);
+  --el-empty-fill-color-8: var(--saber-neutral-300);
+  --el-empty-fill-color-9: var(--saber-neutral-400);
+
+  .el-empty__description p {
+    color: var(--saber-text-tertiary);
+  }
+}
+
+.el-result {
+  .el-result__title p {
+    color: var(--saber-text-primary);
+    font-weight: 600;
+  }
+
+  .el-result__subtitle p {
+    color: var(--saber-text-secondary);
+  }
+
+  .icon-primary {
+    --el-result-color: var(--saber-accent-text);
+  }
+
+  .icon-success {
+    --el-result-color: var(--saber-status-success-dot);
+  }
+
+  .icon-warning {
+    --el-result-color: var(--saber-status-warning-dot);
+  }
+
+  .icon-error,
+  .icon-danger {
+    --el-result-color: var(--saber-status-danger-dot);
+  }
+
+  .icon-info {
+    --el-result-color: var(--saber-status-info-dot);
+  }
+}
+
+.el-progress {
+  .el-progress-bar__outer {
+    background-color: var(--saber-surface-subtle);
+  }
+
+  .el-progress-bar__innerText {
+    color: var(--saber-text-on-primary);
+  }
+
+  .el-progress__text {
+    color: var(--saber-text-secondary);
+  }
+
+  &.is-success .el-progress-bar__inner {
+    background-color: var(--saber-status-success-dot);
+  }
+
+  &.is-warning .el-progress-bar__inner {
+    background-color: var(--saber-status-warning-dot);
+  }
+
+  &.is-exception .el-progress-bar__inner {
+    background-color: var(--saber-status-danger-dot);
+  }
+}
+
+.el-badge__content {
+  border-color: var(--saber-surface);
+}
+
+.el-badge__content--primary {
+  background-color: var(--el-color-primary);
+  color: var(--saber-text-on-primary);
+}
+
+.el-badge__content--warning {
+  color: var(--saber-ink-on-bright);
+}
+
+.el-badge__content--info {
+  background-color: var(--el-color-info);
+  color: var(--saber-neutral-0);
+}
+
+.el-tabs__nav-wrap::after {
+  background-color: var(--saber-border);
+}
+
+.el-tabs__item {
+  color: var(--saber-text-secondary);
+
+  &:hover,
+  &.is-active {
+    color: var(--saber-accent-text);
+  }
+
+  &:focus-visible {
+    box-shadow: var(--saber-focus-ring-inset);
+  }
+}
+
+.el-tabs__active-bar {
+  background-color: var(--el-color-primary);
+}
+
+.el-tabs--card > .el-tabs__header,
+.el-tabs--border-card {
+  border-color: var(--saber-border);
+}
+
+.el-tabs--border-card {
+  background-color: var(--saber-surface);
+
+  > .el-tabs__header {
+    border-bottom-color: var(--saber-border);
+    background-color: var(--saber-surface-muted);
+
+    .el-tabs__item.is-active {
+      border-right-color: var(--saber-border);
+      border-left-color: var(--saber-border);
+      background-color: var(--saber-surface);
+      color: var(--saber-accent-text);
+    }
+  }
+}
+
+.el-collapse {
+  --el-collapse-border-color: var(--saber-border);
+  --el-collapse-header-bg-color: var(--saber-surface);
+  --el-collapse-header-text-color: var(--saber-text-primary);
+  --el-collapse-content-bg-color: var(--saber-surface);
+  --el-collapse-content-text-color: var(--saber-text-secondary);
+}
+
+.el-collapse-item__header {
+  &:hover,
+  &.is-active,
+  &.focusing:focus:not(:hover) {
+    color: var(--saber-accent-text);
+  }
+}
+
+.el-breadcrumb__inner {
+  color: var(--saber-text-secondary);
+
+  &.is-link,
+  a {
+    color: var(--saber-text-secondary);
+    font-weight: 500;
+
+    &:hover {
+      color: var(--saber-accent-text);
+    }
+  }
+}
+
+.el-breadcrumb__separator {
+  color: var(--saber-text-tertiary);
+}
+
+.el-breadcrumb__item:last-child .el-breadcrumb__inner,
+.el-breadcrumb__item:last-child .el-breadcrumb__inner:hover,
+.el-breadcrumb__item:last-child .el-breadcrumb__inner a,
+.el-breadcrumb__item:last-child .el-breadcrumb__inner a:hover {
+  color: var(--saber-text-primary);
+  font-weight: 500;
+}
+
+// =============================================================================
+// 暗黑模式组件专项覆盖（实心语义按钮、标签、警示条、表格阴影、空态与徽标）
+// =============================================================================
+html.dark {
+  // 暗黑实心危险按钮回归稳重实红 #dc2626 + 纯白字（4.83:1）
+  .el-button--danger:not(.is-plain):not(.is-text):not(.is-link) {
+    --el-button-bg-color: var(--saber-red-600);
+    --el-button-border-color: var(--saber-red-600);
+    --el-button-text-color: var(--saber-neutral-0);
+    --el-button-hover-bg-color: var(--saber-red-500);
+    --el-button-hover-border-color: var(--saber-red-500);
+    --el-button-hover-text-color: var(--saber-neutral-0);
+    --el-button-active-bg-color: var(--saber-red-700);
+    --el-button-active-border-color: var(--saber-red-700);
+    --el-button-active-text-color: var(--saber-neutral-0);
+    --el-button-disabled-bg-color: color-mix(
+      in srgb,
+      var(--saber-red-600) 55%,
+      var(--saber-surface)
+    );
+    --el-button-disabled-border-color: color-mix(
+      in srgb,
+      var(--saber-red-600) 55%,
+      var(--saber-surface)
+    );
+    --el-button-disabled-text-color: var(--saber-neutral-0);
+  }
+
+  // 暗黑实心成功按钮采用翡翠深绿 #047857 + 纯白字（5.48:1）
+  .el-button--success:not(.is-plain):not(.is-text):not(.is-link) {
+    --el-button-bg-color: var(--saber-emerald-700);
+    --el-button-border-color: var(--saber-emerald-700);
+    --el-button-text-color: var(--saber-neutral-0);
+    --el-button-hover-bg-color: var(--saber-emerald-600);
+    --el-button-hover-border-color: var(--saber-emerald-600);
+    --el-button-hover-text-color: var(--saber-neutral-0);
+    --el-button-active-bg-color: color-mix(
+      in srgb,
+      var(--saber-emerald-700) 82%,
+      var(--saber-neutral-950)
+    );
+    --el-button-active-border-color: color-mix(
+      in srgb,
+      var(--saber-emerald-700) 82%,
+      var(--saber-neutral-950)
+    );
+    --el-button-active-text-color: var(--saber-neutral-0);
+    --el-button-disabled-bg-color: color-mix(
+      in srgb,
+      var(--saber-emerald-700) 55%,
+      var(--saber-surface)
+    );
+    --el-button-disabled-border-color: color-mix(
+      in srgb,
+      var(--saber-emerald-700) 55%,
+      var(--saber-surface)
+    );
+    --el-button-disabled-text-color: var(--saber-neutral-0);
+  }
+
+  // 暗黑实心警告按钮采用琥珀 #f59e0b + 深墨字 #1f2329（7.35:1）
+  .el-button--warning:not(.is-plain):not(.is-text):not(.is-link) {
+    --el-button-bg-color: var(--saber-amber-500);
+    --el-button-border-color: var(--saber-amber-500);
+    --el-button-text-color: var(--saber-ink-on-bright);
+    --el-button-hover-bg-color: var(--saber-amber-400);
+    --el-button-hover-border-color: var(--saber-amber-400);
+    --el-button-hover-text-color: var(--saber-ink-on-bright);
+    --el-button-active-bg-color: var(--saber-amber-600);
+    --el-button-active-border-color: var(--saber-amber-600);
+    --el-button-active-text-color: var(--saber-ink-on-bright);
+    --el-button-disabled-bg-color: color-mix(
+      in srgb,
+      var(--saber-amber-500) 55%,
+      var(--saber-surface)
+    );
+    --el-button-disabled-border-color: color-mix(
+      in srgb,
+      var(--saber-amber-500) 55%,
+      var(--saber-surface)
+    );
+    --el-button-disabled-text-color: var(--saber-ink-on-bright);
+  }
+
+  // 暗黑实心中性信息按钮采用 Slate #94a3b8 + 深墨字 #1f2329（6.15:1）
+  .el-button--info:not(.is-plain):not(.is-text):not(.is-link) {
+    --el-button-text-color: var(--saber-ink-on-bright);
+    --el-button-hover-text-color: var(--saber-ink-on-bright);
+    --el-button-active-text-color: var(--saber-ink-on-bright);
+    --el-button-disabled-text-color: var(--saber-ink-on-bright);
+  }
+
+  .el-button--danger.is-plain {
+    --el-button-hover-bg-color: var(--saber-red-600);
+    --el-button-hover-border-color: var(--saber-red-600);
+    --el-button-hover-text-color: var(--saber-neutral-0);
+    --el-button-active-bg-color: var(--saber-red-700);
+    --el-button-active-border-color: var(--saber-red-700);
+    --el-button-active-text-color: var(--saber-neutral-0);
+  }
+
+  .el-button--success.is-plain {
+    --el-button-hover-bg-color: var(--saber-emerald-700);
+    --el-button-hover-border-color: var(--saber-emerald-700);
+    --el-button-hover-text-color: var(--saber-neutral-0);
+    --el-button-active-bg-color: color-mix(
+      in srgb,
+      var(--saber-emerald-700) 82%,
+      var(--saber-neutral-950)
+    );
+    --el-button-active-border-color: color-mix(
+      in srgb,
+      var(--saber-emerald-700) 82%,
+      var(--saber-neutral-950)
+    );
+    --el-button-active-text-color: var(--saber-neutral-0);
+  }
+
+  .el-button--warning.is-plain {
+    --el-button-hover-bg-color: var(--saber-amber-500);
+    --el-button-hover-border-color: var(--saber-amber-500);
+    --el-button-hover-text-color: var(--saber-ink-on-bright);
+    --el-button-active-bg-color: var(--saber-amber-600);
+    --el-button-active-border-color: var(--saber-amber-600);
+    --el-button-active-text-color: var(--saber-ink-on-bright);
+  }
+
+  .el-button--info.is-plain {
+    --el-button-hover-text-color: var(--saber-ink-on-bright);
+    --el-button-active-text-color: var(--saber-ink-on-bright);
+  }
+
+  .el-tag--dark.el-tag--success,
+  .el-tag--dark.el-tag--warning,
+  .el-tag--dark.el-tag--danger,
+  .el-tag--dark.el-tag--error,
+  .el-tag--dark.el-tag--info {
+    --el-tag-text-color: var(--saber-ink-on-bright);
+  }
+
+  .el-alert--success.is-dark,
+  .el-alert--success.is-dark .el-alert__description,
+  .el-alert--warning.is-dark,
+  .el-alert--warning.is-dark .el-alert__description,
+  .el-alert--danger.is-dark,
+  .el-alert--danger.is-dark .el-alert__description,
+  .el-alert--error.is-dark,
+  .el-alert--error.is-dark .el-alert__description {
+    color: var(--saber-ink-on-bright);
+  }
+
+  .el-alert--info.is-dark {
+    background-color: var(--saber-sky-400);
+    color: var(--saber-ink-on-bright);
+
+    .el-alert__description {
+      color: var(--saber-ink-on-bright);
+    }
+  }
+
+  .el-button:not(.el-button--primary):not(.el-button--success):not(.el-button--warning):not(
+      .el-button--danger
+    ):not(.el-button--info):not(.is-text):not(.is-link) {
+    --el-button-bg-color: var(--saber-surface-muted);
+    --el-button-border-color: var(--saber-border-strong);
+    --el-button-text-color: var(--saber-text-primary);
+    --el-button-hover-bg-color: var(--saber-surface-subtle);
+    --el-button-hover-border-color: var(--el-border-color-hover);
+    --el-button-hover-text-color: var(--saber-text-primary);
+    --el-button-active-bg-color: var(--el-fill-color-dark);
+    --el-button-active-border-color: var(--el-border-color-dark);
+    --el-button-disabled-bg-color: var(--saber-surface);
+    --el-button-disabled-border-color: var(--saber-border);
+  }
+
+  // 暗黑表格固定列投影强化
+  .el-table {
+    --el-table-fixed-box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
+    --el-table-fixed-left-column: inset 12px 0 14px -10px rgba(0, 0, 0, 0.56);
+    --el-table-fixed-right-column: inset -12px 0 14px -10px rgba(0, 0, 0, 0.56);
+  }
+
+  // 暗黑空态插画冷蓝灰中性色板对齐
+  .el-empty {
+    --el-empty-fill-color-0: var(--saber-surface);
+    --el-empty-fill-color-1: var(--saber-neutral-700);
+    --el-empty-fill-color-2: var(--saber-neutral-750);
+    --el-empty-fill-color-3: var(--saber-neutral-850);
+    --el-empty-fill-color-4: var(--saber-neutral-800);
+    --el-empty-fill-color-5: var(--saber-neutral-825);
+    --el-empty-fill-color-6: var(--saber-neutral-825);
+    --el-empty-fill-color-7: var(--saber-neutral-875);
+    --el-empty-fill-color-8: var(--saber-neutral-875);
+    --el-empty-fill-color-9: var(--saber-neutral-900);
+  }
+
+  // 暗黑徽标高对比度对齐
+  .el-badge__content--danger {
+    background-color: var(--saber-red-600);
+    color: var(--saber-neutral-0);
+  }
+
+  .el-badge__content--success {
+    background-color: var(--saber-emerald-700);
+    color: var(--saber-neutral-0);
+  }
+
+  .el-badge__content--warning {
+    background-color: var(--saber-amber-500);
+    color: var(--saber-ink-on-bright);
+  }
+
+  .el-badge__content--info {
+    background-color: var(--el-color-info);
+    color: var(--saber-ink-on-bright);
+  }
+}
+
+// 高对比度无障碍桥接增强
+@media (prefers-contrast: more) {
+  :root,
+  html.dark {
+    --el-border-color: var(--saber-border);
+    --el-border-color-light: var(--saber-border);
+    --el-border-color-lighter: var(--saber-border);
+  }
+}
+
+// 打印预览：移除弹层阴影与彩色柔底，保留清晰细边框与可读黑白文本
+@media print {
+  :root,
+  html.dark {
+    --el-bg-color: var(--saber-neutral-0);
+    --el-bg-color-page: var(--saber-neutral-0);
+    --el-bg-color-overlay: var(--saber-neutral-0);
+    --el-text-color-primary: var(--saber-neutral-950);
+    --el-text-color-regular: var(--saber-neutral-840);
+    --el-text-color-secondary: var(--saber-neutral-700);
+    --el-border-color: var(--saber-neutral-400);
+    --el-border-color-light: var(--saber-neutral-400);
+    --el-border-color-lighter: var(--saber-neutral-400);
+    --el-box-shadow: none;
+    --el-box-shadow-light: none;
+    --el-box-shadow-lighter: none;
+  }
+
+  .el-card,
+  .el-alert,
+  .el-tag,
+  .el-table {
+    box-shadow: none;
+  }
+
+  .el-overlay,
+  .el-message,
+  .el-notification {
+    display: none;
+  }
+}

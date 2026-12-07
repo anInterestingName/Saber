@@ -141,7 +141,17 @@ import { computed, nextTick, ref, watch, type Component, type ComponentPublicIns
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
-import { Clock, Document, House, Monitor, Moon, Search, Sunny, User } from '@element-plus/icons-vue';
+import {
+  Clock,
+  DataBoard,
+  Document,
+  House,
+  Monitor,
+  Moon,
+  Search,
+  Sunny,
+  User,
+} from '@element-plus/icons-vue';
 import { isElementMenuIcon } from '@/router/menu';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
@@ -149,6 +159,13 @@ import type { MenuItem } from '@/types/menu';
 import { getStore, setStore } from '@/utils/store';
 import { applyTheme } from '@/utils/theme';
 import { validateNull } from '@/utils/validate';
+import {
+  isAdminWorkspace,
+  isWorkspaceHomePath,
+  resolveWorkspaceHomeMeta,
+  resolveWorkspaceHomeTitle,
+  WORKSPACE_HOME_PATH,
+} from '@/utils/workspaceView';
 
 interface CommandEntry {
   id: string;
@@ -176,7 +193,14 @@ const router = useRouter();
 const commonStore = useCommonStore();
 const userStore = useUserStore();
 const { isSearch, setting } = storeToRefs(commonStore);
-const { menu } = storeToRefs(userStore);
+const { menu, isAdmin, permission } = storeToRefs(userStore);
+
+const isAdminView = computed(() =>
+  isAdminWorkspace({ isAdmin: isAdmin.value, permission: permission.value })
+);
+const homeMeta = computed(() => resolveWorkspaceHomeMeta(isAdminView.value));
+const homeTitle = computed(() => resolveWorkspaceHomeTitle(t, isAdminView.value));
+const homeIcon = computed(() => (homeMeta.value.icon === 'DataBoard' ? DataBoard : House));
 
 const paletteRef = ref<HTMLElement>();
 const inputRef = ref<HTMLInputElement>();
@@ -228,7 +252,7 @@ const flattenedMenu = computed<CommandEntry[]>(() => {
     for (const node of nodes) {
       const title = router.$dynamicRouter?.generateTitle(node) || node.name || node.path || '';
       if (validateNull(node.children)) {
-        if (!node.path) continue;
+        if (!node.path || isWorkspaceHomePath(node.path)) continue;
         const iconName = node.source || '';
         entries.push({
           id: `page:${node.id ?? node.path}`,
@@ -256,11 +280,11 @@ const staticPages = computed<CommandEntry[]>(() => [
   {
     id: 'static:/wel/index',
     group: 'pages',
-    title: t('navbar.dashboard'),
-    rawName: 'home dashboard',
-    subtitle: '/wel/index',
-    elIcon: House,
-    run: () => void router.push('/wel/index'),
+    title: homeTitle.value,
+    rawName: homeMeta.value.searchKeywords,
+    subtitle: WORKSPACE_HOME_PATH,
+    elIcon: homeIcon.value,
+    run: () => void router.push(WORKSPACE_HOME_PATH),
   },
   {
     id: 'static:/info/index',
@@ -296,11 +320,11 @@ const quickActions = computed<CommandEntry[]>(() => [
   {
     id: 'action:home',
     group: 'actions',
-    title: t('navbar.dashboard'),
-    rawName: 'home dashboard',
+    title: homeTitle.value,
+    rawName: homeMeta.value.searchKeywords,
     subtitle: t('layout.commandActionNavigate'),
-    elIcon: House,
-    run: () => void router.push('/'),
+    elIcon: homeIcon.value,
+    run: () => void router.push(WORKSPACE_HOME_PATH),
   },
   {
     id: 'action:profile',
@@ -320,7 +344,7 @@ const quickActions = computed<CommandEntry[]>(() => [
     elIcon: Sunny,
     run: () => {
       commonStore.setSetting({ theme: 'light' });
-      applyTheme(setting.value);
+      applyTheme(setting.value, { transition: true });
     },
   },
   {
@@ -332,7 +356,7 @@ const quickActions = computed<CommandEntry[]>(() => [
     elIcon: Moon,
     run: () => {
       commonStore.setSetting({ theme: 'dark' });
-      applyTheme(setting.value);
+      applyTheme(setting.value, { transition: true });
     },
   },
   {
@@ -344,7 +368,7 @@ const quickActions = computed<CommandEntry[]>(() => [
     elIcon: Monitor,
     run: () => {
       commonStore.setSetting({ theme: 'system' });
-      applyTheme(setting.value);
+      applyTheme(setting.value, { transition: true });
     },
   },
 ]);
@@ -574,7 +598,7 @@ const handlePaletteKeydown = (event: KeyboardEvent) => {
   &.is-active,
   &:hover {
     background: var(--saber-accent-soft);
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
   }
 }
 

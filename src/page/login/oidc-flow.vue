@@ -4,12 +4,11 @@
       <h1>{{ t('login.oidcTitle') }}</h1>
     </div>
     <p v-if="loading" role="status">{{ t('login.oidcProcessing') }}</p>
-    <template v-else-if="failed">
-      <el-alert :title="t('login.oidcFailed')" type="error" :closable="false" show-icon />
-      <el-button class="flow-action" @click="router.replace('/login')">{{
-        t('login.oidcReturn')
-      }}</el-button>
-    </template>
+    <el-result v-else-if="failed" status="error" :title="t('login.oidcFailed')">
+      <template #extra>
+        <el-button @click="router.replace('/login')">{{ t('login.oidcReturn') }}</el-button>
+      </template>
+    </el-result>
     <user-login v-else-if="step === 'login'" :login-challenge="challenge" :prefill="{ tenantId }" />
     <template v-else-if="consent">
       <p>{{ t('login.oidcConsent', { client: consent.client_name || consent.client_id }) }}</p>
@@ -147,9 +146,6 @@ onMounted(async () => {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--saber-space-3);
-  margin-top: var(--saber-space-6);
-}
-.flow-action {
   margin-top: var(--saber-space-6);
 }
 li {

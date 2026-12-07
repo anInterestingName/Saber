@@ -14,18 +14,6 @@
     <el-result v-if="!canView" icon="warning" :title="t('vpn.subscription.viewDenied')" />
 
     <div v-else class="subscription-shell">
-      <el-alert
-        v-if="listFailed"
-        :title="t('vpn.subscription.loadFailed')"
-        type="warning"
-        show-icon
-        :closable="false"
-      >
-        <el-button link type="primary" :disabled="loading" @click="refresh">
-          {{ t('vpn.subscription.retry') }}
-        </el-button>
-      </el-alert>
-
       <section v-if="loading && !featured && !rows.length" class="subscription-hero">
         <el-skeleton :rows="4" animated />
       </section>
@@ -41,9 +29,7 @@
                     : t('vpn.subscription.recentSubscription')
                 }}
               </span>
-              <el-tag size="small" effect="plain" class="saber-mono">
-                {{ versionLabel(featured) }}
-              </el-tag>
+              <status-tag variant="category" :label="versionLabel(featured)" class="saber-mono" />
               <status-tag
                 :tone="tones[featured.state]"
                 :label="t(`vpn.subscription.states.${featured.state}`)"
@@ -109,14 +95,11 @@
               <span class="subscription-metric-box__label">
                 {{ t('vpn.subscription.expiryCountdownLabel') }}
               </span>
-              <el-tag
+              <status-tag
                 v-if="featuredCountdown"
-                size="small"
-                :type="featuredCountdown.type"
-                effect="light"
-              >
-                {{ featuredCountdown.label }}
-              </el-tag>
+                :tone="featuredCountdown.tone"
+                :label="featuredCountdown.label"
+              />
             </div>
             <div class="subscription-metric-box__date saber-mono">
               {{
@@ -184,22 +167,32 @@
               </el-button>
             </template>
             <template v-else>
-              <el-tag
+              <status-tag
                 v-for="client in supportedClients"
                 :key="client.name"
-                size="small"
-                type="info"
-                effect="plain"
+                variant="category"
+                :label="client.name"
                 class="saber-mono"
-              >
-                {{ client.name }}
-              </el-tag>
+              />
             </template>
           </div>
         </footer>
       </section>
 
-      <el-empty v-else-if="!loading && !listFailed" :description="t('vpn.subscription.empty')">
+      <el-result
+        v-else-if="listFailed"
+        status="error"
+        :title="t('vpn.subscription.loadFailed')"
+        :sub-title="t('common.loadFailedHint')"
+      >
+        <template #extra>
+          <el-button type="primary" :disabled="loading" @click="refresh">
+            {{ t('common.reload') }}
+          </el-button>
+        </template>
+      </el-result>
+
+      <el-empty v-else-if="!loading" :description="t('vpn.subscription.empty')">
         <el-button v-if="canViewShop" type="primary" @click="goToShop">
           {{ t('vpn.subscription.goToShop') }}
         </el-button>
@@ -208,15 +201,17 @@
       <list-panel
         v-if="history.length || historyTotal > 0"
         :title="t('vpn.subscription.historyTitle')"
+        :failed="listFailed"
+        :loading="loading"
+        :error-text="t('vpn.subscription.loadFailed')"
+        @retry="subscriptions.load"
       >
         <ul class="subscription-history">
           <li v-for="row in history" :key="row.id" class="subscription-history__row">
             <div class="subscription-history__main">
               <div class="subscription-history__title-row">
                 <strong>{{ planLabel(row) }}</strong>
-                <el-tag size="small" effect="plain" class="saber-mono">
-                  {{ versionLabel(row) }}
-                </el-tag>
+                <status-tag variant="category" :label="versionLabel(row)" class="saber-mono" />
                 <status-tag
                   :tone="tones[row.state]"
                   :label="t(`vpn.subscription.states.${row.state}`)"
@@ -268,25 +263,32 @@
       size="sm"
       destroy-on-close
       :loading="loadingLink"
+      :failed="!!linkError"
       @update:model-value="value => !value && clearLink()"
+      @retry="loadLink"
     >
-      <el-alert v-if="linkError" type="warning" :title="linkError" :closable="false">
-        <el-button link type="primary" @click="loadLink">
-          {{ t('vpn.subscription.retryLink') }}
-        </el-button>
-      </el-alert>
-      <div v-else-if="link" class="link-dialog-body">
+      <template #failed="{ retry }">
+        <el-result status="error" :title="linkError">
+          <template #extra>
+            <el-button type="primary" :disabled="loadingLink" @click="retry">
+              {{ t('vpn.subscription.retryLink') }}
+            </el-button>
+          </template>
+        </el-result>
+      </template>
+      <div v-if="link" class="link-dialog-body">
         <template v-if="linkViewMode === 'url'">
           <div class="link-dialog-toolbar">
             <div class="link-dialog-toolbar__meta">
               <span class="subscription-note">{{ t('vpn.subscription.linkSecurityHint') }}</span>
-              <el-tag size="small" :type="revealLink ? 'warning' : 'info'" effect="plain">
-                {{
+              <status-tag
+                :tone="revealLink ? 'warning' : 'neutral'"
+                :label="
                   revealLink
                     ? t('vpn.subscription.linkRevealedStatus')
                     : t('vpn.subscription.linkMaskedStatus')
-                }}
-              </el-tag>
+                "
+              />
             </div>
             <el-button
               link
@@ -368,20 +370,6 @@
         </el-button>
       </template>
     </app-dialog>
-
-    <app-dialog
-      :model-value="!!failure"
-      :title="t('vpn.subscription.failureDialogTitle')"
-      :subtitle="failure?.name"
-      size="sm"
-      destroy-on-close
-      @update:model-value="value => !value && (failure = undefined)"
-    >
-      <el-alert v-if="failure" type="error" :title="failure.reason" :closable="false" show-icon />
-      <template #footer="{ close }">
-        <el-button @click="close">{{ t('common.close') }}</el-button>
-      </template>
-    </app-dialog>
   </page-container>
 </template>
 
@@ -397,7 +385,7 @@ import {
   Refresh,
   View,
 } from '@element-plus/icons-vue';
-import { ElMessage, type InputInstance, type TagProps } from 'element-plus';
+import type { InputInstance } from 'element-plus';
 import { computed, nextTick, onDeactivated, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -420,6 +408,7 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import type { StatusTone } from '@/types/primitives';
 import { copyText } from '@/utils/clipboard';
+import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import { useCommerceAction } from '@/views/commerce/adminSupport';
 import {
   dateText,
@@ -451,9 +440,9 @@ const tones: Record<VpnSubscription['state'], StatusTone> = {
   scheduled: 'info',
   uncertain: 'warning',
   active: 'success',
-  disabled: 'info',
+  disabled: 'neutral',
   limited: 'warning',
-  expired: 'info',
+  expired: 'neutral',
   not_delivered: 'danger',
 };
 const isCurrent = (row: VpnSubscription) =>
@@ -522,7 +511,12 @@ const subscriptions = usePagedList({
       }
       return result;
     } catch (error) {
-      if (!signal.aborted) listFailed.value = true;
+      if (!signal.aborted) {
+        listFailed.value = true;
+        if (featured.value && !history.value.length && historyTotal.value === 0) {
+          showErrorMessage(t('vpn.subscription.loadFailed'));
+        }
+      }
       throw error;
     }
   },
@@ -567,28 +561,28 @@ const featuredServiceExpiry = computed(() =>
   featured.value?.serviceExpiresAt ?? featured.value?.expiresAt
 );
 
-const featuredCountdown = computed<{ label: string; type: TagProps['type'] } | undefined>(() => {
+const featuredCountdown = computed<{ label: string; tone: StatusTone } | undefined>(() => {
   const row = featured.value;
   if (!row) return undefined;
   const target = row.state === 'scheduled' ? row.startsAt : featuredServiceExpiry.value;
   const info = expiryCountdown(target);
   if (!info) return undefined;
-  if (info.state === 'unlimited') return { label: t('vpn.accountRecords.permanent'), type: 'info' };
+  if (info.state === 'unlimited') return { label: t('vpn.accountRecords.permanent'), tone: 'neutral' };
   if (info.state === 'expired') {
     return {
       label: t('vpn.accountRecords.expiredDays', { days: info.days ?? 0 }),
-      type: 'danger',
+      tone: 'danger',
     };
   }
   if (info.state === 'soon') {
     return {
       label: t('vpn.accountRecords.remainingDays', { days: info.days ?? 0 }),
-      type: 'warning',
+      tone: 'warning',
     };
   }
   return {
     label: t('vpn.accountRecords.remainingDays', { days: info.days ?? 0 }),
-    type: 'success',
+    tone: 'success',
   };
 });
 
@@ -609,7 +603,6 @@ const manualCopy = ref(false);
 const linkViewMode = ref<'url' | 'qr'>('url');
 const revealLink = ref(false);
 const linkInput = ref<InputInstance>();
-const failure = ref<{ name: string; reason: string }>();
 let readingLink: AbortController | undefined;
 
 const displayedLink = computed(() =>
@@ -685,7 +678,7 @@ const copyLink = async () => {
     if (readingLink !== controller) return;
     if (ok) {
       manualCopy.value = false;
-      ElMessage.success(t('vpn.subscription.linkCopied'));
+      showSuccessMessage(t('vpn.subscription.linkCopied'));
       return;
     }
   } finally {
@@ -698,12 +691,12 @@ const copyLink = async () => {
 };
 
 const showFailure = (row: VpnSubscription) => {
-  if (canView.value && row.state === 'not_delivered')
-    failure.value = { name: planLabel(row), reason: subscriptionFailureText(row.failureCode) };
+  if (canView.value && row.state === 'not_delivered') {
+    showErrorMessage(`${planLabel(row)}: ${subscriptionFailureText(row.failureCode)}`);
+  }
 };
 const clearOverlays = () => {
   clearLink();
-  failure.value = undefined;
 };
 watch(
   [
@@ -766,7 +759,7 @@ onScopeDispose(() => {
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
 }
@@ -814,13 +807,13 @@ onScopeDispose(() => {
 }
 
 .subscription-metric-box__remain {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
 }
 
 .subscription-metric-box__remain--exhausted {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .subscription-metric-box__date {
@@ -978,7 +971,7 @@ onScopeDispose(() => {
 .link-import-action--primary {
   border-color: transparent;
   background: var(--el-color-primary);
-  color: var(--saber-text-on-accent);
+  color: var(--saber-text-on-primary);
   box-shadow: var(--saber-shadow-auth-action);
 }
 

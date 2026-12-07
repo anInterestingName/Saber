@@ -9,6 +9,8 @@ export default {
       confirmDeleteTreeNode: 'Are you sure you want to delete "{name}" and all its child nodes?',
       confirmBatchDeleteTree:
         'Are you sure you want to delete the {count} selected node(s) (including child nodes)?',
+      deleteConfirmTitle: 'Confirm Delete',
+      batchDeleteConfirmTitle: 'Confirm Batch Delete',
       operationSuccess: 'Operation succeeded!',
       basicInfo: 'Basic Information',
       tenant: 'Tenant',
@@ -61,6 +63,9 @@ export default {
       replayedSuccess: 'Operation already completed; secret will not be shown again',
       actionCompleted: 'Operation completed',
       confirmTitle: 'Confirm Action',
+      deleteConfirmTitle: 'Delete OAuth App',
+      rotateConfirmTitle: 'Rotate Client Secret',
+      revokeConfirmTitle: 'Revoke Access Tokens',
       confirmDeleteMsg:
         'Delete this app and revoke its active access tokens? Issued offline tokens remain valid until expiry.',
       confirmRotateMsg:
@@ -411,8 +416,10 @@ export default {
       importReason: 'Reason',
       startImport: 'Start Import',
       confirmDeleteMsg: 'Are you sure you want to delete the selected user(s)?',
+      deleteConfirmTitle: 'Confirm Delete User',
       confirmResetPwdMsg:
         'Reset password for the selected account(s) using the tenant initial password policy?',
+      resetPwdConfirmTitle: 'Confirm Password Reset',
       resetPwdSuccess: 'Reset {affected} account(s)',
       selectUnlockUser: 'Please select user(s) to unlock from login failure lockout',
       confirmUnlockMsg:
@@ -428,6 +435,7 @@ export default {
       selectCsvWarning: 'Please select a CSV file',
       importTemplateFileName: 'user-import-template.csv',
       confirmExportMsg: 'Export user CSV based on the executed query and current data scope?',
+      exportConfirmTitle: 'Confirm Export Users',
       exportFileName: 'users-export.csv',
       pageDescription:
         'Filter users by department and manage profiles, role assignments, login locks, and CSV import/export.',
@@ -918,6 +926,7 @@ export default {
           sanitizedHint:
             'Preview output is rendered by the server template engine and sanitized with DOMPurify.',
           textFallbackEmpty: 'No plain-text output generated',
+          variableCheck: 'Variable Check',
         },
       },
       logs: {

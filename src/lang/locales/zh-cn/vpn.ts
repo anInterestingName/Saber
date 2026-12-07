@@ -320,6 +320,7 @@ export default {
       targetTenantLabel: '目标租户',
       currentPanelNote: '当前面板：{panel}',
       readOnlyAlert: '当前账号仅可查看绑定',
+      panelDisabledTag: '面板已停用',
       panelDisabledAlert: '面板已停用，仅可查看或停用已有绑定',
       planLabel: '套餐',
       selectPlanPlaceholder: '选择目标租户的套餐',

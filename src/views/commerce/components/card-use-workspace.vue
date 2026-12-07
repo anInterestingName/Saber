@@ -2,12 +2,10 @@
   <div class="card-use-workspace" :class="{ 'card-use-workspace--single': !hasGuidePanel }">
     <section class="card-use-main">
       <div v-if="!canDeliver" class="card-use-main__notice">
-        <el-alert
-          type="warning"
-          :closable="false"
-          show-icon
+        <el-result
+          icon="warning"
           :title="t('commerce.cardUsage.noPermissionTitle')"
-          :description="t('commerce.cardUsage.noPermissionDesc')"
+          :sub-title="t('commerce.cardUsage.noPermissionDesc')"
         />
       </div>
 
@@ -23,19 +21,17 @@
           <el-skeleton :rows="4" animated />
         </div>
 
-        <el-alert
+        <el-result
           v-else-if="deliveryError"
-          type="error"
-          :closable="false"
-          show-icon
+          status="error"
           :title="deliveryError"
         >
-          <template #default>
-            <el-button size="small" type="primary" plain @click="revealCards">
+          <template #extra>
+            <el-button type="primary" plain @click="revealCards">
               {{ t('commerce.cardUsage.retryLoad') }}
             </el-button>
           </template>
-        </el-alert>
+        </el-result>
 
         <template v-else-if="deliveryLoaded">
           <div class="usage-toolbar">
@@ -49,13 +45,14 @@
                     })
                   }}
                 </span>
-                <el-tag :type="progressMeta.tagType" size="small" effect="light">
-                  {{
+                <status-tag
+                  :tone="progressMeta.tagType === 'info' ? 'neutral' : progressMeta.tagType"
+                  :label="
                     progressMeta.allUsed
                       ? t('commerce.orders.cardAllUsed')
                       : t('commerce.orders.cardUnusedCount', { count: progressMeta.unused })
-                  }}
-                </el-tag>
+                  "
+                />
               </div>
               <el-progress
                 :percentage="progressMeta.percent"
@@ -142,17 +139,14 @@
               <div class="card-unit-item__head">
                 <div class="card-unit-item__title">
                   <span class="unit-index saber-mono">#{{ unit.unit_no }}</span>
-                  <el-tag
-                    :type="unit.buyer_used_time ? 'success' : 'warning'"
-                    size="small"
-                    effect="light"
-                  >
-                    {{
+                  <status-tag
+                    :tone="unit.buyer_used_time ? 'success' : 'warning'"
+                    :label="
                       unit.buyer_used_time
                         ? t('commerce.cardUsage.statusUsed')
                         : t('commerce.cardUsage.statusUnused')
-                    }}
-                  </el-tag>
+                    "
+                  />
                   <span v-if="unit.buyer_used_time" class="unit-used-time saber-mono">
                     {{ t('commerce.cardUsage.markedAt', { time: unit.buyer_used_time }) }}
                   </span>
@@ -220,12 +214,10 @@
               </template>
 
               <template v-else>
-                <el-alert
+                <inline-hint
                   v-if="effectiveCardFormat.mode === 'structured'"
-                  type="info"
-                  :closable="false"
-                  show-icon
-                  :title="fallbackNoticeText(parsedUnitFor(unit).fallbackReason)"
+                  tone="info"
+                  :text="fallbackNoticeText(parsedUnitFor(unit).fallbackReason)"
                 />
 
                 <div class="card-unit-item__code saber-mono">
@@ -311,8 +303,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
 import { CopyDocument, Download, Hide, Link, View } from '@element-plus/icons-vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import {
   getMyDelivery,
   markMyDeliveryUsed,
@@ -320,6 +313,7 @@ import {
   type OrderDetail,
 } from '@/api/commerce/selfService';
 import { copyWithToast } from '@/utils/clipboard';
+import { showSuccessMessage } from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/session';
 import {
   buildCardExportText,
@@ -523,7 +517,7 @@ const toggleUnitUsed = async (unit: DeliveryUnit, forceUsed?: boolean) => {
       promptUnitNo.value = null;
     }
     emit('usage-updated', { orderId: id, cardUsedCount: res.card_used_count });
-    ElMessage.success(
+    showSuccessMessage(
       nextUsed ? t('commerce.cardUsage.markedUsedSuccess') : t('commerce.cardUsage.unmarkedUsedSuccess')
     );
   } finally {
@@ -838,7 +832,7 @@ defineExpose({ revealCards, deliveryLoaded, masked, effectiveCardFormat, parsedU
   height: var(--saber-space-5);
   border-radius: var(--saber-radius-round);
   background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
 }
@@ -867,7 +861,7 @@ defineExpose({ revealCards, deliveryLoaded, masked, effectiveCardFormat, parsedU
 
 .guide-link-box__url {
   font-size: var(--saber-font-size-xs);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   text-decoration: none;
   word-break: break-all;
 }

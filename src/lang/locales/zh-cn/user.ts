@@ -89,6 +89,8 @@ export default {
     themeSystemDesc: '自动同步操作系统当前的浅色或深色外观偏好',
     accentCardTitle: '主题主色调',
     accentCardDesc: '全站界面控件与登录页表单主按钮将实时跟随所选主色变化',
+    sidebarToneDarkDesc: '在浅色主内容下保持深色侧边栏，适合经典后台双色对比',
+    sidebarToneDarkTopHint: '当前为顶部导航模式，切换为侧边或混合模式后可用',
     authPreviewLabel: '登录页悬浮双栏联动预览',
     languageCardTitle: '界面语言',
     languageCardDesc: '切换系统全局界面语言',

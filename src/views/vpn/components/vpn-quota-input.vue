@@ -174,7 +174,7 @@ watch(
 
 .quota-input__error {
   margin-top: var(--saber-space-1);
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-size: var(--saber-font-size-xs);
   line-height: var(--saber-line-height-normal);
 }

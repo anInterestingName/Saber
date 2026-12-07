@@ -18,7 +18,7 @@
       </el-col>
     </search-panel>
 
-    <list-panel>
+    <list-panel :failed="listFailed" :loading="loading" @retry="refresh">
       <template v-if="permission.add.value" #actions>
         <el-button type="primary" :icon="Plus" @click="openCreate">
           {{ t('system.client.addClient') }}
@@ -36,13 +36,7 @@
         </el-tooltip>
       </template>
 
-      <el-alert
-        class="client-scope-notice"
-        :title="t('system.client.scopeNotice')"
-        type="info"
-        :closable="false"
-        show-icon
-      />
+      <inline-hint class="client-scope-notice" :text="t('system.client.scopeNotice')" />
 
       <el-table v-loading="loading" :data="data" row-key="id">
         <el-table-column :label="t('system.client.clientId')" min-width="210">
@@ -357,7 +351,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Key, Plus, Refresh, RefreshLeft, Warning } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules } from 'element-plus';
+import { ElForm, type FormRules } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import PageContainer from '@/components/page-container/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
@@ -369,6 +363,7 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
@@ -377,6 +372,7 @@ import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { hasActionPermission } from '@/utils/permission';
 import { copyWithToast } from '@/utils/clipboard';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { useUserStore } from '@/store/user';
 import {
   getList,
@@ -406,7 +402,18 @@ const formRules = computed<FormRules>(() => ({
   scopeText: [{ required: true, message: t('system.client.scopesRequired'), trigger: 'blur' }],
 }));
 const queryForm = ref({ clientId: '' });
-const { data, page, loading, search, reset, refresh, load, changePage, changeSize } = usePagedList({
+const {
+  data,
+  page,
+  loading,
+  failed: listFailed,
+  search,
+  reset,
+  refresh,
+  load,
+  changePage,
+  changeSize,
+} = usePagedList({
   fetcher: getList,
   resolveResponse: r => r.data.data,
   createInitialQuery: () => ({ clientId: '' }),
@@ -585,7 +592,7 @@ const execute = async (op: ClientOperation) => {
     pending.value = undefined;
     markClean(form.value);
     visible.value = false;
-    ElMessage.success(
+    showSuccessMessage(
       r.data.data.replayed
         ? t('system.client.replayedSuccess')
         : t('system.client.actionCompleted')
@@ -621,7 +628,7 @@ const save = async () => {
     const audiences = isMachine ? splitValues(form.value.audienceText) : [];
     const tenantIds = isMachine ? splitValues(form.value.tenantText) : [];
     if (Boolean(audiences.length) !== Boolean(tenantIds.length)) {
-      ElMessage.warning(t('system.client.machinePolicyRequired'));
+      showWarningMessage(t('system.client.machinePolicyRequired'));
       return;
     }
     const accessTokenSeconds = form.value.accessTokenSeconds ?? 0;
@@ -655,19 +662,29 @@ const save = async () => {
 
 const runAction = async (row: ClientRecord, action: 'rotate' | 'revoke' | 'delete') => {
   if (busy.value || !(action === 'delete' ? permission.delete.value : canRotate.value)) return;
-  try {
-    await ElMessageBox.confirm(
+  const confirmed = await confirmAction({
+    title:
+      action === 'delete'
+        ? t('system.client.deleteConfirmTitle')
+        : action === 'rotate'
+          ? t('system.client.rotateConfirmTitle')
+          : t('system.client.revokeConfirmTitle'),
+    message:
       action === 'delete'
         ? t('system.client.confirmDeleteMsg')
         : action === 'rotate'
           ? t('system.client.confirmRotateMsg')
           : t('system.client.confirmRevokeMsg'),
-      t('system.client.confirmTitle'),
-      { type: 'warning' }
-    );
-  } catch {
-    return;
-  }
+    type: 'warning',
+    danger: true,
+    confirmText:
+      action === 'delete'
+        ? t('common.delete')
+        : action === 'rotate'
+          ? t('system.client.rotateSecret')
+          : t('system.client.revokeToken'),
+  });
+  if (!confirmed) return;
   await execute({ action, operationKey: crypto.randomUUID(), id: row.id, revision: row.revision });
 };
 
@@ -680,11 +697,13 @@ const recover = async (row: ClientRecord) => {
       await refresh();
       return;
     }
-    await ElMessageBox.confirm(
-      t('system.client.recoverMsg', { action: op.action }),
-      t('system.client.recoverTitle'),
-      { type: 'warning' }
-    );
+    const confirmed = await confirmAction({
+      title: t('system.client.recoverTitle'),
+      message: t('system.client.recoverMsg', { action: op.action }),
+      type: 'warning',
+      confirmText: t('system.client.recoverRetry'),
+    });
+    if (!confirmed) return;
     await execute(op);
   } catch {
     /* 统一错误和取消由各自入口处理 */
@@ -749,7 +768,11 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-.client-scope-notice,
+.client-scope-notice {
+  display: flex;
+  margin-bottom: var(--saber-space-4);
+}
+
 .client-dialog-alert {
   margin-bottom: var(--saber-space-4);
 }

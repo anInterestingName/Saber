@@ -1,8 +1,8 @@
 import request from '@/axios';
 import { runtimeSettingsAPI } from '@/api/runtimeSettings';
-import type { ShopPolicy, StockDisplayMode } from './selfService';
+import type { ShelfDisplayMode, ShopPolicy, StockDisplayMode } from './selfService';
 
-export type { ShopPolicy, StockDisplayMode };
+export type { ShelfDisplayMode, ShopPolicy, StockDisplayMode };
 
 export interface SaveShopPolicyInput {
   default_exchange_notice: string;
@@ -12,6 +12,11 @@ export interface SaveShopPolicyInput {
 export interface SaveShopStockDisplayPolicyInput {
   stock_display_mode: StockDisplayMode;
   low_stock_threshold: number;
+  lock_version: string;
+}
+
+export interface SaveShopShelfDisplayPolicyInput {
+  shelf_display_mode: ShelfDisplayMode;
   lock_version: string;
 }
 
@@ -34,6 +39,17 @@ export const saveShopPolicy = async (data: SaveShopPolicyInput) => {
 export const saveShopStockDisplayPolicy = async (data: SaveShopStockDisplayPolicyInput) => {
   const response = await request.post<{ data: ShopPolicy }>(
     '/blade-commerce/settings/stock-display',
+    data,
+    {
+      meta: { silentError: true },
+    }
+  );
+  return response.data.data;
+};
+
+export const saveShopShelfDisplayPolicy = async (data: SaveShopShelfDisplayPolicyInput) => {
+  const response = await request.post<{ data: ShopPolicy }>(
+    '/blade-commerce/settings/shelf-display',
     data,
     {
       meta: { silentError: true },

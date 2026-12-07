@@ -63,6 +63,20 @@
             />
           </el-form-item>
         </el-col>
+        <el-col :xs="24" :sm="24" :md="12" :lg="8">
+          <el-form-item :label="t('monitor.timeRange')">
+            <el-date-picker
+              v-model="searchForm.dateRange"
+              class="usual-log-date-range"
+              type="datetimerange"
+              unlink-panels
+              clearable
+              :default-time="defaultDateRangeTime"
+              :start-placeholder="t('monitor.startTimePlaceholder')"
+              :end-placeholder="t('monitor.endTimePlaceholder')"
+            />
+          </el-form-item>
+        </el-col>
       </search-panel>
 
       <list-panel :failed="listFailed" :loading="loading" @retry="refresh">
@@ -152,7 +166,7 @@
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <span class="saber-mono">{{ row.createTime || '—' }}</span>
+              <span class="saber-mono">{{ formatLogTime(row.createTime) }}</span>
             </template>
           </el-table-column>
           <el-table-column :label="t('monitor.actions')" fixed="right" width="96" align="center">
@@ -222,7 +236,7 @@
           />
           <field-value
             :label="t('monitor.createTime')"
-            :value="detailData.createTime"
+            :value="formatLogTime(detailData.createTime)"
             mono
             span="full"
           />
@@ -312,9 +326,17 @@ import {
 import { useUserStore } from '@/store/user';
 import { hasActionPermission } from '@/utils/permission';
 import { copyWithToast } from '@/utils/clipboard';
-import { formatJsonPretty, getLogLevelTone } from '@/components/system-log/format';
+import {
+  formatJsonPretty,
+  formatLogTime,
+  getLogLevelTone,
+  toLogQueryTime,
+} from '@/components/system-log/format';
 
 type UsualLogListResponse = Awaited<ReturnType<typeof getUsualLogList>>;
+interface UsualLogSearchForm extends UsualLogQuery {
+  dateRange: [Date, Date] | null;
+}
 
 const { t } = useI18n();
 const userStore = useUserStore();
@@ -322,8 +344,15 @@ const canRead = computed(() =>
   hasActionPermission(userStore.permission, 'log:usual:list', userStore.isAdmin)
 );
 
+const defaultDateRangeTime: [Date, Date] = [
+  new Date(2000, 0, 1, 0, 0, 0),
+  new Date(2000, 0, 1, 23, 59, 59),
+];
 const createInitialQuery = (): UsualLogQuery => ({});
-const searchForm = ref<UsualLogQuery>(createInitialQuery());
+const createInitialSearchForm = (): UsualLogSearchForm => ({
+  dateRange: null,
+});
+const searchForm = ref<UsualLogSearchForm>(createInitialSearchForm());
 const drawerVisible = ref(false);
 const detailId = ref<string>();
 const wrapParams = ref(true);
@@ -369,17 +398,22 @@ const hasNext = computed(
 );
 
 const handleSearch = () => {
+  const [rangeStart, rangeEnd] = Array.isArray(searchForm.value.dateRange)
+    ? searchForm.value.dateRange
+    : [];
   void search({
     serviceId: searchForm.value.serviceId?.trim() || undefined,
     serverHost: searchForm.value.serverHost?.trim() || undefined,
     logLevel: searchForm.value.logLevel || undefined,
     logId: searchForm.value.logId?.trim() || undefined,
     requestUri: searchForm.value.requestUri?.trim() || undefined,
+    startTime: toLogQueryTime(rangeStart),
+    endTime: toLogQueryTime(rangeEnd),
   });
 };
 
 const handleReset = () => {
-  searchForm.value = createInitialQuery();
+  searchForm.value = createInitialSearchForm();
   void reset();
 };
 
@@ -429,6 +463,10 @@ onMounted(() => {
 }
 
 :deep(.el-select) {
+  width: 100%;
+}
+
+.usual-log-date-range {
   width: 100%;
 }
 

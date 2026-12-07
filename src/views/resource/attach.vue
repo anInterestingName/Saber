@@ -27,21 +27,6 @@
       </el-col>
     </search-panel>
 
-    <el-alert
-      v-if="failures.length"
-      class="attach-alert"
-      :title="t('resource.attach.partialDeleteWarning')"
-      type="warning"
-      :closable="true"
-      show-icon
-      @close="failures = []"
-    >
-      <p v-for="item in failures" :key="item.id" class="attach-alert__item">
-        <span class="saber-mono">{{ item.id }}</span
-        >: {{ item.message }}
-      </p>
-    </el-alert>
-
     <list-panel
       :selected-count="selectedRows.length"
       :failed="listFailed"
@@ -135,7 +120,7 @@
             </div>
             <status-tag
               v-else-if="row.storage_state === 'default'"
-              tone="info"
+              tone="neutral"
               :label="t('resource.attach.systemDefault')"
             />
             <status-tag
@@ -172,6 +157,7 @@
       v-model="bindingVisible"
       mode="edit"
       :entity-name="t('resource.attach.bindingEntity')"
+      :subtitle="t('resource.attach.bindingAlert')"
       :submitting="bindingSubmitting"
       :dirty="bindingDirty"
       size="sm"
@@ -179,27 +165,6 @@
       @confirm="bind"
       @cancel="resetBinding"
     >
-      <el-alert
-        class="attach-binding-alert"
-        :title="t('resource.attach.bindingAlert')"
-        type="warning"
-        :closable="false"
-        show-icon
-      />
-      <el-alert
-        v-if="ossFailed"
-        class="attach-binding-alert"
-        :title="t('resource.attach.storageOptionsLoadFailed')"
-        type="error"
-        :closable="false"
-        show-icon
-      >
-        <template #default>
-          <el-button type="primary" link :icon="Refresh" @click="loadOssOptions">
-            {{ t('common.reload') }}
-          </el-button>
-        </template>
-      </el-alert>
       <el-form ref="bindingFormRef" :model="binding" :rules="bindingRules" label-width="auto">
         <el-form-item :label="t('resource.attach.attachmentLabel')">
           <span>{{ bindingName }}</span>
@@ -225,9 +190,27 @@
               :value="String(item.id)"
             />
           </el-select>
+          <inline-hint
+            v-if="ossFailed"
+            tone="danger"
+            :text="t('resource.attach.storageOptionsLoadFailed')"
+            :action-text="t('common.reload')"
+            @action="loadOssOptions"
+          />
         </el-form-item>
       </el-form>
     </form-dialog>
+
+    <batch-result-dialog
+      v-model="batchResultVisible"
+      :title="t('resource.attach.partialDeleteWarning')"
+      :total="lastBatchTotal"
+      :success-count="lastBatchSuccess"
+      :items="batchResultItems"
+      show-retry
+      :retrying="deleting"
+      @retry="retryFailedDeletes"
+    />
 
     <app-dialog
       v-model="previewVisible"
@@ -266,20 +249,23 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Download, Link, Refresh, View } from '@element-plus/icons-vue';
 import {
-  ElMessage,
-  ElMessageBox,
   type FormInstance,
   type FormRules,
   type TableInstance,
 } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
+import BatchResultDialog, {
+  type BatchResultItem,
+} from '@/components/batch-result-dialog/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import { confirmAction, notifyAction, showSuccessMessage } from '@/utils/feedback';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
@@ -333,7 +319,7 @@ const {
   failed: ossFailed,
   load: loadOssOptions,
 } = useRemoteOptions<OssConfig>(async () => {
-  const res = await getOssList(1, 100, {});
+  const res = await getOssList(1, 100, {}, { silentError: true });
   return res.data.data.records;
 });
 
@@ -388,18 +374,21 @@ const resetBinding = () => {
 const bind = async () => {
   if (bindingSubmitting.value) return;
   if (!(await bindingFormRef.value?.validate().catch(() => false))) return;
+  const confirmed = await confirmAction({
+    title: t('resource.attach.bindConfirmTitle'),
+    message: t('resource.attach.bindConfirmMessage'),
+    type: 'warning',
+    confirmText: t('common.confirm'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
   bindingSubmitting.value = true;
   try {
-    await ElMessageBox.confirm(
-      t('resource.attach.bindConfirmMessage'),
-      t('resource.attach.bindConfirmTitle'),
-      { type: 'warning' }
-    );
     await bindAttachmentStorage(binding.value.id, binding.value.storageId);
     markBindingClean();
     bindingVisible.value = false;
     resetBinding();
-    ElMessage.success(t('resource.attach.bindSuccess'));
+    showSuccessMessage(t('resource.attach.bindSuccess'));
     await refresh();
   } catch {
     /* 保留人工核对输入 */
@@ -411,6 +400,12 @@ const bind = async () => {
 const deleting = ref(false);
 const downloadingIds = ref(new Set<string>());
 const failures = ref<DeleteResult['results']>([]);
+const batchResultVisible = ref(false);
+const lastBatchTotal = ref(0);
+const lastBatchSuccess = ref(0);
+const batchResultItems = computed<BatchResultItem[]>(() =>
+  failures.value.map(item => ({ id: item.id, reason: item.message }))
+);
 
 const setDownloading = (id: string, active: boolean) => {
   const next = new Set(downloadingIds.value);
@@ -426,25 +421,46 @@ watch(data, clearTableSelection, { flush: 'post' });
 
 const remove = async (ids: string[]) => {
   if (deleting.value || !ids.length) return;
+  const confirmed = await confirmAction({
+    title: t('resource.attach.deleteConfirmTitle'),
+    message: t('resource.attach.deleteConfirmMessage', { count: ids.length }),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
   deleting.value = true;
   try {
-    await ElMessageBox.confirm(
-      t('resource.attach.deleteConfirmMessage', { count: ids.length }),
-      t('resource.attach.deleteConfirmTitle'),
-      { type: 'warning' }
-    );
     const res = await removeAttaches(ids);
     failures.value = res.data.data.results.filter(
       item => !['deleted', 'already_deleted'].includes(item.state)
     );
-    if (failures.value.length)
-      ElMessage.warning(
-        t('resource.attach.partialDeleteResult', {
+    lastBatchTotal.value = ids.length;
+    lastBatchSuccess.value = res.data.data.affected;
+    if (failures.value.length) {
+      notifyAction({
+        key: 'attach-batch-delete-result',
+        title: t('resource.attach.partialDeleteWarning'),
+        message: t('resource.attach.partialDeleteResult', {
           affected: res.data.data.affected,
           failed: failures.value.length,
-        })
-      );
-    else ElMessage.success(t('resource.attach.deleteDone'));
+        }),
+        type: 'warning',
+        duration: 0,
+        actions: [
+          {
+            label: t('common.viewDetails'),
+            onClick: () => {
+              batchResultVisible.value = true;
+            },
+          },
+        ],
+      });
+    } else {
+      batchResultVisible.value = false;
+      showSuccessMessage(t('resource.attach.deleteDone'));
+    }
     if (res.data.data.affected || !failures.value.length) {
       clearTableSelection();
       await refresh();
@@ -454,6 +470,13 @@ const remove = async (ids: string[]) => {
   } finally {
     deleting.value = false;
   }
+};
+
+const retryFailedDeletes = () => {
+  const retryIds = failures.value.map(item => item.id).filter(Boolean);
+  if (!retryIds.length) return;
+  batchResultVisible.value = false;
+  void remove(retryIds);
 };
 
 const fetchAttachmentBlob = async (row: Attachment) => {
@@ -638,14 +661,6 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-.attach-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
-.attach-alert__item {
-  margin: var(--saber-space-1) 0 0;
-}
-
 .attach-name-link {
   max-width: 100%;
   justify-content: flex-start;
@@ -655,10 +670,6 @@ onBeforeUnmount(() => {
 .attach-storage {
   display: inline-flex;
   align-items: center;
-}
-
-.attach-binding-alert {
-  margin-bottom: var(--saber-space-4);
 }
 
 :deep(.el-select) {

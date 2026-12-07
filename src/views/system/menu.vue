@@ -5,15 +5,13 @@
     :description="t('system.menu.description')"
     :show-breadcrumb="false"
   >
+    <template v-if="!globalAdmin" #status>
+      <el-tooltip :content="t('system.menu.readonlyAlert')" placement="bottom">
+        <status-tag tone="neutral" :label="t('common.readOnly')" />
+      </el-tooltip>
+    </template>
+
     <div class="tree-management-page">
-      <el-alert
-        v-if="!globalAdmin"
-        class="menu-readonly-alert"
-        type="info"
-        :closable="false"
-        show-icon
-        :title="t('system.menu.readonlyAlert')"
-      />
 
       <search-panel
         :model="searchForm"
@@ -41,7 +39,13 @@
         </el-col>
       </search-panel>
 
-      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :failed="failed"
+        :loading="loading"
+        @clear-selection="clearTableSelection"
+        @retry="refresh"
+      >
         <template v-if="canAdd" #actions>
           <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
@@ -129,7 +133,7 @@
           <el-table-column :label="t('system.menu.category')" min-width="100">
             <template #default="{ row }">
               <status-tag
-                :tone="row.category === 2 ? 'warning' : 'info'"
+                variant="category"
                 :label="
                   row.category === 2 ? t('system.menu.categoryButton') : t('system.menu.categoryMenu')
                 "
@@ -217,7 +221,7 @@
           <field-value :label="t('system.menu.menuCode')" :value="form.code" mono copyable />
           <field-value :label="t('system.menu.category')" :value="form.category">
             <status-tag
-              :tone="form.category === 2 ? 'warning' : 'info'"
+              variant="category"
               :label="
                 form.category === 2
                   ? t('system.menu.categoryButton')
@@ -301,7 +305,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Expand, Fold, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import { storeToRefs } from 'pinia';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -331,6 +335,12 @@ import {
   type MenuRecord,
 } from '@/api/system/menuManagement';
 import { getAuthSession } from '@/utils/session';
+import {
+  confirmAction,
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { BladeBusinessError } from '@/axios';
 import type { CrudMode } from '@/types/crud';
 import type { TreeNode } from '@/types/tree';
@@ -380,6 +390,7 @@ const formRules = computed<FormRules>(() => ({
 const {
   data,
   loading,
+  failed,
   expandedRowKeys,
   isAllExpanded,
   load,
@@ -582,10 +593,10 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch (error) {
     if (error instanceof Error && !(error instanceof BladeBusinessError))
-      ElMessage.error(error.message);
+      showErrorMessage(error.message);
   } finally {
     submitting.value = false;
   }
@@ -598,16 +609,20 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
     const message = targetName
       ? t('system.common.confirmDeleteTreeNode', { name: targetName })
       : t('system.common.confirmBatchDeleteTree', { count: selectedRows.value.length });
-    await ElMessageBox.confirm(message, {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
+    const confirmed = await confirmAction({
+      title: targetName
+        ? t('system.common.deleteConfirmTitle')
+        : t('system.common.batchDeleteConfirmTitle'),
+      message,
       type: 'warning',
+      danger: true,
+      confirmText: t('common.delete'),
     });
-    if (!canDelete.value) return;
+    if (!confirmed || !canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保持当前列表状态。
   } finally {
@@ -618,7 +633,7 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
 const handleRowDelete = (row: MenuEntity) => void confirmDelete(row.id, row.name || row.code);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('system.common.selectAtLeastOne'));
+    showWarningMessage(t('system.common.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -630,10 +645,6 @@ onMounted(() => void load());
 <style scoped lang="scss">
 .tree-management-page {
   min-width: 0;
-}
-
-.menu-readonly-alert {
-  margin-bottom: var(--saber-space-4);
 }
 
 .tree-selection-bar {

@@ -2,20 +2,14 @@
   <detail-drawer
     v-model="visible"
     :title="t('asset.versionDrawer.title')"
+    :loading="detailLoading"
+    :failed="detailFailed"
     size="xl"
     padding="none"
+    @retry="loadContext"
     @close="resetState"
   >
     <div class="prompt-version-drawer__body">
-      <el-alert
-        v-if="detailFailed"
-        class="prompt-version-drawer__alert"
-        :title="t('asset.versionDrawer.detailLoadFailedAlert')"
-        type="error"
-        :closable="false"
-        show-icon
-      />
-
       <div class="prompt-version-layout">
         <section class="prompt-version-list">
           <div class="prompt-version-heading">
@@ -402,12 +396,10 @@
                         :image-size="64"
                       />
                       <template v-else>
-                        <el-alert
+                        <el-empty
                           v-if="diffOnlyChanged && diffSummary.changedCount === 0"
-                          :title="t('asset.versionDrawer.diffIdentical')"
-                          type="success"
-                          :closable="false"
-                          show-icon
+                          :description="t('asset.versionDrawer.diffIdentical')"
+                          :image-size="64"
                         />
 
                         <template v-else>
@@ -1140,10 +1132,6 @@ function resetState() {
   box-sizing: border-box;
   flex-direction: column;
   overflow: hidden;
-}
-
-.prompt-version-drawer__alert {
-  margin-bottom: var(--saber-space-4);
 }
 
 .prompt-version-layout {

@@ -1,7 +1,7 @@
 <template>
   <app-dialog
     :model-value="visible"
-    size="sm"
+    size="lg"
     :title="detail?.product.name || t('commerce.product.buyerPreviewAction')"
     :loading="loading"
     :failed="failed"
@@ -29,6 +29,9 @@
         </el-select>
       </div>
       <product-buyer-preview
+        ref="previewRef"
+        layout="dialog"
+        :initial-view="initialView"
         :name="detail.product.name"
         :category-name="
           categoryPaths.get(detail.product.category_id) || detail.product.category_id
@@ -65,28 +68,45 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { Product, Sku } from '@/api/commerce/catalog';
 import type { StockDisplayMode } from '@/api/commerce/selfService';
 import AppDialog from '@/components/app-dialog/main.vue';
-import { formatBalanceMoney } from '../selfServicePresentation';
-import ProductBuyerPreview from './product-buyer-preview.vue';
+import { formatBalanceMoney, resolveEffectiveSkuCover } from '../selfServicePresentation';
+import ProductBuyerPreview, { type BuyerPreviewSku } from './product-buyer-preview.vue';
 
-const props = defineProps<{
-  visible: boolean;
-  loading: boolean;
-  failed: boolean;
-  detail: { product: Product; skus: Sku[] } | null;
-  skuId: string;
-  activeSku?: Sku;
-  categoryPaths: Map<string, string>;
-  defaultNotice?: string;
-  stockDisplayMode?: StockDisplayMode;
-  lowStockThreshold?: number;
-}>();
+const props = withDefaults(
+  defineProps<{
+    visible: boolean;
+    loading: boolean;
+    failed: boolean;
+    detail: { product: Product; skus: Sku[] } | null;
+    skuId: string;
+    activeSku?: Sku;
+    categoryPaths: Map<string, string>;
+    defaultNotice?: string;
+    stockDisplayMode?: StockDisplayMode;
+    lowStockThreshold?: number;
+    initialView?: 'card' | 'modal' | 'use';
+  }>(),
+  {
+    initialView: 'card',
+  }
+);
 
-const previewSkus = computed(() =>
+const previewRef = ref<InstanceType<typeof ProductBuyerPreview>>();
+
+watch(
+  () => props.visible,
+  isOpen => {
+    if (isOpen && previewRef.value) {
+      previewRef.value.activeView = props.initialView;
+    }
+  }
+);
+
+const previewSkus = computed<BuyerPreviewSku[]>(() =>
   (props.detail?.skus ?? []).map(sku => ({
     key: sku.id,
     name: sku.name,
@@ -94,6 +114,8 @@ const previewSkus = computed(() =>
     status: sku.status,
     existingStock: sku.available_stock,
     initialCardsCount: 0,
+    coverUrl: sku.cover_url || '',
+    effectiveCoverUrl: resolveEffectiveSkuCover(sku, props.detail?.product),
     entitlementVersion: sku.entitlement_version,
     providerCode: sku.provider_code,
     fileName: sku.product_asset_name,

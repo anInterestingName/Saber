@@ -31,7 +31,7 @@
 
         <status-tag
           v-if="isCurrentSectionReadOnly"
-          tone="warning"
+          tone="neutral"
           :label="t('system.mail.page.readOnlyBadge')"
         />
       </div>
@@ -67,19 +67,22 @@
       />
 
       <main class="mail-settings-main">
-        <el-alert
+        <div
           v-if="canView && overviewFailed && activeSection === 'channels'"
-          type="error"
-          :closable="false"
-          show-icon
-          :title="t('system.mail.page.loadFailed')"
+          class="mail-settings-error-card"
         >
-          <template #default>
-            <el-button type="primary" link :loading="overviewLoading" @click="loadOverview">
-              {{ t('common.reload') }}
-            </el-button>
-          </template>
-        </el-alert>
+          <el-result
+            status="error"
+            :title="t('system.mail.page.loadFailed')"
+            :sub-title="t('common.loadFailedHint')"
+          >
+            <template #extra>
+              <el-button type="primary" :loading="overviewLoading" @click="loadOverview">
+                {{ t('common.reload') }}
+              </el-button>
+            </template>
+          </el-result>
+        </div>
 
         <section
           v-if="canView && visitedSections.channels"
@@ -157,12 +160,12 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import { ElMessageBox } from 'element-plus';
 import { Brush, Connection, Document, List, Refresh } from '@element-plus/icons-vue';
 import PageContainer from '@/components/page-container/main.vue';
 import SettingsRail from '@/components/settings-rail/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
+import { confirmAction } from '@/utils/feedback';
 import type { SettingsRailGroup, SettingsRailItem } from '@/types/primitives';
 import {
   getMailBrandProfile,
@@ -421,19 +424,15 @@ const handleSelectSection = async (nextKey: string) => {
   if (activeSection.value === target) return;
 
   if (activeSection.value && isSectionDirty(activeSection.value)) {
-    try {
-      await ElMessageBox.confirm(
-        t('system.mail.page.unsavedSwitchConfirm'),
-        t('system.mail.page.unsavedTitle'),
-        {
-          type: 'warning',
-          confirmButtonText: t('system.mail.page.discardAndLeave'),
-          cancelButtonText: t('system.mail.page.stayOnPage'),
-        }
-      );
-    } catch {
-      return;
-    }
+    const confirmed = await confirmAction({
+      title: t('system.mail.page.unsavedTitle'),
+      message: t('system.mail.page.unsavedSwitchConfirm'),
+      type: 'warning',
+      danger: true,
+      confirmText: t('system.mail.page.discardAndLeave'),
+      cancelText: t('system.mail.page.stayOnPage'),
+    });
+    if (!confirmed) return;
     await discardSectionDraft(activeSection.value);
   }
 
@@ -537,20 +536,14 @@ watch(
 
 onBeforeRouteLeave(async () => {
   if (!hasUnsavedChanges.value) return true;
-  try {
-    await ElMessageBox.confirm(
-      t('system.mail.page.unsavedLeaveConfirm'),
-      t('system.mail.page.unsavedTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('system.mail.page.discardAndLeave'),
-        cancelButtonText: t('system.mail.page.stayOnPage'),
-      }
-    );
-    return true;
-  } catch {
-    return false;
-  }
+  return confirmAction({
+    title: t('system.mail.page.unsavedTitle'),
+    message: t('system.mail.page.unsavedLeaveConfirm'),
+    type: 'warning',
+    danger: true,
+    confirmText: t('system.mail.page.discardAndLeave'),
+    cancelText: t('system.mail.page.stayOnPage'),
+  });
 });
 </script>
 
@@ -578,6 +571,12 @@ onBeforeRouteLeave(async () => {
 
 .mail-settings-panel {
   min-width: 0;
+}
+
+.mail-settings-error-card {
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
 }
 
 @media (max-width: 1023px) {

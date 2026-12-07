@@ -3,12 +3,13 @@
     class="status-tag"
     :class="[
       `status-tag--${resolvedTone}`,
+      `status-tag--variant-${resolvedVariant}`,
       `status-tag--${size}`,
       `status-tag--${effect}`,
       { 'status-tag--round': round },
     ]"
   >
-    <span v-if="dot" class="status-tag__dot" aria-hidden="true" />
+    <span v-if="showDot" class="status-tag__dot" aria-hidden="true" />
     <span class="status-tag__text">
       <slot>{{ label }}</slot>
     </span>
@@ -17,12 +18,13 @@
 
 <script setup lang="ts">
 import { computed } from 'vue';
-import type { StatusTone } from '@/types/primitives';
+import type { StatusTagVariant, StatusTone } from '@/types/primitives';
 
-interface StatusTagProps {
+export interface StatusTagProps {
   label?: string;
   tone?: StatusTone;
   type?: StatusTone;
+  variant?: StatusTagVariant;
   dot?: boolean;
   size?: 'small' | 'default' | 'large';
   effect?: 'light' | 'plain';
@@ -33,6 +35,7 @@ const props = withDefaults(defineProps<StatusTagProps>(), {
   label: '',
   tone: undefined,
   type: undefined,
+  variant: 'auto',
   dot: true,
   size: 'small',
   effect: 'light',
@@ -40,6 +43,23 @@ const props = withDefaults(defineProps<StatusTagProps>(), {
 });
 
 const resolvedTone = computed<StatusTone>(() => props.tone ?? props.type ?? 'neutral');
+
+const resolvedVariant = computed<'minimal' | 'soft' | 'category' | 'plain'>(() => {
+  const variant = props.variant ?? 'auto';
+  const effect = props.effect ?? 'light';
+  const dot = props.dot ?? true;
+  if (variant !== 'auto') return variant;
+  if (effect === 'plain') return 'plain';
+  if (!dot) return 'soft';
+  if (resolvedTone.value === 'danger' || resolvedTone.value === 'warning') return 'soft';
+  return 'minimal';
+});
+
+const showDot = computed(() => {
+  if (resolvedVariant.value === 'category') return false;
+  if (resolvedVariant.value === 'minimal') return true;
+  return props.dot ?? true;
+});
 </script>
 
 <style scoped lang="scss">
@@ -87,7 +107,7 @@ const resolvedTone = computed<StatusTone>(() => props.tone ?? props.type ?? 'neu
   border-radius: var(--saber-radius-round);
 }
 
-.status-tag--plain {
+.status-tag--variant-plain {
   background: transparent;
 }
 
@@ -121,9 +141,30 @@ const resolvedTone = computed<StatusTone>(() => props.tone ?? props.type ?? 'neu
 
 .status-tag--primary {
   --status-bg: var(--saber-accent-soft);
-  --status-border: var(--saber-settings-accent-border);
-  --status-text: var(--el-color-primary);
-  --status-dot: var(--el-color-primary);
+  --status-border: var(--saber-accent-border);
+  --status-text: var(--saber-accent-text);
+  --status-dot: var(--saber-accent-text);
+}
+
+.status-tag--variant-soft {
+  --status-border: transparent;
+}
+
+.status-tag--variant-minimal {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saber-text-primary);
+}
+
+.status-tag--neutral.status-tag--variant-minimal {
+  color: var(--saber-text-secondary);
+}
+
+.status-tag--variant-category {
+  --status-bg: var(--saber-surface-muted);
+  --status-border: var(--saber-border);
+  --status-text: var(--saber-text-secondary);
 }
 
 .status-tag__dot {

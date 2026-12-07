@@ -236,7 +236,7 @@ watch(
 }
 
 .inline-price__error {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-size: var(--saber-font-size-xs);
   line-height: var(--saber-line-height-tight);
 }
@@ -246,7 +246,7 @@ watch(
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-1);
-  color: var(--el-color-warning);
+  color: var(--saber-status-warning-text);
   font-size: var(--saber-font-size-xs);
   line-height: var(--saber-line-height-tight);
 }

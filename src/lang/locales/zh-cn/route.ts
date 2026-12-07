@@ -65,6 +65,7 @@ export default {
     info: '个人信息',
     website: '官网',
     dashboard: '首页',
+    workspace: '工作台',
     more: '控制台',
     login: '登录',
     lock: '锁屏',

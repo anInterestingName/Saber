@@ -93,7 +93,7 @@
     border-radius: var(--saber-radius-surface);
     font-size: var(--saber-font-size-base);
     font-weight: 500;
-    color: var(--saber-sidebar-text) !important;
+    color: var(--saber-text-secondary) !important;
     transition:
       color var(--saber-motion-fast),
       background-color var(--saber-motion-fast),
@@ -108,7 +108,7 @@
       height: var(--saber-nav-sub-icon-size);
       margin-right: var(--saber-nav-top-icon-gap);
       font-size: var(--saber-nav-sub-icon-size);
-      color: var(--saber-sidebar-icon);
+      color: var(--saber-text-tertiary);
       transition: color var(--saber-motion-fast), transform var(--saber-motion-fast) var(--saber-nav-spring-ease);
 
       svg {
@@ -118,11 +118,11 @@
     }
 
     &:hover {
-      color: var(--saber-sidebar-hover-text) !important;
+      color: var(--saber-text-primary) !important;
       background-color: transparent;
 
       .saber-menu-icon {
-        color: var(--saber-sidebar-hover-text);
+        color: var(--saber-text-primary);
         transform: scale(1.08);
       }
     }
@@ -132,12 +132,12 @@
     }
 
     &.is-active {
-      color: var(--saber-sidebar-text-active) !important;
+      color: var(--saber-accent-text, var(--el-color-primary)) !important;
       background-color: transparent;
       font-weight: 600;
 
       .saber-menu-icon {
-        color: var(--saber-sidebar-text-active);
+        color: var(--saber-accent-text, var(--el-color-primary));
       }
 
       &::after {
@@ -148,7 +148,7 @@
         width: 18px;
         height: 2.5px;
         border-radius: var(--saber-radius-round);
-        background-color: var(--saber-sidebar-text-active);
+        background-color: var(--saber-accent-text, var(--el-color-primary));
         transform: translateX(-50%);
         animation: saber-nav-anchor-x 200ms var(--saber-nav-spring-ease) both;
       }
@@ -173,7 +173,7 @@
 }
 
 .top-bar__img--mark {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text, var(--el-color-primary));
 }
 
 .top-bar__left {
@@ -229,7 +229,7 @@
 
   &:hover,
   &:focus-visible {
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text, var(--el-color-primary));
     background-color: var(--saber-surface-muted);
   }
 }
@@ -298,10 +298,10 @@
     &:not(.is-disabled):hover,
     &:not(.is-disabled):focus {
       background-color: var(--saber-accent-soft);
-      color: var(--el-color-primary);
+      color: var(--saber-accent-text, var(--el-color-primary));
 
       .nav-user-actions__item-icon {
-        color: var(--el-color-primary);
+        color: var(--saber-accent-text, var(--el-color-primary));
       }
     }
 
@@ -393,7 +393,7 @@
     transition: color 0.2s, background-color 0.2s;
 
     &:hover {
-      color: var(--el-color-primary);
+      color: var(--saber-accent-text, var(--el-color-primary));
       background-color: var(--saber-surface-muted);
     }
 
@@ -430,7 +430,7 @@
   border-bottom: 1px solid var(--saber-border);
   overflow: hidden;
   box-sizing: border-box;
-  color: var(--saber-sidebar-text-active);
+  color: var(--saber-accent-text, var(--el-color-primary));
 
   &_brand {
     display: flex;
@@ -439,6 +439,24 @@
     gap: var(--saber-space-2);
     width: 100%;
     min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    cursor: pointer;
+    text-align: left;
+    border-radius: var(--saber-radius-control);
+    transition:
+      opacity var(--saber-motion-fast),
+      background-color var(--saber-motion-fast);
+
+    &:hover {
+      opacity: 0.88;
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: 0 0 0 2px var(--saber-focus-ring-color);
+    }
   }
 
   // 收起态：品牌文字宽度归零，标记居中，文字随容器一起过渡而不是直接换 DOM
@@ -459,7 +477,7 @@
     flex: 0 0 auto;
     width: 32px;
     height: 32px;
-    color: var(--saber-sidebar-text-active);
+    color: var(--saber-accent-text, var(--el-color-primary));
     transition: color var(--saber-motion-normal);
   }
 
@@ -467,7 +485,7 @@
     min-width: 0;
     max-width: 176px;
     overflow: hidden;
-    color: var(--saber-sidebar-text-active);
+    color: var(--saber-accent-text, var(--el-color-primary));
     font-size: 16px;
     font-weight: 600;
     line-height: 22px;
@@ -475,5 +493,14 @@
     text-overflow: ellipsis;
     white-space: nowrap;
     transition: opacity 90ms linear, max-width var(--saber-nav-duration) var(--saber-nav-ease);
+  }
+}
+
+.saber-sidebar > .saber-logo {
+  color: var(--saber-sidebar-text-active);
+
+  .saber-logo_mark,
+  .saber-logo_title {
+    color: var(--saber-sidebar-text-active);
   }
 }

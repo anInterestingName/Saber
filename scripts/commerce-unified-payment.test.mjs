@@ -121,15 +121,22 @@ const mountSfc = (filename, modules = {}, options = {}) => {
       mountedCallbacks.push(cb);
     },
   };
+  const elementPlusStub = modules['element-plus'] ?? {
+    ElMessage: { info() {}, warning() {}, success() {}, error() {} },
+    ElMessageBox: { confirm: async () => 'confirm' },
+  };
+  const feedbackModule =
+    modules['@/utils/feedback'] ??
+    evaluate(read('src/utils/feedback.ts'), {
+      vue: activeHooks,
+      'element-plus': elementPlusStub,
+    });
   const { default: component } = evaluate(
     content,
     {
       vue: activeHooks,
       'vue-i18n': { useI18n: () => ({ t }) },
-      'element-plus': {
-        ElMessage: { info() {}, warning() {}, success() {}, error() {} },
-        ElMessageBox: { confirm: async () => 'confirm' },
-      },
+      'element-plus': elementPlusStub,
       '@element-plus/icons-vue': new Proxy({}, { get: () => ({}) }),
       '@/axios': { BladeBusinessError: class BladeBusinessError extends Error {} },
       '@/store/user': { useUserStore: () => ({ tenantId: '000000', permission: {}, isAdmin: false }) },
@@ -152,6 +159,7 @@ const mountSfc = (filename, modules = {}, options = {}) => {
         getShopPolicy: async () => ({ low_stock_threshold: 5 }),
       },
       '@/utils/clipboard': { copyText: async () => true, copyWithToast: async () => true },
+      '@/utils/feedback': feedbackModule,
       '@/utils/permission': { hasActionPermission: () => false },
       '@/utils/session': { getAuthSession: () => ({ generation: 's1' }), isSessionCurrent: () => true },
       './adminInput': helpers,
@@ -774,7 +782,7 @@ test('P0-2 回归：recharge-cashier-panel 直付分支不再使用 commerce.rec
 });
 
 test('Wave 2 买家体验回归：我的订单 5-Tab / 提示条 / 单状态 Tag / 再次购买 与 我的余额双 Tab / 三向筛选', async () => {
-  // 1. toBuyerOrderStatusTabs 5-Tab 与权限隐藏
+  // 1. toBuyerOrderStatusTabs 5-Tab、权限隐藏与 FE-03 方案 A 色调/零值静默/条件高亮
   const tabsFull = selfServicePresentation.toBuyerOrderStatusTabs({
     counts: { all: 10, delivered: 5, processing: 2, dispatch_pending: 1, uncertain: 1, not_delivered: 1 },
     unpaidDirectCount: 2,
@@ -790,6 +798,44 @@ test('Wave 2 买家体验回归：我的订单 5-Tab / 提示条 / 单状态 Tag
       ['NOT_DELIVERED', '未成功 / 异常', 1],
     ]
   );
+  assert.deepEqual(
+    Array.from(tabsFull, item => ({
+      name: item.name,
+      tone: item.tone,
+      dot: item.dot,
+      highlight: Boolean(item.highlight),
+    })),
+    [
+      { name: 'ALL', tone: 'neutral', dot: false, highlight: false },
+      { name: 'DIRECT', tone: 'warning', dot: true, highlight: true },
+      { name: 'IN_PROGRESS', tone: 'primary', dot: true, highlight: false },
+      { name: 'DELIVERED', tone: 'success', dot: true, highlight: false },
+      { name: 'NOT_DELIVERED', tone: 'danger', dot: true, highlight: true },
+    ]
+  );
+
+  // 零值待付款/处理中/异常时：ALL 与零值 DIRECT 回归 neutral，IN_PROGRESS 隐点，NOT_DELIVERED 不高亮
+  const tabsZero = selfServicePresentation.toBuyerOrderStatusTabs({
+    counts: { all: 5, delivered: 5, processing: 0, dispatch_pending: 0, uncertain: 0, not_delivered: 0 },
+    unpaidDirectCount: 0,
+    canDirectPayView: true,
+  });
+  assert.deepEqual(
+    Array.from(tabsZero, item => ({
+      name: item.name,
+      tone: item.tone,
+      dot: item.dot,
+      highlight: Boolean(item.highlight),
+    })),
+    [
+      { name: 'ALL', tone: 'neutral', dot: false, highlight: false },
+      { name: 'DIRECT', tone: 'neutral', dot: false, highlight: false },
+      { name: 'IN_PROGRESS', tone: 'primary', dot: false, highlight: false },
+      { name: 'DELIVERED', tone: 'success', dot: true, highlight: false },
+      { name: 'NOT_DELIVERED', tone: 'danger', dot: true, highlight: false },
+    ]
+  );
+
   const tabsNoDirect = selfServicePresentation.toBuyerOrderStatusTabs({
     counts: { all: 3, delivered: 1, processing: 1, dispatch_pending: 0, uncertain: 0, not_delivered: 1 },
     unpaidDirectCount: 2,
@@ -797,7 +843,7 @@ test('Wave 2 买家体验回归：我的订单 5-Tab / 提示条 / 单状态 Tag
   });
   assert.equal(tabsNoDirect.some(item => item.name === 'DIRECT'), false);
 
-  // 2. my-orders.vue：未付款提示条与一键跳转待付款 Tab
+  // 2. my-orders.vue：移除顶部未付款横幅，强化 StatusTabs 待付款高亮计数徽标与零值中性正名
   const myOrdersMounted = mountSfc(
     'src/views/commerce/my-orders.vue',
     {
@@ -811,10 +857,19 @@ test('Wave 2 买家体验回归：我的订单 5-Tab / 提示条 / 单状态 Tag
     },
     { runMounted: false }
   );
+  assert.equal(myOrdersMounted.template.includes('<el-alert'), false);
+  myOrdersMounted.state.unpaidDirectCount.value = 0;
+  const directTabZero = myOrdersMounted.state.statusTabItems.value.find(item => item.name === 'DIRECT');
+  assert.equal(directTabZero?.count, 0);
+  assert.equal(directTabZero?.tone, 'neutral');
+  assert.equal(directTabZero?.highlight, false);
   myOrdersMounted.state.unpaidDirectCount.value = 3;
-  assert.equal(myOrdersMounted.state.showUnpaidBanner.value, true);
-  myOrdersMounted.state.goToUnpaidTab();
-  assert.equal(myOrdersMounted.state.activeTab.value, 'DIRECT');
+  const directTab = myOrdersMounted.state.statusTabItems.value.find(item => item.name === 'DIRECT');
+  assert.equal(directTab?.count, 3);
+  assert.equal(directTab?.highlight, true);
+  assert.equal(directTab?.tone, 'warning');
+  myOrdersMounted.state.activeTab.value = 'DIRECT';
+  assert.equal(myOrdersMounted.state.isDirectView.value, true);
   myOrdersMounted.state.activeTab.value = 'IN_PROGRESS';
   assert.equal(myOrdersMounted.state.activeStatus.value, 'IN_PROGRESS');
 
@@ -893,14 +948,73 @@ test('Wave 2 买家体验回归：我的订单 5-Tab / 提示条 / 单状态 Tag
 });
 
 test('Wave 2 运营体验回归：支付 3 步直付向导、收款记录买家列/去向、库存默认总览与弹窗反查、商品抽屉折叠分级', async () => {
-  // 1. payment-settings.vue：移除 revisionBadge、场景语义化顶部按钮
+  // 1. payment-settings.vue：FE-04 v0.2 极简页头（移除反向开关按钮，#status 收敛为紧凑点状状态摘要条）
   const paySettingsSrc = read('src/views/commerce/payment-settings.vue');
-  const paySettingsTpl = parse(paySettingsSrc, { filename: 'src/views/commerce/payment-settings.vue' }).descriptor.template?.content ?? '';
+  const paySettingsDesc = parse(paySettingsSrc, { filename: 'src/views/commerce/payment-settings.vue' }).descriptor;
+  const paySettingsTpl = paySettingsDesc.template?.content ?? '';
+  const paySettingsCss = paySettingsDesc.styles.map(item => item.content).join('\n');
   assert.equal(paySettingsTpl.includes('revisionBadge'), false);
-  assert.equal(paySettingsTpl.includes('enableDirectPayAction'), true);
-  assert.equal(paySettingsTpl.includes('openRecharge'), true);
+  assert.equal(paySettingsTpl.includes('payment-settings-status-summary'), true);
+  assert.equal(paySettingsTpl.includes('<el-tag'), false);
+  assert.equal(paySettingsTpl.includes('previewBuyerCheckout'), true);
+  assert.equal(paySettingsTpl.includes('refreshAction'), true);
+  assert.equal(paySettingsTpl.includes('enableDirectPayAction'), false);
+  assert.equal(paySettingsTpl.includes('disableDirectPayAction'), false);
+  assert.equal(paySettingsTpl.includes('openRecharge'), false);
+  assert.equal(paySettingsTpl.includes('pauseRecharge'), false);
+  assert.equal(paySettingsTpl.includes('changeDirectPayAvailability'), false);
+  assert.equal(paySettingsTpl.includes('changeCheckoutAvailability'), false);
+  assert.match(paySettingsCss, /\.payment-settings-status-summary\s*\{[^}]*background:\s*var\(--saber-surface\)/);
+  assert.match(paySettingsCss, /\.payment-settings-status-summary__dot--warn\s*\{[^}]*background:\s*var\(--saber-status-warning-dot\)/);
 
-  // 2. payment-configuration.vue：3 步直付开店向导（无充值档位仍达成 3/3 就绪），保留充值启用门禁
+  const paySettingsMounted = mountSfc(
+    'src/views/commerce/payment-settings.vue',
+    {
+      'vue-router': {
+        useRoute: () => ({ query: {} }),
+        useRouter: () => ({ push() {}, replace: async () => {} }),
+        onBeforeRouteLeave() {},
+      },
+      '@/store/user': { useUserStore: () => ({ permission: { 'commerce:payment:settings:view': true } }) },
+    },
+    { runMounted: false }
+  );
+  paySettingsMounted.state.handleHeaderState({
+    ...paySettingsMounted.state.headerState.value,
+    hasSettings: true,
+    enabled: true,
+    directPayEnabled: true,
+    balancePayEnabled: true,
+    directPayReadinessCount: 0,
+  });
+  assert.equal(paySettingsMounted.state.rechargeStatusDot.value, 'ok');
+  assert.equal(paySettingsMounted.state.directPayStatusDot.value, 'ok');
+  assert.equal(paySettingsMounted.state.balancePayStatusDot.value, 'ok');
+  paySettingsMounted.state.handleHeaderState({
+    ...paySettingsMounted.state.headerState.value,
+    enabled: false,
+    directPayEnabled: false,
+    balancePayEnabled: false,
+    directPayReadinessCount: 2,
+  });
+  assert.equal(paySettingsMounted.state.rechargeStatusDot.value, 'off');
+  assert.equal(paySettingsMounted.state.directPayStatusDot.value, 'warn');
+  assert.equal(paySettingsMounted.state.balancePayStatusDot.value, 'off');
+
+  // 2. payment-configuration.vue：3 步直付向导 L2 中性折叠栏、去绿框/去绿中套绿、直付卡 L1/L3 与 pricing Tab 对称「开放余额充值」开关卡
+  const payConfigSrc = read('src/views/commerce/components/payment-configuration.vue');
+  const payConfigDesc = parse(payConfigSrc, { filename: 'src/views/commerce/components/payment-configuration.vue' }).descriptor;
+  const payConfigCss = payConfigDesc.styles.map(item => item.content).join('\n');
+  assert.equal(payConfigCss.includes('.launch-wizard--ready'), false);
+  assert.equal(payConfigCss.includes('.direct-pay-card--open'), false);
+  assert.equal(payConfigCss.includes('.launch-wizard__enc-pill--ok'), false);
+  assert.match(payConfigCss, /\.launch-wizard__compact-bar\s*\{[^}]*background:\s*var\(--saber-surface\)/);
+  assert.match(payConfigCss, /\.launch-wizard__enc-pill\s*\{[^}]*background:\s*var\(--saber-surface-muted\)/);
+  assert.match(
+    payConfigCss,
+    /\.direct-pay-card__readiness--pending\s*\{[^}]*border:\s*1px solid var\(--saber-border\)[^}]*border-left:\s*3px solid var\(--saber-status-warning-dot\)[^}]*background:\s*var\(--saber-status-warning-soft\)/
+  );
+
   const directOnlyFixture = {
     enabled: false,
     revision: '3',
@@ -937,7 +1051,87 @@ test('Wave 2 运营体验回归：支付 3 步直付向导、收款记录买家�
   assert.equal(payConfigMounted.state.allReady.value, true);
   assert.equal(payConfigMounted.state.completedWizardCount.value, 3);
   assert.equal(payConfigMounted.state.headerState.value.toggleDisabled, true);
+  assert.equal(payConfigMounted.state.rechargeToggleDisabled.value, true);
   assert.equal(payConfigMounted.template.includes('optionalRechargeNote'), true);
+  assert.equal(payConfigMounted.template.includes('<el-tag'), false);
+  assert.equal(
+    payConfigMounted.template.includes('<inline-hint tone="success" :text="t(\'commerce.payment.directPay.readyHint\')" />'),
+    true
+  );
+  assert.match(
+    payConfigMounted.template,
+    /v-if="currentTab === 'pricing'"[\s\S]*class="direct-pay-card recharge-availability-card"[\s\S]*commerce\.payment\.openRecharge[\s\S]*changeCheckoutAvailability\(Boolean\(val\)\)/
+  );
+  assert.equal(
+    payConfigMounted.template.includes('<inline-hint tone="success" :text="t(\'commerce.payment.wizard.allReadyTitle\')" />'),
+    true
+  );
+
+  // pricing Tab 对称「开放余额充值」开关卡片：走 confirmAction 二次确认、取消拦截与并发锁
+  let confirmCount = 0;
+  let confirmAccepted = true;
+  const savedRechargePayloads = [];
+  const rechargeReadyFixture = {
+    ...directOnlyFixture,
+    readiness_issues: [],
+    packages: [{ id: 'p1', name: '基础档', amount_fen: '1000', points: '1000', sort: 1, enabled: true, revision: '1', badge: '' }],
+  };
+  const payConfigPricingMounted = mountSfc(
+    'src/views/commerce/components/payment-configuration.vue',
+    {
+      'element-plus': {
+        ElMessage: { info() {}, warning() {}, success() {}, error() {} },
+        ElMessageBox: {
+          confirm: async () => {
+            confirmCount += 1;
+            if (!confirmAccepted) throw new Error('cancel');
+            return 'confirm';
+          },
+        },
+      },
+      '@/store/user': { useUserStore: () => ({ permission: { 'commerce:payment:settings:view': true, 'commerce:payment:settings:edit': true } }) },
+      '@/api/commerce/payment': {
+        getPaymentSettings: async () => structuredClone(rechargeReadyFixture),
+        savePaymentSettings: async payload => {
+          savedRechargePayloads.push(payload);
+          return { ...structuredClone(rechargeReadyFixture), enabled: payload.enabled, revision: '4' };
+        },
+        savePaymentMerchant: async () => rechargeReadyFixture.merchants[0],
+        testPaymentMerchant: async () => ({ healthy: true, latency_ms: 5, checks: [] }),
+      },
+    },
+    { props: { activeTab: 'pricing', hideTabs: true }, runMounted: true }
+  );
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(payConfigPricingMounted.state.rechargeToggleDisabled.value, false);
+  await payConfigPricingMounted.state.changeCheckoutAvailability(true);
+  assert.equal(confirmCount, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(savedRechargePayloads)), [
+    { scope: 'RECHARGE', enabled: true, revision: '3' },
+  ]);
+  assert.equal(payConfigPricingMounted.state.settings.value?.enabled, true);
+
+  confirmAccepted = false;
+  await payConfigPricingMounted.state.changeCheckoutAvailability(false);
+  assert.equal(confirmCount, 2);
+  assert.equal(savedRechargePayloads.length, 1);
+  assert.equal(payConfigPricingMounted.state.settings.value?.enabled, true);
+
+  const payConfigReadOnly = mountSfc(
+    'src/views/commerce/components/payment-configuration.vue',
+    {
+      '@/store/user': { useUserStore: () => ({ permission: { 'commerce:payment:settings:view': true, 'commerce:payment:settings:edit': false } }) },
+      '@/api/commerce/payment': {
+        getPaymentSettings: async () => structuredClone(rechargeReadyFixture),
+        savePaymentSettings: async () => structuredClone(rechargeReadyFixture),
+        savePaymentMerchant: async () => rechargeReadyFixture.merchants[0],
+        testPaymentMerchant: async () => ({ healthy: true, latency_ms: 5, checks: [] }),
+      },
+    },
+    { props: { activeTab: 'pricing', hideTabs: true }, runMounted: true }
+  );
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(payConfigReadOnly.state.rechargeToggleDisabled.value, true);
 
   // 3. recharge-orders.vue：buyer_keyword 检索与直付成交/转入余额展示
   const rechargeQueries = [];
@@ -1690,8 +1884,8 @@ test('WO-10 M18 & L5: shop.vue cancelDirectPurchaseIntent 校验会话与显式�
         ElMessage: {
           success() {},
           info() {},
-          warning: msg => warnings.push(msg),
-          error: msg => errors.push(msg),
+          warning: msg => warnings.push(typeof msg === 'string' ? msg : (msg?.message ?? '')),
+          error: msg => errors.push(typeof msg === 'string' ? msg : (msg?.message ?? '')),
         },
         ElMessageBox: {
           confirm: async () => {
@@ -1836,4 +2030,180 @@ test('WO-10 L4: product-editor-drawer 使用 CSS.escape(focusSkuId) 与局部容
   assert.deepEqual(escapedCalls, ['bad"]sku']);
   assert.equal(capturedSelector, '[data-sku-id="bad\\"\\]sku"]');
   assert.equal(drawer.state.loadFailed.value, false);
+});
+
+test('REQ-2026-049：统一支付场景下 4:3 货架双模式、方案 A 直付/组合付保留与订单封面快照契约', async () => {
+  // 1. 货架策略缺省归回 flat，grouped 聚合模式正确生成起价与最多 4 张微缩图
+  assert.equal(selfServicePresentation.normalizeShelfDisplayMode(undefined), 'flat');
+  assert.equal(selfServicePresentation.normalizeShelfDisplayMode('grouped'), 'grouped');
+  const sampleProduct = {
+    id: 'p-pay-ux',
+    name: '直付多规格卡',
+    category_id: 'c1',
+    delivery_type: 'CARD',
+    description: '支持余额、微信与支付宝直付',
+    cover_url: '/blade-commerce/shop/cover?id=700',
+    skus: [
+      {
+        id: 's1',
+        code: 'c1',
+        name: '标准档',
+        points_price: '1000',
+        sale_revision: '1',
+        available_stock: '12',
+        cover_url: '/blade-commerce/shop/cover?id=701',
+        effective_cover_url: '/blade-commerce/shop/cover?id=701',
+      },
+      {
+        id: 's2',
+        code: 'c2',
+        name: '旗舰档',
+        points_price: '2500',
+        sale_revision: '1',
+        available_stock: '6',
+        cover_url: '',
+        effective_cover_url: '/blade-commerce/shop/cover?id=700',
+      },
+    ],
+  };
+  const flatItems = selfServicePresentation.toShopShelfItems([sampleProduct], 'flat');
+  const groupedItems = selfServicePresentation.toShopShelfItems([sampleProduct], 'grouped');
+  assert.equal(flatItems.length, 2);
+  assert.equal(groupedItems.length, 1);
+  assert.equal(groupedItems[0].minPriceFen, '1000');
+  assert.equal(groupedItems[0].hasPriceRange, true);
+  assert.equal(groupedItems[0].skuPreviews.length, 2);
+  assert.equal(groupedItems[0].extraSkuCount, 0);
+
+  // 2. 方案 A 弹窗在直付/组合付模式下保持 AppDialog size="lg"、规格联动主图与通栏详情页签
+  const modal = mountSfc(
+    'src/views/commerce/components/shop-redemption-modal.vue',
+    {},
+    {
+      props: {
+        modelValue: true,
+        detail: { product: sampleProduct, skus: sampleProduct.skus },
+        detailLoading: false,
+        detailFailed: false,
+        selectedSkuId: 's1',
+        selected: sampleProduct.skus[0],
+        quantity: 1,
+        maxQuantity: 12,
+        categoryName: '直付分类',
+        defaultNotice: '平台须知',
+        balance: { id: 'a1', available: '400', status: 1 },
+        balanceLoading: false,
+        balanceFailed: false,
+        canViewBalance: true,
+        canRedeem: true,
+        redeeming: false,
+        hasPending: false,
+        vpnQuote: null,
+        vpnQuoteLoading: false,
+        vpnQuoteFailed: false,
+        completedOrder: null,
+        effectivePrice: '1000',
+        totalCost: '1000',
+        shortfall: '600',
+        projectedBalance: null,
+        canSubmit: true,
+        directPayOptions: {
+          enabled: true,
+          methods: ['WECHAT', 'ALIPAY'],
+          min_amount_fen: '1',
+          max_amount_fen: '100000000',
+          points_per_yuan: '100',
+          balance_pay_enabled: true,
+          combo_pay_enabled: true,
+          default_method: 'AUTO',
+        },
+        settlementChoice: 'WECHAT',
+        useBalance: true,
+        mixedBreakdown: { balancePoints: '400', cashFen: '600', mode: 'MIXED' },
+      },
+    }
+  );
+  assert.equal(modal.state.activeCoverUrl.value, '/blade-commerce/shop/cover?id=701');
+  assert.equal(modal.state.activeTab.value, 'detail');
+
+  // 3. 订单详情抽屉兼容历史订单无 cover_url 兜底，并优先消费 item.cover_url 快照
+  const drawer = mountSfc(
+    'src/views/commerce/components/order-detail-drawer.vue',
+    {
+      'vue-router': {
+        useRouter: () => ({ push() {}, replace() {} }),
+        useRoute: () => ({ query: {} }),
+      },
+      '@/store/user': {
+        useUserStore: () => ({
+          tenantId: '000000',
+          userInfo: { userId: '1' },
+          permission: {},
+          isAdmin: false,
+        }),
+      },
+      '@/api/commerce/selfService': {
+        getOrder: async (_personal, id) =>
+          id === 'o-legacy'
+            ? {
+                order: {
+                  id: 'o-legacy',
+                  order_no: 'ORD-LEGACY',
+                  buyer_id: '1',
+                  total_points: '1000',
+                  settlement_method: 'DIRECT_PAY',
+                  cash_method: 'WECHAT',
+                  completed_time: '2026-12-06 10:00:00',
+                },
+                item: {
+                  product_name: '历史订单',
+                  sku_name: '默认规格',
+                  quantity: 1,
+                  points_price: '1000',
+                  delivery_type: 'FILE',
+                },
+                settlement_id: 's-old',
+                asset_entry_id: 'e-old',
+              }
+            : {
+                order: {
+                  id: 'o-new',
+                  order_no: 'ORD-NEW',
+                  buyer_id: '1',
+                  total_points: '1000',
+                  settlement_method: 'MIXED',
+                  cash_method: 'ALIPAY',
+                  completed_time: '2026-12-07 12:00:00',
+                  cover_url: '/blade-commerce/shop/cover?id=700',
+                },
+                item: {
+                  product_name: '直付多规格卡',
+                  sku_name: '标准档',
+                  quantity: 1,
+                  points_price: '1000',
+                  delivery_type: 'CARD',
+                  cover_url: '/blade-commerce/shop/cover?id=701',
+                },
+                settlement_id: 's-new',
+                asset_entry_id: 'e-new',
+              },
+        getMyDelivery: async () => ({ records: [] }),
+        getMyDownload: async () => ({ url: '' }),
+      },
+    },
+    {
+      props: {
+        modelValue: true,
+        personal: true,
+        orderId: 'o-new',
+        canDeliver: true,
+        canViewSubscriptions: true,
+        canReconcile: false,
+      },
+    }
+  );
+  await drawer.state.loadDetail('o-new');
+  assert.equal(drawer.state.orderCoverUrl.value, '/blade-commerce/shop/cover?id=701');
+  await drawer.state.loadDetail('o-legacy');
+  assert.equal(drawer.state.orderCoverUrl.value, '');
 });

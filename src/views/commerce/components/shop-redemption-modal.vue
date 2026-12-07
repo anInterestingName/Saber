@@ -12,9 +12,10 @@
     @close="emit('close')"
   >
     <template v-if="detail" #status>
-      <el-tag :type="deliveryTypeMeta(detail.product.delivery_type).tagType" size="small" effect="light">
-        {{ deliveryTypeMeta(detail.product.delivery_type).label }}
-      </el-tag>
+      <status-tag
+        variant="category"
+        :label="deliveryTypeMeta(detail.product.delivery_type).label"
+      />
       <status-tag
         :type="detail.product.refundable ? 'success' : 'warning'"
         :label="
@@ -105,9 +106,7 @@
                 <h4 class="fulfillment-card__title">{{ t('commerce.shop.serviceReadyTitle') }}</h4>
                 <p class="fulfillment-card__desc">{{ t('commerce.shop.serviceReadyDesc') }}</p>
               </div>
-              <el-tag :type="completedStatusMeta.tagType" effect="light">
-                {{ completedStatusMeta.label }}
-              </el-tag>
+              <status-tag :tone="completedStatusMeta.tagType" :label="completedStatusMeta.label" />
             </div>
 
             <div v-if="completedSnapshotItems.length" class="snapshot-grid">
@@ -171,9 +170,7 @@
                 <h4 class="fulfillment-card__title">{{ t('commerce.shop.fileReadyTitle') }}</h4>
                 <p class="fulfillment-card__desc">{{ t('commerce.shop.fileReadyDesc') }}</p>
               </div>
-              <el-tag type="success" effect="light">
-                {{ completedStatusMeta.label }}
-              </el-tag>
+              <status-tag tone="success" :label="completedStatusMeta.label" />
             </div>
 
             <div class="file-summary-box">
@@ -208,58 +205,554 @@
         </div>
       </template>
 
-      <div v-else-if="detail" class="modal-two-col">
-        <section class="modal-left-col">
-          <div class="product-banner">
-            <product-cover-thumb
-              :cover-url="detail.product.cover_url"
-              :delivery-type="detail.product.delivery_type"
-              :alt="detail.product.name"
-              size="lg"
-            />
-            <div class="product-banner__body">
-              <h3 class="product-banner__title">{{ displayTitle }}</h3>
-              <p class="product-banner__meta">
-                <span>{{ categoryName || t('commerce.shop.featuredFallback') }}</span>
-                <span>·</span>
-                <span>{{ t('commerce.shop.guaranteeSummary') }}</span>
-              </p>
-            </div>
-          </div>
-
-          <div v-if="(detail.skus?.length ?? 0) > 1" class="modal-sku-picker">
-            <span class="modal-sku-picker__label">{{ t('commerce.shop.selectSkuLabel') }}</span>
-            <div class="modal-sku-picker__pills" role="radiogroup">
-              <button
-                v-for="sku in detail.skus"
-                :key="sku.id"
-                type="button"
-                class="modal-sku-pill"
-                :class="{ 'is-active': selected?.id === sku.id }"
-                :disabled="Boolean(pending) || submitting || Boolean(directCheckout)"
-                @click="emit('select-sku', sku.id)"
+      <div v-else-if="detail" class="modal-plan-a">
+        <div class="modal-hero-grid">
+          <section class="modal-visual-col">
+            <div class="modal-cover-stage">
+              <product-cover-thumb
+                :cover-url="activeCoverUrl"
+                :delivery-type="detail.product.delivery_type"
+                :alt="displayTitle"
+                size="fluid"
+                ratio="4/3"
+                frameless
+                show-fallback-label
               >
-                <span>{{ sku.name }}</span>
-                <span class="modal-sku-pill__price saber-mono">
-                  {{ formatBalanceMoney(sku.points_price) }}
-                </span>
-              </button>
+                <template #overlay>
+                  <div v-if="isMultiSku && selected" class="modal-cover-stage__footer">
+                    <span class="modal-cover-badge modal-cover-badge--name">
+                      {{ selected.name }}
+                    </span>
+                    <span v-if="activeCoverUrl" class="modal-cover-badge">
+                      {{
+                        activeSkuHasOwnCover
+                          ? t('commerce.shop.skuCoverOwnBadge')
+                          : t('commerce.shop.skuCoverInheritBadge')
+                      }}
+                    </span>
+                  </div>
+                </template>
+              </product-cover-thumb>
             </div>
+
+            <div v-if="highlights.length" class="highlights-pills">
+              <span v-for="(tag, idx) in highlights" :key="`${tag}-${idx}`" class="highlight-pill">
+                <el-icon class="highlight-pill__icon"><Check /></el-icon>
+                <span>{{ tag }}</span>
+              </span>
+            </div>
+
+            <div
+              class="checkout-refund-notice"
+              :class="
+                detail.product.refundable
+                  ? 'checkout-refund-notice--ok'
+                  : 'checkout-refund-notice--warn'
+              "
+            >
+              <div class="checkout-refund-notice__meta">
+                <span>{{ categoryName || t('commerce.shop.featuredFallback') }}</span>
+                <span aria-hidden="true">·</span>
+                <span>{{ t('commerce.shop.modalPlatformGuarantee') }}</span>
+              </div>
+              <div class="checkout-refund-notice__row">
+                <status-tag
+                  :type="detail.product.refundable ? 'success' : 'warning'"
+                  :variant="detail.product.refundable ? 'auto' : 'minimal'"
+                  :label="
+                    t(
+                      detail.product.refundable
+                        ? 'commerce.shop.refundableTag'
+                        : 'commerce.shop.nonRefundableTag'
+                    )
+                  "
+                />
+                <span class="checkout-refund-notice__text">
+                  {{
+                    t(
+                      detail.product.refundable
+                        ? 'commerce.shop.refundableNoticeLine'
+                        : 'commerce.shop.nonRefundableNoticeLine'
+                    )
+                  }}
+                </span>
+              </div>
+            </div>
+          </section>
+
+          <section class="modal-checkout-col">
+            <div v-if="directCheckout" class="checkout-panel">
+              <div class="direct-cashier-head">
+                <div class="direct-cashier-head__copy">
+                  <h4 class="direct-cashier-head__title">
+                    {{ t('commerce.directPay.checkout.cashierTitle') }}
+                  </h4>
+                  <p class="direct-cashier-head__subtitle saber-mono">
+                    {{
+                      t('commerce.directPay.checkout.cashierSubtitle', {
+                        id: directCheckout.intent.id,
+                      })
+                    }}
+                  </p>
+                </div>
+              </div>
+
+              <recharge-cashier-panel
+                mode="direct"
+                :direct-checkout="directCheckout"
+                :has-qr="directHasQr"
+                :qr-value="directQrValue"
+                :redirect-url="directRedirectUrl"
+                :qr-unavailable="directQrUnavailable"
+                :is-expired="directIsExpired"
+                :poll-failed="directPollFailed"
+                :poll-paused="directPollPaused"
+                :auto-polling="directAutoPolling"
+                :formatted-countdown="directFormattedCountdown"
+                :can-cancel-order="canCancelDirectPurchase(directCheckout.intent)"
+                :cancelling-order="directCancelling"
+                :submitting="submitting"
+                :status-type="directStateMeta.tagType"
+                :status-label="directStateMeta.label"
+                @open-cashier="emit('open-direct-cashier')"
+                @cancel-direct-purchase="intent => emit('cancel-direct-purchase', intent)"
+                @refresh-status="emit('refresh-direct-status')"
+                @reset="emit('reset-direct-checkout')"
+                @copy-order-id="copyDirectId"
+                @view-direct-records="intent => emit('view-direct-records', intent)"
+              />
+            </div>
+
+            <div v-else class="checkout-panel">
+              <div class="checkout-price-hero">
+                <h3 class="checkout-price-hero__title">{{ detail.product.name }}</h3>
+                <div class="checkout-price-hero__row">
+                  <div class="checkout-price-hero__total saber-mono">
+                    <span class="checkout-price-hero__num">{{ formatBalanceMoney(quoteTotal) }}</span>
+                    <span class="checkout-price-hero__unit">
+                      {{ t('commerce.shop.unitPriceLabel') }}: {{ formatBalanceMoney(activeUnitPrice) }}
+                    </span>
+                  </div>
+                  <div class="checkout-price-hero__tags">
+                    <el-tag v-if="availabilityTag" :type="availabilityTag.type" size="small" effect="plain">
+                      {{ availabilityTag.label }}
+                    </el-tag>
+                    <el-tooltip v-if="changedQuote" :content="changedQuote" placement="top">
+                      <status-tag type="warning" :label="t('commerce.shop.quoteUpdatedTag')" />
+                    </el-tooltip>
+                  </div>
+                </div>
+              </div>
+
+              <div v-if="isMultiSku" class="modal-sku-picker">
+                <span class="modal-sku-picker__label">{{ t('commerce.shop.modalSelectSkuHint') }}</span>
+                <div class="modal-sku-picker__grid" role="radiogroup">
+                  <button
+                    v-for="sku in detail.skus"
+                    :key="sku.id"
+                    type="button"
+                    role="radio"
+                    class="modal-sku-option"
+                    :class="{ 'is-active': selected?.id === sku.id }"
+                    :aria-checked="selected?.id === sku.id"
+                    :disabled="Boolean(pending) || submitting || Boolean(directCheckout)"
+                    @click="emit('select-sku', sku.id)"
+                  >
+                    <div class="modal-sku-option__thumb">
+                      <product-cover-thumb
+                        :cover-url="resolveEffectiveSkuCover(sku, detail.product)"
+                        :delivery-type="detail.product.delivery_type"
+                        :alt="sku.name"
+                        size="fluid"
+                        ratio="4/3"
+                        frameless
+                      />
+                    </div>
+                    <div class="modal-sku-option__info">
+                      <span class="modal-sku-option__name">{{ sku.name }}</span>
+                      <span class="modal-sku-option__price saber-mono">
+                        {{ formatBalanceMoney(sku.points_price) }}
+                      </span>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div v-if="selected && canRedeem" class="checkout-qty-row">
+                <span class="checkout-qty-row__label">{{ t('commerce.shop.quantityLabel') }}</span>
+                <el-input-number
+                  v-if="showQuantityStepper"
+                  :model-value="quantity"
+                  :min="1"
+                  :max="maxQuantity"
+                  :disabled="Boolean(pending) || submitting"
+                  :precision="0"
+                  size="small"
+                  @update:model-value="val => emit('update:quantity', Number(val) || 1)"
+                />
+                <span v-else-if="isCard && maxQuantity <= 0" class="checkout-qty-row__fixed">
+                  {{ t('commerce.shop.stockZero') }}
+                </span>
+                <span v-else class="checkout-qty-row__fixed">
+                  {{ t('commerce.shop.limitOnePerOrder') }}
+                </span>
+              </div>
+
+              <template v-if="isVpnPurchase">
+                <p v-if="vpnQuoteLoading" class="vpn-preview-status" role="status">
+                  {{ t('commerce.renewal.previewLoading') }}
+                </p>
+                <el-alert
+                  v-else-if="vpnQuoteFailed || vpnQuote?.reason"
+                  :title="vpnQuoteFailed ? t('commerce.renewal.previewFailed') : purchaseReasonText(vpnQuote)"
+                  type="warning"
+                  :closable="false"
+                  show-icon
+                >
+                  <div
+                    v-if="
+                      vpnQuote?.committed_until &&
+                      ['plan_conflict', 'plan_change_scheduled'].includes(vpnQuote.reason ?? '')
+                    "
+                  >
+                    {{ t('commerce.renewal.changeAfter', { date: formatEpoch(vpnQuote.committed_until) }) }}
+                  </div>
+                  <el-button link type="primary" :disabled="submitting || Boolean(pending)" @click="emit('refresh-vpn')">
+                    {{ t('common.refresh') }}
+                  </el-button>
+                </el-alert>
+                <div v-else-if="vpnQuote?.confirmation" class="vpn-preview-box">
+                  <div class="vpn-preview-box__row">
+                    <span>{{ t('commerce.renewal.versionAndQuota') }}</span>
+                    <strong class="saber-mono">
+                      {{
+                        t('commerce.renewal.periodQuota', {
+                          days: vpnQuote.duration_days,
+                          quota: formatVpnAllowance(vpnQuote.quota_bytes),
+                        })
+                      }}
+                    </strong>
+                  </div>
+                  <div v-if="vpnQuote.action === 'renew'" class="vpn-preview-box__row">
+                    <span>{{ t('commerce.renewal.newExpiry') }}</span>
+                    <strong class="saber-mono">
+                      {{ formatEpoch(vpnQuote.renewed_expires_at ?? vpnQuote.expires_at) }}
+                    </strong>
+                  </div>
+                </div>
+              </template>
+
+              <div v-if="canRedeem && selected" class="settlement-selector">
+                <div class="settlement-selector__label">
+                  {{ t('commerce.directPay.checkout.payMethodLabel') }}
+                </div>
+
+                <el-empty
+                  v-if="resolvedPolicy.orderedMethods.length === 0"
+                  :image-size="48"
+                  :description="t('commerce.shop.noPaymentMethodsAvailable')"
+                />
+
+                <template v-else>
+                  <div class="settlement-options" role="radiogroup">
+                    <button
+                      v-for="option in resolvedPolicy.orderedMethods"
+                      :key="option.method"
+                      type="button"
+                      role="radio"
+                      class="settlement-option"
+                      :class="{ 'settlement-option--active': settlementChoice === option.method }"
+                      :aria-checked="settlementChoice === option.method"
+                      :disabled="Boolean(pending) || submitting || isMethodOptionDisabled(option.method)"
+                      @click="emit('update:settlementChoice', option.method)"
+                    >
+                      <span class="settlement-option__main">
+                        <payment-brand-icon
+                          v-if="option.method !== 'BALANCE'"
+                          :channel="option.method"
+                          size="sm"
+                        />
+                        <span class="settlement-option__name">
+                          {{
+                            option.method === 'BALANCE'
+                              ? t('commerce.directPay.checkout.balanceMethod')
+                              : option.method === 'WECHAT'
+                                ? t('commerce.directPay.checkout.wechatDirectMethod')
+                                : t('commerce.directPay.checkout.alipayDirectMethod')
+                          }}
+                        </span>
+                        <el-tag
+                          v-if="isMethodRecommended(option.method)"
+                          size="small"
+                          type="primary"
+                          effect="light"
+                        >
+                          {{ t('commerce.shop.recommendedTag') }}
+                        </el-tag>
+                        <span
+                          v-if="option.method === 'BALANCE' && balanceDefinitelyInsufficient"
+                          class="settlement-option__warn"
+                        >
+                          {{ t('commerce.shop.balanceInsufficientOption') }}
+                        </span>
+                        <span
+                          v-else-if="option.method === 'BALANCE' && projectedBalance !== null"
+                          class="settlement-option__hint saber-mono"
+                        >
+                          {{ formatBalanceMoney(projectedBalance) }}
+                        </span>
+                      </span>
+                      <span
+                        class="settlement-option__dot"
+                        :class="{ 'settlement-option__dot--active': settlementChoice === option.method }"
+                        aria-hidden="true"
+                      >
+                        <el-icon v-if="settlementChoice === option.method"><Check /></el-icon>
+                      </span>
+                    </button>
+                  </div>
+
+                  <p
+                    v-if="!resolvedPolicy.balancePayEnabled && hasDirectMethods"
+                    class="settlement-direct-hint"
+                  >
+                    {{ t('commerce.shop.balanceDisabledHint') }}
+                  </p>
+
+                  <div v-if="showMixedToggle" class="settlement-mixed-toggle">
+                    <el-checkbox
+                      :model-value="useBalance"
+                      :disabled="Boolean(pending) || submitting"
+                      @update:model-value="val => emit('update:useBalance', Boolean(val))"
+                    >
+                      {{
+                        t('commerce.directPay.checkout.useBalanceToggle', {
+                          balance: formatBalanceMoney(mixedPreviewWhenEnabled.balancePoints),
+                          cash: formatRechargeMoney(mixedPreviewWhenEnabled.cashFen),
+                        })
+                      }}
+                    </el-checkbox>
+                    <p v-if="!useBalance" class="settlement-mixed-toggle__hint">
+                      {{
+                        t('commerce.directPay.checkout.useBalanceUncheckedHint', {
+                          cash: formatRechargeMoney(mixedBreakdown.cashFen),
+                        })
+                      }}
+                    </p>
+                  </div>
+
+                  <p
+                    v-else-if="
+                      isDirectMethodSelected &&
+                      !comboPayEnabled &&
+                      availableBalanceBigInt > 0n &&
+                      !balanceCoversAll
+                    "
+                    class="settlement-direct-hint"
+                  >
+                    {{ t('commerce.shop.comboDisabledHint') }}
+                  </p>
+
+                  <p v-else-if="isDirectMethodSelected" class="settlement-direct-hint">
+                    {{ t('commerce.directPay.checkout.directPayHint') }}
+                  </p>
+                </template>
+              </div>
+
+              <div class="ledger-card">
+                <div v-if="canViewBalance" class="ledger-card__row">
+                  <span class="ledger-card__label">{{ t('commerce.shop.currentAvailable') }}</span>
+                  <span class="ledger-card__balance">
+                    <strong class="saber-mono">
+                      {{
+                        balanceLoading
+                          ? t('commerce.shop.querying')
+                          : balance
+                            ? formatBalanceMoney(balance.available)
+                            : t('commerce.shop.balanceUnavailable')
+                      }}
+                    </strong>
+                    <el-button
+                      link
+                      type="primary"
+                      size="small"
+                      :disabled="balanceLoading || submitting"
+                      @click="emit('refresh-balance')"
+                    >
+                      {{ t('commerce.shop.refreshPoints') }}
+                    </el-button>
+                  </span>
+                </div>
+
+                <template v-if="isDirectMethodSelected">
+                  <div v-if="hasDeductedBalance" class="ledger-card__row">
+                    <span class="ledger-card__label">{{ t('commerce.orders.balanceDeductedLabel') }}</span>
+                    <strong class="ledger-card__deduct saber-mono">
+                      -{{ formatBalanceMoney(mixedBreakdown.balancePoints) }}
+                    </strong>
+                  </div>
+                  <div class="ledger-card__row ledger-card__row--total">
+                    <span class="ledger-card__label">{{ t('commerce.orders.cashPaidLabel') }}</span>
+                    <strong class="ledger-card__ok saber-mono">
+                      {{ formatRechargeMoney(mixedBreakdown.cashFen) }}
+                    </strong>
+                  </div>
+                </template>
+
+                <template v-else-if="isBalanceMethodSelected">
+                  <div class="ledger-card__row">
+                    <span class="ledger-card__label">{{ t('commerce.shop.estimatedDeductLabel') }}</span>
+                    <strong class="ledger-card__deduct saber-mono">
+                      -{{ formatBalanceMoney(quoteTotal) }}
+                    </strong>
+                  </div>
+
+                  <div
+                    v-if="canViewBalance && projectedBalance !== null"
+                    class="ledger-card__row ledger-card__row--total"
+                  >
+                    <span class="ledger-card__label">{{ t('commerce.shop.projectedBalanceLabel') }}</span>
+                    <strong
+                      class="saber-mono"
+                      :class="pointsFeedback ? 'ledger-card__short' : 'ledger-card__ok'"
+                    >
+                      {{
+                        pointsFeedback
+                          ? t('commerce.shop.shortfallInline', {
+                              shortfall: formatBalanceMoney(pointsShortfall(quoteTotal, balance?.available)),
+                            })
+                          : formatBalanceMoney(projectedBalance)
+                      }}
+                    </strong>
+                  </div>
+                </template>
+              </div>
+
+              <inline-hint
+                v-if="isDirectMethodSelected && cashOutOfRange && directPayOptions"
+                tone="danger"
+                :text="
+                  t('commerce.directPay.checkout.cashAmountOutOfRange', {
+                    min: formatRechargeMoney(directPayOptions.min_amount_fen),
+                    max: formatRechargeMoney(directPayOptions.max_amount_fen),
+                  })
+                "
+              />
+
+              <div
+                v-if="
+                  needsRecovery ||
+                  redeemError ||
+                  (resolvedPolicy.balancePayEnabled && !hasDirectMethods && pointsFeedback)
+                "
+                class="checkout-feedback"
+                :class="{ 'checkout-feedback--error': !needsRecovery }"
+                role="status"
+              >
+                <span>
+                  {{
+                    needsRecovery
+                      ? directPendingRecovery
+                        ? t('commerce.directPay.checkout.pendingRecoveryPrompt')
+                        : t('commerce.shop.drawerRecoveryPrompt')
+                      : redeemError || pointsFeedback
+                  }}
+                </span>
+                <div
+                  v-if="
+                    !needsRecovery &&
+                    resolvedPolicy.balancePayEnabled &&
+                    !hasDirectMethods &&
+                    pointsFeedback &&
+                    (canRecharge || canViewBalance)
+                  "
+                  class="checkout-feedback__actions"
+                >
+                  <el-button
+                    v-if="canRecharge"
+                    type="primary"
+                    size="small"
+                    :disabled="submitting"
+                    @click="emit('recharge')"
+                  >
+                    {{ t('commerce.recharge.rechargeNow') }}
+                  </el-button>
+                  <el-button
+                    v-if="canViewBalance"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="emit('view-assets')"
+                  >
+                    {{ t('commerce.shop.pointsLedgerLink') }}
+                  </el-button>
+                </div>
+              </div>
+
+              <div v-if="canRedeem && (selected || needsRecovery)" class="checkout-actions">
+                <template v-if="needsRecovery">
+                  <el-button
+                    type="primary"
+                    class="checkout-actions__full"
+                    :loading="submitting"
+                    @click="emit('retry-pending')"
+                  >
+                    {{
+                      directPendingRecovery
+                        ? t('commerce.directPay.checkout.resumePayment')
+                        : t('commerce.shop.confirmPendingResult')
+                    }}
+                  </el-button>
+                </template>
+
+                <template v-else-if="isDirectMethodSelected">
+                  <el-button
+                    type="primary"
+                    class="checkout-actions__full"
+                    :disabled="!canConfirm || cashOutOfRange"
+                    :loading="submitting"
+                    @click="emit('confirm')"
+                  >
+                    {{
+                      t('commerce.directPay.checkout.payNowAmount', {
+                        amount: formatRechargeMoney(mixedBreakdown.cashFen),
+                      })
+                    }}
+                  </el-button>
+                </template>
+
+                <template v-else-if="isBalanceMethodSelected">
+                  <el-button
+                    type="primary"
+                    class="checkout-actions__full"
+                    :disabled="!canConfirm"
+                    :loading="submitting"
+                    @click="emit('confirm')"
+                  >
+                    {{ primaryBalancePayLabel }}
+                  </el-button>
+                </template>
+
+                <template v-else>
+                  <el-button type="primary" class="checkout-actions__full" disabled>
+                    {{ t('commerce.shop.redeemNow') }}
+                  </el-button>
+                </template>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="modal-details-section" :aria-label="t('commerce.shop.modalTabsAria')">
+          <div class="modal-details-section__bar">
+            <span class="modal-details-section__hint">
+              {{ t('commerce.shop.modalFullWidthHint') }}
+            </span>
           </div>
 
           <el-tabs v-model="activeTab" class="detail-tabs">
             <el-tab-pane name="detail" :label="t('commerce.shop.tabProductDetail')">
               <div class="detail-pane">
-                <div v-if="highlights.length" class="detail-pane__block">
-                  <div class="detail-pane__heading">{{ t('commerce.shop.highlightsTitle') }}</div>
-                  <div class="highlights-pills">
-                    <span v-for="(tag, idx) in highlights" :key="`${tag}-${idx}`" class="highlight-pill">
-                      <el-icon class="highlight-pill__icon"><Check /></el-icon>
-                      <span>{{ tag }}</span>
-                    </span>
-                  </div>
-                </div>
-
                 <div class="detail-pane__block">
                   <div class="detail-pane__heading">{{ t('commerce.shop.descriptionTitle') }}</div>
                   <p v-if="detail.product.description" class="detail-pane__desc">
@@ -327,6 +820,7 @@
                 >
                   <status-tag
                     :type="detail.product.refundable ? 'success' : 'warning'"
+                    :variant="detail.product.refundable ? 'auto' : 'minimal'"
                     :label="
                       t(
                         detail.product.refundable
@@ -354,472 +848,6 @@
             </el-tab-pane>
           </el-tabs>
         </section>
-
-        <section class="modal-right-col">
-          <el-alert
-            v-if="changedQuote"
-            type="warning"
-            :closable="false"
-            show-icon
-            :title="changedQuote"
-          />
-
-          <div v-if="directCheckout" class="checkout-panel">
-            <div class="direct-cashier-head">
-              <div class="direct-cashier-head__copy">
-                <h4 class="direct-cashier-head__title">
-                  {{ t('commerce.directPay.checkout.cashierTitle') }}
-                </h4>
-                <p class="direct-cashier-head__subtitle saber-mono">
-                  {{
-                    t('commerce.directPay.checkout.cashierSubtitle', {
-                      id: directCheckout.intent.id,
-                    })
-                  }}
-                </p>
-              </div>
-            </div>
-
-            <recharge-cashier-panel
-              mode="direct"
-              :direct-checkout="directCheckout"
-              :has-qr="directHasQr"
-              :qr-value="directQrValue"
-              :redirect-url="directRedirectUrl"
-              :qr-unavailable="directQrUnavailable"
-              :is-expired="directIsExpired"
-              :poll-failed="directPollFailed"
-              :poll-paused="directPollPaused"
-              :auto-polling="directAutoPolling"
-              :formatted-countdown="directFormattedCountdown"
-              :can-cancel-order="canCancelDirectPurchase(directCheckout.intent)"
-              :cancelling-order="directCancelling"
-              :submitting="submitting"
-              :status-type="directStateMeta.tagType"
-              :status-label="directStateMeta.label"
-              @open-cashier="emit('open-direct-cashier')"
-              @cancel-direct-purchase="intent => emit('cancel-direct-purchase', intent)"
-              @refresh-status="emit('refresh-direct-status')"
-              @reset="emit('reset-direct-checkout')"
-              @copy-order-id="copyDirectId"
-              @view-direct-records="intent => emit('view-direct-records', intent)"
-            />
-          </div>
-
-          <div v-else class="checkout-panel">
-            <div class="checkout-price-hero">
-              <div class="checkout-price-hero__total saber-mono">
-                <span class="checkout-price-hero__num">{{ formatBalanceMoney(quoteTotal) }}</span>
-              </div>
-              <div class="checkout-price-hero__meta">
-                <span class="saber-mono">
-                  {{ t('commerce.shop.unitPriceLabel') }}: {{ formatBalanceMoney(activeUnitPrice) }}
-                </span>
-                <el-tag v-if="availabilityTag" :type="availabilityTag.type" size="small" effect="plain">
-                  {{ availabilityTag.label }}
-                </el-tag>
-              </div>
-            </div>
-
-            <div v-if="selected && canRedeem" class="checkout-qty-row">
-              <span class="checkout-qty-row__label">{{ t('commerce.shop.quantityLabel') }}</span>
-              <el-input-number
-                v-if="showQuantityStepper"
-                :model-value="quantity"
-                :min="1"
-                :max="maxQuantity"
-                :disabled="Boolean(pending) || submitting"
-                :precision="0"
-                size="small"
-                @update:model-value="val => emit('update:quantity', Number(val) || 1)"
-              />
-              <span v-else-if="isCard && maxQuantity <= 0" class="checkout-qty-row__fixed">
-                {{ t('commerce.shop.stockZero') }}
-              </span>
-              <span v-else class="checkout-qty-row__fixed">
-                {{ t('commerce.shop.limitOnePerOrder') }}
-              </span>
-            </div>
-
-            <template v-if="isVpnPurchase">
-              <p v-if="vpnQuoteLoading" class="vpn-preview-status" role="status">
-                {{ t('commerce.renewal.previewLoading') }}
-              </p>
-              <el-alert
-                v-else-if="vpnQuoteFailed || vpnQuote?.reason"
-                :title="vpnQuoteFailed ? t('commerce.renewal.previewFailed') : purchaseReasonText(vpnQuote)"
-                type="warning"
-                :closable="false"
-                show-icon
-              >
-                <div
-                  v-if="
-                    vpnQuote?.committed_until &&
-                    ['plan_conflict', 'plan_change_scheduled'].includes(vpnQuote.reason ?? '')
-                  "
-                >
-                  {{ t('commerce.renewal.changeAfter', { date: formatEpoch(vpnQuote.committed_until) }) }}
-                </div>
-                <el-button link type="primary" :disabled="submitting || Boolean(pending)" @click="emit('refresh-vpn')">
-                  {{ t('common.refresh') }}
-                </el-button>
-              </el-alert>
-              <div v-else-if="vpnQuote?.confirmation" class="vpn-preview-box">
-                <div class="vpn-preview-box__row">
-                  <span>{{ t('commerce.renewal.versionAndQuota') }}</span>
-                  <strong class="saber-mono">
-                    {{
-                      t('commerce.renewal.periodQuota', {
-                        days: vpnQuote.duration_days,
-                        quota: formatVpnAllowance(vpnQuote.quota_bytes),
-                      })
-                    }}
-                  </strong>
-                </div>
-                <div v-if="vpnQuote.action === 'renew'" class="vpn-preview-box__row">
-                  <span>{{ t('commerce.renewal.newExpiry') }}</span>
-                  <strong class="saber-mono">
-                    {{ formatEpoch(vpnQuote.renewed_expires_at ?? vpnQuote.expires_at) }}
-                  </strong>
-                </div>
-              </div>
-            </template>
-
-            <div v-if="canRedeem && selected" class="settlement-selector">
-              <div class="settlement-selector__label">
-                {{ t('commerce.directPay.checkout.payMethodLabel') }}
-              </div>
-
-              <el-alert
-                v-if="resolvedPolicy.orderedMethods.length === 0"
-                type="warning"
-                show-icon
-                :closable="false"
-                :title="t('commerce.shop.noPaymentMethodsAvailable')"
-              />
-
-              <template v-else>
-                <div class="settlement-options" role="radiogroup">
-                  <button
-                    v-for="option in resolvedPolicy.orderedMethods"
-                    :key="option.method"
-                    type="button"
-                    role="radio"
-                    class="settlement-option"
-                    :class="{ 'settlement-option--active': settlementChoice === option.method }"
-                    :aria-checked="settlementChoice === option.method"
-                    :disabled="Boolean(pending) || submitting || isMethodOptionDisabled(option.method)"
-                    @click="emit('update:settlementChoice', option.method)"
-                  >
-                    <span class="settlement-option__main">
-                      <payment-brand-icon
-                        v-if="option.method !== 'BALANCE'"
-                        :channel="option.method"
-                        size="sm"
-                      />
-                      <span class="settlement-option__name">
-                        {{
-                          option.method === 'BALANCE'
-                            ? t('commerce.directPay.checkout.balanceMethod')
-                            : option.method === 'WECHAT'
-                              ? t('commerce.directPay.checkout.wechatDirectMethod')
-                              : t('commerce.directPay.checkout.alipayDirectMethod')
-                        }}
-                      </span>
-                      <el-tag
-                        v-if="isMethodRecommended(option.method)"
-                        size="small"
-                        type="primary"
-                        effect="light"
-                      >
-                        {{ t('commerce.shop.recommendedTag') }}
-                      </el-tag>
-                      <span
-                        v-if="option.method === 'BALANCE' && balanceDefinitelyInsufficient"
-                        class="settlement-option__warn"
-                      >
-                        {{ t('commerce.shop.balanceInsufficientOption') }}
-                      </span>
-                      <span
-                        v-else-if="option.method === 'BALANCE' && projectedBalance !== null"
-                        class="settlement-option__hint saber-mono"
-                      >
-                        {{ formatBalanceMoney(projectedBalance) }}
-                      </span>
-                    </span>
-                    <span
-                      class="settlement-option__dot"
-                      :class="{ 'settlement-option__dot--active': settlementChoice === option.method }"
-                      aria-hidden="true"
-                    >
-                      <el-icon v-if="settlementChoice === option.method"><Check /></el-icon>
-                    </span>
-                  </button>
-                </div>
-
-                <p
-                  v-if="!resolvedPolicy.balancePayEnabled && hasDirectMethods"
-                  class="settlement-direct-hint"
-                >
-                  {{ t('commerce.shop.balanceDisabledHint') }}
-                </p>
-
-                <div v-if="showMixedToggle" class="settlement-mixed-toggle">
-                  <el-checkbox
-                    :model-value="useBalance"
-                    :disabled="Boolean(pending) || submitting"
-                    @update:model-value="val => emit('update:useBalance', Boolean(val))"
-                  >
-                    {{
-                      t('commerce.directPay.checkout.useBalanceToggle', {
-                        balance: formatBalanceMoney(mixedPreviewWhenEnabled.balancePoints),
-                        cash: formatRechargeMoney(mixedPreviewWhenEnabled.cashFen),
-                      })
-                    }}
-                  </el-checkbox>
-                  <p v-if="!useBalance" class="settlement-mixed-toggle__hint">
-                    {{
-                      t('commerce.directPay.checkout.useBalanceUncheckedHint', {
-                        cash: formatRechargeMoney(mixedBreakdown.cashFen),
-                      })
-                    }}
-                  </p>
-                </div>
-
-                <p
-                  v-else-if="
-                    isDirectMethodSelected &&
-                    !comboPayEnabled &&
-                    availableBalanceBigInt > 0n &&
-                    !balanceCoversAll
-                  "
-                  class="settlement-direct-hint"
-                >
-                  {{ t('commerce.shop.comboDisabledHint') }}
-                </p>
-
-                <p v-else-if="isDirectMethodSelected" class="settlement-direct-hint">
-                  {{ t('commerce.directPay.checkout.directPayHint') }}
-                </p>
-              </template>
-            </div>
-
-            <div class="ledger-card">
-              <div v-if="canViewBalance" class="ledger-card__row">
-                <span class="ledger-card__label">{{ t('commerce.shop.currentAvailable') }}</span>
-                <span class="ledger-card__balance">
-                  <strong class="saber-mono">
-                    {{
-                      balanceLoading
-                        ? t('commerce.shop.querying')
-                        : balance
-                          ? formatBalanceMoney(balance.available)
-                          : t('commerce.shop.balanceUnavailable')
-                    }}
-                  </strong>
-                  <el-button
-                    link
-                    type="primary"
-                    size="small"
-                    :disabled="balanceLoading || submitting"
-                    @click="emit('refresh-balance')"
-                  >
-                    {{ t('commerce.shop.refreshPoints') }}
-                  </el-button>
-                </span>
-              </div>
-
-              <template v-if="isDirectMethodSelected">
-                <div
-                  v-if="hasDeductedBalance"
-                  class="ledger-card__row"
-                >
-                  <span class="ledger-card__label">{{ t('commerce.orders.balanceDeductedLabel') }}</span>
-                  <strong class="ledger-card__deduct saber-mono">
-                    -{{ formatBalanceMoney(mixedBreakdown.balancePoints) }}
-                  </strong>
-                </div>
-                <div class="ledger-card__row ledger-card__row--total">
-                  <span class="ledger-card__label">{{ t('commerce.orders.cashPaidLabel') }}</span>
-                  <strong class="ledger-card__ok saber-mono">
-                    {{ formatRechargeMoney(mixedBreakdown.cashFen) }}
-                  </strong>
-                </div>
-              </template>
-
-              <template v-else-if="isBalanceMethodSelected">
-                <div class="ledger-card__row">
-                  <span class="ledger-card__label">{{ t('commerce.shop.estimatedDeductLabel') }}</span>
-                  <strong class="ledger-card__deduct saber-mono">
-                    -{{ formatBalanceMoney(quoteTotal) }}
-                  </strong>
-                </div>
-
-                <div
-                  v-if="canViewBalance && projectedBalance !== null"
-                  class="ledger-card__row ledger-card__row--total"
-                >
-                  <span class="ledger-card__label">{{ t('commerce.shop.projectedBalanceLabel') }}</span>
-                  <strong
-                    class="saber-mono"
-                    :class="pointsFeedback ? 'ledger-card__short' : 'ledger-card__ok'"
-                  >
-                    {{
-                      pointsFeedback
-                        ? t('commerce.shop.shortfallInline', {
-                            shortfall: formatBalanceMoney(pointsShortfall(quoteTotal, balance?.available)),
-                          })
-                        : formatBalanceMoney(projectedBalance)
-                    }}
-                  </strong>
-                </div>
-              </template>
-            </div>
-
-            <el-alert
-              v-if="isDirectMethodSelected && cashOutOfRange && directPayOptions"
-              type="warning"
-              show-icon
-              :closable="false"
-              :title="
-                t('commerce.directPay.checkout.cashAmountOutOfRange', {
-                  min: formatRechargeMoney(directPayOptions.min_amount_fen),
-                  max: formatRechargeMoney(directPayOptions.max_amount_fen),
-                })
-              "
-            />
-
-            <div
-              v-if="
-                needsRecovery ||
-                redeemError ||
-                (resolvedPolicy.balancePayEnabled && !hasDirectMethods && pointsFeedback)
-              "
-              class="checkout-feedback"
-              :class="{ 'checkout-feedback--error': !needsRecovery }"
-              role="status"
-            >
-              <span>
-                {{
-                  needsRecovery
-                    ? directPendingRecovery
-                      ? t('commerce.directPay.checkout.pendingRecoveryPrompt')
-                      : t('commerce.shop.drawerRecoveryPrompt')
-                    : redeemError || pointsFeedback
-                }}
-              </span>
-              <div
-                v-if="
-                  !needsRecovery &&
-                  resolvedPolicy.balancePayEnabled &&
-                  !hasDirectMethods &&
-                  pointsFeedback &&
-                  (canRecharge || canViewBalance)
-                "
-                class="checkout-feedback__actions"
-              >
-                <el-button
-                  v-if="canRecharge"
-                  type="primary"
-                  size="small"
-                  :disabled="submitting"
-                  @click="emit('recharge')"
-                >
-                  {{ t('commerce.recharge.rechargeNow') }}
-                </el-button>
-                <el-button
-                  v-if="canViewBalance"
-                  link
-                  type="primary"
-                  size="small"
-                  @click="emit('view-assets')"
-                >
-                  {{ t('commerce.shop.pointsLedgerLink') }}
-                </el-button>
-              </div>
-            </div>
-
-            <div
-              class="checkout-refund-notice"
-              :class="
-                detail.product.refundable
-                  ? 'checkout-refund-notice--ok'
-                  : 'checkout-refund-notice--warn'
-              "
-            >
-              <status-tag
-                :type="detail.product.refundable ? 'success' : 'warning'"
-                :label="
-                  t(
-                    detail.product.refundable
-                      ? 'commerce.shop.refundableTag'
-                      : 'commerce.shop.nonRefundableTag'
-                  )
-                "
-              />
-              <span class="checkout-refund-notice__text">
-                {{
-                  t(
-                    detail.product.refundable
-                      ? 'commerce.shop.refundableNoticeLine'
-                      : 'commerce.shop.nonRefundableNoticeLine'
-                  )
-                }}
-              </span>
-            </div>
-
-            <div v-if="canRedeem && (selected || needsRecovery)" class="checkout-actions">
-              <template v-if="needsRecovery">
-                <el-button
-                  type="primary"
-                  class="checkout-actions__full"
-                  :loading="submitting"
-                  @click="emit('retry-pending')"
-                >
-                  {{
-                    directPendingRecovery
-                      ? t('commerce.directPay.checkout.resumePayment')
-                      : t('commerce.shop.confirmPendingResult')
-                  }}
-                </el-button>
-              </template>
-
-              <template v-else-if="isDirectMethodSelected">
-                <el-button
-                  type="primary"
-                  class="checkout-actions__full"
-                  :disabled="!canConfirm || cashOutOfRange"
-                  :loading="submitting"
-                  @click="emit('confirm')"
-                >
-                  {{
-                    t('commerce.directPay.checkout.payNowAmount', {
-                      amount: formatRechargeMoney(mixedBreakdown.cashFen),
-                    })
-                  }}
-                </el-button>
-              </template>
-
-              <template v-else-if="isBalanceMethodSelected">
-                <el-button
-                  type="primary"
-                  class="checkout-actions__full"
-                  :disabled="!canConfirm"
-                  :loading="submitting"
-                  @click="emit('confirm')"
-                >
-                  {{ primaryBalancePayLabel }}
-                </el-button>
-              </template>
-
-              <template v-else>
-                <el-button type="primary" class="checkout-actions__full" disabled>
-                  {{ t('commerce.shop.redeemNow') }}
-                </el-button>
-              </template>
-            </div>
-          </div>
-        </section>
       </div>
     </template>
 
@@ -837,8 +865,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
-import { Check, Download, Share } from '@element-plus/icons-vue';
+import { Check, Document, Download, Share } from '@element-plus/icons-vue';
 import type {
   CheckoutMethodOption,
   CheckoutPaymentMethod,
@@ -861,8 +888,10 @@ import {
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { copyWithToast } from '@/utils/clipboard';
+import { showErrorMessage } from '@/utils/feedback';
 import {
   composeEffectiveNotice,
   formatCardFormatSummary,
@@ -889,6 +918,8 @@ import {
   purchaseReasonText,
   resolveCheckoutPaymentPolicy,
   resolveDefaultCheckoutMethod,
+  resolveEffectiveSkuCover,
+  resolveSafeCoverUrl,
   type MixedPayBreakdown,
 } from '../selfServicePresentation';
 import CardUseWorkspace from './card-use-workspace.vue';
@@ -1022,6 +1053,13 @@ const isCard = computed(() => props.detail?.product.delivery_type === 'CARD');
 const isService = computed(() => props.detail?.product.delivery_type === 'SERVICE');
 const isMultiSku = computed(() => (props.detail?.skus?.length ?? 0) > 1);
 const showQuantityStepper = computed(() => isCard.value && props.maxQuantity > 1);
+
+const activeCoverUrl = computed(() =>
+  resolveEffectiveSkuCover(props.selected, props.detail?.product)
+);
+const activeSkuHasOwnCover = computed(() =>
+  Boolean(resolveSafeCoverUrl(props.selected?.cover_url))
+);
 
 const displayTitle = computed(() => {
   if (!props.detail) return '';
@@ -1302,7 +1340,7 @@ const handleDownloadCompletedFile = async () => {
     const delivery = await getMyDelivery(orderId);
     const unit = delivery.records?.find(item => item.entitlement_id);
     if (!unit?.entitlement_id) {
-      ElMessage.error(t('commerce.orders.deliveryLoadFailed'));
+      showErrorMessage(t('commerce.orders.deliveryLoadFailed'));
       return;
     }
     const res = await getMyDownload(unit.entitlement_id);
@@ -1310,7 +1348,7 @@ const handleDownloadCompletedFile = async () => {
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
       window.open(parsed.href, '_blank', 'noopener,noreferrer');
     } else {
-      ElMessage.error(t('commerce.orders.invalidDownloadUrl'));
+      showErrorMessage(t('commerce.orders.invalidDownloadUrl'));
     }
   } catch {
     return;
@@ -1328,7 +1366,9 @@ defineExpose({
 });
 </script>
 
-<style scoped>
+<style scoped lang="scss">
+@use '@/views/commerce/styles/cover-tokens';
+
 .modal-category-tag {
   color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-xs);
@@ -1355,12 +1395,12 @@ defineExpose({
 }
 
 .modal-stepper__item--active {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-weight: 600;
 }
 
 .modal-stepper__item--done {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .modal-stepper__dot {
@@ -1388,51 +1428,64 @@ defineExpose({
   color: var(--saber-text-on-accent);
 }
 
-.modal-two-col {
+.modal-plan-a {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  gap: var(--saber-space-5);
+}
+
+.modal-hero-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 44fr) minmax(0, 56fr);
   gap: var(--saber-space-5);
   align-items: start;
 }
 
-.modal-left-col,
-.modal-right-col {
+.modal-visual-col,
+.modal-checkout-col {
   display: grid;
   gap: var(--saber-space-3);
   min-width: 0;
 }
 
-.product-banner {
-  display: flex;
-  align-items: center;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-3);
+.modal-cover-stage {
+  overflow: hidden;
   border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
+  border-radius: var(--saber-radius-overlay);
+  background: var(--saber-commerce-cover-surface);
 }
 
-.product-banner__body {
-  display: grid;
-  gap: var(--saber-space-1);
-  min-width: 0;
-}
-
-.product-banner__title {
-  margin: 0;
-  font-size: var(--saber-font-size-md);
-  font-weight: 600;
-  color: var(--saber-text-primary);
-  overflow-wrap: anywhere;
-}
-
-.product-banner__meta {
-  margin: 0;
+.modal-cover-stage__footer {
+  position: absolute;
+  left: var(--saber-space-2);
+  right: var(--saber-space-2);
+  bottom: var(--saber-space-2);
   display: flex;
   flex-wrap: wrap;
-  gap: var(--saber-space-1);
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  pointer-events: none;
+}
+
+.modal-cover-badge {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border: 1px solid var(--saber-commerce-cover-badge-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-commerce-cover-badge-bg);
+  color: var(--saber-commerce-cover-badge-ink);
   font-size: var(--saber-font-size-xs);
-  color: var(--saber-text-tertiary);
+  font-weight: 500;
+  line-height: var(--saber-line-height-tight);
+  backdrop-filter: blur(8px);
+}
+
+.modal-cover-badge--name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .modal-sku-picker {
@@ -1446,48 +1499,105 @@ defineExpose({
   color: var(--saber-text-secondary);
 }
 
-.modal-sku-picker__pills {
-  display: flex;
-  flex-wrap: wrap;
+.modal-sku-picker__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--saber-space-2);
 }
 
-.modal-sku-pill {
-  display: inline-flex;
+.modal-sku-option {
+  display: flex;
   align-items: center;
   gap: var(--saber-space-2);
-  padding: var(--saber-space-1) var(--saber-space-3);
+  min-width: 0;
+  padding: var(--saber-space-2);
   border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-control);
+  border-radius: var(--saber-radius-surface);
   background: var(--saber-surface);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-primary);
+  text-align: left;
   cursor: pointer;
   transition:
     border-color var(--saber-motion-fast) ease,
     background-color var(--saber-motion-fast) ease,
-    color var(--saber-motion-fast) ease;
+    box-shadow var(--saber-motion-fast) ease;
 }
 
-.modal-sku-pill:hover:not(:disabled) {
+.modal-sku-option:hover:not(:disabled) {
   border-color: var(--el-color-primary-light-5);
-  color: var(--saber-text-primary);
 }
 
-.modal-sku-pill.is-active {
-  border-color: var(--el-color-primary);
+.modal-sku-option.is-active {
+  border-color: var(--saber-commerce-cover-thumb-active-border);
   background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
-  font-weight: 600;
+  box-shadow: var(--saber-commerce-cover-thumb-active-ring);
 }
 
-.modal-sku-pill:disabled {
+.modal-sku-option:disabled {
   opacity: 0.6;
   cursor: not-allowed;
 }
 
-.modal-sku-pill__price {
-  color: inherit;
+.modal-sku-option__thumb {
+  width: var(--saber-space-9);
+  aspect-ratio: 4 / 3;
+  flex-shrink: 0;
+  overflow: hidden;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-xs);
+  background: var(--saber-commerce-cover-surface);
+}
+
+.modal-sku-option__info {
+  display: grid;
+  gap: var(--saber-space-1);
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.modal-sku-option__name {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
+  line-height: var(--saber-line-height-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.modal-sku-option.is-active .modal-sku-option__name {
+  font-weight: 600;
+}
+
+.modal-sku-option__price {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-tight);
+}
+
+.modal-sku-option.is-active .modal-sku-option__price {
+  color: var(--saber-accent-text);
+  font-weight: 600;
+}
+
+.modal-details-section {
+  position: relative;
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.modal-details-section__bar {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.modal-details-section__hint {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
 }
 
 .detail-pane {
@@ -1518,15 +1628,15 @@ defineExpose({
   align-items: center;
   gap: var(--saber-space-1);
   padding: var(--saber-space-1) var(--saber-space-2);
-  border: 1px solid var(--el-color-success-light-7);
+  border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-control);
-  background: var(--el-color-success-light-9);
-  color: var(--saber-text-primary);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-xs);
 }
 
 .highlight-pill__icon {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .detail-pane__desc {
@@ -1570,7 +1680,7 @@ defineExpose({
   height: var(--saber-space-5);
   border-radius: var(--saber-radius-round);
   background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
 }
@@ -1581,7 +1691,7 @@ defineExpose({
   padding: var(--saber-space-3);
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-control);
-  background: var(--saber-surface-muted);
+  background: var(--saber-surface);
 }
 
 .guide-link-preview__label {
@@ -1613,8 +1723,7 @@ defineExpose({
   line-height: var(--saber-line-height-normal);
 }
 
-.notice-refund-banner,
-.checkout-refund-notice {
+.notice-refund-banner {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -1627,16 +1736,43 @@ defineExpose({
   line-height: var(--saber-line-height-normal);
 }
 
+.checkout-refund-notice {
+  display: grid;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.checkout-refund-notice__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+  color: var(--saber-text-tertiary);
+}
+
+.checkout-refund-notice__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
 .notice-refund-banner--warn,
 .checkout-refund-notice--warn {
-  border-color: var(--el-color-warning-light-7);
-  background: var(--el-color-warning-light-9);
+  border-color: var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
+  background: var(--saber-status-warning-soft);
 }
 
 .notice-refund-banner--ok,
 .checkout-refund-notice--ok {
-  border-color: var(--el-color-success-light-7);
-  background: var(--el-color-success-light-9);
+  border-color: var(--saber-border);
+  background: var(--saber-surface-muted);
 }
 
 .notice-refund-banner__text,
@@ -1656,15 +1792,33 @@ defineExpose({
 
 .checkout-price-hero {
   display: grid;
-  gap: var(--saber-space-1);
+  gap: var(--saber-space-2);
   padding-bottom: var(--saber-space-3);
   border-bottom: 1px solid var(--saber-border);
 }
 
+.checkout-price-hero__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+  overflow-wrap: anywhere;
+}
+
+.checkout-price-hero__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+}
+
 .checkout-price-hero__total {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--saber-space-1);
+  gap: var(--saber-space-2);
 }
 
 .checkout-price-hero__num {
@@ -1679,14 +1833,11 @@ defineExpose({
   color: var(--saber-text-secondary);
 }
 
-.checkout-price-hero__meta {
-  display: flex;
+.checkout-price-hero__tags {
+  display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-  font-size: var(--saber-font-size-xs);
-  color: var(--saber-text-secondary);
+  gap: var(--saber-space-1);
 }
 
 .checkout-qty-row {
@@ -1775,11 +1926,11 @@ defineExpose({
 }
 
 .ledger-card__ok {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .ledger-card__short {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .checkout-feedback {
@@ -1793,7 +1944,7 @@ defineExpose({
 }
 
 .checkout-feedback--error {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .checkout-feedback__actions {
@@ -1824,9 +1975,9 @@ defineExpose({
   gap: var(--saber-space-3);
   padding: var(--saber-space-4);
   margin-bottom: var(--saber-space-4);
-  border: 1px solid var(--el-color-success-light-7);
+  border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-control);
-  background: var(--el-color-success-light-9);
+  background: var(--saber-surface-muted);
 }
 
 .post-order-banner__main {
@@ -1844,8 +1995,8 @@ defineExpose({
   height: var(--saber-control-height-small);
   flex-shrink: 0;
   border-radius: var(--saber-radius-round);
-  background: var(--el-color-success);
-  color: var(--saber-text-on-accent);
+  background: var(--saber-status-success-soft);
+  color: var(--saber-status-success-text);
 }
 
 .post-order-banner__body {
@@ -1866,7 +2017,7 @@ defineExpose({
 
 .post-order-banner__breakdown {
   font-size: var(--saber-font-size-xs);
-  color: var(--saber-status-success-text);
+  color: var(--saber-text-secondary);
   font-weight: 500;
 }
 
@@ -1962,7 +2113,7 @@ defineExpose({
 
 .settlement-option__warn {
   font-size: var(--saber-font-size-xs);
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .settlement-option__dot {
@@ -2089,7 +2240,7 @@ defineExpose({
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-control);
   background: var(--saber-surface);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .file-summary-box__name {
@@ -2125,13 +2276,17 @@ defineExpose({
 }
 
 @media (max-width: 820px) {
-  .modal-two-col {
+  .modal-hero-grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 560px) {
   .modal-stepper {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .modal-sku-picker__grid {
     grid-template-columns: minmax(0, 1fr);
   }
 }

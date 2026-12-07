@@ -12,65 +12,52 @@
     @close="handleDrawerClose"
   >
     <template v-if="context" #status>
+      <status-tag v-if="!canDecide" tone="neutral" :label="t('common.readOnly')" />
       <status-tag
         :type="refundStateTagType(context.refund.state)"
         :label="t(refundStateLabelKey(context.refund.state))"
       />
-      <el-tag
-        size="small"
-        :type="context.refund.initiator_type === 'USER' ? 'primary' : 'info'"
-        effect="light"
-      >
-        {{
+      <status-tag
+        variant="category"
+        :label="
           t(
             context.refund.initiator_type === 'USER'
               ? 'commerce.recharge.review.initiatorUser'
               : 'commerce.recharge.review.initiatorAdmin'
           )
-        }}
-      </el-tag>
-      <el-tag size="small" :type="holdModeTagType(context.refund.hold_mode)" effect="plain">
-        {{ holdModeLabel(context.refund.hold_mode) }}
-      </el-tag>
-      <el-tag
-        size="small"
-        :type="isDirectFallback ? 'warning' : 'info'"
-        effect="plain"
-      >
-        {{
+        "
+      />
+      <status-tag
+        :tone="holdModeTagType(context.refund.hold_mode)"
+        :label="holdModeLabel(context.refund.hold_mode)"
+      />
+      <status-tag
+        :variant="isDirectFallback ? 'auto' : 'category'"
+        :tone="isDirectFallback ? 'warning' : 'neutral'"
+        :label="
           t(
             isDirectFallback
               ? 'commerce.recharge.review.sourceSceneDirectFallback'
               : 'commerce.recharge.review.sourceSceneRecharge'
           )
-        }}
-      </el-tag>
+        "
+      />
     </template>
 
     <template v-if="context">
       <el-alert
-        v-if="isDirectFallback"
+        v-if="(isPendingReview && approveBlockedReason) || isManualConfirm"
         :title="
-          t('commerce.recharge.review.directFallbackAlert', {
-            directPurchaseId: context.recharge.order.direct_purchase_id || context.recharge.order.id,
-          })
+          isPendingReview && approveBlockedReason
+            ? approveBlockedReason
+            : t('commerce.recharge.review.manualConfirmAlertTitle')
         "
-        type="info"
-        show-icon
-        :closable="false"
-      />
-      <el-alert
-        v-if="isPendingReview && approveBlockedReason"
-        :title="approveBlockedReason"
-        type="error"
-        show-icon
-        :closable="false"
-      />
-      <el-alert
-        v-else-if="isManualConfirm"
-        :title="t('commerce.recharge.review.manualConfirmAlertTitle')"
-        :description="manualConfirmAlertDescription"
-        type="warning"
+        :description="
+          isPendingReview && approveBlockedReason
+            ? undefined
+            : manualConfirmAlertDescription
+        "
+        :type="isPendingReview && approveBlockedReason ? 'error' : 'warning'"
         show-icon
         :closable="false"
       />
@@ -96,7 +83,8 @@
         />
         <field-value :label="t('commerce.recharge.review.sourceSceneLabel')">
           <status-tag
-            :type="isDirectFallback ? 'warning' : 'info'"
+            :variant="isDirectFallback ? 'auto' : 'category'"
+            :tone="isDirectFallback ? 'warning' : 'neutral'"
             :label="
               t(
                 isDirectFallback
@@ -286,7 +274,14 @@
           :image-size="64"
         />
 
-        <list-panel v-else title="" compact>
+        <list-panel
+          v-else
+          title=""
+          compact
+          :failed="failed"
+          :loading="loading"
+          @retry="reloadContext"
+        >
           <el-table :data="context.post_paid_orders" row-key="order_id">
             <el-table-column :label="t('commerce.recharge.review.colProductSku')" min-width="195">
               <template #default="{ row }">
@@ -370,12 +365,10 @@
             </div>
           </template>
 
-          <el-alert
+          <inline-hint
             v-if="!canDecide"
-            :title="t('commerce.recharge.review.manualConfirmReadOnlyHint')"
-            type="info"
-            show-icon
-            :closable="false"
+            tone="info"
+            :text="t('commerce.recharge.review.manualConfirmReadOnlyHint')"
           />
 
           <template v-else>
@@ -451,33 +444,21 @@
           </span>
         </header>
 
-        <el-alert
+        <inline-hint
           v-if="!isPendingReview"
-          :title="
+          tone="info"
+          :text="
             t('commerce.recharge.review.decisionReadOnlyHint', {
               status: t(refundStateLabelKey(context.refund.state)),
             })
           "
-          type="info"
-          show-icon
-          :closable="false"
         />
-        <el-alert
+        <inline-hint
           v-else-if="!canDecide"
-          :title="t('commerce.recharge.review.readOnlyHint')"
-          type="info"
-          show-icon
-          :closable="false"
+          tone="info"
+          :text="t('commerce.recharge.review.readOnlyHint')"
         />
         <template v-else>
-          <el-alert
-            v-if="approveBlockedReason"
-            class="review-decision-alert"
-            :title="approveBlockedReason"
-            type="warning"
-            show-icon
-            :closable="false"
-          />
           <el-form label-position="top" :disabled="submitting">
             <el-form-item :label="t('commerce.recharge.review.approveNoteLabel')">
               <el-input
@@ -657,7 +638,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
-import { ElMessage, ElMessageBox, type FormInstance, type TagProps } from 'element-plus';
+import type { FormInstance, TagProps } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import {
   approveRefundReview,
@@ -675,9 +656,17 @@ import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
+import type { StatusTone } from '@/types/primitives';
+import {
+  confirmAction,
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import {
   formatRechargeMoney,
@@ -973,7 +962,7 @@ const holdModeLabel = (mode: RefundHoldMode) => {
   return t('commerce.recharge.review.holdModeNone');
 };
 
-const holdModeTagType = (mode: RefundHoldMode): TagProps['type'] => {
+const holdModeTagType = (mode: RefundHoldMode): StatusTone => {
   if (mode === 'POINTS') return 'success';
   if (mode === 'CREDIT_PAUSE') return 'primary';
   return 'warning';
@@ -1040,17 +1029,17 @@ const handleReviewError = async (cause: object, targetId: string) => {
   if (cause instanceof BladeBusinessError) {
     if (cause.code === 48232 || cause.code === 48205) {
       rejectDialogOpen.value = false;
-      ElMessage.warning(t('commerce.recharge.review.conflictRefreshed'));
+      showWarningMessage(t('commerce.recharge.review.conflictRefreshed'));
       await loadContext(targetId);
       emit('updated');
       return;
     }
-    ElMessage.error(cause.message || t('common.operationFailed'));
+    showErrorMessage(cause.message || t('common.operationFailed'));
     await loadContext(targetId);
     emit('updated');
     return;
   }
-  ElMessage.error(t('common.operationFailed'));
+  showErrorMessage(t('common.operationFailed'));
 };
 
 const handleApprove = async () => {
@@ -1067,16 +1056,12 @@ const handleApprove = async () => {
   const generation = getAuthSession()?.generation;
   if (!generation) return;
 
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.recharge.review.approveConfirmMessage'),
-      t('commerce.recharge.review.approveConfirmTitle'),
-      { type: 'warning' }
-    );
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const accepted = await confirmAction({
+    title: t('commerce.recharge.review.approveConfirmTitle'),
+    message: t('commerce.recharge.review.approveConfirmMessage'),
+    type: 'warning',
+  });
+  if (!accepted || !isSessionCurrent(generation)) return;
 
   approving.value = true;
   try {
@@ -1086,7 +1071,7 @@ const handleApprove = async () => {
       note: approveNote.value.trim() || undefined,
     });
     if (!isSessionCurrent(generation)) return;
-    ElMessage.success(t('commerce.recharge.review.approveSuccess'));
+    showSuccessMessage(t('commerce.recharge.review.approveSuccess'));
     approveNote.value = '';
     await loadContext(ctx.refund.id);
     emit('updated');
@@ -1135,7 +1120,7 @@ const submitReject = async () => {
     if (!isSessionCurrent(generation)) return;
     rejectDialogOpen.value = false;
     rejectDraft.value = { reason: '' };
-    ElMessage.success(t('commerce.recharge.review.rejectSuccess'));
+    showSuccessMessage(t('commerce.recharge.review.rejectSuccess'));
     await loadContext(ctx.refund.id);
     emit('updated');
   } catch (cause) {
@@ -1151,17 +1136,17 @@ const handleManualResolveError = async (cause: object, targetId: string) => {
   manualConfirmDialogOpen.value = false;
   if (cause instanceof BladeBusinessError) {
     if (MANUAL_CONFLICT_CODES.has(cause.code)) {
-      ElMessage.warning(t('commerce.recharge.review.manualResolveConflictRefreshed'));
+      showWarningMessage(t('commerce.recharge.review.manualResolveConflictRefreshed'));
       await loadContext(targetId);
       emit('updated');
       return;
     }
-    ElMessage.error(cause.message || t('common.operationFailed'));
+    showErrorMessage(cause.message || t('common.operationFailed'));
     await loadContext(targetId);
     emit('updated');
     return;
   }
-  ElMessage.error(t('common.operationFailed'));
+  showErrorMessage(t('common.operationFailed'));
 };
 
 const openManualConfirmDialog = async () => {
@@ -1180,16 +1165,16 @@ const openManualConfirmDialog = async () => {
   }
   const outcome = manualDraft.value.outcome;
   if (outcome !== 'CONFIRMED_SUCCEEDED' && outcome !== 'CONFIRMED_FAILED') {
-    ElMessage.warning(t('commerce.recharge.review.manualOutcomeRequired'));
+    showWarningMessage(t('commerce.recharge.review.manualOutcomeRequired'));
     return;
   }
   const trimmedNote = manualDraft.value.note.trim();
   if (!trimmedNote || Array.from(trimmedNote).length > 500) {
-    ElMessage.warning(t('commerce.recharge.review.manualNoteRequired'));
+    showWarningMessage(t('commerce.recharge.review.manualNoteRequired'));
     return;
   }
   if (outcome === 'CONFIRMED_SUCCEEDED' && !isValidChannelRefundNo(manualDraft.value.channel_refund_no)) {
-    ElMessage.warning(t('commerce.recharge.review.manualChannelRefundNoInvalid'));
+    showWarningMessage(t('commerce.recharge.review.manualChannelRefundNoInvalid'));
     return;
   }
   manualConfirmDialogOpen.value = true;
@@ -1233,7 +1218,7 @@ const submitManualResolve = async () => {
     });
     if (!isSessionCurrent(generation)) return;
     resetManualDraft();
-    ElMessage.success(
+    showSuccessMessage(
       t(
         outcome === 'CONFIRMED_SUCCEEDED'
           ? 'commerce.recharge.review.manualResolveSucceededSuccess'
@@ -1334,10 +1319,6 @@ defineExpose({
   color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-xs);
   overflow-wrap: anywhere;
-}
-
-.review-decision-alert {
-  margin-bottom: var(--saber-space-4);
 }
 
 .review-footer-action {

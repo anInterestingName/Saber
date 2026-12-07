@@ -28,6 +28,7 @@ export default {
       editorLoadFailed: 'Rich text editor failed to load; submission is disabled.',
       reloadEditor: 'Reload editor',
       reloadMedia: 'Reload images',
+      confirmDeleteTitle: 'Delete Notice',
       selectAtLeastOne: 'Please select at least one record',
       selectImageFile: 'Please select an image file',
       selectVideoFile: 'Please select a video file',

@@ -170,9 +170,10 @@ export default {
       requiredYes: 'Required',
       requiredNo: 'Optional',
       serverWarnings: 'Server Warnings',
-      conflictTitle: 'Concurrent modification detected; your local input is preserved',
-      conflictDetail:
-        'Latest draft revision is {draftRevision} and lock version is {lockVersion}. Close and reload after reviewing; your local changes will not overwrite the server.',
+      expandWarnings: 'Show {count} more warning(s)',
+      collapseWarnings: 'Collapse warnings',
+      conflictSummaryInline: 'Concurrent conflict (rev {draftRevision} · lock {lockVersion})',
+      loadLatestDraft: 'Load Latest Draft',
       preview: 'Preview',
       saveAndPublish: 'Save & Publish',
       titleAdd: 'Create Prompt',
@@ -246,15 +247,15 @@ export default {
       moveDown: 'Move Down',
       moveDownAria: 'Move variable down',
       removeVariable: 'Delete Variable',
+      removeConfirmTitle: 'Delete Variable',
       removeConfirm: 'Delete variable "{name}"?',
+      typeChangeConfirmTitle: 'Confirm Variable Type Change',
       typeChangeConfirm:
         'Changing the type will clear incompatible default, example, or max length values. Continue?',
       continueAction: 'Continue',
     },
     versionDrawer: {
       title: 'Prompt Version History',
-      detailLoadFailedAlert:
-        'Failed to load latest prompt details; rollback is disabled.',
       listTitle: 'Versions',
       listSubtitle: 'Descending by version number, {total} total.',
       refreshVersions: 'Refresh versions',

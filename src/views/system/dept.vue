@@ -32,7 +32,13 @@
         </el-col>
       </search-panel>
 
-      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :failed="failed"
+        :loading="loading"
+        @clear-selection="clearTableSelection"
+        @retry="refresh"
+      >
         <template v-if="canAdd" #actions>
           <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
@@ -268,7 +274,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Expand, Fold, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -294,6 +300,7 @@ import {
   type DeptRecord,
 } from '@/api/system/dept';
 import website from '@/config/website';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import type { CrudMode } from '@/types/crud';
 import type { TreeNode } from '@/types/tree';
 
@@ -346,6 +353,7 @@ const formRules = computed<FormRules>(() => ({
 const {
   data,
   loading,
+  failed,
   expandedRowKeys,
   isAllExpanded,
   load,
@@ -587,7 +595,7 @@ const handleSubmit = async () => {
     form.value.parentId &&
     currentAndDescendantIds.value.has(String(form.value.parentId))
   ) {
-    ElMessage.warning(t('system.dept.parentSelfOrChild'));
+    showWarningMessage(t('system.dept.parentSelfOrChild'));
     return;
   }
 
@@ -599,7 +607,7 @@ const handleSubmit = async () => {
     if (mode.value === 'edit' && detailTargetId.value) {
       const current = await getFreshDept(detailTargetId.value);
       if (!current || serializeSnapshot(current) !== loadedRecordSnapshot.value) {
-        ElMessage.warning(t('system.dept.staleRecord'));
+        showWarningMessage(t('system.dept.staleRecord'));
         return;
       }
     }
@@ -616,7 +624,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留当前输入供重试。
   } finally {
@@ -631,16 +639,20 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
     const message = targetName
       ? t('system.common.confirmDeleteTreeNode', { name: targetName })
       : t('system.common.confirmBatchDeleteTree', { count: selectedRows.value.length });
-    await ElMessageBox.confirm(message, {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
+    const confirmed = await confirmAction({
+      title: targetName
+        ? t('system.common.deleteConfirmTitle')
+        : t('system.common.batchDeleteConfirmTitle'),
+      message,
       type: 'warning',
+      danger: true,
+      confirmText: t('common.delete'),
     });
-    if (!canDelete.value) return;
+    if (!confirmed || !canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
   } catch {
     // 用户取消或接口失败时保留当前列表与选中状态。
   } finally {
@@ -651,7 +663,7 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
 const handleRowDelete = (row: DeptEntity) => void confirmDelete(row.id, row.deptName);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('system.common.selectAtLeastOne'));
+    showWarningMessage(t('system.common.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);

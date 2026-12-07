@@ -24,7 +24,12 @@
       </el-form-item>
     </el-col>
   </search-panel>
-  <list-panel :title="t('commerce.recharge.discrepancies')">
+  <list-panel
+    :title="t('commerce.recharge.discrepancies')"
+    :failed="failed"
+    :loading="loading"
+    @retry="load"
+  >
     <template #actions>
       <el-button :loading="loading" @click="load">{{ t('common.refresh') }}</el-button>
     </template>
@@ -125,7 +130,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue';
-import { ElMessage, type FormInstance } from 'element-plus';
+import type { FormInstance } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import {
   getPaymentDiscrepancies,
@@ -144,6 +149,7 @@ import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
+import { showSuccessMessage } from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { positiveInt64 } from '../adminInput';
 import { formatDateTime } from '../selfServicePresentation';
@@ -161,7 +167,7 @@ const merchantIdRules = computed(() => [
     trigger: 'blur',
   },
 ]);
-const { data, page, loading, load, search, changePage, changeSize } = usePagedList({
+const { data, page, loading, failed, load, search, changePage, changeSize } = usePagedList({
   fetcher: getPaymentDiscrepancies,
   createInitialQuery: blank,
   resolveResponse: response => ({ records: response.records, total: Number(response.total) }),
@@ -201,7 +207,7 @@ const submit = async () => {
     await resolvePaymentDiscrepancy(draft.value);
     if (isSessionCurrent(generation)) {
       visible.value = false;
-      ElMessage.success(t('common.operationSuccess'));
+      showSuccessMessage(t('common.operationSuccess'));
       await load();
     }
   } catch {

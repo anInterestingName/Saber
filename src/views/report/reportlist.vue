@@ -97,6 +97,26 @@
       @confirm="save"
       @cancel="closeDesign"
     >
+      <template v-if="expiresAt" #status>
+        <el-tooltip
+          :content="
+            sessionExpired
+              ? t('report.sessionExpired')
+              : t('report.sessionRemaining', { time: expiresAt, countdown: remainingLabel })
+          "
+          placement="top"
+        >
+          <status-tag
+            :tone="sessionExpired ? 'danger' : 'warning'"
+            :label="
+              sessionExpired
+                ? t('report.sessionExpiredTag')
+                : t('report.sessionRemainingTag', { countdown: remainingLabel })
+            "
+          />
+        </el-tooltip>
+      </template>
+
       <template #footer-extra>
         <el-button
           v-if="!detailFailed"
@@ -108,25 +128,16 @@
         </el-button>
       </template>
 
-      <el-alert :title="t('report.htmlRuleHint')" type="info" :closable="false" show-icon />
       <el-alert
-        v-if="expiresAt"
-        :title="
-          sessionExpired
-            ? t('report.sessionExpired')
-            : t('report.sessionRemaining', { time: expiresAt, countdown: remainingLabel })
-        "
-        :type="sessionExpired ? 'error' : 'warning'"
+        v-if="sessionExpired"
+        :title="t('report.sessionExpired')"
+        type="error"
         :closable="false"
         show-icon
       />
-      <el-alert
-        v-if="pending"
-        :title="t('report.pendingSaveHint')"
-        type="warning"
-        :closable="false"
-        show-icon
-      />
+      <div v-else-if="pending" class="report-pending-hint">
+        <inline-hint tone="warning" :text="t('report.pendingSaveHint')" />
+      </div>
       <el-form
         ref="formRef"
         :model="form"
@@ -150,6 +161,7 @@
             maxlength="65536"
             show-word-limit
           />
+          <inline-hint tone="info" :text="t('report.htmlRuleHint')" />
         </el-form-item>
       </el-form>
     </form-dialog>
@@ -157,6 +169,7 @@
     <app-dialog
       v-model="previewVisible"
       :title="previewMode === 'draft' ? t('report.draftPreviewTitle') : t('report.previewDialogTitle')"
+      :subtitle="previewMode === 'draft' ? t('report.draftPreviewHint') : t('report.previewScopeHint')"
       size="lg"
       @close="clearPreview"
     >
@@ -174,13 +187,6 @@
           {{ t('report.refreshPreview') }}
         </el-button>
       </el-form>
-      <el-alert
-        class="report-preview-alert"
-        :title="previewMode === 'draft' ? t('report.draftPreviewHint') : t('report.previewScopeHint')"
-        type="info"
-        :closable="false"
-        show-icon
-      />
       <div v-loading="previewLoading">
         <iframe
           v-if="previewHTML"
@@ -204,7 +210,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Edit, Plus, Refresh, View } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox } from 'element-plus';
+import { ElForm } from 'element-plus';
 import dayjs from 'dayjs';
 import PageContainer from '@/components/page-container/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
@@ -212,8 +218,10 @@ import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
+import { confirmAction, showSuccessMessage } from '@/utils/feedback';
 import { usePagedList } from '@/composables/usePagedList';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
@@ -466,7 +474,7 @@ const save = async () => {
     markDesignClean();
     designVisible.value = false;
     closeDesign();
-    ElMessage.success(t('report.saveSuccess'));
+    showSuccessMessage(t('report.saveSuccess'));
     await refresh();
   } catch {
     await refresh();
@@ -477,17 +485,19 @@ const save = async () => {
 
 const deleteRow = async (row: ReportRecord) => {
   if (busy.value || !permission.delete.value) return;
-  try {
-    await ElMessageBox.confirm(t('report.deleteConfirm'), t('report.deleteConfirmTitle'), {
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('report.deleteConfirmTitle'),
+    message: t('report.deleteConfirm'),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
   busy.value = true;
   try {
     await remove(row);
-    ElMessage.success(t('report.deleteSuccess'));
+    showSuccessMessage(t('report.deleteSuccess'));
     await refresh();
   } catch {
     await refresh();
@@ -604,8 +614,8 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
-.report-preview-alert {
-  margin: var(--saber-space-3) 0 var(--saber-space-4);
+.report-pending-hint {
+  margin-bottom: var(--saber-space-4);
 }
 
 .report-frame {

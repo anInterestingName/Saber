@@ -79,7 +79,13 @@ const compareDictRecords = (a: DictRecord, b: DictRecord) => {
 };
 
 export const fetchAllDictRecords = async (
-  query: { code?: string; dictValue?: string; parentId?: string; exactCode?: boolean } = {}
+  query: {
+    code?: string;
+    dictValue?: string;
+    parentId?: string;
+    exactCode?: boolean;
+    silentError?: boolean;
+  } = {}
 ): Promise<DictRecord[]> => {
   const size = 200;
   let current = 1;
@@ -91,6 +97,7 @@ export const fetchAllDictRecords = async (
     const response = await request<BladeResponse<PageResult<DictDTO>>>({
       url: '/blade-system/dict/list',
       method: 'get',
+      meta: query.silentError ? { silentError: true } : undefined,
       params: {
         current,
         size,
@@ -270,7 +277,11 @@ export const getDictionary = async (code: string): Promise<{ data: BladeResponse
       },
     };
   }
-  const records = await fetchAllDictRecords({ code: trimmedCode, exactCode: true });
+  const records = await fetchAllDictRecords({
+    code: trimmedCode,
+    exactCode: true,
+    silentError: true,
+  });
   const items: DictionaryItem[] = records
     .filter(
       record =>

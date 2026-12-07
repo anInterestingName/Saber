@@ -9,6 +9,8 @@ export default {
     stateSyncPending: 'Sync Pending',
     stateDeletePending: 'Delete Pending',
     sessionRemaining: 'Session valid until {time} ({countdown} left); reopen designer if expired.',
+    sessionRemainingTag: 'Session {countdown}',
+    sessionExpiredTag: 'Session Expired',
     sessionExpired: 'Design session has expired. Please close and reopen the designer.',
     previewDraft: 'Preview Draft',
     draftPreviewTitle: 'Local Draft Preview (Sample Data)',

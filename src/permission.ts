@@ -8,6 +8,12 @@ import { useUserStore } from '@/store/user';
 import type { MenuMeta } from '@/types/menu';
 import { getToken } from '@/utils/auth';
 import { clearDynamicRoutes } from '@/router/dynamic-router';
+import { t } from '@/lang';
+import {
+  isAdminWorkspace,
+  isWorkspaceHomePath,
+  resolveWorkspaceHomeTitle,
+} from '@/utils/workspaceView';
 import { isLegacyPaymentSection, paymentSectionToTab } from '@/views/commerce/settingsNavigation';
 
 NProgress.configure({ showSpinner: false });
@@ -104,7 +110,14 @@ export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
         meta: to.meta as MenuMeta,
       });
     }
-    router.$dynamicRouter.setTitle(router.$dynamicRouter.generateTitle(to, { label: 'name' }));
+    const isAdminView = isAdminWorkspace({
+      isAdmin: userStore.isAdmin,
+      permission: userStore.permission,
+    });
+    const pageTitle = isWorkspaceHomePath(to.path)
+      ? resolveWorkspaceHomeTitle(t, isAdminView)
+      : router.$dynamicRouter.generateTitle(to, { label: 'name' });
+    router.$dynamicRouter.setTitle(pageTitle);
     commonStore.setSearch(false);
   });
   router.onError(() => NProgress.done());

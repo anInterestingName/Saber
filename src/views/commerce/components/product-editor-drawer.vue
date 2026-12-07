@@ -17,32 +17,23 @@
     <template #status>
       <status-tag
         v-if="isEdit"
-        :type="currentStatus === 2 ? 'success' : currentStatus === 3 ? 'warning' : 'info'"
+        :tone="currentStatus === 2 ? 'success' : currentStatus === 3 ? 'warning' : 'neutral'"
         :label="statusLabel"
       />
-      <el-tag :type="multiSkuEnabled ? 'primary' : 'info'" size="small" effect="light">
-        {{
+      <status-tag
+        variant="category"
+        :label="
           multiSkuEnabled
             ? t('commerce.product.workbenchMultiModeBadge', { count: draft.skus.length })
             : t('commerce.product.workbenchSingleModeBadge')
-        }}
-      </el-tag>
-      <el-tag v-if="isFormReadOnly" size="small" type="info" effect="plain">
-        {{ t('commerce.settings.readOnlyBadge') }}
-      </el-tag>
+        "
+      />
+      <status-tag
+        v-if="isFormReadOnly"
+        tone="neutral"
+        :label="t('commerce.settings.readOnlyBadge')"
+      />
     </template>
-
-    <el-alert
-      v-if="conflict"
-      :title="t('commerce.product.conflictAlert')"
-      type="warning"
-      :closable="false"
-      show-icon
-    >
-      <el-button link type="primary" :loading="saving" @click="loadEditorData">
-        {{ t('commerce.product.reloadLatest') }}
-      </el-button>
-    </el-alert>
 
     <nav class="workbench-anchors" :aria-label="t('commerce.product.workbenchAnchorPrefix')">
       <span class="workbench-anchors__label">{{
@@ -155,19 +146,12 @@
             <div class="form-field--full cover-uploader">
               <div class="cover-uploader__label">{{ t('commerce.product.coverLabel') }}</div>
               <div class="cover-uploader__row">
-                <div class="cover-uploader__preview">
-                  <img
-                    v-if="safeCoverUrl"
-                    :src="safeCoverUrl"
-                    :alt="draft.name || t('commerce.product.previewSampleName')"
-                    class="cover-uploader__img"
-                  />
-                  <el-icon v-else :size="22">
-                    <Ticket v-if="draft.delivery_type === 'CARD'" />
-                    <Connection v-else-if="draft.delivery_type === 'SERVICE'" />
-                    <Document v-else />
-                  </el-icon>
-                </div>
+                <product-cover-thumb
+                  :cover-url="coverPreviewUrl"
+                  :delivery-type="draft.delivery_type"
+                  :alt="draft.name || t('commerce.product.previewSampleName')"
+                  size="xl"
+                />
                 <div class="cover-uploader__controls">
                   <div class="cover-uploader__buttons">
                     <el-upload
@@ -279,29 +263,23 @@
                     {{ t('commerce.product.advancedDrawerSectionTitle') }}
                   </span>
                   <div class="advanced-collapse__badges">
-                    <el-tag
-                      size="small"
-                      :type="advancedConfiguredCount > 0 ? 'primary' : 'info'"
-                      :effect="advancedConfiguredCount > 0 ? 'light' : 'plain'"
-                    >
-                      {{
+                    <status-tag
+                      variant="category"
+                      :label="
                         advancedConfiguredCount > 0
                           ? t('commerce.product.advancedConfiguredBadge', {
                               count: advancedConfiguredCount,
                             })
                           : t('commerce.product.advancedUnconfiguredBadge')
-                      }}
-                    </el-tag>
-                    <el-tag
+                      "
+                    />
+                    <status-tag
                       v-for="badge in visibleAdvancedSummaryBadges"
                       :key="badge.key"
-                      size="small"
-                      :type="badge.type"
-                      effect="plain"
+                      variant="category"
                       :class="{ 'saber-mono': badge.mono }"
-                    >
-                      {{ badge.label }}
-                    </el-tag>
+                      :label="badge.label"
+                    />
                   </div>
                 </div>
               </template>
@@ -318,13 +296,11 @@
                     :columns="2"
                     :divided="false"
                   >
-                    <el-alert
+                    <inline-hint
                       v-if="multiSkuEnabled"
-                      :title="t('commerce.product.spuDefaultNote')"
-                      type="info"
-                      :closable="false"
-                      show-icon
+                      tone="info"
                       class="form-field--full"
+                      :text="t('commerce.product.spuDefaultNote')"
                     />
 
                     <el-form-item
@@ -417,7 +393,7 @@
                             :key="`${tag}-${idx}`"
                             :closable="!isFormReadOnly"
                             effect="light"
-                            type="success"
+                            type="info"
                             @close="removeHighlight(idx)"
                           >
                             {{ tag }}
@@ -574,6 +550,18 @@
       />
     </div>
 
+    <template v-if="conflict" #footer-extra>
+      <inline-hint
+        tone="danger"
+        compact
+        :text="t('commerce.product.conflictAlert')"
+        :action-text="t('commerce.product.reloadLatest')"
+        :action-loading="loading"
+        :action-disabled="saving"
+        @action="loadEditorData"
+      />
+    </template>
+
     <template #footer="{ close }">
       <el-button :disabled="saving" @click="close">
         {{ t('common.cancel') }}
@@ -606,7 +594,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type UploadRequestOptions } from 'element-plus';
+import type { FormInstance, UploadRequestOptions } from 'element-plus';
 import { Connection, Document, Ticket, Upload } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import type { Versioned } from '@/api/commerce/admin';
@@ -634,10 +622,12 @@ import { uploadFile } from '@/api/resource/file';
 import { getAttachList, type Attachment } from '@/api/resource/management';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
+import { showErrorMessage, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { hasActionPermission } from '@/utils/permission';
 import type { PageResult } from '@/types/list';
 import { positiveInt64 } from '../adminInput';
@@ -660,6 +650,7 @@ import {
 } from '../selfServicePresentation';
 import CardFormatEditor from './card-format-editor.vue';
 import ProductBuyerPreview from './product-buyer-preview.vue';
+import ProductCoverThumb from './product-cover-thumb.vue';
 import ProductSkuEditorList, {
   type SkuEditorDraft,
   type SkuVersionState,
@@ -1120,14 +1111,14 @@ const handlePrivateFileUploadForSku = async (index: number, options: UploadReque
     if (matched) {
       sku.attach_id = matched.id;
       sku.file_name = matched.original_name;
-      ElMessage.success(
+      showSuccessMessage(
         t('commerce.product.fileUploadedAndBound', { name: matched.original_name })
       );
     } else {
-      ElMessage.warning(t('commerce.product.fileUploadFailed'));
+      showWarningMessage(t('commerce.product.fileUploadFailed'));
     }
   } catch {
-    ElMessage.error(t('commerce.product.fileUploadFailed'));
+    showErrorMessage(t('commerce.product.fileUploadFailed'));
   } finally {
     skuFileUploading[localKey] = false;
   }
@@ -1136,11 +1127,11 @@ const handlePrivateFileUploadForSku = async (index: number, options: UploadReque
 const handleCoverBeforeUpload = (rawFile: File) => {
   const name = (rawFile.name || '').toLowerCase();
   if (!/\.(png|jpe?g|webp)$/.test(name)) {
-    ElMessage.error(t('commerce.product.coverInvalidType'));
+    showErrorMessage(t('commerce.product.coverInvalidType'));
     return false;
   }
   if (!rawFile.size || rawFile.size > 2 * 1024 * 1024) {
-    ElMessage.error(t('commerce.product.coverTooLarge'));
+    showErrorMessage(t('commerce.product.coverTooLarge'));
     return false;
   }
   return true;
@@ -1152,9 +1143,9 @@ const handleCoverUpload = async (options: UploadRequestOptions) => {
     const res = await uploadProductCover(options.file as File);
     draft.value.cover_attach_id = res.attach_id;
     coverPreviewUrl.value = res.cover_url;
-    ElMessage.success(t('commerce.product.coverUploaded'));
+    showSuccessMessage(t('commerce.product.coverUploaded'));
   } catch (err) {
-    ElMessage.error(err instanceof Error ? err.message : t('commerce.product.coverUploadFailed'));
+    showErrorMessage(err instanceof Error ? err.message : t('commerce.product.coverUploadFailed'));
   } finally {
     coverUploading.value = false;
   }
@@ -1207,7 +1198,7 @@ const nextSkuSort = () =>
 const addSku = () => {
   if (isFormReadOnly.value || saving.value) return;
   if (draft.value.skus.length >= 100) {
-    ElMessage.warning(t('commerce.product.skuLimitReached'));
+    showWarningMessage(t('commerce.product.skuLimitReached'));
     return;
   }
   multiSkuEnabled.value = true;
@@ -1235,7 +1226,7 @@ const handleToggleMultiSku = (enabled: boolean) => {
     return;
   }
   if (draft.value.skus.length > 1) {
-    ElMessage.warning(
+    showWarningMessage(
       t('commerce.product.multiSkuCollapseBlocked', { count: draft.value.skus.length })
     );
     multiSkuEnabled.value = true;
@@ -1247,7 +1238,7 @@ const handleToggleMultiSku = (enabled: boolean) => {
 const removeSkuAt = (index: number) => {
   if (isFormReadOnly.value || saving.value) return;
   if (draft.value.skus.length <= 1) {
-    ElMessage.warning(t('commerce.product.skuMustKeepOne'));
+    showWarningMessage(t('commerce.product.skuMustKeepOne'));
     return;
   }
   const target = draft.value.skus[index];
@@ -1272,14 +1263,14 @@ const addHighlight = (raw: string) => {
   const trimmed = (raw ?? '').trim();
   if (!trimmed) return;
   if (Array.from(trimmed).length > 16) {
-    ElMessage.warning(t('commerce.product.highlightsLenError'));
+    showWarningMessage(t('commerce.product.highlightsLenError'));
     return;
   }
   if (draft.value.highlights.includes(trimmed)) {
     return;
   }
   if (draft.value.highlights.length >= 6) {
-    ElMessage.warning(t('commerce.product.highlightsMaxError'));
+    showWarningMessage(t('commerce.product.highlightsMaxError'));
     return;
   }
   draft.value.highlights = [...draft.value.highlights, trimmed];
@@ -1649,75 +1640,75 @@ const cardFormatErrorMessage = (reason?: CardFormatValidationReason): string => 
 
 const validateDraftBeforeSubmit = (publish: boolean): boolean => {
   if (!draft.value.name.trim()) {
-    ElMessage.warning(t('commerce.product.nameRequired'));
+    showWarningMessage(t('commerce.product.nameRequired'));
     return false;
   }
   if (!draft.value.category_id) {
-    ElMessage.warning(t('commerce.product.categoryRequired'));
+    showWarningMessage(t('commerce.product.categoryRequired'));
     return false;
   }
   if (draft.value.code.trim() && !/^[A-Za-z0-9_-]{1,64}$/.test(draft.value.code.trim())) {
     advancedOpen.value = ['advanced'];
-    ElMessage.warning(t('commerce.product.codePattern'));
+    showWarningMessage(t('commerce.product.codePattern'));
     return false;
   }
   if (draft.value.delivery_type === 'CARD') {
     if (!validateCardRedeemUrl(draft.value.redeem_url)) {
       advancedOpen.value = ['advanced'];
-      ElMessage.warning(t('commerce.product.redeemUrlInvalid'));
+      showWarningMessage(t('commerce.product.redeemUrlInvalid'));
       return false;
     }
     const formatValidation = validateCardFormat(draft.value.card_format);
     if (!formatValidation.valid) {
       advancedOpen.value = ['advanced'];
-      ElMessage.warning(cardFormatErrorMessage(formatValidation.reason));
+      showWarningMessage(cardFormatErrorMessage(formatValidation.reason));
       return false;
     }
   }
   if (draft.value.skus.length < 1) {
-    ElMessage.warning(t('commerce.product.skuMustKeepOne'));
+    showWarningMessage(t('commerce.product.skuMustKeepOne'));
     return false;
   }
   if (draft.value.skus.length > 100) {
-    ElMessage.warning(t('commerce.product.skuLimitReached'));
+    showWarningMessage(t('commerce.product.skuLimitReached'));
     return false;
   }
   const seenCodes = new Set<string>();
   for (const sku of draft.value.skus) {
     if (!sku.name.trim()) {
-      ElMessage.warning(t('commerce.product.nameRequired'));
+      showWarningMessage(t('commerce.product.nameRequired'));
       return false;
     }
     if (!positiveInt64(sku.points_price.trim())) {
-      ElMessage.warning(t('commerce.common.validPositiveInt'));
+      showWarningMessage(t('commerce.common.validPositiveInt'));
       return false;
     }
     const skuCode = sku.code.trim();
     if (skuCode) {
       if (!/^[A-Za-z0-9_-]{1,64}$/.test(skuCode)) {
-        ElMessage.warning(t('commerce.product.codePattern'));
+        showWarningMessage(t('commerce.product.codePattern'));
         return false;
       }
       if (seenCodes.has(skuCode)) {
-        ElMessage.warning(t('commerce.product.skuDuplicateCodeError', { code: skuCode }));
+        showWarningMessage(t('commerce.product.skuDuplicateCodeError', { code: skuCode }));
         return false;
       }
       seenCodes.add(skuCode);
     }
     if (draft.value.delivery_type === 'CARD') {
       if (!validateCardRedeemUrl(sku.redeem_url)) {
-        ElMessage.warning(t('commerce.product.redeemUrlInvalid'));
+        showWarningMessage(t('commerce.product.redeemUrlInvalid'));
         return false;
       }
       if (sku.card_format_mode === 'custom') {
         const skuFormatCheck = validateCardFormat(sku.card_format);
         if (!skuFormatCheck.valid) {
-          ElMessage.warning(cardFormatErrorMessage(skuFormatCheck.reason));
+          showWarningMessage(cardFormatErrorMessage(skuFormatCheck.reason));
           return false;
         }
       }
       if (props.canImport && parseCardLines(sku.initial_cards_text).unique.length > 5000) {
-        ElMessage.warning(t('commerce.inventory.manualLinesRangeError'));
+        showWarningMessage(t('commerce.inventory.manualLinesRangeError'));
         return false;
       }
     }
@@ -1725,7 +1716,7 @@ const validateDraftBeforeSubmit = (publish: boolean): boolean => {
       const hasProvider = Boolean(sku.provider_code.trim());
       const hasVersion = Boolean(sku.entitlement_version_id.trim());
       if (hasProvider !== hasVersion) {
-        ElMessage.warning(
+        showWarningMessage(
           hasProvider
             ? t('commerce.product.versionRequired')
             : t('commerce.product.providerRequired')
@@ -1733,24 +1724,24 @@ const validateDraftBeforeSubmit = (publish: boolean): boolean => {
         return false;
       }
       if (publish && sku.status === 1 && (!hasProvider || !hasVersion)) {
-        ElMessage.warning(t('commerce.product.versionRequired'));
+        showWarningMessage(t('commerce.product.versionRequired'));
         return false;
       }
     }
     if (draft.value.delivery_type === 'FILE') {
       const nextAttach = sku.attach_id.trim();
       if (nextAttach && !positiveInt64(nextAttach)) {
-        ElMessage.warning(t('commerce.product.validAttachId'));
+        showWarningMessage(t('commerce.product.validAttachId'));
         return false;
       }
       if (publish && sku.status === 1 && !nextAttach && !positiveInt64(sku.original_asset_id)) {
-        ElMessage.warning(t('commerce.product.fileRequired'));
+        showWarningMessage(t('commerce.product.fileRequired'));
         return false;
       }
     }
   }
   if (publish && !draft.value.skus.some(sku => sku.status === 1)) {
-    ElMessage.warning(t('commerce.product.readinessNoActiveSku'));
+    showWarningMessage(t('commerce.product.readinessNoActiveSku'));
     return false;
   }
   return true;
@@ -1861,14 +1852,14 @@ const submitOneStop = async (publish: boolean) => {
 
     await saveProductOneStop(payload);
     markClean();
-    ElMessage.success(t('commerce.product.saved'));
+    showSuccessMessage(t('commerce.product.saved'));
     emit('update:modelValue', false);
     emit('saved');
   } catch (error) {
     if (versionConflict(error)) {
       conflict.value = true;
     } else {
-      ElMessage.error(
+      showErrorMessage(
         error instanceof BladeBusinessError ? error.message : t('commerce.product.saveUnconfirmed')
       );
     }
@@ -2061,7 +2052,7 @@ defineExpose({
 }
 
 .delivery-card--active .delivery-card__head {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .delivery-card__desc {
@@ -2195,26 +2186,6 @@ defineExpose({
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-3);
-}
-
-.cover-uploader__preview {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--saber-space-9);
-  height: var(--saber-space-9);
-  overflow: hidden;
-  border: 1px dashed var(--saber-border-strong);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-  color: var(--saber-text-secondary);
-}
-
-.cover-uploader__img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
 }
 
 .cover-uploader__controls {

@@ -37,6 +37,7 @@ export default {
       selectAtLeastOne: 'Please select at least one item',
       copySuccess: 'Copied successfully!',
       operationSuccess: 'Operation succeeded!',
+      confirmDeleteTitle: 'Delete Code Config',
       confirmDelete: 'Are you sure you want to delete the selected data?',
       buildConfirmTitle: 'Confirm Code Generation',
       buildConfirmMessage:
@@ -67,6 +68,7 @@ export default {
       remarkPlaceholder: 'Please enter remark',
       selectAtLeastOne: 'Please select at least one item',
       operationSuccess: 'Operation succeeded!',
+      confirmDeleteTitle: 'Delete Data Source',
       confirmDelete: 'Are you sure you want to delete the selected data?',
     },
   },

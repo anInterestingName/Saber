@@ -160,16 +160,13 @@
         @retry="retryLoadScopeDialog"
         @cancel="closeScopeDialog"
       >
-        <div class="data-scope-dialog__body">
-          <el-alert
-            v-if="dialogMode === 'edit' && !canConfigureDataScope"
-            class="data-scope-dialog__alert"
-            type="warning"
-            :closable="false"
-            show-icon
-            :title="t('authority.dataScopePage.readOnlyAlert')"
-          />
+        <template v-if="dialogMode === 'edit' && !canConfigureDataScope" #status>
+          <el-tooltip :content="t('authority.dataScopePage.readOnlyAlert')" placement="top">
+            <status-tag tone="neutral" :label="t('common.readOnly')" />
+          </el-tooltip>
+        </template>
 
+        <div class="data-scope-dialog__body">
           <detail-section
             :title="t('authority.dataScopePage.roleInfoSection')"
             variant="bordered"
@@ -201,13 +198,9 @@
                 <status-tag :tone="getScopeTone(scopeType)" :label="getScopeLabel(scopeType)" />
               </field-value>
             </detail-section>
-            <el-alert
-              class="data-scope-dialog__alert data-scope-dialog__scope-hint"
-              type="info"
-              :closable="false"
-              show-icon
-              :title="currentScopeDescription"
-            />
+            <div class="data-scope-dialog__scope-hint">
+              <inline-hint tone="info" :text="currentScopeDescription" />
+            </div>
             <div v-if="scopeType === 2" class="data-scope-dialog__tree">
               <tree-check-panel
                 v-model="deptKeys"
@@ -241,13 +234,9 @@
               </el-select>
             </el-form-item>
 
-            <el-alert
-              class="data-scope-dialog__alert"
-              type="info"
-              :closable="false"
-              show-icon
-              :title="currentScopeDescription"
-            />
+            <div class="data-scope-dialog__scope-hint">
+              <inline-hint tone="info" :text="currentScopeDescription" />
+            </div>
 
             <el-form-item
               v-if="scopeType === 2"
@@ -299,7 +288,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Refresh, Setting } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
 import { storeToRefs } from 'pinia';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -309,9 +297,11 @@ import RowActions from '@/components/row-actions/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
 import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
+import { showErrorMessage, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { useUserStore } from '@/store/user';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
@@ -582,12 +572,12 @@ const handleSubmit = async () => {
   const rawDeptIds = scopeType.value === 2 ? splitDeptIds(deptKeys.value) : [];
   if (scopeType.value === 2) {
     if (rawDeptIds.length === 0) {
-      ElMessage.warning(t('authority.dataScopePage.customDeptRequired'));
+      showWarningMessage(t('authority.dataScopePage.customDeptRequired'));
       return;
     }
     const hasOutOfTreeDept = rawDeptIds.some(id => !validDeptSet.has(id));
     if (hasOutOfTreeDept) {
-      ElMessage.error(t('authority.dataScopePage.outOfTreeDept'));
+      showErrorMessage(t('authority.dataScopePage.outOfTreeDept'));
       return;
     }
   }
@@ -599,7 +589,7 @@ const handleSubmit = async () => {
     dialogVisible.value = false;
     resetScopeDialog();
     await refresh();
-    ElMessage.success(t('authority.dataScopePage.saveSuccess'));
+    showSuccessMessage(t('authority.dataScopePage.saveSuccess'));
   } catch {
     // Axios 已处理接口错误，保留当前选择供用户修正重试。
   } finally {
@@ -647,12 +637,9 @@ watch(canList, allowed => {
   margin-top: var(--saber-space-5);
 }
 
-.data-scope-dialog__alert {
-  margin-bottom: var(--saber-space-4);
-}
-
 .data-scope-dialog__scope-hint {
-  margin-top: var(--saber-space-4);
+  margin-top: var(--saber-space-3);
+  margin-bottom: var(--saber-space-4);
 }
 
 .data-scope-dialog__tree {

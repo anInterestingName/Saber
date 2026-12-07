@@ -258,11 +258,15 @@
 }
 
 .saber-layout--side > .saber-sidebar {
-  border-right: 1px solid var(--saber-border);
+  border-right: 1px solid var(--saber-sidebar-border);
 }
 
 .saber-layout--mix > .saber-sidebar {
-  border-right: 1px solid var(--saber-border);
+  border-right: 1px solid var(--saber-sidebar-border);
+}
+
+html[data-sidebar-tone='dark'] .saber-layout--side > .saber-sidebar > .saber-logo::after {
+  background-color: var(--saber-sidebar-border);
 }
 
 // 菜单区域：纵向布局时为可滚动的菜单容器，顶部模式时是限定宽度的可横向滚动区域
@@ -291,7 +295,7 @@
   transition: color var(--saber-motion-fast), background-color var(--saber-motion-fast);
 
   &:hover {
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text, var(--el-color-primary));
     background: var(--saber-accent-hover);
   }
 
@@ -417,6 +421,12 @@
   }
 }
 
+html[data-sidebar-tone='dark'] .el-menu--popup-container .el-menu--popup,
+html[data-sidebar-tone='dark'] .el-menu--popup {
+  background-color: var(--saber-sidebar-bg);
+  border-color: var(--saber-sidebar-border);
+}
+
 .saber-shell--collapsed .saber-sidebar {
   // 文案随容器一起退场，避免残留被裁切的文字
   .el-menu-item span,
@@ -439,7 +449,7 @@
   gap: var(--saber-space-2);
   padding: var(--saber-space-2) var(--saber-space-3);
   background-color: var(--saber-sidebar-bg);
-  border-top: 1px solid var(--saber-border);
+  border-top: 1px solid var(--saber-sidebar-border);
 
   // 账户入口排在最左，工具紧随其后，四个项在同一行内等距分布
   .nav-user-actions__identity {
@@ -470,14 +480,15 @@
     padding: 0;
     border: 0;
     background: transparent;
-    color: var(--saber-text-secondary);
+    color: var(--saber-sidebar-text);
     font-size: 16px;
     border-radius: var(--saber-radius-control);
     cursor: pointer;
     transition: color var(--saber-motion-fast), background-color var(--saber-motion-fast);
 
-    &:hover {
-      color: var(--el-color-primary);
+    &:hover,
+    &:focus-visible {
+      color: var(--saber-sidebar-text-active);
       background-color: var(--saber-sidebar-hover);
     }
 
@@ -499,10 +510,12 @@
     height: 30px;
     gap: var(--saber-space-2);
     padding: 0 var(--saber-space-1);
+    color: var(--saber-sidebar-text);
     border-radius: var(--saber-radius-control);
 
     &:hover,
     &:focus-visible {
+      color: var(--saber-sidebar-text-active);
       background-color: var(--saber-sidebar-hover);
     }
   }
@@ -572,7 +585,7 @@
     align-items: stretch;
     width: vars.$sidebar_width;
     height: 100%;
-    border-right: 1px solid var(--saber-border);
+    border-right: 1px solid var(--saber-sidebar-border);
     border-bottom: 0;
     background-color: var(--saber-sidebar-bg);
 
@@ -582,7 +595,7 @@
       height: vars.$top_height;
       padding: 0 var(--saber-space-3);
       background-color: var(--saber-sidebar-bg);
-      border-bottom: 1px solid var(--saber-border);
+      border-bottom: 1px solid var(--saber-sidebar-border);
     }
 
     .saber-menu-shell {
@@ -643,7 +656,7 @@
   justify-content: center;
   flex: 0 0 auto;
   padding: 0;
-  color: var(--saber-text-tertiary);
+  color: var(--saber-sidebar-icon);
   background: transparent;
   border: 0;
   box-sizing: border-box;
@@ -651,13 +664,13 @@
   transition: color 0.2s, background-color 0.2s, border-color 0.2s, box-shadow 0.2s;
 
   &:hover {
-    color: var(--el-color-primary);
+    color: var(--saber-sidebar-text-active);
     background-color: var(--saber-sidebar-hover);
   }
 
   &:focus-visible {
-    color: var(--el-color-primary);
-    box-shadow: 0 0 0 2px var(--saber-surface), 0 0 0 4px var(--el-color-primary);
+    color: var(--saber-sidebar-text-active);
+    box-shadow: 0 0 0 2px var(--saber-sidebar-bg), 0 0 0 4px var(--saber-focus-ring-color);
   }
 
   .el-icon {
@@ -672,7 +685,7 @@
     width: 28px;
     height: 28px;
     background-color: var(--saber-sidebar-bg);
-    border: 1px solid var(--saber-border);
+    border: 1px solid var(--saber-sidebar-border);
     border-radius: var(--saber-radius-round);
     box-shadow: var(--saber-shadow);
   }

@@ -11,8 +11,6 @@
       </el-button>
     </template>
 
-    <el-alert class="oss-alert" :title="t('resource.oss.alert')" type="info" :closable="false" show-icon />
-
     <search-panel
       :model="filters"
       :loading="loading"
@@ -261,7 +259,7 @@
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Check, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus';
+import { type FormInstance, type FormRules } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -271,6 +269,7 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import { confirmAction, showSuccessMessage } from '@/utils/feedback';
 import CopyChip from '@/components/copy-chip/main.vue';
 import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
@@ -389,7 +388,7 @@ const save = async () => {
     markClean();
     visible.value = false;
     form.value = initial();
-    ElMessage.success(t('resource.oss.saveSuccess'));
+    showSuccessMessage(t('resource.oss.saveSuccess'));
     await refresh();
   } catch {
     /* 统一错误提示，保留输入 */
@@ -400,15 +399,18 @@ const save = async () => {
 
 const enable = async (row: OssConfig) => {
   if (busy.value || !row.id) return;
+  const confirmed = await confirmAction({
+    title: t('resource.oss.enableConfirmTitle'),
+    message: t('resource.oss.enableConfirmMessage', { code: row.oss_code }),
+    type: 'warning',
+    confirmText: t('resource.oss.actionEnable'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
   busy.value = true;
   try {
-    await ElMessageBox.confirm(
-      t('resource.oss.enableConfirmMessage', { code: row.oss_code }),
-      t('resource.oss.enableConfirmTitle'),
-      { type: 'warning' }
-    );
     await enableOss(row.id);
-    ElMessage.success(t('resource.oss.enableSuccess'));
+    showSuccessMessage(t('resource.oss.enableSuccess'));
     await refresh();
   } catch {
     /* 保留列表和重试入口 */
@@ -419,15 +421,19 @@ const enable = async (row: OssConfig) => {
 
 const remove = async (row: OssConfig) => {
   if (busy.value || !row.id) return;
+  const confirmed = await confirmAction({
+    title: t('resource.oss.deleteConfirmTitle'),
+    message: t('resource.oss.deleteConfirmMessage', { code: row.oss_code }),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
   busy.value = true;
   try {
-    await ElMessageBox.confirm(
-      t('resource.oss.deleteConfirmMessage', { code: row.oss_code }),
-      t('resource.oss.deleteConfirmTitle'),
-      { type: 'warning' }
-    );
     await removeOss([row.id]);
-    ElMessage.success(t('resource.oss.deleteSuccess'));
+    showSuccessMessage(t('resource.oss.deleteSuccess'));
     await refresh();
   } catch {
     /* 失败保留记录 */
@@ -469,10 +475,6 @@ onMounted(load);
 </script>
 
 <style scoped lang="scss">
-.oss-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
 .oss-form-span-full {
   grid-column: 1 / -1;
 }

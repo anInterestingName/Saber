@@ -656,11 +656,13 @@ export const resolveManualRefund = async (data: ResolveManualRefundInput) =>
 export const getPaymentDiscrepancies = async (
   current: number,
   size: number,
-  query: PaymentDiscrepancyQuery
+  query: PaymentDiscrepancyQuery,
+  silentError = false
 ) =>
   (
     await request.get<{ data: RechargePage<PaymentDiscrepancy> }>(`${base}/reconciliation/list`, {
       params: { current, size, ...query },
+      ...(silentError ? quiet : {}),
     })
   ).data.data;
 

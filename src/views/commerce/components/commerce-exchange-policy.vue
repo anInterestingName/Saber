@@ -1,13 +1,5 @@
 <template>
   <div class="exchange-policy">
-    <el-alert
-      v-if="!canEdit"
-      :title="t('commerce.settings.policyReadOnlyHint')"
-      type="info"
-      show-icon
-      :closable="false"
-    />
-
     <div class="exchange-policy__grid">
       <!-- 左侧默认购买须知编辑卡 -->
       <section
@@ -35,36 +27,33 @@
                 )
               }}
             </span>
+            <el-tooltip
+              v-if="!canEdit"
+              :content="t('commerce.settings.policyReadOnlyHint')"
+              placement="top"
+            >
+              <status-tag tone="neutral" :label="t('common.readOnly')" />
+            </el-tooltip>
           </div>
           <p class="policy-editor-card__desc">{{ t('commerce.settings.policyDesc') }}</p>
         </header>
 
-        <el-alert
-          v-if="policyConflict"
-          :title="t('commerce.settings.policyConflict')"
-          type="warning"
-          show-icon
-          :closable="false"
-        >
-          <el-button link type="primary" :loading="policyLoading" @click="loadPolicy">
-            {{ t('commerce.settings.policyReloadLatest') }}
-          </el-button>
-        </el-alert>
-
-        <el-alert
-          v-else-if="policyLoadError"
+        <el-result
+          v-if="policyLoadError"
+          status="error"
           :title="t('commerce.settings.policyLoadFailed')"
-          type="warning"
-          show-icon
-          :closable="false"
+          :sub-title="t('common.loadFailedHint')"
         >
-          <el-button link type="primary" :loading="policyLoading" @click="loadPolicy">
-            {{ t('common.reload') }}
-          </el-button>
-        </el-alert>
+          <template #extra>
+            <el-button type="primary" :loading="policyLoading" @click="loadPolicy">
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
 
-        <!-- 3 条快捷条款模板 -->
-        <div v-if="canEdit" class="policy-templates">
+        <template v-else>
+          <!-- 3 条快捷条款模板 -->
+          <div v-if="canEdit" class="policy-templates">
           <div class="policy-templates__label">
             {{ t('commerce.settings.policy.quickTemplatesLabel') }}
           </div>
@@ -120,34 +109,45 @@
           </span>
         </div>
 
-        <!-- 底部动作栏 -->
-        <footer v-if="canEdit" class="policy-editor-card__footer">
-          <el-button
-            link
-            :disabled="policyLoading || policySaving || !draftNotice"
-            @click="clearDraft"
-          >
-            {{ t('commerce.settings.policy.clearToFallbackBtn') }}
-          </el-button>
+          <inline-hint
+            v-if="policyConflict"
+            tone="danger"
+            compact
+            :text="t('commerce.settings.policyConflict')"
+            :action-text="t('commerce.settings.policyReloadLatest')"
+            :action-loading="policyLoading"
+            @action="loadPolicy"
+          />
 
-          <div class="policy-editor-card__buttons">
+          <!-- 底部动作栏 -->
+          <footer v-if="canEdit" class="policy-editor-card__footer">
             <el-button
-              v-if="policyDirty"
-              :disabled="policyLoading || policySaving"
-              @click="resetPolicyDraft"
+              link
+              :disabled="policyLoading || policySaving || !draftNotice"
+              @click="clearDraft"
             >
-              {{ t('commerce.settings.policyResetBtn') }}
+              {{ t('commerce.settings.policy.clearToFallbackBtn') }}
             </el-button>
-            <el-button
-              type="primary"
-              :disabled="!canEdit || !policyDirty || policySaving || policyConflict"
-              :loading="policySaving"
-              @click="submitPolicy"
-            >
-              {{ t('commerce.settings.policySaveBtn') }}
-            </el-button>
-          </div>
-        </footer>
+
+            <div class="policy-editor-card__buttons">
+              <el-button
+                v-if="policyDirty"
+                :disabled="policyLoading || policySaving"
+                @click="resetPolicyDraft"
+              >
+                {{ t('commerce.settings.policyResetBtn') }}
+              </el-button>
+              <el-button
+                type="primary"
+                :disabled="!canEdit || !policyDirty || policySaving || policyConflict"
+                :loading="policySaving"
+                @click="submitPolicy"
+              >
+                {{ t('commerce.settings.policySaveBtn') }}
+              </el-button>
+            </div>
+          </footer>
+        </template>
       </section>
 
       <!-- 右侧吸顶买家端实时预览（对齐 payment-buyer-preview 视觉语言） -->
@@ -230,11 +230,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
 import { Document } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import { getShopPolicy, saveShopPolicy, type ShopPolicy } from '@/api/commerce/settings';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
+import {
+  notifyConflictReload,
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import { parseNoticeLines } from '../cardUsagePresentation';
@@ -305,6 +312,7 @@ const isSessionContextCurrent = (snapshot: SessionSnapshot) => {
 };
 
 const policyDirty = computed(() => draftNotice.value !== savedNotice.value);
+const hasDirtyDraft = () => policyDirty.value;
 const isUsingFallback = computed(() => draftNotice.value.trim().length === 0);
 const effectivePreviewText = computed(
   () => draftNotice.value.trim() || t('commerce.shop.defaultNoticeFallback')
@@ -364,13 +372,13 @@ const appendTemplate = (key: PolicyTemplateKey) => {
   const current = draftNotice.value.trimEnd();
   const next = current ? `${current}\n${clause}` : clause;
   if (next.length > MAX_POLICY_CHARS) {
-    ElMessage.warning(
+    showWarningMessage(
       t('commerce.settings.policy.templateMaxLengthReached', { max: MAX_POLICY_CHARS })
     );
     return;
   }
   draftNotice.value = next;
-  ElMessage.success(t('commerce.settings.policy.templateAppendedToast', { label }));
+  showSuccessMessage(t('commerce.settings.policy.templateAppendedToast', { label }));
 };
 
 const clearDraft = () => {
@@ -382,7 +390,7 @@ const resetPolicyDraft = () => {
   if (policyLoading.value || policySaving.value) return;
   draftNotice.value = savedNotice.value;
   policyConflict.value = false;
-  ElMessage.success(t('commerce.settings.policy.revertedToast'));
+  showSuccessMessage(t('commerce.settings.policy.revertedToast'));
 };
 
 const submitPolicy = async () => {
@@ -401,7 +409,7 @@ const submitPolicy = async () => {
     draftNotice.value = savedNotice.value;
     policyLoaded.value = true;
     policyConflict.value = false;
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.settings.policy.savedWithVersionToast', { version: lockVersion.value })
     );
     const latestPolicy: ShopPolicy = {
@@ -414,9 +422,15 @@ const submitPolicy = async () => {
     if (!isSessionContextCurrent(sessionSnap)) return;
     if (versionConflict(error)) {
       policyConflict.value = true;
+      void notifyConflictReload({
+        title: t('common.conflictTitle'),
+        message: t('commerce.settings.policyConflict'),
+        reloadLabel: t('commerce.settings.policyReloadLatest'),
+        onReload: loadPolicy,
+      });
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('commerce.product.saveUnconfirmed')
     );
   } finally {
@@ -468,6 +482,7 @@ defineExpose({
   submitPolicy,
   resetPolicyDraft,
   syncPolicySnapshot,
+  hasDirtyDraft,
   appendTemplate,
   clearDraft,
   draftNotice,
@@ -556,21 +571,21 @@ defineExpose({
 }
 
 .policy-pill--success {
-  background: var(--saber-settings-success-soft);
-  border-color: var(--saber-settings-success-border);
-  color: var(--saber-settings-success-text);
+  background: var(--saber-surface-muted);
+  border-color: transparent;
+  color: var(--saber-status-success-text);
 }
 
 .policy-pill--warning {
   background: var(--saber-settings-unsaved-bg);
-  border-color: var(--saber-settings-unsaved-border);
+  border-color: transparent;
   color: var(--saber-settings-unsaved-text);
   font-weight: 600;
 }
 
 .policy-pill--accent {
   background: var(--saber-settings-accent-soft);
-  border-color: var(--saber-settings-accent-border);
+  border-color: transparent;
   color: var(--saber-settings-accent-text);
 }
 
@@ -609,7 +624,7 @@ defineExpose({
 
   &:hover:not(:disabled) {
     border-color: var(--el-color-primary);
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
     background: var(--saber-settings-accent-soft);
   }
 
@@ -660,10 +675,10 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   padding: 0 var(--saber-space-2);
-  border: 1px solid var(--saber-settings-accent-border);
+  border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-xs);
-  background: var(--saber-settings-accent-soft);
-  color: var(--saber-settings-accent-text);
+  background: var(--saber-surface);
+  color: var(--saber-text-secondary);
   font-weight: 600;
   line-height: var(--saber-line-height-relaxed);
 }
@@ -803,7 +818,7 @@ defineExpose({
 .policy-preview-product__points {
   font-size: var(--saber-font-size-sm);
   font-weight: 700;
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .policy-preview-product__balance {
@@ -831,7 +846,7 @@ defineExpose({
 }
 
 .policy-preview-notice__icon {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .policy-preview-notice__list {

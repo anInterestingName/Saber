@@ -6,6 +6,16 @@
     :submitting="previewing"
     @close="resetState"
   >
+    <template v-if="result && !previewFailed" #status>
+      <status-tag
+        :tone="result.valid ? 'success' : 'danger'"
+        :label="
+          result.valid
+            ? t('asset.previewDrawer.validationPassed')
+            : t('asset.previewDrawer.validationFailed')
+        "
+      />
+    </template>
     <div class="prompt-preview-drawer__body">
       <section class="prompt-preview-section">
         <div class="prompt-preview-section__heading">
@@ -129,15 +139,19 @@
           :sub-title="t('asset.previewDrawer.requestFailedHint')"
         />
         <template v-else-if="result">
-          <el-alert
-            :title="
+          <inline-hint
+            v-if="
+              !result.errors.length &&
+              !result.warnings.length &&
+              !result.referencedVariables.length &&
+              !result.unresolvedVariables.length
+            "
+            :tone="result.valid ? 'info' : 'danger'"
+            :text="
               result.valid
                 ? t('asset.previewDrawer.validationPassed')
                 : t('asset.previewDrawer.validationFailed')
             "
-            :type="result.valid ? 'success' : 'error'"
-            :closable="false"
-            show-icon
           />
 
           <div v-if="result.errors.length" class="prompt-preview-issues">
@@ -232,6 +246,7 @@ import { CopyDocument, VideoPlay } from '@element-plus/icons-vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { copyWithToast } from '@/utils/clipboard';
 import type {

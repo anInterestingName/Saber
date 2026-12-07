@@ -4,8 +4,9 @@
 import type { AppSetting } from '@/types/setting';
 
 const setting: AppSetting = {
-  theme: 'light',
-  colorPrimary: '#1677ff',
+  theme: 'system',
+  colorPrimary: '#2563eb',
+  sidebarTheme: 'auto',
   layout: 'mix',
   contentWidth: 'fixed',
   sidebar: 'vertical',

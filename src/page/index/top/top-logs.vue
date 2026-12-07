@@ -10,12 +10,6 @@
     </el-badge>
   </button>
   <app-dialog v-model="box" :title="t('layout.logsTitle')" size="lg">
-    <el-alert
-      v-if="lastSendError"
-      type="error"
-      :closable="false"
-      :title="t('layout.logsLastSendError', { error: lastSendError })"
-    />
     <el-empty v-if="logsFlag" :description="t('layout.logsEmpty')" />
     <template v-else>
       <div class="top-logs__toolbar">
@@ -30,6 +24,11 @@
       </div>
       <el-table :data="logsList">
         <el-table-column prop="type" :label="t('layout.logsColType')" min-width="80" />
+        <el-table-column prop="traceId" :label="t('layout.logsColTraceId')" min-width="170">
+          <template #default="{ row }">
+            <copy-chip :value="row.traceId" :label="t('layout.logsColTraceId')" plain />
+          </template>
+        </el-table-column>
         <el-table-column
           prop="url"
           :label="t('layout.logsColUrl')"
@@ -59,9 +58,10 @@ import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { Delete, Upload } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import { useLogsStore } from '@/store/logs';
+import { confirmAction, showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import AppDialog from '@/components/app-dialog/main.vue';
+import CopyChip from '@/components/copy-chip/main.vue';
 
 defineOptions({
   name: 'top-logs',
@@ -84,39 +84,40 @@ const handleOpen = () => {
 };
 
 const send = async () => {
-  try {
-    await ElMessageBox.confirm(t('layout.logsUploadConfirm'), t('tip'), {
-      confirmButtonText: t('submitText'),
-      cancelButtonText: t('cancelText'),
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('layout.logsUpload'),
+    message: t('layout.logsUploadConfirm'),
+    type: 'warning',
+    confirmText: t('layout.logsUpload'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
 
   try {
     await logsStore.SendLogs();
     box.value = false;
-    ElMessage.success(t('layout.logsUploadSuccess'));
+    showSuccessMessage(t('layout.logsUploadSuccess'));
   } catch {
-    // Store records lastSendError for retry
+    if (lastSendError.value) {
+      showErrorMessage(t('layout.logsLastSendError', { error: lastSendError.value }));
+    }
   }
 };
 
 const clear = async () => {
-  try {
-    await ElMessageBox.confirm(t('layout.logsClearConfirm'), t('tip'), {
-      confirmButtonText: t('submitText'),
-      cancelButtonText: t('cancelText'),
-      type: 'warning',
-    });
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('layout.logsClear'),
+    message: t('layout.logsClearConfirm'),
+    type: 'warning',
+    confirmText: t('layout.logsClear'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
 
   logsStore.clearLogs();
   box.value = false;
-  ElMessage.success(t('layout.logsClearSuccess'));
+  showSuccessMessage(t('layout.logsClearSuccess'));
 };
 </script>
 

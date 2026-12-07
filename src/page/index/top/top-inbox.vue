@@ -23,12 +23,19 @@
     @close="handleDrawerClose"
   >
     <template v-if="openCount > 0 || unreadCount > 0" #status>
-      <el-tag v-if="openCount > 0" size="small" type="warning" effect="light" round>
-        {{ t('desk.inbox.openCountBadge', { count: openCount }) }}
-      </el-tag>
-      <el-tag v-else size="small" type="primary" effect="light" round>
-        {{ t('desk.inbox.unreadBadge', { count: unreadCount }) }}
-      </el-tag>
+      <status-tag
+        v-if="openCount > 0"
+        tone="warning"
+        round
+        :label="t('desk.inbox.openCountBadge', { count: openCount })"
+      />
+      <status-tag
+        v-else
+        tone="primary"
+        :dot="false"
+        round
+        :label="t('desk.inbox.unreadBadge', { count: unreadCount })"
+      />
     </template>
 
     <div class="inbox-drawer">
@@ -37,9 +44,14 @@
           <template #label>
             <span class="inbox-drawer__tab-label">
               <span>{{ t('desk.inbox.openTab') }}</span>
-              <el-tag v-if="openCount > 0" size="small" type="warning" effect="light" round>
-                {{ openCount }}
-              </el-tag>
+              <status-tag
+                v-if="openCount > 0"
+                tone="warning"
+                :dot="false"
+                round
+                :label="String(openCount)"
+                class="saber-mono"
+              />
             </span>
           </template>
         </el-tab-pane>
@@ -47,9 +59,14 @@
           <template #label>
             <span class="inbox-drawer__tab-label">
               <span>{{ t('desk.inbox.allTab') }}</span>
-              <el-tag v-if="unreadCount > 0" size="small" type="primary" effect="light" round>
-                {{ unreadCount }}
-              </el-tag>
+              <status-tag
+                v-if="unreadCount > 0"
+                tone="primary"
+                :dot="false"
+                round
+                :label="String(unreadCount)"
+                class="saber-mono"
+              />
             </span>
           </template>
         </el-tab-pane>
@@ -162,9 +179,10 @@
                 <span v-if="!item.is_read" class="inbox-item__dot" aria-hidden="true" />
                 <strong class="inbox-item__title">{{ item.title }}</strong>
               </div>
-              <el-tag size="small" :type="statusTagType(item.action_status)" effect="light">
-                {{ actionStatusLabel(item.action_status) }}
-              </el-tag>
+              <status-tag
+                :tone="statusTone(item.action_status)"
+                :label="actionStatusLabel(item.action_status)"
+              />
             </header>
 
             <div class="inbox-item__meta">
@@ -234,14 +252,16 @@ import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import dayjs from 'dayjs';
 import { Bell, Refresh } from '@element-plus/icons-vue';
-import { ElMessage, type TabPaneName, type TagProps } from 'element-plus';
+import { ElMessage, type TabPaneName } from 'element-plus';
 import type {
   InboxActionStatus,
   InboxItem,
   NotificationPreference,
 } from '@/api/desk/inbox';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useInboxStore } from '@/store/inbox';
+import type { StatusTone } from '@/types/primitives';
 import { resolveInboxTarget } from '@/utils/inboxRoute';
 
 type InboxDrawerTab = 'open' | 'all' | 'preferences';
@@ -294,10 +314,10 @@ const actionStatusLabel = (status: InboxActionStatus) => {
   return te(key) ? t(key) : status;
 };
 
-const statusTagType = (status: InboxActionStatus): TagProps['type'] => {
+const statusTone = (status: InboxActionStatus): StatusTone => {
   if (status === 'OPEN') return 'warning';
   if (status === 'HANDLED') return 'success';
-  return 'info';
+  return 'neutral';
 };
 
 const formatHandleResult = (result?: string) => {

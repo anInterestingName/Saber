@@ -18,38 +18,7 @@
     </el-col>
   </search-panel>
 
-  <list-panel title="">
-    <el-alert
-      v-if="lastEntry"
-      class="asset-alert"
-      type="success"
-      show-icon
-      @close="lastEntry = undefined"
-    >
-      <template #title>
-        <div class="asset-alert__content">
-          <span>
-            {{
-              t('commerce.asset.lastEntryAlert', {
-                id: lastEntry.id,
-                before: formatBalanceMoney(lastEntry.before_value),
-                after: formatBalanceMoney(lastEntry.after_value),
-                delta: formatSignedBalanceMoney(lastEntry.delta),
-              })
-            }}
-          </span>
-          <el-button
-            v-if="lastEntryAccount"
-            link
-            type="primary"
-            @click="openLedger(lastEntryAccount)"
-          >
-            {{ t('commerce.asset.viewLastEntryLedger') }}
-          </el-button>
-        </div>
-      </template>
-    </el-alert>
-
+  <list-panel title="" :failed="failed" :loading="loading" @retry="refresh">
     <el-table v-loading="loading" :data="accounts" row-key="owner_id">
       <el-table-column :label="t('commerce.asset.userColumn')" min-width="280">
         <template #default="{ row }">
@@ -139,10 +108,16 @@
     @close="clearLedger"
   >
     <template v-if="selectedAccount" #status>
-      <status-tag
-        :type="accountStatusMeta(selectedAccount).tagType"
-        :label="accountStatusMeta(selectedAccount).label"
-      />
+      <el-tooltip
+        :content="t('commerce.ledger.frozenAlert')"
+        :disabled="selectedAccount.status === 1"
+        placement="bottom"
+      >
+        <status-tag
+          :type="accountStatusMeta(selectedAccount).tagType"
+          :label="accountStatusMeta(selectedAccount).label"
+        />
+      </el-tooltip>
     </template>
 
     <ledger
@@ -238,7 +213,8 @@
           <div class="reverse-origin-card__header">
             <span class="reverse-origin-card__title">{{ t('commerce.asset.reverseOriginTitle') }}</span>
             <status-tag
-              :type="entrySourceMeta(targetEntry.source_type).tagType"
+              :variant="targetEntry.source_type === 'REFUND_HOLD' ? 'soft' : 'category'"
+              :tone="entrySourceMeta(targetEntry.source_type).tagType"
               :label="entrySourceMeta(targetEntry.source_type).label"
             />
           </div>
@@ -410,7 +386,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox, type FormInstance } from 'element-plus';
+import type { FormInstance } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import {
   adjustPoints,
@@ -431,6 +407,12 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
+import {
+  confirmAction,
+  notifyAction,
+  showErrorMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/session';
 import { newRequestId } from '../adminInput';
 import { useCommerceAction, useConfirmedAction } from '../adminSupport';
@@ -474,6 +456,7 @@ const {
   data: accounts,
   page,
   loading,
+  failed,
   load,
   search,
   reset,
@@ -598,8 +581,8 @@ const ownerAvatar = (row: Account) => {
 };
 const accountStatusMeta = (
   row: Account
-): { label: string; tagType: 'info' | 'success' | 'danger' } => {
-  if (!row.id) return { label: t('commerce.asset.pendingOpen'), tagType: 'info' };
+): { label: string; tagType: 'neutral' | 'success' | 'danger' } => {
+  if (!row.id) return { label: t('commerce.asset.pendingOpen'), tagType: 'neutral' };
   return row.status === 1
     ? { label: t('common.normal'), tagType: 'success' }
     : { label: t('common.frozen'), tagType: 'danger' };
@@ -719,18 +702,16 @@ const submit = async () => {
       const action = original
         ? t('commerce.asset.reverseActionName', { id: original.id })
         : t('commerce.asset.manualAdjust');
-      const accepted = await ElMessageBox.confirm(
-        t('commerce.asset.confirmPostMessage', {
+      const accepted = await confirmAction({
+        title: t('commerce.asset.confirmPostTitle'),
+        message: t('commerce.asset.confirmPostMessage', {
           user: target,
           action,
           delta: formatSignedBalanceMoney(payload.delta),
         }),
-        t('commerce.asset.confirmPostTitle'),
-        { type: 'warning', confirmButtonText: t('commerce.asset.confirmPostButton') }
-      ).then(
-        () => true,
-        () => false
-      );
+        type: 'warning',
+        confirmText: t('commerce.asset.confirmPostButton'),
+      });
       if (
         !accepted ||
         !isSessionCurrent(generation) ||
@@ -750,6 +731,31 @@ const submit = async () => {
     if (selectedAccount.value?.id === result.account_id)
       selectedAccount.value = { ...selectedAccount.value, available: result.after_value };
     await Promise.all([refresh(), ledger.value?.refresh()]);
+    const targetLedgerAccount = lastEntryAccount.value;
+    notifyAction({
+      key: 'asset-last-entry',
+      type: 'success',
+      title: entryId
+        ? t('commerce.asset.reverseActionName', { id: entryId })
+        : t('commerce.asset.manualAdjust'),
+      message: t('commerce.asset.lastEntryAlert', {
+        id: result.id,
+        before: formatBalanceMoney(result.before_value),
+        after: formatBalanceMoney(result.after_value),
+        delta: formatSignedBalanceMoney(result.delta),
+      }),
+      duration: 6000,
+      actions: targetLedgerAccount
+        ? [
+            {
+              label: t('commerce.asset.viewLastEntryLedger'),
+              type: 'primary',
+              link: true,
+              onClick: () => openLedger(targetLedgerAccount),
+            },
+          ]
+        : undefined,
+    });
   } catch (error) {
     if (!isSessionCurrent(generation)) return;
     if (
@@ -758,9 +764,9 @@ const submit = async () => {
       [400, 401, 403, 48203, 48208, 48209, 48212, 48218].includes(error.code)
     ) {
       pending.value = undefined;
-      ElMessage.error(error.message);
+      showErrorMessage(error.message);
     } else {
-      ElMessage.warning(t('commerce.asset.postUnconfirmedWarning'));
+      showWarningMessage(t('commerce.asset.postUnconfirmedWarning'));
     }
   } finally {
     submitting.value = false;
@@ -832,17 +838,6 @@ onUnmounted(unsubscribe);
 </script>
 
 <style scoped>
-.asset-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
-.asset-alert__content {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-2);
-}
-
 .account-user-cell {
   display: flex;
   align-items: center;
@@ -860,7 +855,7 @@ onUnmounted(unsubscribe);
   border: 1px solid var(--el-color-primary-light-7);
   border-radius: var(--saber-radius-round);
   background: var(--el-color-primary-light-9);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
 }
@@ -1136,11 +1131,11 @@ onUnmounted(unsubscribe);
 }
 
 .delta-positive {
-  color: var(--el-color-success);
+  color: var(--saber-delta-positive);
 }
 
 .delta-negative {
-  color: var(--el-color-danger);
+  color: var(--saber-delta-negative);
 }
 
 .balance-preview__hint {
@@ -1150,7 +1145,7 @@ onUnmounted(unsubscribe);
 
 .balance-preview--danger .balance-preview__hint,
 .balance-preview--danger .balance-preview__values strong {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .dialog-pending-alert {

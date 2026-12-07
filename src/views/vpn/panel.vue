@@ -27,7 +27,12 @@
         @select="toggleStatusFilter"
       />
 
-      <list-panel>
+      <list-panel
+        :failed="!!listError"
+        :loading="listing"
+        :error-text="listError || t('vpn.panel.errors.listUnavailable')"
+        @retry="reloadList"
+      >
         <template #actions>
           <el-segmented
             v-model="statusFilter"
@@ -51,15 +56,9 @@
         </template>
 
         <div>
-          <el-table v-loading="listing" :data="listError ? [] : rows" row-key="id">
+          <el-table v-loading="listing" :data="rows" row-key="id">
             <template #empty>
               <span v-if="listing" role="status">{{ t('vpn.panel.loading') }}</span>
-              <div v-else-if="listError" class="panel-list-error" role="status">
-                <span>{{ listError }}</span>
-                <el-button link type="primary" @click="reloadList">
-                  {{ t('common.reload') }}
-                </el-button>
-              </div>
               <div v-else-if="hasFilters" class="panel-list-error">
                 <span>{{ t('vpn.common.filterEmpty') }}</span>
                 <el-button link type="primary" @click="clearFilters">
@@ -93,7 +92,13 @@
                   />
                 </div>
                 <div class="panel-meta">
-                  <el-tag v-if="row.createProtocol" size="small" effect="plain" class="saber-mono">
+                  <el-tag
+                    v-if="row.createProtocol"
+                    size="small"
+                    type="info"
+                    effect="plain"
+                    class="saber-mono"
+                  >
                     {{ row.createProtocol.toUpperCase() }}
                   </el-tag>
                   <span v-else>{{ t('vpn.panel.unconfigured') }}</span>
@@ -108,7 +113,7 @@
             >
               <template #default="{ row }">
                 <status-tag
-                  :tone="row.enabled ? 'success' : 'info'"
+                  :tone="row.enabled ? 'success' : 'neutral'"
                   :label="row.enabled ? t('common.enabled') : t('common.disabled')"
                 />
               </template>
@@ -124,14 +129,14 @@
                   <span v-if="row.probe?.version" class="panel-meta saber-mono">
                     v{{ row.probe.version }}
                   </span>
+                  <el-tooltip
+                    v-if="probeErrors.has(row.id)"
+                    :content="probeErrors.get(row.id)"
+                    placement="top"
+                  >
+                    <status-tag tone="warning" :label="t('vpn.panel.probeFailed')" />
+                  </el-tooltip>
                 </div>
-                <span
-                  v-if="probeErrors.has(row.id)"
-                  class="panel-meta panel-probe-error"
-                  role="status"
-                >
-                  {{ t('vpn.panel.probeFailed') }}
-                </span>
               </template>
             </el-table-column>
 
@@ -188,7 +193,7 @@
     >
       <template v-if="detail" #status>
         <status-tag
-          :tone="detail.enabled ? 'success' : 'info'"
+          :tone="detail.enabled ? 'success' : 'neutral'"
           :label="detail.enabled ? t('common.enabled') : t('common.disabled')"
         />
       </template>
@@ -219,7 +224,7 @@
               />
               <field-value :label="t('vpn.panel.credentialsStatusLabel')">
                 <status-tag
-                  :tone="detail.credentialsSet ? 'success' : 'info'"
+                  :tone="detail.credentialsSet ? 'success' : 'neutral'"
                   :label="
                     detail.credentialsSet
                       ? t('vpn.panel.credentialsSet')
@@ -230,10 +235,19 @@
             </detail-section>
             <detail-section :title="t('vpn.panel.recentProbeTitle')" variant="bordered" :columns="2">
               <field-value :label="t('vpn.panel.connectivityCol')">
-                <status-tag
-                  :tone="probing.has(detail.id) ? 'primary' : probeTone(detail.probe)"
-                  :label="probing.has(detail.id) ? t('vpn.panel.probing') : probeLabel(detail.probe)"
-                />
+                <div class="panel-probe-cell">
+                  <status-tag
+                    :tone="probing.has(detail.id) ? 'primary' : probeTone(detail.probe)"
+                    :label="probing.has(detail.id) ? t('vpn.panel.probing') : probeLabel(detail.probe)"
+                  />
+                  <el-tooltip
+                    v-if="probeErrors.has(detail.id)"
+                    :content="probeErrors.get(detail.id)"
+                    placement="top"
+                  >
+                    <status-tag tone="warning" :label="t('vpn.panel.probeFailed')" />
+                  </el-tooltip>
+                </div>
               </field-value>
               <field-value
                 :label="t('vpn.panel.panelVersionLabel')"
@@ -247,13 +261,6 @@
                 mono
               />
             </detail-section>
-            <el-alert
-              v-if="probeErrors.has(detail.id)"
-              type="warning"
-              :title="probeErrors.get(detail.id)"
-              :closable="false"
-              show-icon
-            />
           </div>
         </el-tab-pane>
         <el-tab-pane v-if="canViewBindings" :label="t('vpn.bindings')" name="bindings" lazy>
@@ -313,7 +320,6 @@
       @update:model-value="closeDelete"
       @open-auto-focus="focusDeleteCancel"
     >
-      <el-alert v-if="deleteError" type="error" :title="deleteError" :closable="false" show-icon />
       <p>{{ t('vpn.panel.deleteWarning') }}</p>
       <detail-section variant="bordered" :columns="1" :divided="false">
         <field-value :label="t('vpn.panel.panelNameLabel')" :value="deleteTarget?.name" />
@@ -334,7 +340,7 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, shallowReactive, watch } from 'vue';
 import { Plus, Refresh, Search } from '@element-plus/icons-vue';
-import { ElMessage, type ButtonInstance } from 'element-plus';
+import type { ButtonInstance } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import { BladeBusinessError } from '@/axios';
 import {
@@ -362,6 +368,7 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { MetricStripItem, StatusTone } from '@/types/primitives';
+import { showErrorMessage, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { timestampText } from './accountPresentation';
 import AccountWorkspace from './components/account-workspace.vue';
 import PanelEditor from './components/panel-editor.vue';
@@ -601,17 +608,18 @@ const testConnection = async (id: string) => {
     probeResults.set(id, result);
     rows.value = rows.value.map(withLatestProbe);
     if (detail.value?.id === id) detail.value = withLatestProbe(detail.value);
-    ElMessage({
-      type: result.probe?.status === 'connected' ? 'success' : 'warning',
-      message: probeLabel(result.probe),
-    });
+    if (result.probe?.status === 'connected') {
+      showSuccessMessage(probeLabel(result.probe));
+    } else {
+      showWarningMessage(probeLabel(result.probe));
+    }
     void reloadList();
   } catch (error) {
     if (request.signal.aborted) return;
     const message =
       error instanceof BladeBusinessError ? error.message : t('vpn.panel.errors.probeUnavailable');
     probeErrors.set(id, message);
-    ElMessage.warning(message);
+    showWarningMessage(message);
   } finally {
     if (!request.signal.aborted) probing.delete(id);
   }
@@ -619,7 +627,6 @@ const testConnection = async (id: string) => {
 
 const deleteTarget = ref<VpnPanel>();
 const deleting = ref(false);
-const deleteError = ref('');
 const deleteCancel = ref<ButtonInstance>();
 const focusDeleteCancel = () => {
   requestAnimationFrame(() => {
@@ -629,7 +636,6 @@ const focusDeleteCancel = () => {
 let deleteRequest: AbortController | undefined;
 const openDelete = (row: VpnPanel) => {
   if (!canEdit.value || deleting.value) return;
-  deleteError.value = '';
   deleteTarget.value = row;
 };
 const closeDelete = (open: boolean) => {
@@ -641,7 +647,6 @@ const confirmDelete = async () => {
   const request = new AbortController();
   deleteRequest = request;
   deleting.value = true;
-  deleteError.value = '';
   try {
     await deletePanel({ id: row.id, revision: row.revision }, request.signal);
     if (request.signal.aborted) return;
@@ -652,7 +657,7 @@ const confirmDelete = async () => {
     probing.delete(row.id);
     probeResults.delete(row.id);
     probeErrors.delete(row.id);
-    ElMessage.success(t('vpn.panel.deleteSuccess'));
+    showSuccessMessage(t('vpn.panel.deleteSuccess'));
     if (rows.value.length === 1 && rows.value[0].id === row.id && page.value.currentPage > 1) {
       page.value.currentPage -= 1;
     }
@@ -664,8 +669,9 @@ const confirmDelete = async () => {
     }
   } catch (error) {
     if (!request.signal.aborted) {
-      deleteError.value =
-        error instanceof BladeBusinessError ? error.message : t('vpn.panel.errors.deleteFailed');
+      showErrorMessage(
+        error instanceof BladeBusinessError ? error.message : t('vpn.panel.errors.deleteFailed')
+      );
     }
   } finally {
     if (!request.signal.aborted) deleting.value = false;
@@ -675,7 +681,6 @@ const confirmDelete = async () => {
 const resetEditing = () => {
   deleteRequest?.abort();
   deleting.value = false;
-  deleteError.value = '';
   closeDelete(false);
   editorOpen.value = false;
   editTarget.value = undefined;
@@ -782,10 +787,6 @@ onScopeDispose(() => {
 .panel-detail-actions {
   flex-wrap: wrap;
   justify-content: flex-end;
-}
-
-.panel-probe-error {
-  color: var(--el-color-warning);
 }
 
 .panel-tabs {

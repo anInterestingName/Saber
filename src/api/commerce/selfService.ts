@@ -40,6 +40,8 @@ export interface CardFormat {
 
 export type StockDisplayMode = 'exact' | 'level';
 
+export type ShelfDisplayMode = 'flat' | 'grouped';
+
 export type StockStatus = 'SUFFICIENT' | 'LOW' | 'OUT_OF_STOCK';
 
 export interface ShopPolicy {
@@ -48,6 +50,7 @@ export interface ShopPolicy {
   effective_exchange_notice?: string;
   stock_display_mode?: StockDisplayMode;
   low_stock_threshold?: number;
+  shelf_display_mode?: ShelfDisplayMode;
 }
 
 export interface Product {
@@ -100,6 +103,9 @@ export interface Sku {
   effective_usage_guide?: string;
   effective_exchange_notice?: string;
   effective_card_format?: CardFormat;
+  cover_attach_id?: string;
+  cover_url?: string;
+  effective_cover_url?: string;
 }
 
 export interface ProductDetail {
@@ -188,7 +194,10 @@ export interface Order {
   failure_code?: string;
   card_used_count?: number;
   refundable?: boolean;
+  cover_url?: string;
 }
+
+export type OrderRecord = Order;
 
 export interface OrderItem {
   id?: string;

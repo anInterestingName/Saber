@@ -1,50 +1,27 @@
 <template>
   <div class="mail-channel-panel">
     <el-alert
-      v-if="overview && !overview.keyringReady"
+      v-if="blockingAlert"
       type="warning"
       :closable="false"
       show-icon
-      :title="t('system.mail.policy.keyringNotReadyTitle')"
-      :description="t('system.mail.policy.keyringNotReadyDesc')"
+      :title="blockingAlert.title"
+      :description="blockingAlert.description"
     />
-
-    <el-alert
-      v-if="overview?.effectiveSource === 'ENV_FALLBACK'"
-      type="info"
-      :closable="false"
-      show-icon
-      :title="t('system.mail.policy.envFallbackAlertTitle')"
-      :description="t('system.mail.policy.envFallbackAlertDesc')"
-    />
-
-    <el-alert
-      v-if="overview?.channelMode === 'CUSTOM' && !overview.ready"
-      type="warning"
-      :closable="false"
-      show-icon
-      :title="t('system.mail.policy.customNoActiveTitle')"
-      :description="t('system.mail.policy.customNoActiveDesc')"
-    />
-
-    <el-alert
-      v-if="policyConflict"
-      type="error"
-      :closable="false"
-      show-icon
-      :title="t('system.mail.policy.policyConflict')"
-    >
-      <template #default>
-        <el-button type="primary" link @click="handleReloadPolicy">
-          {{ t('system.mail.page.reloadLatest') }}
-        </el-button>
-      </template>
-    </el-alert>
 
     <section v-loading="loadingOverview" class="mail-channel-panel__card">
       <header class="mail-channel-panel__card-header">
         <div class="mail-channel-panel__card-heading">
-          <h2 class="mail-channel-panel__card-title">{{ t('system.mail.policy.title') }}</h2>
+          <div class="mail-channel-panel__card-title-row">
+            <h2 class="mail-channel-panel__card-title">{{ t('system.mail.policy.title') }}</h2>
+            <el-tooltip
+              v-if="overview?.effectiveSource === 'ENV_FALLBACK'"
+              :content="t('system.mail.policy.envFallbackAlertDesc')"
+              placement="top"
+            >
+              <status-tag tone="info" :label="t('system.mail.policy.envFallbackAlertTitle')" />
+            </el-tooltip>
+          </div>
           <p class="mail-channel-panel__card-desc">{{ t('system.mail.policy.description') }}</p>
         </div>
         <div class="mail-channel-panel__card-actions">
@@ -361,7 +338,6 @@
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import { Connection, Plus, Refresh } from '@element-plus/icons-vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
@@ -371,6 +347,12 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { BladeBusinessError } from '@/axios';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useUserStore } from '@/store/user';
+import {
+  confirmAction,
+  notifyConflictReload,
+  showErrorMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import type { StatusTone } from '@/types/primitives';
 import {
   activateMailChannel,
@@ -416,7 +398,6 @@ const providerFilter = ref<MailProvider | ''>('');
 const loadingChannels = ref(false);
 const loadFailed = ref(false);
 const savingPolicy = ref(false);
-const policyConflict = ref(false);
 const actionBusyId = ref('');
 const drawerVisible = ref(false);
 const editingChannel = ref<MailChannel | null>(null);
@@ -443,6 +424,22 @@ const isPlatformTenant = computed(() =>
 );
 
 const keyringReady = computed(() => props.overview?.keyringReady ?? true);
+const blockingAlert = computed(() => {
+  if (!props.overview) return null;
+  if (!props.overview.keyringReady) {
+    return {
+      title: t('system.mail.policy.keyringNotReadyTitle'),
+      description: t('system.mail.policy.keyringNotReadyDesc'),
+    };
+  }
+  if (props.overview.channelMode === 'CUSTOM' && !props.overview.ready) {
+    return {
+      title: t('system.mail.policy.customNoActiveTitle'),
+      description: t('system.mail.policy.customNoActiveDesc'),
+    };
+  }
+  return null;
+});
 const effectiveSummary = computed(() => props.overview?.effectiveSummary ?? null);
 
 const effectiveSourceLabel = computed(() => {
@@ -487,7 +484,6 @@ watch(
     if (!policyDirty.value) {
       policyDraft.value = { channelMode: nextMode };
       markPolicyClean(policyDraft.value);
-      policyConflict.value = false;
     }
   },
   { immediate: true }
@@ -514,7 +510,6 @@ const handleResetPolicyDraft = () => {
 };
 
 const handleReloadPolicy = () => {
-  policyConflict.value = false;
   if (props.overview?.channelMode) {
     policyDraft.value = { channelMode: props.overview.channelMode };
     markPolicyClean(policyDraft.value);
@@ -522,18 +517,28 @@ const handleReloadPolicy = () => {
   emit('refresh-overview');
 };
 
+const handlePolicyConflict = async () => {
+  await notifyConflictReload({
+    message: t('system.mail.policy.policyConflict'),
+    reloadLabel: t('system.mail.page.reloadLatest'),
+    onReload: handleReloadPolicy,
+  });
+};
+
 const handleSavePolicy = async () => {
   if (!props.canEdit || !props.overview || savingPolicy.value) return;
   savingPolicy.value = true;
   try {
-    const updated = await updateMailPolicy({
-      channelMode: policyDraft.value.channelMode,
-      revision: props.overview.policyRevision ?? 0,
-    });
-    policyConflict.value = false;
+    const updated = await updateMailPolicy(
+      {
+        channelMode: policyDraft.value.channelMode,
+        revision: props.overview.policyRevision ?? 0,
+      },
+      { silentError: true }
+    );
     policyDraft.value = { channelMode: updated.channelMode };
     markPolicyClean(policyDraft.value);
-    ElMessage.success(t('system.mail.policy.policySaved'));
+    showSuccessMessage(t('system.mail.policy.policySaved'));
     emit('overview-updated', updated);
   } catch (error) {
     if (
@@ -541,8 +546,12 @@ const handleSavePolicy = async () => {
       (error.code === MAIL_ERROR_CODES.channelConflict ||
         error.code === MAIL_ERROR_CODES.templateConflict)
     ) {
-      policyConflict.value = true;
+      await handlePolicyConflict();
+      return;
     }
+    showErrorMessage(
+      error instanceof BladeBusinessError ? error.message : t('system.mail.policy.policySaveFailed')
+    );
   } finally {
     savingPolicy.value = false;
   }
@@ -642,29 +651,26 @@ const maybeOfferSwitchToCustomPolicy = async () => {
   ) {
     return;
   }
-  try {
-    await ElMessageBox.confirm(
-      t('system.mail.policy.switchToCustomPrompt'),
-      t('system.mail.policy.switchToCustomTitle'),
-      {
-        type: 'info',
-        confirmButtonText: t('system.mail.policy.switchToCustomConfirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('system.mail.policy.switchToCustomTitle'),
+    message: t('system.mail.policy.switchToCustomPrompt'),
+    type: 'info',
+    confirmText: t('system.mail.policy.switchToCustomConfirm'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
   savingPolicy.value = true;
   try {
-    const updated = await updateMailPolicy({
-      channelMode: 'CUSTOM',
-      revision: props.overview.policyRevision ?? 0,
-    });
-    policyConflict.value = false;
+    const updated = await updateMailPolicy(
+      {
+        channelMode: 'CUSTOM',
+        revision: props.overview.policyRevision ?? 0,
+      },
+      { silentError: true }
+    );
     policyDraft.value = { channelMode: updated.channelMode };
     markPolicyClean(policyDraft.value);
-    ElMessage.success(t('system.mail.policy.policySaved'));
+    showSuccessMessage(t('system.mail.policy.policySaved'));
     emit('overview-updated', updated);
   } catch (error) {
     if (
@@ -672,8 +678,12 @@ const maybeOfferSwitchToCustomPolicy = async () => {
       (error.code === MAIL_ERROR_CODES.channelConflict ||
         error.code === MAIL_ERROR_CODES.templateConflict)
     ) {
-      policyConflict.value = true;
+      await handlePolicyConflict();
+      return;
     }
+    showErrorMessage(
+      error instanceof BladeBusinessError ? error.message : t('system.mail.policy.policySaveFailed')
+    );
   } finally {
     savingPolicy.value = false;
   }
@@ -681,24 +691,19 @@ const maybeOfferSwitchToCustomPolicy = async () => {
 
 const handleActivateChannel = async (row: MailChannel) => {
   if (!props.canEdit || actionBusyId.value) return;
-  try {
-    await ElMessageBox.confirm(
-      t('system.mail.channels.activateConfirmMsg', { name: row.name }),
-      t('system.mail.channels.activateConfirmTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('system.mail.channels.activate'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('system.mail.channels.activateConfirmTitle'),
+    message: t('system.mail.channels.activateConfirmMsg', { name: row.name }),
+    type: 'warning',
+    confirmText: t('system.mail.channels.activate'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
 
   actionBusyId.value = row.id;
   try {
     await activateMailChannel({ id: row.id, revision: row.revision });
-    ElMessage.success(t('system.mail.channels.activateSuccess'));
+    showSuccessMessage(t('system.mail.channels.activateSuccess'));
     await loadChannels();
     emit('refresh-overview');
     await maybeOfferSwitchToCustomPolicy();
@@ -713,24 +718,20 @@ const handleActivateChannel = async (row: MailChannel) => {
 
 const handleDeactivateChannel = async (row: MailChannel) => {
   if (!props.canEdit || actionBusyId.value) return;
-  try {
-    await ElMessageBox.confirm(
-      t('system.mail.channels.deactivateConfirmMsg', { name: row.name }),
-      t('system.mail.channels.deactivateConfirmTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('system.mail.channels.deactivate'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('system.mail.channels.deactivateConfirmTitle'),
+    message: t('system.mail.channels.deactivateConfirmMsg', { name: row.name }),
+    type: 'warning',
+    danger: true,
+    confirmText: t('system.mail.channels.deactivate'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
 
   actionBusyId.value = row.id;
   try {
     await deactivateMailChannel({ id: row.id, revision: row.revision });
-    ElMessage.success(t('system.mail.channels.deactivateSuccess'));
+    showSuccessMessage(t('system.mail.channels.deactivateSuccess'));
     await loadChannels();
     emit('refresh-overview');
   } catch (error) {
@@ -744,24 +745,20 @@ const handleDeactivateChannel = async (row: MailChannel) => {
 
 const handleDeleteChannel = async (row: MailChannel) => {
   if (!props.canEdit || row.isActive || actionBusyId.value) return;
-  try {
-    await ElMessageBox.confirm(
-      t('system.mail.channels.deleteConfirmMsg', { name: row.name }),
-      t('system.mail.channels.deleteConfirmTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('system.mail.channels.delete'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('system.mail.channels.deleteConfirmTitle'),
+    message: t('system.mail.channels.deleteConfirmMsg', { name: row.name }),
+    type: 'warning',
+    danger: true,
+    confirmText: t('system.mail.channels.delete'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
 
   actionBusyId.value = row.id;
   try {
     await deleteMailChannel({ id: row.id, revision: row.revision });
-    ElMessage.success(t('system.mail.channels.deleteSuccess'));
+    showSuccessMessage(t('system.mail.channels.deleteSuccess'));
     await loadChannels();
     emit('refresh-overview');
   } catch (error) {
@@ -802,7 +799,6 @@ const handleChannelReloaded = (latest: MailChannel) => {
 };
 
 const refresh = async () => {
-  policyConflict.value = false;
   if (props.overview?.channelMode) {
     policyDraft.value = { channelMode: props.overview.channelMode };
     markPolicyClean(policyDraft.value);
@@ -850,6 +846,13 @@ defineExpose({
 .mail-channel-panel__card-heading {
   min-width: 0;
   flex: 1 1 auto;
+}
+
+.mail-channel-panel__card-title-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .mail-channel-panel__card-title {

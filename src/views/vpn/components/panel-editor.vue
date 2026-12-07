@@ -11,18 +11,6 @@
     destroy-on-close
     @confirm="submit"
   >
-    <div v-if="errorMessage" class="panel-editor-feedback">
-      <el-alert
-        :title="errorMessage"
-        :type="conflict ? 'warning' : 'error'"
-        :closable="false"
-        show-icon
-      />
-      <el-button v-if="conflict" type="primary" link :loading="reloading" @click="reload">
-        {{ t('vpn.panelEditor.reloadConfig') }}
-      </el-button>
-      <span v-if="conflict" class="panel-editor-hint">{{ t('vpn.panelEditor.reloadHint') }}</span>
-    </div>
     <el-form
       ref="editor"
       :model="form"
@@ -108,18 +96,30 @@
         </el-form-item>
       </form-section>
     </el-form>
+    <template v-if="conflict" #footer-extra>
+      <inline-hint
+        tone="danger"
+        compact
+        :text="`${conflictMessage} ${t('vpn.panelEditor.reloadHint')}`"
+        :action-text="t('vpn.panelEditor.reloadConfig')"
+        :action-loading="reloading"
+        @action="reload"
+      />
+    </template>
   </form-dialog>
 </template>
 
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { getPanel, savePanel, type PanelForm, type VpnPanel } from '@/api/vpn/panel';
 import { BladeBusinessError } from '@/axios';
 import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
+import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import { matchesVpnBackendMessage } from '../accountPresentation';
 
 const visible = defineModel<boolean>({ required: true });
@@ -143,7 +143,7 @@ const form = ref(toForm());
 const saving = ref(false);
 const reloading = ref(false);
 const conflict = ref(false);
-const errorMessage = ref('');
+const conflictMessage = ref('');
 let request: AbortController | undefined;
 
 const subtitle = computed(() =>
@@ -183,7 +183,7 @@ const reset = (panel?: VpnPanel) => {
   form.value = { ...initialForm.value };
   markClean(initialForm.value);
   conflict.value = false;
-  errorMessage.value = '';
+  conflictMessage.value = '';
   editor.value?.clearValidate();
 };
 
@@ -203,7 +203,7 @@ const reload = async () => {
     const { data } = await getPanel(form.value.id, current.signal);
     if (!current.signal.aborted) reset(data.data);
   } catch {
-    if (!current.signal.aborted) errorMessage.value = t('vpn.panelEditor.errors.reloadUnavailable');
+    if (!current.signal.aborted) showErrorMessage(t('vpn.panelEditor.errors.reloadUnavailable'));
   } finally {
     if (!current.signal.aborted) reloading.value = false;
   }
@@ -214,22 +214,26 @@ const submit = async () => {
   const current = new AbortController();
   request = current;
   saving.value = true;
-  errorMessage.value = '';
   try {
     if (!(await editor.value.validate().catch(() => false)) || current.signal.aborted) return;
     const { data } = await savePanel({ ...form.value }, current.signal);
     if (current.signal.aborted) return;
     visible.value = false;
-    ElMessage.success(t('vpn.panelEditor.saveSuccess'));
+    showSuccessMessage(t('vpn.panelEditor.saveSuccess'));
     emit('saved', data.data);
   } catch (error) {
     if (current.signal.aborted) return;
     if (error instanceof BladeBusinessError && error.code === 400) {
-      conflict.value =
+      const isConflict =
         !!form.value.id && matchesVpnBackendMessage(error.message, 'panelConfigChanged');
-      errorMessage.value = error.message;
+      conflict.value = isConflict;
+      if (isConflict) {
+        conflictMessage.value = error.message;
+      } else {
+        showErrorMessage(error.message);
+      }
     } else {
-      errorMessage.value = t('vpn.panelEditor.errors.saveFailed');
+      showErrorMessage(t('vpn.panelEditor.errors.saveFailed'));
     }
   } finally {
     if (!current.signal.aborted) saving.value = false;
@@ -242,18 +246,5 @@ onScopeDispose(() => request?.abort());
 <style scoped>
 .panel-editor-origin {
   grid-column: 1 / -1;
-}
-
-.panel-editor-feedback {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  margin-block-end: var(--saber-space-5);
-  gap: var(--saber-space-2);
-}
-
-.panel-editor-hint {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
 }
 </style>

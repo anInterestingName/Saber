@@ -53,14 +53,6 @@
       </div>
     </section>
 
-    <el-alert
-      v-if="account.status !== 1"
-      type="warning"
-      :title="t('commerce.ledger.frozenAlert')"
-      :closable="false"
-      show-icon
-    />
-
     <div class="ledger-toolbar">
       <div
         class="ledger-toolbar__filters"
@@ -90,7 +82,7 @@
       </div>
     </div>
 
-    <list-panel title="" compact class="ledger-list-panel">
+    <list-panel title="" compact class="ledger-list-panel" :failed="failed" :loading="loading" @retry="refresh">
       <div class="ledger-table-card">
         <el-table v-loading="loading" :data="entries" row-key="id">
           <el-table-column type="expand" width="40">
@@ -156,12 +148,17 @@
             <template #default="{ row }">
               <div class="ledger-type-cell">
                 <div class="ledger-type-cell__tags">
-                  <el-tag :type="entrySourceMeta(row.source_type).tagType" size="small" effect="light">
-                    {{ entrySourceMeta(row.source_type).label }}
-                  </el-tag>
-                  <el-tag v-if="isFallbackDirectEntry(row)" type="warning" size="small" effect="light">
-                    {{ t('commerce.directPay.state.FALLBACK_CREDITED') }}
-                  </el-tag>
+                  <status-tag
+                    :variant="row.source_type === 'REFUND_HOLD' ? 'soft' : 'category'"
+                    :tone="entrySourceMeta(row.source_type).tagType"
+                    :label="entrySourceMeta(row.source_type).label"
+                  />
+                  <status-tag
+                    v-if="isFallbackDirectEntry(row)"
+                    variant="soft"
+                    tone="warning"
+                    :label="t('commerce.directPay.state.FALLBACK_CREDITED')"
+                  />
                 </div>
                 <span class="ledger-type-cell__reason" :title="entryDisplayReason(row)">
                   {{ entryDisplayReason(row) }}
@@ -249,6 +246,7 @@ import FieldValue from '@/components/field-value/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useCommerceAction } from '../adminSupport';
 import {
@@ -318,6 +316,7 @@ const source = ref<EntrySource | ''>('');
 const {
   data: entries,
   loading,
+  failed,
   page,
   search,
   refresh,
@@ -499,11 +498,11 @@ defineExpose({ refresh });
 }
 
 .ledger-delta--positive {
-  color: var(--el-color-success);
+  color: var(--saber-delta-positive);
 }
 
 .ledger-delta--negative {
-  color: var(--el-color-danger);
+  color: var(--saber-delta-negative);
 }
 
 .ledger-balance {

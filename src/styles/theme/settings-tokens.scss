@@ -1,0 +1,63 @@
+// 设置中心与矩阵预览专用语义 Token
+:root {
+  --saber-settings-rail-surface: var(--saber-surface);
+  --saber-settings-rail-hover-bg: rgba(31, 35, 41, 0.045);
+  --saber-settings-rail-active-bg: rgba(var(--el-color-primary-rgb), 0.11);
+  --saber-settings-rail-active-border: rgba(var(--el-color-primary-rgb), 0.28);
+  --saber-settings-rail-active-text: var(--saber-accent-text);
+  --saber-settings-sensitive-bg: var(--saber-surface-subtle);
+  --saber-settings-sensitive-border: var(--saber-border-strong);
+  --saber-settings-sensitive-text: var(--saber-text-secondary);
+  --saber-settings-unsaved-bg: var(--saber-status-warning-soft);
+  --saber-settings-unsaved-border: var(--saber-status-warning-border);
+  --saber-settings-unsaved-text: var(--saber-status-warning-text);
+  --saber-settings-dirty-border: rgba(245, 158, 11, 0.56);
+  --saber-settings-dirty-shadow: 0 0 0 1px rgba(245, 158, 11, 0.22);
+  --saber-settings-snapshot-surface: linear-gradient(
+    180deg,
+    var(--saber-surface) 0%,
+    var(--saber-surface-muted) 100%
+  );
+  --saber-settings-snapshot-border: var(--saber-border);
+  --saber-settings-dot-success: var(--saber-status-success-dot);
+  --saber-settings-dot-warning: var(--saber-status-warning-dot);
+  --saber-settings-dot-danger: var(--saber-status-danger-dot);
+  --saber-settings-dot-muted: var(--saber-text-tertiary);
+  --saber-settings-accent-soft: rgba(var(--el-color-primary-rgb), 0.11);
+  --saber-settings-accent-border: rgba(var(--el-color-primary-rgb), 0.28);
+  --saber-settings-accent-text: var(--saber-accent-text);
+  --saber-settings-success-soft: var(--saber-status-success-soft);
+  --saber-settings-success-border: var(--saber-status-success-border);
+  --saber-settings-success-text: var(--saber-status-success-text);
+  --saber-settings-danger-border: var(--saber-status-danger-border);
+  --saber-settings-danger-text: var(--saber-status-danger-text);
+  --saber-settings-matrix-surface: var(--saber-surface-muted);
+  --saber-settings-matrix-cell-surface: var(--saber-surface);
+  --saber-settings-matrix-positive-bg: var(--saber-settings-success-soft);
+  --saber-settings-matrix-positive-border: var(--saber-settings-success-border);
+  --saber-settings-matrix-positive-text: var(--saber-settings-success-text);
+  --saber-settings-matrix-accent-bg: var(--saber-settings-accent-soft);
+  --saber-settings-matrix-accent-border: var(--saber-settings-accent-border);
+  --saber-settings-matrix-accent-text: var(--saber-settings-accent-text);
+  --saber-settings-matrix-warning-bg: var(--saber-settings-unsaved-bg);
+  --saber-settings-matrix-warning-border: var(--saber-settings-unsaved-border);
+  --saber-settings-matrix-warning-text: var(--saber-settings-unsaved-text);
+  --saber-settings-matrix-muted-bg: var(--saber-surface-subtle);
+  --saber-settings-matrix-muted-border: var(--saber-border);
+  --saber-settings-matrix-muted-text: var(--saber-text-secondary);
+  --saber-settings-preview-stage: var(--saber-surface-muted);
+  --saber-settings-preview-surface: var(--saber-surface-elevated);
+  --saber-settings-preview-shadow: var(--saber-shadow);
+}
+
+html.dark {
+  --saber-settings-rail-hover-bg: rgba(255, 255, 255, 0.06);
+  --saber-settings-rail-active-bg: rgba(var(--el-color-primary-rgb), 0.16);
+  --saber-settings-rail-active-border: rgba(var(--el-color-primary-rgb), 0.38);
+  --saber-settings-dirty-border: rgba(251, 191, 36, 0.56);
+  --saber-settings-dirty-shadow: 0 0 0 1px rgba(251, 191, 36, 0.24);
+  --saber-settings-accent-soft: rgba(var(--el-color-primary-rgb), 0.16);
+  --saber-settings-accent-border: rgba(var(--el-color-primary-rgb), 0.38);
+  --saber-settings-matrix-cell-surface: var(--saber-surface-overlay);
+  --saber-settings-preview-shadow: var(--saber-shadow-card-hover);
+}

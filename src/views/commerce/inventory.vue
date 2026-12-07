@@ -151,7 +151,10 @@
 
       <list-panel
         title=""
+        :failed="activeFailed"
+        :loading="activeLoading"
         :selected-count="tab === 'cards' && canEdit ? selectedRows.length : 0"
+        @retry="refreshActiveTab"
         @clear-selection="clearCardSelection()"
       >
         <template v-if="tab === 'cards' && canEdit && selectedRows.length > 0" #selection>
@@ -283,7 +286,7 @@
             <el-table-column :label="t('common.status')" min-width="105">
               <template #default="{ row }">
                 <status-tag
-                  :type="stateTones[row.status] ?? 'info'"
+                  :type="stateTones[row.status] ?? 'neutral'"
                   :label="states[row.status] || String(row.status)"
                 />
               </template>
@@ -447,9 +450,11 @@
                     <span v-if="row.sku_code" class="inventory-code-chip saber-mono">
                       {{ row.sku_code }}
                     </span>
-                    <el-tag v-if="row.sku_status !== 1" size="small" type="warning" effect="light">
-                      {{ t('commerce.inventory.skuDisabledTag') }}
-                    </el-tag>
+                    <status-tag
+                      v-if="row.sku_status !== 1"
+                      tone="warning"
+                      :label="t('commerce.inventory.skuDisabledTag')"
+                    />
                   </div>
                   <copy-chip :value="row.sku_id" size="small" truncate />
                 </div>
@@ -460,27 +465,21 @@
               <template #default="{ row }">
                 <div class="sku-delivery-cell">
                   <div class="sku-delivery-cell__badges">
-                    <el-tag
-                      :type="row.effective_card_format?.mode === 'structured' ? 'primary' : 'info'"
-                      size="small"
-                      effect="light"
-                    >
-                      {{
+                    <status-tag
+                      variant="category"
+                      :label="
                         row.effective_card_format?.mode === 'structured'
                           ? t('commerce.product.structuredFormatBadge', {
                               count: row.effective_card_format.fields?.length ?? 0,
                             })
                           : t('commerce.product.plainFormatBadge')
-                      }}
-                    </el-tag>
-                    <el-tag
+                      "
+                    />
+                    <status-tag
                       v-if="row.has_custom_delivery || row.has_custom_format"
-                      size="small"
-                      type="success"
-                      effect="plain"
-                    >
-                      {{ t('commerce.product.customUrlBadge') }}
-                    </el-tag>
+                      variant="category"
+                      :label="t('commerce.product.customUrlBadge')"
+                    />
                   </div>
                   <span class="sku-delivery-cell__format saber-mono">
                     {{ formatCardFormatSummary(row.effective_card_format) }}
@@ -592,17 +591,16 @@
           </el-button>
         </div>
 
-        <el-alert
-          v-if="lookupActive"
-          :type="lookupResults.length > 0 ? 'success' : 'info'"
-          :title="
-            lookupResults.length > 0
-              ? t('commerce.inventory.lookupMatchBadge', { count: lookupResults.length })
-              : t('commerce.inventory.lookupEmptyResult')
-          "
-          :closable="false"
-          show-icon
-        />
+        <div v-if="lookupActive" class="lookup-dialog__summary">
+          <status-tag
+            :type="lookupResults.length > 0 ? 'success' : 'neutral'"
+            :label="
+              lookupResults.length > 0
+                ? t('commerce.inventory.lookupMatchBadge', { count: lookupResults.length })
+                : t('commerce.inventory.lookupEmptyResult')
+            "
+          />
+        </div>
 
         <el-table
           v-if="lookupActive && lookupResults.length > 0"
@@ -775,7 +773,7 @@ import {
   type LocationQueryValue,
 } from 'vue-router';
 import { Refresh, Search } from '@element-plus/icons-vue';
-import { ElMessage, type TableInstance, type TagProps } from 'element-plus';
+import type { TableInstance } from 'element-plus';
 import {
   batchDeleteCards,
   batchOperateCardsByScope,
@@ -804,7 +802,8 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { useUserStore } from '@/store/user';
-import type { MetricStripItem, StatusTabItem } from '@/types/primitives';
+import type { MetricStripItem, StatusTabItem, StatusTone } from '@/types/primitives';
+import { showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { positiveInt64 } from './adminInput';
 import { useCommerceAction, useConfirmedAction } from './adminSupport';
 import { formatCardFormatSummary } from './cardUsagePresentation';
@@ -835,7 +834,7 @@ const states = computed<Record<number, string>>(() => ({
   2: t('commerce.inventory.stateSold'),
   3: t('commerce.inventory.stateDisabled'),
 }));
-const stateTones: Record<number, TagProps['type']> = { 1: 'success', 2: 'info', 3: 'warning' };
+const stateTones: Record<number, StatusTone> = { 1: 'success', 2: 'neutral', 3: 'warning' };
 
 const initialQuery = () => ({
   product_id: '',
@@ -852,6 +851,7 @@ const tab = ref<InventoryTab>('skus');
 const statusCounts = ref<CardStatusCounts>();
 const skuOptionsResult = ref<InventorySkuOptionsResult | null>(null);
 const skuOptionsLoading = ref(false);
+const skuOptionsFailed = ref(false);
 const batchOptions = ref<BatchSummary[]>([]);
 const batchOptionsLoading = ref(false);
 let skuOptionsSeq = 0;
@@ -918,6 +918,7 @@ const loadSkuOptions = async () => {
   if (!canView.value || typeof getInventorySkuOptions !== 'function') return;
   const seq = ++skuOptionsSeq;
   skuOptionsLoading.value = true;
+  skuOptionsFailed.value = false;
   try {
     const result = await getInventorySkuOptions();
     if (seq !== skuOptionsSeq) return;
@@ -927,7 +928,7 @@ const loadSkuOptions = async () => {
       if (matched) filters.value.product_id = matched.product_id;
     }
   } catch {
-    // 统一错误提示由 Axios 处理，工作台保持现有选项
+    if (seq === skuOptionsSeq) skuOptionsFailed.value = true;
   } finally {
     if (seq === skuOptionsSeq) skuOptionsLoading.value = false;
   }
@@ -955,6 +956,7 @@ const {
   data: cards,
   page: cardPage,
   loading: cardLoading,
+  failed: cardFailed,
   search: searchCards,
   refresh: refreshCards,
 } = usePagedList({
@@ -976,6 +978,7 @@ const {
   data: batches,
   page: batchPage,
   loading: batchLoading,
+  failed: batchFailed,
   search: searchBatches,
   refresh: refreshBatches,
 } = usePagedList({
@@ -990,12 +993,18 @@ const activeLoading = computed(() => {
   return skuOptionsLoading.value;
 });
 
+const activeFailed = computed(() => {
+  if (tab.value === 'cards') return cardFailed.value;
+  if (tab.value === 'batches') return batchFailed.value;
+  return skuOptionsFailed.value;
+});
+
 const cardStatusTabItems = computed<StatusTabItem[]>(() => [
   {
     name: '0',
     label: t('commerce.inventory.tabAll'),
     count: statusCounts.value?.all,
-    tone: 'info',
+    tone: 'neutral',
   },
   {
     name: '1',
@@ -1008,8 +1017,7 @@ const cardStatusTabItems = computed<StatusTabItem[]>(() => [
     name: '2',
     label: t('commerce.inventory.tabSold'),
     count: statusCounts.value?.sold,
-    tone: 'info',
-    dot: true,
+    tone: 'neutral',
   },
   {
     name: '3',
@@ -1067,7 +1075,7 @@ const skuKpiItems = computed<MetricStripItem[]>(() => [
     key: 'sold',
     label: t('commerce.inventory.kpiTotalSold'),
     value: formatPoints(skuSummary.value.totalSold),
-    tone: 'info',
+    tone: 'neutral',
   },
   {
     key: 'disabled',
@@ -1089,7 +1097,7 @@ const filteredSkuTableRows = computed(() => {
   });
 });
 
-const skuAvailableTone = (row: InventorySkuOption): TagProps['type'] => {
+const skuAvailableTone = (row: InventorySkuOption): StatusTone => {
   if (row.stock_status === 'OUT_OF_STOCK' || (row.available_count || 0) <= 0) return 'danger';
   if (row.stock_status === 'LOW' || (row.available_count || 0) <= lowStockThreshold.value)
     return 'warning';
@@ -1131,7 +1139,7 @@ const isCardSelectable = (row: CardSummary) =>
 const handleCardSelectionChange = (rows: CardSummary[]) => {
   const unsold = rows.filter(row => row.status !== 2);
   if (unsold.length > MAX_BATCH_SELECTION) {
-    ElMessage.warning(t('commerce.inventory.batchLimitHint'));
+    showWarningMessage(t('commerce.inventory.batchLimitHint'));
     handleSelectionChange(unsold.slice(0, MAX_BATCH_SELECTION));
     return;
   }
@@ -1150,7 +1158,7 @@ const runLookup = async () => {
   if (!canView.value || lookupLoading.value) return;
   const content = lookupText.value.trim();
   if (!content) {
-    ElMessage.warning(t('commerce.inventory.lookupInputRequired'));
+    showWarningMessage(t('commerce.inventory.lookupInputRequired'));
     return;
   }
   if (typeof lookupCardByContent !== 'function') return;
@@ -1241,7 +1249,7 @@ const search = () => {
     (sku_id && !positiveInt64(sku_id)) ||
     (tab.value === 'cards' && batch_id && !positiveInt64(batch_id))
   ) {
-    ElMessage.warning(t('commerce.inventory.invalidFilterId'));
+    showWarningMessage(t('commerce.inventory.invalidFilterId'));
     return;
   }
   clearCardSelection();
@@ -1373,7 +1381,7 @@ const deleteSingleCard = (card: CardSummary) => {
   if (!canEdit.value || card.status === 2) return;
   return run(t('commerce.inventory.confirmBatchDelete', { count: 1 }), async () => {
     const res = await batchDeleteCards([card.id]);
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.inventory.batchActionResult', {
         succeeded: res.succeeded_count,
         skipped: res.skipped_count,
@@ -1389,7 +1397,7 @@ const runBatchDisable = () => {
   if (!canEdit.value || ids.length === 0) return;
   return run(t('commerce.inventory.confirmBatchDisable', { count: ids.length }), async () => {
     const res = await batchSetCardStatus(ids, 3);
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.inventory.batchActionResult', {
         succeeded: res.succeeded_count,
         skipped: res.skipped_count,
@@ -1405,7 +1413,7 @@ const runBatchEnable = () => {
   if (!canEdit.value || ids.length === 0) return;
   return run(t('commerce.inventory.confirmBatchEnable', { count: ids.length }), async () => {
     const res = await batchSetCardStatus(ids, 1);
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.inventory.batchActionResult', {
         succeeded: res.succeeded_count,
         skipped: res.skipped_count,
@@ -1421,7 +1429,7 @@ const runBatchDelete = () => {
   if (!canEdit.value || ids.length === 0) return;
   return run(t('commerce.inventory.confirmBatchDelete', { count: ids.length }), async () => {
     const res = await batchDeleteCards(ids);
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.inventory.batchActionResult', {
         succeeded: res.succeeded_count,
         skipped: res.skipped_count,
@@ -1535,7 +1543,7 @@ const runScopeOperation = (
 ) =>
   run(prompt, async () => {
     const res = await batchOperateCardsByScope(payload);
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.inventory.scopeActionResult', {
         succeeded: res.succeeded_count,
         skipped: res.skipped_sold_count || res.skipped_count || 0,
@@ -1949,7 +1957,7 @@ onUnmounted(() => {
 }
 
 .batch-progress-cell__sold {
-  color: var(--saber-status-info-text);
+  color: var(--saber-text-secondary);
 }
 
 .batch-progress-cell__disabled {
@@ -2007,5 +2015,10 @@ onUnmounted(() => {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.lookup-dialog__summary {
+  display: flex;
+  align-items: center;
 }
 </style>

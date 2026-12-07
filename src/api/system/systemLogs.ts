@@ -4,12 +4,15 @@ import type { PageResult } from '@/types/list';
 
 export type SystemLogKind = 'api' | 'error';
 export interface LogQuery {
+  serviceName?: string;
   account?: string;
   path?: string;
   method?: string;
   traceId?: string;
   statusCode?: number;
   errorType?: string;
+  startTime?: string;
+  endTime?: string;
 }
 export interface SystemLogRecord {
   id: string;
@@ -50,19 +53,19 @@ interface SystemLogDTO {
   stack_trace?: string;
 }
 const fromDTO = (row: SystemLogDTO): SystemLogRecord => ({
-  id: row.id,
-  tenantId: row.tenant_id,
-  serviceName: row.service_name,
-  userId: row.user_id,
-  account: row.account,
-  method: row.method,
-  path: row.path,
+  id: String(row.id || ''),
+  tenantId: row.tenant_id || '',
+  serviceName: row.service_name || '',
+  userId: String(row.user_id || ''),
+  account: row.account || '',
+  method: row.method || '',
+  path: row.path || '',
   queryParams: row.query_params || '',
   requestBody: row.request_body || '',
   statusCode: row.status_code,
-  clientIp: row.client_ip,
-  traceId: row.trace_id,
-  createdAt: row.created_at,
+  clientIp: row.client_ip || '',
+  traceId: row.trace_id || '',
+  createdAt: row.created_at || '',
   durationMs: row.duration_ms,
   errorType: row.error_type,
   errorMsg: row.error_msg,
@@ -72,7 +75,7 @@ export const getSystemLogs = async (
   kind: SystemLogKind,
   current: number,
   size: number,
-  params: LogQuery
+  params: LogQuery = {}
 ) => {
   const response = await request<BladeResponse<PageResult<SystemLogDTO>>>({
     url: `/blade-system/log/${kind}/list`,
@@ -80,19 +83,40 @@ export const getSystemLogs = async (
     params: {
       current,
       size,
-      account: params.account,
-      path: params.path,
-      method: params.method,
-      trace_id: params.traceId,
+      service_name: params.serviceName?.trim() || undefined,
+      account: params.account?.trim() || undefined,
+      path: params.path?.trim() || undefined,
+      method: params.method?.trim() || undefined,
+      trace_id: params.traceId?.trim() || undefined,
       status_code: params.statusCode,
-      error_type: kind === 'error' ? params.errorType : undefined,
+      error_type: kind === 'error' ? params.errorType?.trim() || undefined : undefined,
+      start_time: params.startTime?.trim() || undefined,
+      end_time: params.endTime?.trim() || undefined,
     },
   });
   return {
     ...response,
     data: {
       ...response.data,
-      data: { ...response.data.data, records: response.data.data.records.map(fromDTO) },
+      data: {
+        ...response.data.data,
+        records: (response.data.data.records || []).map(fromDTO),
+      },
+    },
+  };
+};
+
+export const getSystemLogDetail = async (kind: SystemLogKind, id: string) => {
+  const response = await request<BladeResponse<SystemLogDTO>>({
+    url: `/blade-system/log/${kind}/detail`,
+    method: 'get',
+    params: { id },
+  });
+  return {
+    ...response,
+    data: {
+      ...response.data,
+      data: fromDTO(response.data.data),
     },
   };
 };
@@ -103,6 +127,8 @@ export interface UsualLogQuery {
   logLevel?: string;
   logId?: string;
   requestUri?: string;
+  startTime?: string;
+  endTime?: string;
 }
 
 export interface UsualLogRecord {
@@ -178,6 +204,8 @@ export const getUsualLogList = async (
       log_level: params.logLevel?.trim() || undefined,
       log_id: params.logId?.trim() || undefined,
       request_uri: params.requestUri?.trim() || undefined,
+      start_time: params.startTime?.trim() || undefined,
+      end_time: params.endTime?.trim() || undefined,
     },
   });
   return {

@@ -79,7 +79,7 @@ onMounted(async () => {
 }
 .session-choice__help:hover,
 .session-choice__help:focus-visible {
-  color: var(--auth-accent, var(--el-color-primary));
+  color: var(--saber-accent-text);
 }
 .session-choice__help:focus-visible {
   outline: 2px solid var(--auth-accent, var(--el-color-primary));

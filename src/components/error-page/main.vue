@@ -80,6 +80,10 @@ const current = computed(() => ERROR_META[resolvedCode.value]);
   object-fit: contain;
 }
 
+:global(html.dark) .error-page__img {
+  filter: brightness(0.88) contrast(1.04);
+}
+
 .error-page__content {
   display: flex;
   flex-direction: column;

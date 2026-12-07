@@ -28,19 +28,14 @@
     </template>
 
     <div class="user-grant-dialog">
-      <el-alert
-        type="warning"
-        :closable="false"
-        show-icon
-        :title="t('system.user.grantWarning')"
-      />
-
       <tree-check-panel
         v-model="grantKeys"
         :linked="false"
         :data="roleOptions"
         :disabled="loading || saving || failed"
       />
+
+      <inline-hint tone="warning" :text="t('system.user.grantWarning')" />
 
       <el-table v-if="grantResults.length" :data="grantResults" class="user-grant-dialog__results">
         <el-table-column prop="id" :label="t('system.user.userId')" min-width="180">
@@ -77,11 +72,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
 import AppDialog from '@/components/app-dialog/main.vue';
 import TreeCheckPanel from '@/components/tree-check-panel/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
+import { showSuccessMessage } from '@/utils/feedback';
 import { getRoleTree } from '@/api/system/role';
 import { getUser, grant, splitUserIds, type UserGrantResult } from '@/api/system/user';
 import type { TreeKey, TreeNode } from '@/types/tree';
@@ -195,7 +191,7 @@ const saveGrant = async () => {
     }
     if (!pendingIds.value.length) {
       markClean([...grantKeys.value]);
-      ElMessage.success(t('system.user.grantAllSaved'));
+      showSuccessMessage(t('system.user.grantAllSaved'));
     }
   } catch {
     /* 会话失效交由全局拦截处理，保留当前结果。 */

@@ -1041,6 +1041,16 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
     onDeactivated() {},
   };
   let session = { generation: 'gen-1' };
+  const elementPlusStub = modules['element-plus'] ?? {
+    ElMessage: { warning() {}, success() {}, error() {}, info() {} },
+    ElMessageBox: { confirm: async () => 'confirm' },
+  };
+  const feedbackModule =
+    modules['@/utils/feedback'] ??
+    evaluate(read('src/utils/feedback.ts'), {
+      vue: vueHooks,
+      'element-plus': elementPlusStub,
+    });
   const deps = {
     vue: vueHooks,
     'vue-i18n': { useI18n: () => ({ t }) },
@@ -1049,10 +1059,7 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
       useRoute: () => ({ query: {} }),
     },
     '@element-plus/icons-vue': new Proxy({}, { get: () => ({}) }),
-    'element-plus': {
-      ElMessage: { warning() {}, success() {}, error() {}, info() {} },
-      ElMessageBox: { confirm: async () => 'confirm' },
-    },
+    'element-plus': elementPlusStub,
     '@/axios': { BladeBusinessError },
     '@/api/commerce/promo': {
       previewRechargePromo: async () => {
@@ -1062,6 +1069,7 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
     '@/composables/usePagedList': pagedList,
     '@/composables/useRemoteDetail': remoteDetail,
     '@/utils/clipboard': { copyText: async () => true, copyWithToast: async () => true },
+    '@/utils/feedback': feedbackModule,
     '@/utils/qrCode': qrCode,
     '@/utils/session': {
       getAuthSession: () => session,
@@ -2171,8 +2179,8 @@ test('recharge-dialog 支持主动取消未支付订单释放优惠码，及渠�
         ElMessage: {
           warning() {},
           error() {},
-          success: msg => messages.success.push(msg),
-          info: msg => messages.info.push(msg),
+          success: msg => messages.success.push(typeof msg === 'string' ? msg : (msg?.message ?? '')),
+          info: msg => messages.info.push(typeof msg === 'string' ? msg : (msg?.message ?? '')),
         },
         ElMessageBox: {
           confirm: async msg => {

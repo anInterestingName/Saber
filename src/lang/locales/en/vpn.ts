@@ -323,6 +323,7 @@ export default {
       targetTenantLabel: 'Target Tenant',
       currentPanelNote: 'Current panel: {panel}',
       readOnlyAlert: 'Your account has read-only access to bindings',
+      panelDisabledTag: 'Panel Disabled',
       panelDisabledAlert: 'Panel is disabled; you can only view or disable existing bindings',
       planLabel: 'Plan',
       selectPlanPlaceholder: 'Select a plan for the target tenant',

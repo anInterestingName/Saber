@@ -146,6 +146,20 @@
                 }}
               </dd>
             </div>
+            <div class="settings-rail__snapshot-row">
+              <dt>{{ t('commerce.settings.health.shelfLabel') }}</dt>
+              <dd>
+                {{
+                  health.shelfLoaded
+                    ? t(
+                        health.shelfDisplayMode === 'grouped'
+                          ? 'commerce.settings.health.shelfGroupedValue'
+                          : 'commerce.settings.health.shelfFlatValue'
+                      )
+                    : t('commerce.settings.health.shelfLoading')
+                }}
+              </dd>
+            </div>
           </template>
 
           <template v-if="health.canViewPayment">
@@ -276,7 +290,16 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Box, CircleCheck, Coin, CreditCard, Document, Lock, Sort } from '@element-plus/icons-vue';
+import {
+  Box,
+  CircleCheck,
+  Coin,
+  CreditCard,
+  Document,
+  Grid,
+  Lock,
+  Sort,
+} from '@element-plus/icons-vue';
 import type {
   CommerceSettingsHealthSnapshot,
   CommerceSettingsIconName,
@@ -310,6 +333,7 @@ const ICON_MAP: Record<CommerceSettingsIconName, Component> = {
   'shield-check': CircleCheck,
   document: Document,
   box: Box,
+  grid: Grid,
   'credit-card': CreditCard,
   sort: Sort,
   coin: Coin,
@@ -393,7 +417,7 @@ const scopeHintText = computed(() => {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--saber-space-1);
-  border: 1px solid var(--saber-settings-sensitive-border);
+  border: 1px solid transparent;
   border-radius: var(--saber-radius-xs);
   background: var(--saber-settings-sensitive-bg);
   color: var(--saber-settings-sensitive-text);
@@ -491,7 +515,7 @@ const scopeHintText = computed(() => {
   display: inline-flex;
   align-items: center;
   padding: 0 var(--saber-space-1);
-  border: 1px solid var(--saber-border);
+  border: 1px solid transparent;
   border-radius: var(--saber-radius-xs);
   background: var(--saber-surface-muted);
   color: var(--saber-text-secondary);
@@ -504,20 +528,20 @@ const scopeHintText = computed(() => {
 .settings-rail__pill--unsaved,
 .settings-rail__pill--warning {
   background: var(--saber-settings-unsaved-bg);
-  border-color: var(--saber-settings-unsaved-border);
+  border-color: transparent;
   color: var(--saber-settings-unsaved-text);
   font-weight: 600;
 }
 
 .settings-rail__pill--success {
-  background: var(--saber-settings-success-soft);
-  border-color: var(--saber-settings-success-border);
-  color: var(--saber-settings-success-text);
+  background: var(--saber-surface-muted);
+  border-color: transparent;
+  color: var(--saber-status-success-text);
 }
 
 .settings-rail__pill--primary {
   background: var(--saber-settings-accent-soft);
-  border-color: var(--saber-settings-accent-border);
+  border-color: transparent;
   color: var(--saber-settings-accent-text);
 }
 

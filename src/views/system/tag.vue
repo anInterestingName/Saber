@@ -44,7 +44,7 @@
         </el-col>
       </search-panel>
 
-      <list-panel>
+      <list-panel :failed="failed" :loading="loading" @retry="refreshCategories">
         <template v-if="canCategoryAdd" #actions>
           <el-button
             type="primary"
@@ -218,7 +218,6 @@ import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import { CollectionTag, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import dayjs from 'dayjs';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -234,6 +233,7 @@ import { useCrudPermission } from '@/composables/useCrudPermission';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import { hasActionPermission } from '@/utils/permission';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import {
   changeTagCategoryStatus,
   getTagCategoryList,
@@ -290,7 +290,7 @@ const hasAnyCategoryRowAction = computed(
     canCategoryView.value || canCategoryEdit.value || canCategoryDelete.value || canTagView.value
 );
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
+const { data, page, loading, failed, load, search, reset, refresh } = usePagedList<
   TagCategoryListItem,
   TagCategoryQuery,
   TagCategoryListResponse
@@ -359,7 +359,7 @@ const openTagDrawer = (row: TagCategoryListItem) => {
 const recoverCategoryError = async (error: object) => {
   if (!(error instanceof BladeBusinessError)) return;
   if (error.code === 48101 || error.code === 48112) {
-    if (error.code === 48112) ElMessage.warning(t('system.tag.categoryRefreshedNotice'));
+    if (error.code === 48112) showWarningMessage(t('system.tag.categoryRefreshedNotice'));
     await refreshCategories();
   }
 };
@@ -369,19 +369,16 @@ const handleStatusChange = async (row: TagCategoryListItem, enabled: boolean) =>
   const nextStatus = enabled ? 1 : 0;
   if (nextStatus === row.status) return;
 
-  try {
-    await ElMessageBox.confirm(
-      enabled ? t('system.tag.enableCategoryConfirm') : t('system.tag.disableCategoryConfirm'),
-      enabled ? t('system.tag.enableCategoryTitle') : t('system.tag.disableCategoryTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: enabled ? t('system.tag.enableCategoryTitle') : t('system.tag.disableCategoryTitle'),
+    message: enabled
+      ? t('system.tag.enableCategoryConfirm')
+      : t('system.tag.disableCategoryConfirm'),
+    type: 'warning',
+    danger: !enabled,
+    confirmText: enabled ? t('common.enabled') : t('common.disabled'),
+  });
+  if (!confirmed) return;
 
   categoryActionId.value = row.id;
   try {
@@ -391,7 +388,7 @@ const handleStatusChange = async (row: TagCategoryListItem, enabled: boolean) =>
       lockVersion: row.lockVersion,
     });
     await refreshCategories();
-    ElMessage.success(t('system.tag.statusUpdateSuccess'));
+    showSuccessMessage(t('system.tag.statusUpdateSuccess'));
   } catch (error) {
     await recoverCategoryError(
       error instanceof Error ? error : new Error(t('system.tag.statusUpdateFailed'))
@@ -404,29 +401,24 @@ const handleStatusChange = async (row: TagCategoryListItem, enabled: boolean) =>
 const handleDelete = async (row: TagCategoryListItem) => {
   if (!canCategoryDelete.value || categoryActionId.value) return;
   if (row.tagCount > 0) {
-    ElMessage.warning(t('system.tag.deleteTagsFirst'));
+    showWarningMessage(t('system.tag.deleteTagsFirst'));
     return;
   }
 
-  try {
-    await ElMessageBox.confirm(
-      t('system.tag.deleteCategoryConfirm', { name: row.categoryName }),
-      t('system.tag.deleteCategoryTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('system.tag.deleteCategoryTitle'),
+    message: t('system.tag.deleteCategoryConfirm', { name: row.categoryName }),
+    type: 'warning',
+    danger: true,
+    confirmText: t('common.delete'),
+  });
+  if (!confirmed) return;
 
   categoryActionId.value = row.id;
   try {
     await removeTagCategory({ id: row.id, lockVersion: row.lockVersion });
     await refreshCategories();
-    ElMessage.success(t('common.deleteSuccess'));
+    showSuccessMessage(t('common.deleteSuccess'));
   } catch (error) {
     await recoverCategoryError(
       error instanceof Error ? error : new Error(t('system.tag.deleteFailed'))

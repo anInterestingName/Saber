@@ -111,10 +111,18 @@ doc/                     # 需求、设计、测试、模板与迁移指南
 ### 6.1 页面骨架与复用
 
 - **页面骨架与目录**：独立路由页（`src/views/{module}/{page}.vue`）外层必须使用 `<page-container layout="workspace | content | immersive" ...>`，并同步登记到 `scripts/style-audit.config.mjs` 的 `pageLayouts`；模块内嵌子组件统一放在 `src/views/{module}/components/`（不与路由页平级混放）。`basic-container` 已彻底退役移除，全仓禁止新增 `<basic-container>`；不在 `PageContainer` 内再套多余外层卡片包裹 `SearchPanel` / `ListPanel`，不在正文重复手写 `<h1>` 页头（状态标签、右上角操作与页签统一走 `PageContainer` 的 `#status` / `#actions` / `#tabs` 插槽），业务页面组件样式块一律使用 `<style scoped>`。
-- **弹层与语义尺寸**：弹窗统一使用 `FormDialog`（CRUD）或 `AppDialog`（非 CRUD），抽屉统一使用 `DetailDrawer`，禁止业务页直接使用 `<el-dialog>` 或 `<el-drawer>`。宽度必须使用语义档位（Dialog：`sm | md | lg`；Drawer：`sm | md | lg | xl`，内边距 `padding="default | compact | none"`），禁止传入任意 `px / vw / %` 宽度（不再支持兼容 `width` 属性），禁止在业务样式中覆写 `--saber-overlay-*` 或 `--saber-drawer-*` 变量。统一使用标准插槽 `#status` 与 `#footer="{ close }"`（已移除历史 `#header-status` 与 `:cancel` 兼容别名），顶部提示条 `<el-alert>` 直接放正文顶部由壳层统一控制间距。
+- **弹层与语义尺寸**：弹窗统一使用 `FormDialog`（CRUD）或 `AppDialog`（非 CRUD），抽屉统一使用 `DetailDrawer`，禁止业务页直接使用 `<el-dialog>` 或 `<el-drawer>`。宽度必须使用语义档位（Dialog：`sm | md | lg`；Drawer：`sm | md | lg | xl`，内边距 `padding="default | compact | none"`），禁止传入任意 `px / vw / %` 宽度（不再支持兼容 `width` 属性），禁止在业务样式中覆写 `--saber-overlay-*` 或 `--saber-drawer-*` 变量。统一使用标准插槽 `#status`、`#footer="{ close }"` 与 `#footer-extra`（已移除历史 `#header-status` 与 `:cancel` 兼容别名）；静态说明使用弹层 `:subtitle` 或 `InlineHint`，白名单高危阻断 `<el-alert>` 放正文顶部由壳层统一控制间距。
 - **详情与表单分组**：抽屉、弹窗、表格展开行中的只读键值详情统一使用 `DetailSection`（`variant="plain"` 或 `variant="bordered"`）+ `FieldValue`，不再新增手写 `<dl>/<dt>/<dd>` 网格或散落的 `<el-descriptions>`（`src/views/**` 由 `style-audit` 禁止）；ID、编码、Trace ID、IP、金额、流量、配额、时间等结构化数据使用 `FieldValue` 的 `mono` 属性（或 `.saber-mono`），可复制字段使用 `copyable` 属性；复杂弹窗表单用 `FormSection` 分组。
-- **查询、列表与行操作**：沿用 `SearchPanel` + `ListPanel`（抽屉或子表使用 `compact`）+ `ListPagination`（`src/views/**` 禁止裸用 `<el-pagination>`）；`SearchPanel` 与 `ListPanel` 默认态保持同宽细边框卡片风格（少条件单行时 `SearchPanel` 按钮自适应紧跟筛选项，多条件时自动靠右；`ListPanel` 内置表格采用无外框/无竖线的简洁横线风格并默认开启极浅斑马纹 `--saber-table-stripe-bg`，`compact` 模式保持无外框）；2 项及以上行操作或含危险操作统一使用 `RowActions`（操作列 `fixed="right"`、`align="center"`）；业务数据列统一使用按比例的 `min-width` 且默认左对齐（含数值、积分、排序、状态与时间列，表格全局已启用 `tabular-nums`），禁止给普通数据列写死 `width` 造成宽屏左空右挤；仅 `selection` / `index` / `expand` / 纯图标列与 `fixed="right" align="center"` 的操作列使用固定 `width`；`ListPanel` 标题避免与 `PageContainer` 页头重复。
-- **公共展示原语与工具**：业务状态标签、短编码复制、状态计数分段切换、顶部指标条、二维码、设置侧栏、表单脏检查与剪贴板统一复用 `StatusTag`、`CopyChip`、`StatusTabs`、`MetricStrip`、`QrCode`、`SettingsRail`、`useFormDirty` 与 `@/utils/clipboard`，禁止在业务模块中重复封装同名私有替代组件或工具。
+- **查询、列表与行操作**：沿用 `SearchPanel` + `ListPanel`（必传 `:failed` 与 `@retry` 承接加载失败态，抽屉或子表使用 `compact`）+ `ListPagination`（`src/views/**` 禁止裸用 `<el-pagination>`）；`SearchPanel` 与 `ListPanel` 默认态保持同宽细边框卡片风格（少条件单行时 `SearchPanel` 按钮自适应紧跟筛选项，多条件时自动靠右；`ListPanel` 内置表格采用无外框/无竖线的简洁横线风格并默认开启极浅斑马纹 `--saber-table-stripe-bg`，`compact` 模式保持无外框）；2 项及以上行操作或含危险操作统一使用 `RowActions`（操作列 `fixed="right"`、`align="center"`）；业务数据列统一使用按比例的 `min-width` 且默认左对齐（含数值、积分、排序、状态与时间列，表格全局已启用 `tabular-nums`），禁止给普通数据列写死 `width` 造成宽屏左空右挤；仅 `selection` / `index` / `expand` / 纯图标列与 `fixed="right" align="center"` 的操作列使用固定 `width`；`ListPanel` 标题避免与 `PageContainer` 页头重复。
+- **公共展示原语与工具**：业务状态标签、短编码复制、状态计数分段切换、顶部指标条、二维码、设置侧栏、行内微提示、批量失败明细弹窗、表单脏检查、统一反馈与剪贴板统一复用 `StatusTag`、`CopyChip`、`StatusTabs`、`MetricStrip`、`QrCode`、`SettingsRail`、`InlineHint`、`BatchResultDialog`、`useFormDirty`、`@/utils/feedback` 与 `@/utils/clipboard`，禁止在业务模块中重复封装同名私有替代组件或工具：
+  - `StatusTag` 采用方案 A（`variant="auto | minimal | soft | category"`）：默认 `auto` 常规态（`success`/`info`/`primary`/`neutral`）呈无底无框（`border: 0; padding: 0`）`6px` 语义圆点 + 中性文字；`danger`/`warning` 与 `:dot="false"` 自动走无硬框 `soft` 柔底高亮；业务分类/交易来源/交付类型统一用 `variant="category"`（强制无圆点、中性灰微胶囊，禁止红黄绿撞色）；全仓「只读」标签统一 `tone="neutral"`。
+  - `StatusTabs` 执行零值静默（`count === 0` 或 `'0'` 自动隐点且数字降 `--saber-text-tertiary`）、未选中无硬框浅灰角标、选中 `--saber-accent-soft` + `--saber-accent-text`，中性页签必须传 `tone: 'neutral'`，仅 `highlight && !isZeroCount` 未选中待办/异常项才显示轻语义柔底。
+  - `InlineHint` 支持五态（`neutral | info | success | warning | danger`），统一无底无框承担 L1 微提示；`SettingsRail` 胶囊 `.settings-rail__pill` 统一无硬边框（`border-color: transparent`），`--success` 收敛为 `--saber-surface-muted` + `--saber-status-success-text`。
+- **提示与反馈分层（L0–L3 阶梯与警示后置）**：
+  1. 全局轻提示由 `App.vue` `<el-config-provider :message="{ grouping: true, max: 3 }">` 聚合，业务统一通过 `@/utils/feedback` 触发（`showErrorMessage` `5000ms` + `showClose: true`、`showWarningMessage` `4000ms` + `showClose: true`、`showSuccessMessage`/`showInfoMessage` `3000ms`）；禁止表单内嵌 `submitError`/`writeError` `<el-alert>`，禁止与 `axios.ts` 双重报错。
+  2. 右上角可交互通知使用 `notifyAction`（成功/跳转类默认 `6000ms`；批量部分失败与未确认幂等重试设为 `duration: 0` 常驻，并配合 `BatchResultDialog` 展示失败明细与重试）；列表待办计数使用 `StatusTabs` 高亮徽标，不进页自动弹窗。
+  3. 说明与横幅严格按 **L0–L3 四档阶梯**选用：L0 常规静态说明归 `PageContainer :description` / 弹层 `:subtitle`；L1 轻量/就绪/温和微提示归五态无底无框 `<inline-hint>`；L2 状态摘要栏采用中性卡片表面 + 细边框 + 左侧锚点（内部子徽标中性灰，严禁正常态刷全宽绿底或彩中套彩）；L3 阻断/前置缺失/高危警示采用中性外框 + 左侧 `3px` 语义锚线 + `8%/13%` 极轻柔底。空态与页面/列表失败态归 `<el-empty>`、`<el-result status="error">` 与 `ListPanel :failed` + `@retry`。
+  4. `<el-alert>` 仅允许 `style-audit.config.mjs` 显式登记的“高危阻断/资金不可逆/未确认幂等重试”白名单使用（单屏 ≤ 1 条、严禁 `type="info"` 或省略 `type`），由 `style-audit` `UI018` / `UI019` 长期防回流；运营设置页头遵循**警示后置确认原则**，不常驻橙/红反向停用警告按钮，对称启停能力下沉至卡片或 `#status` 旁 `<el-switch>` 并在点击后触发 `confirmAction`。
 - 分页列表优先复用 `usePagedList`，树列表使用 `useTreeList`，详情和动态选项分别使用 `useRemoteDetail`、`useRemoteOptions`，表格选择使用 `useTableSelection`。
 - 只在职责、交互和数据契约稳定且有多个真实使用方时抽取公共组件或 composable；业务字段、API 参数和模块规则保留在页面或模块内。
 - 页面应保持搜索、工具栏、表格、分页、弹窗的稳定布局。动态内容、loading、空数据和错误提示不得改变固定工具区尺寸或遮挡主要操作。
@@ -126,8 +134,9 @@ doc/                     # 需求、设计、测试、模板与迁移指南
 - 加载、详情、选项和提交使用独立状态。快速切换查询、记录或租户时，旧响应不得覆盖当前上下文。
 - 新增、查看和编辑共用表单时必须显式重置 mode、form、校验、只读状态和远程选项；关闭后不得把上一条详情或新增子项上下文带入下一次操作。
 - 新增子项应显式保存父级上下文并写入 `parentId` 或实际外键；普通新增必须清除该上下文。编辑节点时不得允许选择自身或后代形成循环。
-- 保存成功后关闭弹窗并按业务需要刷新；失败时保留用户输入、恢复提交按钮且不显示成功。详情或选项失败时清空旧值，并禁止提交依赖未成功加载的数据。
-- 单删和批量删除均需确认；空选择不发请求。成功后刷新并清空选择，失败时保留记录、查询、页码和可重试选择。
+- 保存成功后关闭弹窗并按业务需要刷新；失败时保留用户输入、恢复提交按钮且不显示成功（错误经由 `axios.ts` 统一提示，或搭配 `silentError: true` 后由页面单一通道 `showErrorMessage` / `InlineHint` / `<el-result>` 展示，禁止表单内嵌 `submitError`/`writeError` `<el-alert>` 与双重报错）。详情或选项失败时清空旧值，并禁止提交依赖未成功加载的数据。
+- 两级确认与分级并发冲突：高危、批量、不可逆、资金类及表单/抽屉未保存离开确认统一使用 `confirmAction`（破坏性操作传 `danger: true`），禁止在 `src/views/**`、`src/components/**`、`src/page/**`、`src/composables/**` 绕过 `@/utils/feedback` 直接调用 `ElMessageBox.confirm`（由 `style-audit` `UI019` 强制拦截）；表格右侧高频单行轻操作允许使用就地 `<el-popconfirm>`。短开关或轻量策略并发冲突使用 `notifyConflictReload` 提示并提供重载；长表单编辑弹层/抽屉与卡片编辑区并发冲突在 `#footer-extra`（或底部操作栏左侧）展示紧凑红色 `InlineHint`（`tone="danger"` + `[加载最新]`），不遮挡用户当前草稿。
+- 列表、子表与批量失败处理：所有 `ListPanel` 均须接入 `:failed`、`:loading` 与 `@retry` 承接加载失败态，空态使用 `<el-empty>`；批量部分失败或未确认重试通过 `notifyAction({ duration: 0 })` 常驻通知配合 `BatchResultDialog` 展示明细与失败重试。单删和批量删除均需确认；空选择不发请求，成功后刷新并清空选择，失败时保留记录、查询、页码和可重试选择。
 - 主子表或复杂配置优先使用抽屉或对话框承载子列表，主表和子表分别维护 form、data、loading、page 和选择状态；提交子项前显式写入主记录 ID。
 
 ### 6.3 字典、权限与专项操作
@@ -159,14 +168,19 @@ doc/                     # 需求、设计、测试、模板与迁移指南
 ## 8. 样式、响应式与可访问性
 
 - 优先使用 Element Plus 和现有公共组件，不重复封装相同能力，不引入第二套 UI 组件库。
-- 全局 SCSS 变量和 mixin 位于 `src/styles/variables.scss`、`mixin.scss`；明暗主题、排版、圆角、间距、阴影与控件密度统一位于 `src/styles/theme/tokens.scss`，调整时必须同时检查浅色、深色和自定义主色。
-- 所有颜色、间距（`margin`/`padding`/`gap`）、圆角、阴影、字体族与字号统一引用 `--saber-*` 或 Element Plus 语义变量；全站采用精炼中密度 Token（默认控件 `36px` / small `28px` / large `44px`），不在业务页手写固定控件高度；登录与锁屏页主色通过 `--saber-auth-accent` 跟随 `--el-color-primary`。
-- 禁止在业务样式中硬编码原始色值、带单位间距或圆角、`font-family`、`!important`、覆写 `--saber-overlay-*` / `--saber-drawer-*` 变量，以及针对 `.el-*__*` 的 `:deep()`/`:global()` 补丁；通用视觉问题应在共享组件或主题 Token 层解决。
+- 全局 SCSS 变量和 mixin 位于 `src/styles/variables.scss`、`mixin.scss`；主题体系位于受 `THEME_TOKEN_FILES` 封闭守护的 `src/styles/theme/`（仅允许 `tokens.scss`、`primitives.scss`、`semantic.scss`、`element-bridge.scss`、`settings-tokens.scss` 5 个 `.scss` 与 W3C 清单 `tokens.schema.json`，后者与 `primitives.scss`/`semantic.scss` 保持 100% 双向同步），严禁向该目录新增业务样式文件；领域 Token（如 `pay-tokens.scss`/`cover-tokens.scss`）必须归属各自业务模块并优先使用局部作用域或稳定入口引入，防止懒加载路由竞态。完整规范见 [色彩管理规范指南](doc/guide/color-system-guidelines.md)。
+- 所有颜色、间距（`margin`/`padding`/`gap`）、圆角、阴影、字体族与字号统一引用 `--saber-*` 或 Element Plus 语义变量；全站采用精炼中密度 Token（默认控件 `36px` / small `28px` / large `44px`），不在业务页手写固定控件高度；调整样式时必须同时检查浅色、暗黑与 7 组预设（重点核验 Ocean 与 Graphite 暗黑反色）；登录与锁屏页主色通过 `--saber-auth-accent` 跟随 `--el-color-primary`。
+- 颜色角色严格三分流与语义化消费：
+  - **Neutral vs Info vs Primary**：中性标签/次要标记使用 `--el-color-info`（冷灰 Slate，如 `<el-tag type="info">` 或 `<status-tag tone="neutral">`）；显式信息提醒使用 `--saber-status-info-*`（Sky 蓝，如 `<status-tag tone="info">`、`<inline-hint tone="info">`、`<el-alert type="info">`）；品牌主色拆分为填充/边框 `--el-color-primary`、高可读文本 `--saber-accent-text` 与实心反色前景 `--saber-text-on-primary`（按钮、开关滑块、分页/复选/日历端点等实心主色前景必须绑定 `--saber-text-on-primary`）。
+  - **交互态、焦点环、柔化状态色与财务增减**：悬浮/按下/选中/禁用态统一使用 `--saber-state-*`，焦点环统一使用 `--saber-focus-ring-{primary,danger,inset}`，财务与数值正负增减统一使用 `--saber-delta-{positive,negative}`，其余状态文本使用 `--saber-status-*-text`，避免业务层裸用 `--el-color-success/warning/danger` 文本；四态柔底 `--saber-status-*-soft`（含 `--el-color-{success,warning,danger}-light-9`）统一收敛为浅 `8%` / 暗 `13%`、`--saber-status-*-border` 收敛为浅 `18%`（warning `20%`）/ 暗 `22%`（全达 WCAG AA ≥ `4.5:1`）；弹窗/轻提示/通知/遮罩/Tooltip 与 L3 左侧 `3px` 语义锚线 `.el-alert--*.is-light` 皮肤统一收敛于 `element-bridge.scss`。
+  - **视觉降噪预算与豁免边界**：遵循 85/10/5 色彩预算、安静正常态、分类 ≠ 状态与禁止彩中套彩；**明确边界**：不改动系统主导航栏（`top-menu.vue`、`sidebar/index.vue`、`tags.vue`），保留列表快捷筛选圆角胶囊按钮样式（不改为 `<el-segmented>`），显式豁免代码 Diff 行级对比语义底色（`prompt-version-drawer.vue`）。
+- 图表、Canvas、流程图、编辑器等非 CSS 渲染层严禁硬编码 HEX 色盘，必须通过 `src/utils/theme.ts` 的 `readCssColor`、`getChartPalette`、`getSemanticColors` 与 `onThemeApplied` 动态取色并响应主题切换（无 DOM 环境自动回退内置基准色）。
+- 禁止在业务样式中硬编码原始色值（含 `#hex`/`rgb()`/`hsl()`、CSS 命名色及 `oklch()` 等现代颜色函数，仅允许 `transparent`/`currentColor`/`inherit`/`initial`/`unset`）、带单位间距或圆角、`font-family`、`!important`、覆写 `--saber-overlay-*` / `--saber-drawer-*` 变量，以及针对 `.el-*__*` 的 `:deep()`/`:global()` 补丁；通用视觉问题应在共享组件或主题 Token 层解决。
 - 页面布局保持后台系统的紧凑、可扫描风格；不要引入与现有系统不一致的营销式布局或大面积装饰。
 - Element Plus 图标已全量注册。沿用项目现有图标命名方式，不手写重复 SVG。
 - 表格、工具栏、分页、弹窗和树控件必须定义稳定的响应式约束；至少检查 1440px、1024px 和 375px，移动端允许换行或横向滚动，但主要操作必须可达。
-- 表单弹窗保持 header/footer 可见，正文独立滚动；焦点顺序、键盘关闭/确认、危险操作辨识和 loading 对比度应可用。
-- 不新增 `.ant-*`、`.avue-*` 或无根类约束的全局 Element Plus 样式覆盖。
+- 表单弹窗保持 header/footer 可见，正文独立滚动；焦点顺序、键盘关闭/确认、危险操作辨识和 loading 对比度应可用，同时尊重 `prefers-reduced-motion`、`prefers-reduced-transparency`、`prefers-contrast: more` 与 `@media print`。
+- 不新增 `.ant-*`、`.avue-*` 或无根类约束的全局 Element Plus 样式覆盖，并通过 `style-audit` 长期防回流：`UI001`（含命名色与 `oklch`/`oklab`/`lch`/`lab`/`hwb`/`color`）、`UI018`（高危 `<el-alert>` 白名单，禁 `type="info"` 及同屏堆叠）、`UI019`（禁直调 `ElMessageBox.confirm`）、`UI020`（禁业务/公共组件文本 `color` 裸用 `var(--el-color-primary)`）、`UI021`（禁业务样式覆写 `.el-message`/`.el-message-box`/`.el-notification`/`.el-tooltip__popper` 颜色或阴影）、`UI022`（禁非主题目录直引 `--saber-neutral-*` 与原始语义色阶原语）与 `UI023`（禁引用未定义 `--saber-*` 幽灵变量，支持 `--report` 输出孤儿 Token 清单）。
 
 ## 9. 文档契约
 

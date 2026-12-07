@@ -6,13 +6,9 @@
     :submitting="submitting || cancellingRefund"
     :dirty="dialogDirty"
   >
-    <el-alert v-if="error" :title="error" type="warning" show-icon :closable="false">
-      <template v-if="activeReserveConflict && tab !== 'history'" #default>
-        <el-button link type="primary" size="small" @click="goToHistory">
-          {{ t('commerce.promo.checkout.goToHistoryAction') }}
-        </el-button>
-      </template>
-    </el-alert>
+    <template v-if="pending && !detailId && tab === 'checkout'" #status>
+      <status-tag type="warning" :label="t('commerce.recharge.pendingSummary')" />
+    </template>
 
     <div class="recharge-dialog">
       <div
@@ -72,7 +68,6 @@
           :auto-polling="shouldAutoPoll(started)"
           :formatted-countdown="formattedCountdown"
           :refund-progress="refundProgress"
-          :detail-disabled-reason-key="detailDisabledReasonKey"
           :can-cancel-refund="canCancelRefund"
           :cancelling-refund="cancellingRefund"
           :submitting="submitting"
@@ -85,12 +80,6 @@
         />
 
         <template v-else-if="pending && !detailId">
-          <el-alert
-            :title="t('commerce.recharge.pendingSummary')"
-            type="warning"
-            show-icon
-            :closable="false"
-          />
           <detail-section
             :title="t('commerce.recharge.receipt')"
             variant="plain"
@@ -326,6 +315,17 @@
             >
               {{ t('commerce.recharge.userRefund.applyButton') }}
             </el-button>
+            <el-tooltip
+              v-else-if="detailDisabledReasonKey && started"
+              :content="t(detailDisabledReasonKey)"
+              placement="top"
+            >
+              <span>
+                <el-button plain disabled>
+                  {{ t('commerce.recharge.userRefund.applyButton') }}
+                </el-button>
+              </span>
+            </el-tooltip>
             <el-button type="primary" :disabled="submitting" @click="reset">
               {{ t('commerce.recharge.rechargeAgain') }}
             </el-button>
@@ -371,6 +371,17 @@
             >
               {{ t('commerce.recharge.userRefund.applyButton') }}
             </el-button>
+            <el-tooltip
+              v-else-if="detailDisabledReasonKey && started"
+              :content="t(detailDisabledReasonKey)"
+              placement="top"
+            >
+              <span>
+                <el-button plain disabled>
+                  {{ t('commerce.recharge.userRefund.applyButton') }}
+                </el-button>
+              </span>
+            </el-tooltip>
             <el-button v-if="redirect" type="primary" @click="goToPayment">
               {{ t('commerce.recharge.openCashier') }}
             </el-button>
@@ -402,7 +413,6 @@
     :order="refundTargetOrder"
     :draft="refundDraft"
     :submitting="refundSubmitting"
-    :error="refundError"
     @update:reason="value => (refundDraft.reason = value)"
     @discard="discardPendingRefund"
     @submit="submitUserRefund"
@@ -413,7 +423,7 @@
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Tickets, Wallet } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox, type TagProps } from 'element-plus';
+import type { TagProps } from 'element-plus';
 import {
   applyMyRefund,
   cancelMyRecharge,
@@ -436,9 +446,18 @@ import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import type { PaginationChange } from '@/types/list';
 import { copyText } from '@/utils/clipboard';
+import {
+  confirmAction,
+  notifyAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { generateQrMatrix } from '@/utils/qrCode';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import PaymentBrandIcon from './payment-brand-icon.vue';
@@ -1232,8 +1251,8 @@ const applyQuickAmount = (fen: string) => {
 
 const copyOrderId = async (id: string) => {
   const ok = await copyText(id);
-  if (ok) ElMessage.success(t('commerce.recharge.orderIdCopied'));
-  else ElMessage.error(t('common.copyFailed'));
+  if (ok) showSuccessMessage(t('commerce.recharge.orderIdCopied'));
+  else showErrorMessage(t('common.copyFailed'));
 };
 
 const readPending = () => {
@@ -1394,6 +1413,7 @@ const loadOptions = async (cfg?: LoadOptionsConfig): Promise<boolean> => {
     if (isSessionCurrent(generation)) {
       options.value = undefined;
       error.value = t('commerce.recharge.optionsFailed');
+      showErrorMessage(error.value);
     }
     return false;
   } finally {
@@ -1449,6 +1469,7 @@ const refreshDetail = async (background = false) => {
         }
       } else {
         error.value = t('commerce.recharge.detailFailed');
+        showErrorMessage(error.value);
       }
     }
   } finally {
@@ -1551,28 +1572,23 @@ const cancelOrder = async (order: RechargeOrder) => {
     return;
   }
   const hadPromo = hasPromoApplied(order);
-  try {
-    await ElMessageBox.confirm(
-      t(
-        hadPromo
-          ? 'commerce.promo.checkout.confirmCancelOrderWithPromo'
-          : 'commerce.promo.checkout.confirmCancelOrder'
-      ),
-      t('commerce.common.confirmAction'),
-      {
-        type: 'warning',
-        confirmButtonText: t(
-          hadPromo
-            ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
-            : 'commerce.promo.checkout.cancelOrderAction'
-        ),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: t(
+      hadPromo
+        ? 'commerce.promo.checkout.confirmCancelOrderWithPromo'
+        : 'commerce.promo.checkout.confirmCancelOrder'
+    ),
+    type: 'warning',
+    danger: true,
+    confirmText: t(
+      hadPromo
+        ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
+        : 'commerce.promo.checkout.cancelOrderAction'
+    ),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed || !isSessionCurrent(generation)) return;
 
   cancellingOrderId.value = order.id;
   error.value = '';
@@ -1582,7 +1598,7 @@ const cancelOrder = async (order: RechargeOrder) => {
     if (promoReserveConflict.value) promoError.value = '';
     activeReserveConflict.value = false;
     promoReserveConflict.value = false;
-    ElMessage.success(
+    showSuccessMessage(
       t(
         hadPromo
           ? 'commerce.promo.checkout.orderCancelledSuccess'
@@ -1601,7 +1617,7 @@ const cancelOrder = async (order: RechargeOrder) => {
     if (cause instanceof BladeBusinessError && cause.code === 48205) {
       activeReserveConflict.value = false;
       promoReserveConflict.value = false;
-      ElMessage.info(t('commerce.promo.checkout.orderAlreadyPaidNotice'));
+      showInfoMessage(t('commerce.promo.checkout.orderAlreadyPaidNotice'));
       if (detailId.value === order.id) {
         await refreshDetail(false);
       } else {
@@ -1612,8 +1628,10 @@ const cancelOrder = async (order: RechargeOrder) => {
       }
     } else if (cause instanceof BladeBusinessError) {
       error.value = cause.message;
+      showErrorMessage(error.value);
     } else {
       error.value = t('commerce.promo.checkout.cancelOrderFailed');
+      showErrorMessage(error.value);
     }
   } finally {
     if (cancellingOrderId.value === order.id) {
@@ -1657,6 +1675,19 @@ const submit = async (data: CheckoutRechargeInput) => {
         });
         if (!options.value) await loadOptions();
         error.value = t('commerce.promo.checkout.activeReserveConflict');
+        notifyAction({
+          key: 'commerce-recharge-reserve-conflict',
+          type: 'warning',
+          title: t('commerce.recharge.title'),
+          message: error.value,
+          duration: 0,
+          actions: [
+            {
+              label: t('commerce.promo.checkout.goToHistoryAction'),
+              onClick: () => goToHistory(),
+            },
+          ],
+        });
       } else if (cause.code === 48206 && hadPromo) {
         suppressPromoWatch = true;
         try {
@@ -1688,6 +1719,7 @@ const submit = async (data: CheckoutRechargeInput) => {
           }
           if (loaded) {
             error.value = t('commerce.promo.checkout.quoteChangedPromo');
+            showWarningMessage(error.value);
           }
         } finally {
           suppressPromoWatch = false;
@@ -1702,6 +1734,7 @@ const submit = async (data: CheckoutRechargeInput) => {
           await loadOptions();
         }
         error.value = cause.message;
+        showErrorMessage(error.value);
       } else if (cause.code === 48206 || cause.code === 48221 || cause.code === 48205) {
         if (wasCustom && cause.code === 48206) {
           if (!customYuanInput.value.trim() && data.amount_fen) {
@@ -1709,7 +1742,10 @@ const submit = async (data: CheckoutRechargeInput) => {
           }
           selectedKey.value = CUSTOM_SELECTION_ID;
           const loaded = await loadOptions({ preserveCustom: true });
-          if (loaded) error.value = t('commerce.recharge.quoteChangedCustom');
+          if (loaded) {
+            error.value = t('commerce.recharge.quoteChangedCustom');
+            showWarningMessage(error.value);
+          }
         } else {
           selectedKey.value = '';
           const loaded = await loadOptions({ autoSelectOffer: cause.code !== 48206 });
@@ -1720,14 +1756,21 @@ const submit = async (data: CheckoutRechargeInput) => {
                   ? t('commerce.recharge.quoteChangedCustom')
                   : t('commerce.recharge.quoteChanged')
                 : cause.message;
+            if (cause.code === 48206) {
+              showWarningMessage(error.value);
+            } else {
+              showErrorMessage(error.value);
+            }
           }
         }
       } else {
         if (!options.value) await loadOptions();
         error.value = cause.message;
+        showErrorMessage(error.value);
       }
     } else {
       error.value = t('commerce.recharge.unconfirmed');
+      showWarningMessage(error.value);
     }
   } finally {
     submitting.value = false;
@@ -1808,6 +1851,7 @@ const confirm = () => {
     void submit(data);
   } catch {
     error.value = t('commerce.shop.sessionStorageError');
+    showErrorMessage(error.value);
   }
 };
 
@@ -1887,10 +1931,12 @@ const openRefundDialog = (order: RechargeOrder) => {
           reason: saved.reason.trim(),
         };
         refundError.value = t('commerce.recharge.unconfirmed');
+        showWarningMessage(refundError.value);
       }
     }
   } catch {
     refundError.value = t('commerce.shop.sessionStorageError');
+    showErrorMessage(refundError.value);
   }
   refundDialogOpen.value = true;
   void nextTick(() => refundFormRef.value?.clearValidate());
@@ -1926,6 +1972,7 @@ const submitUserRefund = async () => {
         ? 'commerce.recharge.userRefund.reasonPlaceholder'
         : 'commerce.recharge.userRefund.reasonRequired'
     );
+    showErrorMessage(refundError.value);
     return;
   }
   refundSubmitting.value = true;
@@ -1942,6 +1989,7 @@ const submitUserRefund = async () => {
       refundDraft.value = payload;
     } catch {
       refundError.value = t('commerce.shop.sessionStorageError');
+      showErrorMessage(refundError.value);
       return;
     }
     await applyMyRefund(payload);
@@ -1950,7 +1998,7 @@ const submitUserRefund = async () => {
     refundDraft.value = { recharge_id: '', request_id: '', reason: '' };
     refundTargetOrder.value = undefined;
     refundDialogOpen.value = false;
-    ElMessage.success(t('commerce.recharge.userRefund.submitSuccess'));
+    showSuccessMessage(t('commerce.recharge.userRefund.submitSuccess'));
     emit('refundUpdated');
     if (detailId.value === payload.recharge_id) {
       await refreshDetail();
@@ -1964,6 +2012,7 @@ const submitUserRefund = async () => {
       clearRefundStorage(generation, payload.recharge_id);
       refundDraft.value = { ...refundDraft.value, request_id: '' };
       refundError.value = (cause as BladeBusinessError).message;
+      showErrorMessage(refundError.value);
       if (detailId.value === payload.recharge_id) {
         void refreshDetail();
       } else if (tab.value === 'history') {
@@ -1971,6 +2020,7 @@ const submitUserRefund = async () => {
       }
     } else {
       refundError.value = t('commerce.recharge.unconfirmed');
+      showErrorMessage(refundError.value);
     }
   } finally {
     refundSubmitting.value = false;
@@ -1983,20 +2033,14 @@ const cancelRefund = async (order: RechargeOrder) => {
   if (!generation || cancellingRefund.value || !ticket || ticket.state !== 'PENDING_REVIEW') {
     return;
   }
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.recharge.userRefund.cancelConfirmMessage'),
-      t('commerce.recharge.userRefund.cancelConfirmTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.recharge.userRefund.cancelConfirmTitle'),
+    message: t('commerce.recharge.userRefund.cancelConfirmMessage'),
+    type: 'warning',
+    confirmText: t('common.confirm'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed || !isSessionCurrent(generation)) return;
   cancellingRefund.value = true;
   cancellingRefundId.value = ticket.id;
   error.value = '';
@@ -2004,7 +2048,7 @@ const cancelRefund = async (order: RechargeOrder) => {
     await cancelMyRefund({ id: ticket.id, revision: ticket.revision });
     if (!isSessionCurrent(generation)) return;
     clearRefundStorage(generation, order.id);
-    ElMessage.success(t('commerce.recharge.userRefund.cancelSuccess'));
+    showSuccessMessage(t('commerce.recharge.userRefund.cancelSuccess'));
     emit('refundUpdated');
     if (detailId.value === order.id) {
       await refreshDetail();
@@ -2014,7 +2058,7 @@ const cancelRefund = async (order: RechargeOrder) => {
   } catch (cause) {
     if (!isSessionCurrent(generation)) return;
     if (cause instanceof BladeBusinessError && (cause.code === 48205 || cause.code === 48232)) {
-      ElMessage.warning(cause.message || t('commerce.recharge.review.conflictRefreshed'));
+      showWarningMessage(cause.message || t('commerce.recharge.review.conflictRefreshed'));
       emit('refundUpdated');
       if (detailId.value === order.id) {
         await refreshDetail();
@@ -2022,7 +2066,7 @@ const cancelRefund = async (order: RechargeOrder) => {
         await loadHistory();
       }
     } else {
-      ElMessage.error(
+      showErrorMessage(
         cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed')
       );
     }
@@ -2259,7 +2303,7 @@ onUnmounted(() => {
   padding: var(--saber-space-1) var(--saber-space-3);
   border-radius: var(--saber-radius-round);
   background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
+  color: var(--saber-delta-positive);
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
   overflow-wrap: anywhere;

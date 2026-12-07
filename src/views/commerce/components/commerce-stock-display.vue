@@ -1,13 +1,5 @@
 <template>
   <div class="stock-display">
-    <el-alert
-      v-if="!canEdit"
-      :title="t('commerce.settings.stockDisplay.readOnlyHint')"
-      type="info"
-      show-icon
-      :closable="false"
-    />
-
     <div class="stock-display__grid">
       <!-- 左侧库存展示策略配置卡 -->
       <section
@@ -35,35 +27,32 @@
                 )
               }}
             </span>
+            <el-tooltip
+              v-if="!canEdit"
+              :content="t('commerce.settings.stockDisplay.readOnlyHint')"
+              placement="top"
+            >
+              <status-tag tone="neutral" :label="t('common.readOnly')" />
+            </el-tooltip>
           </div>
           <p class="stock-editor-card__desc">{{ t('commerce.settings.stockDisplay.desc') }}</p>
         </header>
 
-        <el-alert
-          v-if="policyConflict"
-          :title="t('commerce.settings.stockDisplay.conflictAlert')"
-          type="warning"
-          show-icon
-          :closable="false"
-        >
-          <el-button link type="primary" :loading="policyLoading" @click="loadPolicy">
-            {{ t('commerce.settings.stockDisplay.reloadLatestBtn') }}
-          </el-button>
-        </el-alert>
-
-        <el-alert
-          v-else-if="policyLoadError"
+        <el-result
+          v-if="policyLoadError"
+          status="error"
           :title="t('commerce.settings.stockDisplay.loadFailed')"
-          type="warning"
-          show-icon
-          :closable="false"
+          :sub-title="t('common.loadFailedHint')"
         >
-          <el-button link type="primary" :loading="policyLoading" @click="loadPolicy">
-            {{ t('common.reload') }}
-          </el-button>
-        </el-alert>
+          <template #extra>
+            <el-button type="primary" :loading="policyLoading" @click="loadPolicy">
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
 
-        <div v-loading="policyLoading" class="stock-editor-card__body">
+        <template v-else>
+          <div v-loading="policyLoading" class="stock-editor-card__body">
           <!-- 展示模式选择卡 -->
           <div class="stock-field">
             <span class="stock-field__label">{{ t('commerce.settings.stockDisplay.modeLabel') }}</span>
@@ -186,34 +175,45 @@
           </span>
         </div>
 
-        <!-- 底部动作栏 -->
-        <footer v-if="canEdit" class="stock-editor-card__footer">
-          <el-button
-            link
-            :disabled="controlsDisabled || isAtDefaults"
-            @click="restoreDefaultDraft"
-          >
-            {{ t('commerce.settings.stockDisplay.restoreDefaultBtn') }}
-          </el-button>
+          <inline-hint
+            v-if="policyConflict"
+            tone="danger"
+            compact
+            :text="t('commerce.settings.stockDisplay.conflictAlert')"
+            :action-text="t('commerce.settings.stockDisplay.reloadLatestBtn')"
+            :action-loading="policyLoading"
+            @action="loadPolicy"
+          />
 
-          <div class="stock-editor-card__buttons">
+          <!-- 底部动作栏 -->
+          <footer v-if="canEdit" class="stock-editor-card__footer">
             <el-button
-              v-if="policyDirty"
-              :disabled="policyLoading || policySaving"
-              @click="resetDraft"
+              link
+              :disabled="controlsDisabled || isAtDefaults"
+              @click="restoreDefaultDraft"
             >
-              {{ t('commerce.settings.stockDisplay.resetBtn') }}
+              {{ t('commerce.settings.stockDisplay.restoreDefaultBtn') }}
             </el-button>
-            <el-button
-              type="primary"
-              :disabled="!canSubmit"
-              :loading="policySaving"
-              @click="submitPolicy"
-            >
-              {{ t('commerce.settings.stockDisplay.saveBtn') }}
-            </el-button>
-          </div>
-        </footer>
+
+            <div class="stock-editor-card__buttons">
+              <el-button
+                v-if="policyDirty"
+                :disabled="policyLoading || policySaving"
+                @click="resetDraft"
+              >
+                {{ t('commerce.settings.stockDisplay.resetBtn') }}
+              </el-button>
+              <el-button
+                type="primary"
+                :disabled="!canSubmit"
+                :loading="policySaving"
+                @click="submitPolicy"
+              >
+                {{ t('commerce.settings.stockDisplay.saveBtn') }}
+              </el-button>
+            </div>
+          </footer>
+        </template>
       </section>
 
       <!-- 右侧吸顶买家端三档实时预览 -->
@@ -316,7 +316,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import {
   getShopPolicy,
@@ -324,7 +323,15 @@ import {
   type ShopPolicy,
   type StockDisplayMode,
 } from '@/api/commerce/settings';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
+import {
+  notifyConflictReload,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import {
@@ -434,6 +441,8 @@ const policyDirty = computed(
     policyLoaded.value &&
     (draftMode.value !== savedMode.value || draftThreshold.value !== savedThreshold.value)
 );
+
+const hasDirtyDraft = () => policyDirty.value;
 
 const isAtDefaults = computed(
   () =>
@@ -581,7 +590,7 @@ const restoreDefaultDraft = () => {
   if (controlsDisabled.value) return;
   draftMode.value = DEFAULT_STOCK_DISPLAY_MODE;
   draftThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
-  ElMessage.info(t('commerce.settings.stockDisplay.restoredDefaultToast'));
+  showInfoMessage(t('commerce.settings.stockDisplay.restoredDefaultToast'));
 };
 
 const resetDraft = () => {
@@ -589,7 +598,7 @@ const resetDraft = () => {
   draftMode.value = savedMode.value;
   draftThreshold.value = savedThreshold.value;
   policyConflict.value = false;
-  ElMessage.success(t('commerce.settings.stockDisplay.revertedToast'));
+  showSuccessMessage(t('commerce.settings.stockDisplay.revertedToast'));
 };
 
 const submitPolicy = async () => {
@@ -614,7 +623,7 @@ const submitPolicy = async () => {
     draftThreshold.value = savedThreshold.value;
     policyLoaded.value = true;
     policyConflict.value = false;
-    ElMessage.success(
+    showSuccessMessage(
       t('commerce.settings.stockDisplay.savedWithVersionToast', { version: lockVersion.value })
     );
     const latestPolicy: ShopPolicy = {
@@ -628,9 +637,15 @@ const submitPolicy = async () => {
     if (!isSessionContextCurrent(sessionSnap)) return;
     if (versionConflict(error)) {
       policyConflict.value = true;
+      void notifyConflictReload({
+        title: t('common.conflictTitle'),
+        message: t('commerce.settings.stockDisplay.conflictAlert'),
+        reloadLabel: t('commerce.settings.stockDisplay.reloadLatestBtn'),
+        onReload: loadPolicy,
+      });
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError
         ? error.message
         : t('commerce.settings.stockDisplay.saveFailed')
@@ -691,6 +706,7 @@ defineExpose({
   resetDraft,
   restoreDefaultDraft,
   syncPolicySnapshot,
+  hasDirtyDraft,
   selectMode,
   draftMode,
   draftThreshold,
@@ -786,21 +802,21 @@ defineExpose({
 }
 
 .stock-pill--success {
-  background: var(--saber-settings-success-soft);
-  border-color: var(--saber-settings-success-border);
-  color: var(--saber-settings-success-text);
+  background: var(--saber-surface-muted);
+  border-color: transparent;
+  color: var(--saber-status-success-text);
 }
 
 .stock-pill--warning {
   background: var(--saber-settings-unsaved-bg);
-  border-color: var(--saber-settings-unsaved-border);
+  border-color: transparent;
   color: var(--saber-settings-unsaved-text);
   font-weight: 600;
 }
 
 .stock-pill--accent {
   background: var(--saber-settings-accent-soft);
-  border-color: var(--saber-settings-accent-border);
+  border-color: transparent;
   color: var(--saber-settings-accent-text);
 }
 
@@ -977,18 +993,20 @@ defineExpose({
 }
 
 .stock-tier-item--danger {
-  border-color: var(--saber-status-danger-border);
+  border-color: var(--saber-border);
+  border-left: 3px solid var(--saber-status-danger-dot);
   background: var(--saber-status-danger-soft);
 }
 
 .stock-tier-item--warning {
-  border-color: var(--saber-status-warning-border);
+  border-color: var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
   background: var(--saber-status-warning-soft);
 }
 
 .stock-tier-item--success {
-  border-color: var(--saber-status-success-border);
-  background: var(--saber-status-success-soft);
+  border-color: var(--saber-border);
+  background: var(--saber-settings-matrix-cell-surface);
 }
 
 .stock-tier-item__range {
@@ -1040,10 +1058,10 @@ defineExpose({
   display: inline-flex;
   align-items: center;
   padding: 0 var(--saber-space-2);
-  border: 1px solid var(--saber-settings-accent-border);
+  border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-xs);
-  background: var(--saber-settings-accent-soft);
-  color: var(--saber-settings-accent-text);
+  background: var(--saber-surface);
+  color: var(--saber-text-secondary);
   font-weight: 600;
   line-height: var(--saber-line-height-relaxed);
 }
@@ -1172,7 +1190,7 @@ defineExpose({
   flex: 0 0 auto;
   font-size: var(--saber-font-size-xs);
   font-weight: 600;
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .stock-preview-item__slots {

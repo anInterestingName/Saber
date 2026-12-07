@@ -218,11 +218,144 @@ test('TreeCheckPanel retains only fully covered branches when switching to linke
 
 test('Shared primitives (StatusTag, CopyChip, StatusTabs, MetricStrip, QrCode, SettingsRail) & ListPanel work cleanly', async () => {
   // StatusTag
-  const { component: statusTag } = loadSfc('src/components/status-tag/main.vue');
+  const { component: statusTag, source: statusTagSource } = loadSfc(
+    'src/components/status-tag/main.vue'
+  );
   const tagState = statusTag.setup({ tone: 'success', type: 'danger' }, { emit() {}, expose() {} });
   assert.equal(tagState.resolvedTone.value, 'success');
+  assert.equal(tagState.resolvedVariant.value, 'minimal');
+  assert.equal(tagState.showDot.value, true);
   const tagFallback = statusTag.setup({ type: 'warning' }, { emit() {}, expose() {} });
   assert.equal(tagFallback.resolvedTone.value, 'warning');
+  assert.equal(tagFallback.resolvedVariant.value, 'soft');
+  assert.equal(tagFallback.showDot.value, true);
+
+  // 方案 A 真值表：常规态 minimal 无底无框、异常态 danger/warning soft 柔底、:dot="false" 自动回退 soft、effect="plain"、显式 variant 优先
+  for (const tone of ['success', 'info', 'primary', 'neutral']) {
+    const s = statusTag.setup({ tone }, { emit() {}, expose() {} });
+    assert.equal(s.resolvedVariant.value, 'minimal');
+    assert.equal(s.showDot.value, true);
+  }
+  for (const tone of ['danger', 'warning']) {
+    const s = statusTag.setup({ tone }, { emit() {}, expose() {} });
+    assert.equal(s.resolvedVariant.value, 'soft');
+    assert.equal(s.showDot.value, true);
+  }
+  const tagDotFalse = statusTag.setup({ tone: 'success', dot: false }, { emit() {}, expose() {} });
+  assert.equal(tagDotFalse.resolvedVariant.value, 'soft');
+  assert.equal(tagDotFalse.showDot.value, false);
+
+  const tagAutoPlain = statusTag.setup(
+    { tone: 'info', effect: 'plain', dot: true },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(tagAutoPlain.resolvedVariant.value, 'plain');
+  assert.equal(tagAutoPlain.showDot.value, true);
+  const tagAutoPlainNoDot = statusTag.setup(
+    { tone: 'info', effect: 'plain', dot: false },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(tagAutoPlainNoDot.resolvedVariant.value, 'plain');
+  assert.equal(tagAutoPlainNoDot.showDot.value, false);
+
+  const tagCategory = statusTag.setup(
+    { variant: 'category', tone: 'warning', dot: true, effect: 'plain' },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(tagCategory.resolvedVariant.value, 'category');
+  assert.equal(tagCategory.showDot.value, false);
+
+  const tagExplicitSoft = statusTag.setup(
+    { variant: 'soft', tone: 'success', dot: false, effect: 'plain' },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(tagExplicitSoft.resolvedVariant.value, 'soft');
+  assert.equal(tagExplicitSoft.showDot.value, false);
+
+  const tagExplicitMinimal = statusTag.setup(
+    { variant: 'minimal', tone: 'danger', dot: false, effect: 'plain' },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(tagExplicitMinimal.resolvedVariant.value, 'minimal');
+  assert.equal(tagExplicitMinimal.showDot.value, true);
+
+  assert.match(statusTagSource, /\.status-tag--variant-plain\s*\{\s*background:\s*transparent;/);
+  assert.match(statusTagSource, /\.status-tag--variant-soft\s*\{\s*--status-border:\s*transparent;/);
+  assert.match(
+    statusTagSource,
+    /\.status-tag--variant-minimal\s*\{\s*padding:\s*0;\s*border:\s*0;\s*background:\s*transparent;\s*color:\s*var\(--saber-text-primary\);/
+  );
+  assert.match(
+    statusTagSource,
+    /\.status-tag--neutral\.status-tag--variant-minimal\s*\{\s*color:\s*var\(--saber-text-secondary\);/
+  );
+  assert.match(
+    statusTagSource,
+    /\.status-tag--variant-category\s*\{\s*--status-bg:\s*var\(--saber-surface-muted\);\s*--status-border:\s*var\(--saber-border\);\s*--status-text:\s*var\(--saber-text-secondary\);/
+  );
+
+  // StatusTabs（零值静默、无框灰角标、柔主色选中态、条件高亮）
+  const tabEvents = [];
+  const { component: statusTabs, source: statusTabsSource } = loadSfc(
+    'src/components/status-tabs/main.vue'
+  );
+  const tabsState = statusTabs.setup(
+    {
+      modelValue: 'all',
+      items: [
+        { name: 'all', label: '全部', count: 10, tone: 'neutral' },
+        { name: 'unpaid', label: '待付款', count: 0, tone: 'warning', highlight: true },
+        { name: 'zeroStr', label: '异常零值', count: '0', tone: 'danger', highlight: true },
+        { name: 'failed', label: '未成功', count: 2, tone: 'danger', highlight: true },
+      ],
+    },
+    { emit: (evt, val) => tabEvents.push([evt, val]), expose() {} }
+  );
+  assert.equal(tabsState.isZeroCount({ name: 'unpaid', label: '待付款', count: 0 }), true);
+  assert.equal(tabsState.isZeroCount({ name: 'zeroStr', label: '异常零值', count: '0' }), true);
+  assert.equal(tabsState.isZeroCount({ name: 'blank', label: '空串', count: '' }), false);
+  assert.equal(tabsState.isZeroCount({ name: 'none', label: '无计数' }), false);
+  assert.equal(tabsState.isZeroCount({ name: 'failed', label: '未成功', count: 2 }), false);
+
+  assert.equal(
+    tabsState.showDot({ name: 'unpaid', label: '待付款', count: 0, tone: 'warning' }),
+    false
+  );
+  assert.equal(
+    tabsState.showDot({ name: 'zeroStr', label: '异常零值', count: '0', tone: 'danger' }),
+    false
+  );
+  assert.equal(
+    tabsState.showDot({ name: 'all', label: '全部', count: 10, tone: 'neutral' }),
+    false
+  );
+  assert.equal(
+    tabsState.showDot({ name: 'failed', label: '未成功', count: 2, tone: 'danger' }),
+    true
+  );
+  assert.equal(
+    tabsState.showDot({ name: 'failed', label: '未成功', count: 2, tone: 'danger', dot: false }),
+    false
+  );
+  tabsState.activeTab.value = 'failed';
+  assert.deepEqual(tabEvents, [
+    ['update:modelValue', 'failed'],
+    ['change', 'failed'],
+  ]);
+
+  assert.match(statusTabsSource, /--badge-border:\s*transparent;/);
+  assert.match(
+    statusTabsSource,
+    /\.status-tabs__badge\.is-zero:not\(\.is-active\)\s*\{\s*--badge-text:\s*var\(--saber-text-tertiary\);/
+  );
+  assert.match(
+    statusTabsSource,
+    /\.status-tabs__badge\.is-active\s*\{\s*--badge-bg:\s*var\(--saber-accent-soft\);\s*--badge-border:\s*transparent;\s*--badge-text:\s*var\(--saber-accent-text\);/
+  );
+  assert.match(
+    statusTabsSource,
+    /\.status-tabs__badge\.is-highlight:not\(\.is-active\):not\(\.is-zero\)\s*\{\s*--badge-bg:\s*var\(--badge-highlight-bg\);\s*--badge-border:\s*transparent;\s*--badge-text:\s*var\(--badge-highlight-text\);/
+  );
 
   // CopyChip
   const unmountHooks = [];
@@ -292,7 +425,9 @@ test('Shared primitives (StatusTag, CopyChip, StatusTabs, MetricStrip, QrCode, S
 
   // SettingsRail
   const railEvents = [];
-  const { component: settingsRail } = loadSfc('src/components/settings-rail/main.vue');
+  const { component: settingsRail, source: settingsRailSource } = loadSfc(
+    'src/components/settings-rail/main.vue'
+  );
   const railState = settingsRail.setup(
     {
       groups: [
@@ -312,6 +447,11 @@ test('Shared primitives (StatusTag, CopyChip, StatusTabs, MetricStrip, QrCode, S
     ['update:modelValue', 'sales'],
     ['select', 'sales'],
   ]);
+  assert.match(settingsRailSource, /\.settings-rail__pill\s*\{[^}]*border:\s*1px solid transparent;/s);
+  assert.match(
+    settingsRailSource,
+    /\.settings-rail__pill--success\s*\{\s*background:\s*var\(--saber-surface-muted\);\s*border-color:\s*transparent;\s*color:\s*var\(--saber-status-success-text\);/
+  );
 
   // ListPanel optional title + selection + retry
   const listEvents = [];

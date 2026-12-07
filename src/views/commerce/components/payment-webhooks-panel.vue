@@ -99,21 +99,20 @@
                   <el-tag
                     v-if="merchant.notify_url?.trim()"
                     size="small"
-                    effect="light"
-                    type="primary"
+                    effect="plain"
+                    type="info"
                   >
                     {{ t('commerce.payment.webhooks.customOverrideTag') }}
                   </el-tag>
                   <el-tag size="small" effect="plain" type="info">
                     {{ t(`commerce.payment.channelName.${merchant.channel}`) }}
                   </el-tag>
-                  <el-tag
-                    size="small"
-                    :type="merchant.enabled ? 'success' : 'info'"
-                    :effect="merchant.enabled ? 'light' : 'plain'"
-                  >
-                    {{ t(merchant.enabled ? 'commerce.payment.enabled' : 'commerce.payment.disabled') }}
-                  </el-tag>
+                  <status-tag
+                    :tone="merchant.enabled ? 'success' : 'neutral'"
+                    :label="
+                      t(merchant.enabled ? 'commerce.payment.enabled' : 'commerce.payment.disabled')
+                    "
+                  />
                 </div>
               </div>
 
@@ -156,32 +155,26 @@
               <h2 class="payment-webhooks-card__title">
                 {{ t('commerce.payment.webhooks.securityTitle') }}
               </h2>
-              <el-tag
-                :type="settings.encryption_ready ? 'success' : 'warning'"
-                size="small"
-                effect="light"
-              >
-                {{
+              <status-tag
+                :tone="settings.encryption_ready ? 'success' : 'warning'"
+                :label="
                   t(
                     settings.encryption_ready
                       ? 'commerce.payment.webhooks.encryptionReady'
                       : 'commerce.payment.webhooks.encryptionMissing'
                   )
-                }}
-              </el-tag>
+                "
+              />
             </div>
           </div>
         </header>
 
         <div class="payment-webhooks-card__body">
           <template v-if="!settings.encryption_ready">
-            <el-alert
-              :title="t('commerce.payment.webhooks.encryptionGuideTitle')"
-              :description="t('commerce.payment.webhooks.encryptionGuideBody')"
-              type="warning"
-              show-icon
-              :closable="false"
-            />
+            <inline-hint tone="warning">
+              <strong>{{ t('commerce.payment.webhooks.encryptionGuideTitle') }}</strong>
+              — {{ t('commerce.payment.webhooks.encryptionGuideBody') }}
+            </inline-hint>
             <pre class="payment-webhooks-security__code saber-mono">PaymentKeyring:
   Active: k1
   Keys:
@@ -219,7 +212,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
+import type { FormInstance, FormRules } from 'element-plus';
 import { Lock } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import {
@@ -230,6 +223,13 @@ import {
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import {
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import { buildMerchantNotifyUrl } from '../rechargePresentation';
@@ -406,7 +406,7 @@ const submitAddresses = async () => {
     addressDraft.value = createAddressDraft(nextSettings.addresses);
     lastSyncedAddressesSnapshot.value = JSON.stringify(nextSettings.addresses ?? null);
     emit('savedAddresses', nextSettings);
-    ElMessage.success(t('commerce.payment.webhooks.addressesSaved'));
+    showSuccessMessage(t('commerce.payment.webhooks.addressesSaved'));
   } catch (error) {
     if (!isSessionCurrent(generation)) return;
     if (
@@ -414,10 +414,10 @@ const submitAddresses = async () => {
       (error instanceof BladeBusinessError && error.code === 48302)
     ) {
       emit('conflict');
-      ElMessage.warning(t('commerce.payment.versionConflict'));
+      showWarningMessage(t('commerce.payment.versionConflict'));
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('commerce.payment.saveUnconfirmed')
     );
   } finally {
@@ -583,12 +583,12 @@ const submitAddresses = async () => {
 
 .payment-webhooks-security__icon--ready {
   background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .payment-webhooks-security__icon--missing {
   background: var(--saber-pay-warning-soft);
-  color: var(--el-color-warning);
+  color: var(--saber-status-warning-text);
 }
 
 .payment-webhooks-security__code {

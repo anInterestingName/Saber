@@ -32,12 +32,11 @@
       </div>
     </header>
 
-    <el-alert
+    <inline-hint
       v-if="previewScene === 'recharge' && !settings.enabled"
-      :title="t('commerce.payment.preview.closedBanner')"
-      type="warning"
-      show-icon
-      :closable="false"
+      tone="warning"
+      compact
+      :text="t('commerce.payment.preview.closedBanner')"
     />
 
     <div
@@ -74,13 +73,12 @@
           </div>
         </div>
 
-        <!-- 策略提示横幅 -->
-        <el-alert
+        <!-- 策略提示条 -->
+        <inline-hint
           v-if="!platformPolicy.balance_pay_enabled"
-          :title="t('commerce.shop.balanceDisabledHint')"
-          type="info"
-          show-icon
-          :closable="false"
+          tone="info"
+          compact
+          :text="t('commerce.shop.balanceDisabledHint')"
         />
 
         <!-- 统一排序渲染余额 / 微信 / 支付宝 -->
@@ -121,22 +119,17 @@
                         : t(`commerce.payment.channelName.${item.method}`)
                     }}
                   </strong>
-                  <el-tag
+                  <status-tag
                     v-if="recommendedMethod === item.method"
-                    size="small"
-                    type="primary"
-                    effect="light"
-                  >
-                    {{ t('commerce.payment.preview.defaultBadge') }}
-                  </el-tag>
-                  <el-tag
+                    tone="primary"
+                    :dot="false"
+                    :label="t('commerce.payment.preview.defaultBadge')"
+                  />
+                  <status-tag
                     v-if="!item.selectable && item.reasonKey"
-                    size="small"
-                    type="warning"
-                    effect="plain"
-                  >
-                    {{ t(item.reasonKey) }}
-                  </el-tag>
+                    tone="warning"
+                    :label="t(item.reasonKey)"
+                  />
                 </div>
                 <span class="checkout-method-card__desc">
                   {{ item.descText }}
@@ -257,6 +250,8 @@ import type {
   RechargePackage,
   RechargeTerminal,
 } from '@/api/commerce/payment';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { formatBalanceMoney } from '../money';
 import {
   calculateCustomRechargeQuote,
@@ -835,7 +830,7 @@ const previewCtaText = computed(() =>
   flex-shrink: 0;
   border-radius: var(--saber-radius-control);
   background: var(--saber-settings-accent-soft);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .checkout-method-card__body {

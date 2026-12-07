@@ -67,41 +67,21 @@
       </div>
     </article>
 
-    <div v-if="loadFailed || conflictDetected" class="mail-template-alerts">
-      <el-alert
-        v-if="loadFailed"
-        type="error"
+    <div v-if="loadFailed" class="mail-template-error-card">
+      <el-result
+        status="error"
         :title="t('system.mail.page.loadFailed')"
-        :closable="false"
-        show-icon
+        :sub-title="t('common.loadFailedHint')"
       >
-        <template #default>
-          <div class="mail-template-alert-action">
-            <el-button size="small" plain :icon="Refresh" @click="refresh">
-              {{ t('system.mail.page.reloadLatest') }}
-            </el-button>
-          </div>
+        <template #extra>
+          <el-button type="primary" :loading="loading" @click="refresh">
+            {{ t('system.mail.page.reloadLatest') }}
+          </el-button>
         </template>
-      </el-alert>
-
-      <el-alert
-        v-if="conflictDetected"
-        type="warning"
-        :title="t('system.mail.templates.conflictPrompt')"
-        :closable="false"
-        show-icon
-      >
-        <template #default>
-          <div class="mail-template-alert-action">
-            <el-button size="small" type="warning" plain :icon="Refresh" @click="refresh">
-              {{ t('system.mail.page.reloadLatest') }}
-            </el-button>
-          </div>
-        </template>
-      </el-alert>
+      </el-result>
     </div>
 
-    <div class="mail-template-workspace">
+    <div v-else class="mail-template-workspace">
       <article class="mail-template-editor">
         <header class="mail-template-editor__header">
           <div class="mail-template-editor__heading">
@@ -129,7 +109,7 @@
             />
             <status-tag
               v-if="!canEdit"
-              tone="warning"
+              tone="neutral"
               :label="t('system.mail.page.readOnlyBadge')"
             />
           </div>
@@ -183,31 +163,27 @@
               "
               class="mail-template-vars__alerts"
             >
-              <el-alert
+              <inline-hint
                 v-if="variableValidation.missingRequiredVariables.length"
-                type="warning"
-                :title="
+                tone="warning"
+                :text="
                   t('system.mail.templates.missingRequiredAlert', {
                     vars: variableValidation.missingRequiredVariables
                       .map(formatMailVariableToken)
                       .join(', '),
                   })
                 "
-                :closable="false"
-                show-icon
               />
-              <el-alert
+              <inline-hint
                 v-if="variableValidation.unknownVariables.length"
-                type="error"
-                :title="
+                tone="danger"
+                :text="
                   t('system.mail.templates.unknownVariablesAlert', {
                     vars: variableValidation.unknownVariables
                       .map(formatMailVariableToken)
                       .join(', '),
                   })
                 "
-                :closable="false"
-                show-icon
               />
             </div>
           </div>
@@ -395,28 +371,41 @@
         </div>
 
         <footer v-if="canEdit" class="mail-template-editor__footer">
-          <el-button
-            :loading="resetting"
-            :disabled="!currentTemplate?.isCustomized || saving || loading || conflictDetected"
-            @click="handleResetDefault"
-          >
-            {{ t('system.mail.templates.resetDefault') }}
-          </el-button>
-          <el-button
-            type="primary"
-            :loading="saving"
-            :disabled="
-              !formDirty ||
-              loading ||
-              loadFailed ||
-              resetting ||
-              conflictDetected ||
-              !variableValidation.valid
-            "
-            @click="handleSave"
-          >
-            {{ t('system.mail.templates.save') }}
-          </el-button>
+          <div class="mail-template-editor__footer-extra">
+            <inline-hint
+              v-if="conflictDetected"
+              tone="danger"
+              compact
+              :text="t('system.mail.templates.conflictPrompt')"
+              :action-text="t('common.reloadLatest')"
+              :action-loading="loading"
+              @action="refresh"
+            />
+          </div>
+          <div class="mail-template-editor__footer-actions">
+            <el-button
+              :loading="resetting"
+              :disabled="!currentTemplate?.isCustomized || saving || loading || conflictDetected"
+              @click="handleResetDefault"
+            >
+              {{ t('system.mail.templates.resetDefault') }}
+            </el-button>
+            <el-button
+              type="primary"
+              :loading="saving"
+              :disabled="
+                !formDirty ||
+                loading ||
+                loadFailed ||
+                resetting ||
+                conflictDetected ||
+                !variableValidation.valid
+              "
+              @click="handleSave"
+            >
+              {{ t('system.mail.templates.save') }}
+            </el-button>
+          </div>
         </footer>
       </article>
 
@@ -442,18 +431,19 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import {
-  ElMessage,
-  ElMessageBox,
-  type FormInstance,
-  type FormRules,
-  type InputInstance,
-} from 'element-plus';
-import { Refresh } from '@element-plus/icons-vue';
+import type { FormInstance, FormRules, InputInstance } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
+import {
+  confirmAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import {
   listMailTemplates,
   MAIL_ERROR_CODES,
@@ -659,20 +649,14 @@ const loadActiveTemplateIntoDraft = () => {
 
 const confirmDiscardIfDirty = async (): Promise<boolean> => {
   if (!formDirty.value) return true;
-  try {
-    await ElMessageBox.confirm(
-      t('system.mail.page.unsavedSwitchConfirm'),
-      t('system.mail.page.unsavedTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('system.mail.page.discardAndLeave'),
-        cancelButtonText: t('system.mail.page.stayOnPage'),
-      }
-    );
-    return true;
-  } catch {
-    return false;
-  }
+  return confirmAction({
+    title: t('system.mail.page.unsavedTitle'),
+    message: t('system.mail.page.unsavedSwitchConfirm'),
+    type: 'warning',
+    danger: true,
+    confirmText: t('system.mail.page.discardAndLeave'),
+    cancelText: t('system.mail.page.stayOnPage'),
+  });
 };
 
 const handleSceneSelect = async (sceneCode: MailSceneCode) => {
@@ -823,7 +807,7 @@ const insertVariable = async (variableName: string) => {
   if (nativeEl) {
     nativeEl.setSelectionRange(nextPos, nextPos);
   }
-  ElMessage.info(t('system.mail.templates.variableInserted', { token }));
+  showInfoMessage(t('system.mail.templates.variableInserted', { token }));
 };
 
 const rules = computed<FormRules<TemplateDraft>>(() => ({
@@ -914,7 +898,7 @@ const handleSave = async () => {
   if (!props.canEdit || saving.value || resetting.value || !currentTemplate.value) return;
 
   if (!variableValidation.value.valid) {
-    ElMessage.warning(t('system.mail.templates.validation.variablesInvalid'));
+    showWarningMessage(t('system.mail.templates.validation.variablesInvalid'));
     return;
   }
 
@@ -952,15 +936,15 @@ const handleSave = async () => {
     conflictDetected.value = false;
     markClean(nextDraft);
     formRef.value?.clearValidate();
-    ElMessage.success(t('system.mail.templates.saveSuccess'));
+    showSuccessMessage(t('system.mail.templates.saveSuccess'));
     emit('saved');
   } catch (error) {
     if (error instanceof BladeBusinessError && error.code === MAIL_ERROR_CODES.templateConflict) {
       conflictDetected.value = true;
-      ElMessage.warning(error.message || t('errors.48410'));
+      showWarningMessage(error.message || t('errors.48410'));
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('errors.api.saveFailed')
     );
   } finally {
@@ -978,22 +962,18 @@ const handleResetDefault = async () => {
       ? t('system.mail.templates.localeZh')
       : t('system.mail.templates.localeEn');
 
-  try {
-    await ElMessageBox.confirm(
-      t('system.mail.templates.resetConfirmMsg', {
-        scene: currentSceneLabel.value,
-        locale: localeDisplay,
-      }),
-      t('system.mail.templates.resetConfirmTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
+  const confirmed = await confirmAction({
+    title: t('system.mail.templates.resetConfirmTitle'),
+    message: t('system.mail.templates.resetConfirmMsg', {
+      scene: currentSceneLabel.value,
+      locale: localeDisplay,
+    }),
+    type: 'warning',
+    danger: true,
+    confirmText: t('system.mail.templates.resetDefault'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
 
   resetting.value = true;
   try {
@@ -1007,15 +987,15 @@ const handleResetDefault = async () => {
     );
     updateTemplateCache(restored);
     loadActiveTemplateIntoDraft();
-    ElMessage.success(t('system.mail.templates.resetSuccess'));
+    showSuccessMessage(t('system.mail.templates.resetSuccess'));
     emit('saved');
   } catch (error) {
     if (error instanceof BladeBusinessError && error.code === MAIL_ERROR_CODES.templateConflict) {
       conflictDetected.value = true;
-      ElMessage.warning(error.message || t('errors.48410'));
+      showWarningMessage(error.message || t('errors.48410'));
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('errors.api.saveFailed')
     );
   } finally {
@@ -1173,14 +1153,10 @@ defineExpose({
   overflow-wrap: anywhere;
 }
 
-.mail-template-alerts {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-3);
-}
-
-.mail-template-alert-action {
-  margin-top: var(--saber-space-2);
+.mail-template-error-card {
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
 }
 
 .mail-template-workspace {
@@ -1256,6 +1232,15 @@ defineExpose({
   background: var(--saber-surface-muted);
 }
 
+.mail-template-editor__footer-extra,
+.mail-template-editor__footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
 .mail-template-vars {
   display: flex;
   flex-direction: column;
@@ -1327,7 +1312,7 @@ defineExpose({
 }
 
 .mail-var-chip__token {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-weight: 600;
 }
 

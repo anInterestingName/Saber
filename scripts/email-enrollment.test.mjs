@@ -113,6 +113,9 @@ const makeForm = (response, options = {}, overrides = {}, localStorage = memoryS
       {},
       'exports'
     ),
+    '@/utils/feedback': {
+      confirmAction: async () => true,
+    },
     '@/store/user': {
       useUserStore: () => ({ tenantId: '100001', sessionGeneration: 'test-session' }),
     },

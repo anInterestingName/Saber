@@ -70,7 +70,7 @@ const unsubscribeMessage = inbox.onMessage(item => {
         'div',
         {
           style:
-            'margin-top: var(--saber-space-1); color: var(--el-color-primary); font-size: var(--saber-font-size-xs);',
+            'margin-top: var(--saber-space-1); color: var(--saber-accent-text); font-size: var(--saber-font-size-xs);',
         },
         t('common.noticeRealtime.inboxClickHint')
       )

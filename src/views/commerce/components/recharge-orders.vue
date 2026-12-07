@@ -45,7 +45,7 @@
     </el-col>
   </search-panel>
 
-  <list-panel :title="t('commerce.recharge.adminTitle')">
+  <list-panel :title="t('commerce.recharge.adminTitle')" :failed="failed" :loading="loading" @retry="load">
     <status-tabs
       :model-value="sceneFilterTab"
       :items="sceneFilterItems"
@@ -69,19 +69,15 @@
         <template #default="{ row }">
           <div class="recharge-orders__scene-cell">
             <status-tag
-              :type="isDirectPurchaseOrder(row.order) ? 'primary' : 'info'"
+              variant="category"
               :label="t(`commerce.recharge.scene.${resolveOrderScene(row.order)}`)"
-              :dot="false"
             />
-            <el-tag
+            <status-tag
               v-if="isFallbackCreditedOrder(row.order)"
-              size="small"
-              type="warning"
-              effect="plain"
+              tone="warning"
+              :label="t('commerce.recharge.directFallbackPendingBadge')"
               class="recharge-orders__promo-tag"
-            >
-              {{ t('commerce.recharge.directFallbackPendingBadge') }}
-            </el-tag>
+            />
           </div>
         </template>
       </el-table-column>
@@ -114,25 +110,19 @@
               >
                 {{ t('commerce.recharge.directOrderIdLabel') }}: {{ row.order.direct_order_id }}
               </span>
-              <el-tag
+              <status-tag
                 v-else-if="row.order.payment_state === 'PAID'"
-                size="small"
-                type="warning"
-                effect="plain"
+                tone="warning"
+                :label="t('commerce.recharge.directFallbackPendingBadge')"
                 class="recharge-orders__promo-tag"
-              >
-                {{ t('commerce.recharge.directFallbackPendingBadge') }}
-              </el-tag>
+              />
             </div>
-            <el-tag
+            <status-tag
               v-if="row.order.promo_code"
-              size="small"
-              type="primary"
-              effect="plain"
+              variant="category"
+              :label="row.order.promo_code"
               class="recharge-orders__promo-tag saber-mono"
-            >
-              {{ row.order.promo_code }}
-            </el-tag>
+            />
           </div>
         </template>
       </el-table-column>
@@ -225,13 +215,6 @@
     @retry="loadOrder(orderId)"
   >
     <template v-if="order">
-      <el-alert
-        v-if="showRefundAction && isRefundBlocked"
-        :title="refundBlockMessage"
-        type="info"
-        show-icon
-        :closable="false"
-      />
       <detail-section :title="t('commerce.recharge.receipt')" :columns="2">
         <field-value
           :label="t('commerce.recharge.orderId')"
@@ -241,9 +224,8 @@
         />
         <field-value :label="t('commerce.recharge.orderSceneLabel')">
           <status-tag
-            :type="isDirectPurchaseOrder(order.order) ? 'primary' : 'info'"
+            variant="category"
             :label="t(`commerce.recharge.scene.${resolveOrderScene(order.order)}`)"
-            :dot="false"
           />
         </field-value>
         <field-value
@@ -510,7 +492,6 @@
       show-icon
       :closable="false"
     />
-    <el-alert v-if="submitError" :title="submitError" type="warning" show-icon :closable="false" />
     <el-form ref="form" :model="draft" :rules="rules" label-position="top">
       <el-form-item :label="t('commerce.recharge.reason')" prop="reason">
         <el-input
@@ -533,7 +514,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
-import { ElMessage, type FormInstance } from 'element-plus';
+import type { FormInstance } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import {
   getAdminRecharge,
@@ -563,6 +544,11 @@ import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import type { StatusTabItem, StatusTone } from '@/types/primitives';
+import {
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { hasPromoApplied, hasPromoBonusPoints, hasPromoDiscount } from '../promoPresentation';
 import {
@@ -608,8 +594,8 @@ const orderScenes: OrderScene[] = ['RECHARGE', 'DIRECT_PURCHASE'];
 const sceneFilterTab = ref<RechargeSceneFilterTab>('ALL');
 const sceneFilterItems = computed<StatusTabItem[]>(() => [
   { name: 'ALL', label: t('commerce.orders.sceneFilterAll'), tone: 'neutral' },
-  { name: 'RECHARGE', label: t('commerce.orders.sceneFilterRecharge'), tone: 'info' },
-  { name: 'DIRECT_PURCHASE', label: t('commerce.orders.sceneFilterDirectPay'), tone: 'primary' },
+  { name: 'RECHARGE', label: t('commerce.orders.sceneFilterRecharge'), tone: 'neutral' },
+  { name: 'DIRECT_PURCHASE', label: t('commerce.orders.sceneFilterDirectPay'), tone: 'neutral' },
   { name: 'FALLBACK', label: t('commerce.orders.sceneFilterFallback'), tone: 'warning', dot: true },
 ]);
 const emptyFilters = (): AdminRechargeQuery => ({
@@ -621,7 +607,7 @@ const emptyFilters = (): AdminRechargeQuery => ({
   direct_purchase_state: '',
 });
 const filters = ref(emptyFilters());
-const { data, page, loading, load, search, changePage, changeSize } = usePagedList({
+const { data, page, loading, failed, load, search, changePage, changeSize } = usePagedList({
   fetcher: getAdminRecharges,
   createInitialQuery: emptyFilters,
   resolveResponse: response => ({ records: response.records, total: Number(response.total) }),
@@ -694,13 +680,9 @@ const statusTagType = (row: RechargeOrder): StatusTone => {
   if (key === 'creditPending') return 'primary';
   if (key === 'paymentPending') return 'warning';
   if (key === 'refund-FAILED' || key === 'refund-REJECTED') return 'danger';
-  if (
-    key === 'checking' ||
-    key === 'closed' ||
-    key === 'refund-SUCCEEDED' ||
-    key === 'refund-CANCELLED'
-  ) {
-    return 'info';
+  if (key === 'checking') return 'info';
+  if (key === 'closed' || key === 'refund-SUCCEEDED' || key === 'refund-CANCELLED') {
+    return 'neutral';
   }
   return 'warning';
 };
@@ -822,6 +804,7 @@ const openRefund = () => {
         draft.value = previous;
     } catch {
       submitError.value = t('commerce.shop.sessionStorageError');
+      showErrorMessage(submitError.value);
     }
   }
   refundOpen.value = true;
@@ -847,6 +830,7 @@ const submitRefund = async () => {
         draft.value = payload;
       } catch {
         submitError.value = t('commerce.shop.sessionStorageError');
+        showErrorMessage(submitError.value);
         return;
       }
     }
@@ -859,9 +843,9 @@ const submitRefund = async () => {
     }
     refundOpen.value = false;
     if (result.state === 'NEEDS_REVIEW') {
-      ElMessage.warning(t('commerce.recharge.refundNeedsReview'));
+      showWarningMessage(t('commerce.recharge.refundNeedsReview'));
     } else {
-      ElMessage.success(t('commerce.recharge.refundSubmitted'));
+      showSuccessMessage(t('commerce.recharge.refundSubmitted'));
     }
     await Promise.all([loadOrder(payload.recharge_id), load()]);
   } catch (cause) {
@@ -876,6 +860,7 @@ const submitRefund = async () => {
       }
       submitError.value =
         cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed');
+      showErrorMessage(submitError.value);
     }
   } finally {
     saving.value = false;
@@ -971,7 +956,7 @@ onMounted(load);
 }
 
 .recharge-orders__promo-delta {
-  color: var(--el-color-success);
+  color: var(--saber-delta-positive);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
 }

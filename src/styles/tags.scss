@@ -33,7 +33,7 @@
     transition: color var(--saber-motion-fast), background-color var(--saber-motion-fast);
 
     &:hover {
-      color: var(--el-color-primary);
+      color: var(--saber-accent-text, var(--el-color-primary));
       background: var(--saber-accent-hover);
     }
 
@@ -42,7 +42,7 @@
     }
 
     &.is-active {
-      color: var(--el-color-primary);
+      color: var(--saber-accent-text, var(--el-color-primary));
       background: var(--saber-accent-soft);
       font-weight: 500;
     }
@@ -110,7 +110,7 @@
       &:not(:disabled):hover,
       &:not(:disabled):focus-visible {
         background-color: var(--saber-accent-hover);
-        color: var(--el-color-primary);
+        color: var(--saber-accent-text, var(--el-color-primary));
       }
 
       &:disabled {

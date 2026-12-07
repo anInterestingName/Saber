@@ -19,6 +19,7 @@ import type {
   OrderStatusCounts,
   Product,
   SettlementMethod,
+  ShelfDisplayMode,
   ShopSortOption,
   Sku,
   StockDisplayMode,
@@ -44,12 +45,31 @@ export {
   yuanTextToFen,
 };
 
+export const DEFAULT_SHELF_DISPLAY_MODE: ShelfDisplayMode = 'flat';
+export const MAX_GROUPED_SKU_PREVIEWS = 4;
+
+export interface ShopShelfSkuPreview {
+  sku: Sku;
+  coverUrl: string;
+  priceFen: string;
+  hasOwnCover: boolean;
+}
+
 export interface ShopShelfItem {
   key: string;
+  mode: ShelfDisplayMode;
   product: Product;
   sku: Sku | null;
+  defaultSku: Sku | null;
+  skus: Sku[];
   displayTitle: string;
   isMultiSkuFlattened: boolean;
+  coverUrl: string;
+  minPriceFen: string;
+  maxPriceFen: string;
+  hasPriceRange: boolean;
+  skuPreviews: ShopShelfSkuPreview[];
+  extraSkuCount: number;
 }
 
 export interface ShopActiveFilterChip {
@@ -169,37 +189,177 @@ export const sortShopShelfItems = (
 };
 
 /**
- * 将商品列表平铺为去规格直出货架条目：
+ * 归一化买家端货架展示模式：仅 'grouped' 生效，其余值（含空值与未配置租户）统一回退 'flat' 兼容老习惯。
+ */
+export const normalizeShelfDisplayMode = (mode?: string | null): ShelfDisplayMode =>
+  mode === 'grouped' ? 'grouped' : DEFAULT_SHELF_DISPLAY_MODE;
+
+const resolveProductSkus = (product: Product): Sku[] =>
+  product.skus?.length ? product.skus : product.service_skus ?? [];
+
+const isShelfSkuSelectable = (product: Product, sku: Sku): boolean => {
+  if (product.delivery_type === 'CARD') return isCardSkuInStock(sku);
+  if (product.delivery_type === 'SERVICE') return sku.redeemable !== false;
+  return true;
+};
+
+/**
+ * 解析规格最终生效封面地址：SKU 生效地址 -> SKU 专属地址 -> 商品主图，并经安全 URL 校验过滤非法协议。
+ */
+export const resolveEffectiveSkuCover = (
+  sku?: Pick<Sku, 'effective_cover_url' | 'cover_url'> | null,
+  product?: Pick<Product, 'cover_url'> | null
+): string => {
+  const candidates = [sku?.effective_cover_url, sku?.cover_url, product?.cover_url];
+  for (const candidate of candidates) {
+    const safe = resolveSafeCoverUrl(candidate);
+    if (safe) return safe;
+  }
+  return '';
+};
+
+const resolvePriceBoundsFen = (
+  skus: Sku[],
+  product: Product
+): { minPriceFen: string; maxPriceFen: string; hasPriceRange: boolean } => {
+  let minVal: bigint | null = null;
+  let maxVal: bigint | null = null;
+  for (const sku of skus) {
+    const price = parseBigIntSafe(sku.points_price);
+    if (price === null) continue;
+    if (minVal === null || price < minVal) minVal = price;
+    if (maxVal === null || price > maxVal) maxVal = price;
+  }
+  if (minVal !== null && maxVal !== null) {
+    return {
+      minPriceFen: minVal.toString(),
+      maxPriceFen: maxVal.toString(),
+      hasPriceRange: minVal !== maxVal,
+    };
+  }
+  const fallbackMin = parseBigIntSafe(product.min_points_price);
+  const fallbackMax = parseBigIntSafe(product.max_points_price) ?? fallbackMin;
+  if (fallbackMin !== null && fallbackMax !== null) {
+    return {
+      minPriceFen: fallbackMin.toString(),
+      maxPriceFen: fallbackMax.toString(),
+      hasPriceRange: fallbackMin !== fallbackMax,
+    };
+  }
+  return { minPriceFen: '', maxPriceFen: '', hasPriceRange: false };
+};
+
+/**
+ * 将商品列表平铺为按规格展示的货架条目（flat 默认模式）：
  * - 单 SKU 或无 SKU 商品直接渲染 1 张卡片；
- * - 历史多 SKU 商品按规格展开为独立直出卡片。
+ * - 多 SKU 商品按规格展开为独立 4:3 卡片并各自使用规格生效封面。
  */
 export const flattenShopShelfItems = (products: Product[]): ShopShelfItem[] => {
   const items: ShopShelfItem[] = [];
   for (const product of products) {
-    const skus = product.skus?.length ? product.skus : product.service_skus ?? [];
+    const skus = resolveProductSkus(product);
     if (skus.length <= 1) {
       const sku = skus[0] ?? null;
+      const priceFen = sku?.points_price ?? product.min_points_price ?? '';
       items.push({
         key: sku ? `${product.id}:${sku.id}` : product.id,
+        mode: 'flat',
         product,
         sku,
+        defaultSku: sku,
+        skus: sku ? [sku] : [],
         displayTitle: product.name,
         isMultiSkuFlattened: false,
+        coverUrl: resolveEffectiveSkuCover(sku, product),
+        minPriceFen: priceFen,
+        maxPriceFen: priceFen,
+        hasPriceRange: false,
+        skuPreviews: [],
+        extraSkuCount: 0,
       });
       continue;
     }
     for (const sku of skus) {
+      const priceFen = sku.points_price ?? '';
       items.push({
         key: `${product.id}:${sku.id}`,
+        mode: 'flat',
         product,
         sku,
+        defaultSku: sku,
+        skus: [sku],
         displayTitle: sku.name ? `${product.name} · ${sku.name}` : product.name,
         isMultiSkuFlattened: true,
+        coverUrl: resolveEffectiveSkuCover(sku, product),
+        minPriceFen: priceFen,
+        maxPriceFen: priceFen,
+        hasPriceRange: false,
+        skuPreviews: [],
+        extraSkuCount: 0,
       });
     }
   }
   return items;
 };
+
+/**
+ * 将商品列表聚合为按商品展示的货架条目（grouped 模式）：
+ * - 每个商品渲染为 1 张 4:3 卡片，展示最低起价与价格区间标记；
+ * - 底部提供最多 4 个规格的 4:3 微缩图预览项及超出计数 extraSkuCount。
+ */
+export const groupShopShelfItems = (products: Product[]): ShopShelfItem[] => {
+  const items: ShopShelfItem[] = [];
+  for (const product of products) {
+    const skus = resolveProductSkus(product);
+    const defaultSku = skus.find(sku => isShelfSkuSelectable(product, sku)) ?? skus[0] ?? null;
+    const { minPriceFen, maxPriceFen, hasPriceRange } = resolvePriceBoundsFen(skus, product);
+    const skuPreviews: ShopShelfSkuPreview[] = skus
+      .slice(0, MAX_GROUPED_SKU_PREVIEWS)
+      .map(sku => ({
+        sku,
+        coverUrl: resolveEffectiveSkuCover(sku, product),
+        priceFen: sku.points_price ?? '',
+        hasOwnCover: Boolean(resolveSafeCoverUrl(sku.cover_url)),
+      }));
+    const extraSkuCount = Math.max(0, skus.length - MAX_GROUPED_SKU_PREVIEWS);
+    const coverUrl =
+      skus.length === 1
+        ? resolveEffectiveSkuCover(skus[0], product)
+        : resolveSafeCoverUrl(product.cover_url) ||
+          resolveEffectiveSkuCover(defaultSku, product) ||
+          skuPreviews.find(preview => Boolean(preview.coverUrl))?.coverUrl ||
+          '';
+
+    items.push({
+      key: product.id,
+      mode: 'grouped',
+      product,
+      sku: defaultSku,
+      defaultSku,
+      skus,
+      displayTitle: product.name,
+      isMultiSkuFlattened: false,
+      coverUrl,
+      minPriceFen,
+      maxPriceFen,
+      hasPriceRange,
+      skuPreviews,
+      extraSkuCount,
+    });
+  }
+  return items;
+};
+
+/**
+ * 按租户货架展示模式统一转换买家货架条目（缺省与非法值回退 'flat'）。
+ */
+export const toShopShelfItems = (
+  products: Product[],
+  mode?: ShelfDisplayMode | string | null
+): ShopShelfItem[] =>
+  normalizeShelfDisplayMode(mode) === 'grouped'
+    ? groupShopShelfItems(products)
+    : flattenShopShelfItems(products);
 
 /**
  * 校验并返回安全的商品封面访问地址，拒绝非 http/https 与非本站相对路径。
@@ -229,13 +389,13 @@ export const ENTRY_SOURCE_META: Record<EntrySource | 'DIRECT_PAY', StatusBadgeMe
     get label() {
       return t('commerce.entrySource.recharge');
     },
-    tagType: 'success',
+    tagType: 'info',
   },
   DIRECT_PAY: {
     get label() {
       return t('commerce.entrySource.directPay');
     },
-    tagType: 'success',
+    tagType: 'info',
   },
   REFUND_HOLD: {
     get label() {
@@ -253,19 +413,19 @@ export const ENTRY_SOURCE_META: Record<EntrySource | 'DIRECT_PAY', StatusBadgeMe
     get label() {
       return t('commerce.entrySource.redemption');
     },
-    tagType: 'warning',
+    tagType: 'info',
   },
   MANUAL: {
     get label() {
       return t('commerce.entrySource.manual');
     },
-    tagType: 'primary',
+    tagType: 'info',
   },
   REVERSAL: {
     get label() {
       return t('commerce.entrySource.reversal');
     },
-    tagType: 'success',
+    tagType: 'info',
   },
 };
 
@@ -492,8 +652,10 @@ export interface OrderStatusTabItem {
   name: string;
   label: string;
   count: number | undefined;
+  tone: StatusTone;
   badgeType: TagProps['type'];
   dotClass: string;
+  highlight?: boolean;
 }
 
 export const buildOrderStatusTabs = (counts?: OrderStatusCounts): OrderStatusTabItem[] => [
@@ -501,6 +663,7 @@ export const buildOrderStatusTabs = (counts?: OrderStatusCounts): OrderStatusTab
     name: 'ALL',
     label: t('commerce.orders.allStatuses'),
     count: counts?.all,
+    tone: 'neutral',
     badgeType: 'info',
     dotClass: '',
   },
@@ -508,6 +671,7 @@ export const buildOrderStatusTabs = (counts?: OrderStatusCounts): OrderStatusTab
     name: 'DELIVERED',
     label: fulfillmentStatusMeta('DELIVERED').label,
     count: counts?.delivered,
+    tone: 'success',
     badgeType: 'info',
     dotClass: 'order-tab-dot--success',
   },
@@ -515,6 +679,7 @@ export const buildOrderStatusTabs = (counts?: OrderStatusCounts): OrderStatusTab
     name: 'PROCESSING',
     label: fulfillmentStatusMeta('PROCESSING').label,
     count: counts?.processing,
+    tone: 'primary',
     badgeType: 'info',
     dotClass: 'order-tab-dot--primary',
   },
@@ -522,51 +687,38 @@ export const buildOrderStatusTabs = (counts?: OrderStatusCounts): OrderStatusTab
     name: 'DISPATCH_PENDING',
     label: fulfillmentStatusMeta('DISPATCH_PENDING').label,
     count: counts?.dispatch_pending,
+    tone: 'neutral',
     badgeType: 'info',
-    dotClass: 'order-tab-dot--info',
+    dotClass: 'order-tab-dot--neutral',
   },
   {
     name: 'UNCERTAIN',
     label: fulfillmentStatusMeta('UNCERTAIN').label,
     count: counts?.uncertain,
+    tone: 'warning',
     badgeType: (counts?.uncertain ?? 0) > 0 ? 'warning' : 'info',
     dotClass: 'order-tab-dot--warning',
+    highlight: (counts?.uncertain ?? 0) > 0,
   },
   {
     name: 'NOT_DELIVERED',
     label: fulfillmentStatusMeta('NOT_DELIVERED').label,
     count: counts?.not_delivered,
+    tone: 'danger',
     badgeType: (counts?.not_delivered ?? 0) > 0 ? 'danger' : 'info',
     dotClass: 'order-tab-dot--danger',
+    highlight: (counts?.not_delivered ?? 0) > 0,
   },
 ];
-
-const resolveOrderTabTone = (dotClass: string, badgeType: TagProps['type']): StatusTone => {
-  const suffix = dotClass.replace('order-tab-dot--', '');
-  if (
-    suffix === 'success' ||
-    suffix === 'primary' ||
-    suffix === 'info' ||
-    suffix === 'warning' ||
-    suffix === 'danger'
-  ) {
-    return suffix;
-  }
-  return badgeType === 'success' ||
-    badgeType === 'primary' ||
-    badgeType === 'warning' ||
-    badgeType === 'danger'
-    ? badgeType
-    : 'info';
-};
 
 export const toOrderStatusTabs = (counts?: OrderStatusCounts): StatusTabItem[] =>
   buildOrderStatusTabs(counts).map(tab => ({
     name: tab.name,
     label: tab.label,
     count: tab.count,
-    tone: resolveOrderTabTone(tab.dotClass, tab.badgeType),
+    tone: tab.tone,
     dot: Boolean(tab.dotClass),
+    ...(tab.highlight !== undefined ? { highlight: tab.highlight } : {}),
   }));
 
 export interface BuyerOrderStatusTabsOptions {
@@ -592,7 +744,7 @@ export const toBuyerOrderStatusTabs = ({
       name: 'ALL',
       label: t('commerce.orders.tabAll'),
       count: counts?.all,
-      tone: 'info',
+      tone: 'neutral',
       dot: false,
     },
   ];
@@ -602,7 +754,7 @@ export const toBuyerOrderStatusTabs = ({
       name: 'DIRECT',
       label: t('commerce.orders.tabUnpaid'),
       count: unpaidDirectCount,
-      tone: hasUnpaid ? 'warning' : 'info',
+      tone: hasUnpaid ? 'warning' : 'neutral',
       dot: hasUnpaid,
       highlight: hasUnpaid,
     });
@@ -614,7 +766,7 @@ export const toBuyerOrderStatusTabs = ({
       label: t('commerce.orders.tabInProgress'),
       count: inProgressCount,
       tone: 'primary',
-      dot: true,
+      dot: (inProgressCount ?? 0) > 0,
     },
     {
       name: 'DELIVERED',
@@ -629,6 +781,7 @@ export const toBuyerOrderStatusTabs = ({
       count: counts?.not_delivered,
       tone: 'danger',
       dot: true,
+      highlight: (counts?.not_delivered ?? 0) > 0,
     }
   );
 

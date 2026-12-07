@@ -16,17 +16,23 @@
         :type="promoCampaignStateMeta(campaign.campaign_state).tagType"
         :label="promoCampaignStateMeta(campaign.campaign_state).label"
       />
+      <status-tag
+        v-if="campaign.late_committed_count > 0"
+        type="warning"
+        :label="
+          t('commerce.promo.campaign.lateCommittedBadge', { count: campaign.late_committed_count })
+        "
+      />
     </template>
 
     <template v-if="campaign">
-      <el-alert
+      <inline-hint
         v-if="campaign.late_committed_count > 0"
-        :title="
+        tone="warning"
+        compact
+        :text="
           t('commerce.promo.drawer.lateCommittedAlert', { count: campaign.late_committed_count })
         "
-        type="warning"
-        show-icon
-        :closable="false"
       />
 
       <detail-section
@@ -73,30 +79,22 @@
         />
         <field-value :label="t('commerce.promo.drawer.allowEpayLabel')">
           <div class="promo-drawer__policy-tags">
-            <el-tag
-              size="small"
-              :type="campaign.allow_stack_tier_bonus ? 'success' : 'info'"
-              effect="plain"
-            >
-              {{ t('commerce.promo.drawer.allowStackLabel') }}:
-              {{
-                t(
-                  campaign.allow_stack_tier_bonus
-                    ? 'commerce.promo.drawer.allowed'
-                    : 'commerce.promo.drawer.disallowed'
-                )
-              }}
-            </el-tag>
-            <el-tag size="small" :type="campaign.allow_epay ? 'success' : 'warning'" effect="plain">
-              {{ t('commerce.promo.drawer.allowEpayLabel') }}:
-              {{
-                t(
-                  campaign.allow_epay
-                    ? 'commerce.promo.drawer.allowed'
-                    : 'commerce.promo.drawer.disallowed'
-                )
-              }}
-            </el-tag>
+            <status-tag
+              :tone="campaign.allow_stack_tier_bonus ? 'success' : 'neutral'"
+              :label="`${t('commerce.promo.drawer.allowStackLabel')}: ${t(
+                campaign.allow_stack_tier_bonus
+                  ? 'commerce.promo.drawer.allowed'
+                  : 'commerce.promo.drawer.disallowed'
+              )}`"
+            />
+            <status-tag
+              :tone="campaign.allow_epay ? 'success' : 'warning'"
+              :label="`${t('commerce.promo.drawer.allowEpayLabel')}: ${t(
+                campaign.allow_epay
+                  ? 'commerce.promo.drawer.allowed'
+                  : 'commerce.promo.drawer.disallowed'
+              )}`"
+            />
           </div>
         </field-value>
       </detail-section>
@@ -154,7 +152,7 @@
         </div>
 
         <div v-if="codeFilters.batch_id" class="promo-drawer__batch-chip">
-          <el-tag size="small" type="primary" effect="plain" class="saber-mono">
+          <el-tag size="small" type="info" effect="plain" class="saber-mono">
             {{ t('commerce.promo.code.filteredByBatch', { id: codeFilters.batch_id }) }}
           </el-tag>
           <el-button link type="primary" @click="clearCodeBatchFilter">
@@ -162,7 +160,13 @@
           </el-button>
         </div>
 
-        <list-panel title="" compact>
+        <list-panel
+          title=""
+          compact
+          :failed="codeFailed"
+          :loading="codeLoading"
+          @retry="loadCodes"
+        >
           <el-table v-loading="codeLoading" :data="codes" row-key="id">
             <el-table-column :label="t('commerce.promo.code.codeColumn')" min-width="190">
               <template #default="{ row }">
@@ -187,18 +191,15 @@
                   <span class="promo-drawer__cell-primary saber-mono">
                     {{ formatCodeUsage(row as PromoCode) }}
                   </span>
-                  <el-tag
+                  <status-tag
                     v-if="(row as PromoCode).late_committed_count > 0"
-                    size="small"
-                    type="danger"
-                    effect="light"
-                  >
-                    {{
+                    tone="danger"
+                    :label="
                       t('commerce.promo.campaign.lateCommittedBadge', {
                         count: (row as PromoCode).late_committed_count,
                       })
-                    }}
-                  </el-tag>
+                    "
+                  />
                 </div>
               </template>
             </el-table-column>
@@ -290,7 +291,13 @@
           </el-button>
         </div>
 
-        <list-panel title="" compact>
+        <list-panel
+          title=""
+          compact
+          :failed="batchFailed"
+          :loading="batchLoading"
+          @retry="loadBatches"
+        >
           <el-table v-loading="batchLoading" :data="batches" row-key="id">
             <el-table-column :label="t('commerce.promo.batch.sourceColumn')" min-width="180">
               <template #default="{ row }">
@@ -410,7 +417,13 @@
           </el-button>
         </div>
 
-        <list-panel title="" compact>
+        <list-panel
+          title=""
+          compact
+          :failed="usageFailed"
+          :loading="usageLoading"
+          @retry="loadUsages"
+        >
           <el-table v-loading="usageLoading" :data="usages" row-key="id">
             <el-table-column :label="t('commerce.promo.usage.codeColumn')" min-width="160">
               <template #default="{ row }">
@@ -522,7 +535,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Plus, Refresh } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   exportPromoBatchCodes,
   getPromoCampaign,
@@ -544,12 +556,19 @@ import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
 import type { PageState } from '@/types/list';
+import {
+  confirmAction,
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { positiveInt64 } from '../adminInput';
 import { useCommerceAction } from '../adminSupport';
@@ -600,6 +619,7 @@ const createCodeDialogRef = ref<InstanceType<typeof PromoCodeCreateDialog>>();
 // 三个页签各自独立维护数据、分页、筛选、loading 与请求序号
 const codes = ref<PromoCode[]>([]);
 const codeLoading = ref(false);
+const codeFailed = ref(false);
 const codePage = ref<PageState>({ currentPage: 1, pageSize: 10, total: 0 });
 const codeFilters = ref<{ keyword: string; batch_id: string; code_state: PromoCodeState | '' }>({
   keyword: '',
@@ -609,11 +629,13 @@ const codeFilters = ref<{ keyword: string; batch_id: string; code_state: PromoCo
 
 const batches = ref<PromoBatch[]>([]);
 const batchLoading = ref(false);
+const batchFailed = ref(false);
 const batchPage = ref<PageState>({ currentPage: 1, pageSize: 10, total: 0 });
 const batchFilters = ref<{ batch_state: PromoBatchState | '' }>({ batch_state: '' });
 
 const usages = ref<PromoUsage[]>([]);
 const usageLoading = ref(false);
+const usageFailed = ref(false);
 const usagePage = ref<PageState>({ currentPage: 1, pageSize: 10, total: 0 });
 const usageFilters = ref<{ user_id: string; state: PromoUsageState | '' }>({
   user_id: '',
@@ -665,16 +687,19 @@ const resetAllTabs = () => {
   codePage.value = { currentPage: 1, pageSize: 10, total: 0 };
   codeFilters.value = { keyword: '', batch_id: '', code_state: '' };
   codeLoading.value = false;
+  codeFailed.value = false;
 
   batches.value = [];
   batchPage.value = { currentPage: 1, pageSize: 10, total: 0 };
   batchFilters.value = { batch_state: '' };
   batchLoading.value = false;
+  batchFailed.value = false;
 
   usages.value = [];
   usagePage.value = { currentPage: 1, pageSize: 10, total: 0 };
   usageFilters.value = { user_id: '', state: '' };
   usageLoading.value = false;
+  usageFailed.value = false;
 };
 
 const handleDrawerClose = () => {
@@ -737,6 +762,7 @@ const loadCodes = async () => {
   const controller = new AbortController();
   codeController = controller;
   codeLoading.value = true;
+  codeFailed.value = false;
   try {
     const res = await listPromoCodes(
       codePage.value.currentPage,
@@ -759,7 +785,13 @@ const loadCodes = async () => {
     codes.value = res.records ?? [];
     codePage.value.total = Number(res.total ?? 0);
   } catch {
-    // 常规错误由 Axios 统一提示；保持现有页状态可重试
+    if (
+      seq === codeSeq &&
+      !controller.signal.aborted &&
+      (!generation || isSessionCurrent(generation))
+    ) {
+      codeFailed.value = true;
+    }
   } finally {
     if (seq === codeSeq) {
       codeController = undefined;
@@ -777,6 +809,7 @@ const loadBatches = async () => {
   const controller = new AbortController();
   batchController = controller;
   batchLoading.value = true;
+  batchFailed.value = false;
   try {
     const res = await listPromoBatches(
       batchPage.value.currentPage,
@@ -797,7 +830,13 @@ const loadBatches = async () => {
     batches.value = res.records ?? [];
     batchPage.value.total = Number(res.total ?? 0);
   } catch {
-    // 常规错误由 Axios 统一提示
+    if (
+      seq === batchSeq &&
+      !controller.signal.aborted &&
+      (!generation || isSessionCurrent(generation))
+    ) {
+      batchFailed.value = true;
+    }
   } finally {
     if (seq === batchSeq) {
       batchController = undefined;
@@ -811,7 +850,7 @@ const loadUsages = async () => {
   if (!id) return;
   const trimmedUserId = usageFilters.value.user_id.trim();
   if (trimmedUserId && !positiveInt64(trimmedUserId)) {
-    ElMessage.warning(t('commerce.promo.usage.invalidUserId'));
+    showWarningMessage(t('commerce.promo.usage.invalidUserId'));
     return;
   }
   const seq = ++usageSeq;
@@ -820,6 +859,7 @@ const loadUsages = async () => {
   const controller = new AbortController();
   usageController = controller;
   usageLoading.value = true;
+  usageFailed.value = false;
   try {
     const res = await listPromoUsages(
       usagePage.value.currentPage,
@@ -841,7 +881,13 @@ const loadUsages = async () => {
     usages.value = res.records ?? [];
     usagePage.value.total = Number(res.total ?? 0);
   } catch {
-    // 常规错误由 Axios 统一提示
+    if (
+      seq === usageSeq &&
+      !controller.signal.aborted &&
+      (!generation || isSessionCurrent(generation))
+    ) {
+      usageFailed.value = true;
+    }
   } finally {
     if (seq === usageSeq) {
       usageController = undefined;
@@ -1000,11 +1046,11 @@ const triggerExportCsv = async (batchId: string) => {
     } finally {
       URL.revokeObjectURL(url);
     }
-    ElMessage.success(t('commerce.promo.batch.exportSuccess'));
+    showSuccessMessage(t('commerce.promo.batch.exportSuccess'));
   } catch (error) {
     if (generation && !isSessionCurrent(generation)) return;
     if (!(error instanceof BladeBusinessError)) {
-      ElMessage.error(t('commerce.promo.batch.exportFailed'));
+      showErrorMessage(t('commerce.promo.batch.exportFailed'));
     }
   } finally {
     if (exportingBatchId.value === batchId) {
@@ -1017,21 +1063,18 @@ const handleRevokeCode = async (row: PromoCode) => {
   if (!canGenerate.value || revokingCodeId.value || row.code_state !== 'ACTIVE') return;
   const generation = getAuthSession()?.generation;
   const activeCampaignId = campaignId.value;
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.promo.code.confirmRevoke', { code: row.display_code }),
-      t('commerce.common.confirmAction'),
-      { type: 'warning' }
-    );
-  } catch {
-    return;
-  }
-  if (generation && !isSessionCurrent(generation)) return;
+  const accepted = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: t('commerce.promo.code.confirmRevoke', { code: row.display_code }),
+    type: 'warning',
+    danger: true,
+  });
+  if (!accepted || (generation && !isSessionCurrent(generation))) return;
   revokingCodeId.value = row.id;
   try {
     await revokePromoCode(row.id);
     if (generation && !isSessionCurrent(generation)) return;
-    ElMessage.success(t('commerce.promo.code.revokedSuccess'));
+    showSuccessMessage(t('commerce.promo.code.revokedSuccess'));
     emit('updated');
     if (visible.value && campaignId.value === activeCampaignId) {
       await Promise.all([reloadCampaignDetail(), loadCodes(), loadBatches()]);
@@ -1049,21 +1092,18 @@ const handleRevokeBatch = async (row: PromoBatch) => {
   if (!canGenerate.value || revokingBatchId.value || row.batch_state !== 'ACTIVE') return;
   const generation = getAuthSession()?.generation;
   const activeCampaignId = campaignId.value;
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.promo.batch.confirmRevoke', { name: row.source_name }),
-      t('commerce.common.confirmAction'),
-      { type: 'warning' }
-    );
-  } catch {
-    return;
-  }
-  if (generation && !isSessionCurrent(generation)) return;
+  const accepted = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: t('commerce.promo.batch.confirmRevoke', { name: row.source_name }),
+    type: 'warning',
+    danger: true,
+  });
+  if (!accepted || (generation && !isSessionCurrent(generation))) return;
   revokingBatchId.value = row.id;
   try {
     const result = await revokePromoBatch(row.id);
     if (generation && !isSessionCurrent(generation)) return;
-    ElMessage.success(t('commerce.promo.batch.revokedSuccess', { count: result.revoked_codes }));
+    showSuccessMessage(t('commerce.promo.batch.revokedSuccess', { count: result.revoked_codes }));
     emit('updated');
     if (visible.value && campaignId.value === activeCampaignId) {
       await Promise.all([reloadCampaignDetail(), loadBatches(), loadCodes()]);
@@ -1127,19 +1167,15 @@ const handleBatchCreated = async (batch: PromoBatch) => {
   if (!visible.value || campaignId.value !== batch.campaign_id) return;
   await Promise.all([reloadCampaignDetail(), loadBatches(), loadCodes()]);
   if (!canExport.value || !visible.value || campaignId.value !== batch.campaign_id) return;
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.promo.code.createdExportPrompt', { count: batch.code_count }),
-      t('commerce.promo.batch.exportCsvAction'),
-      {
-        type: 'success',
-        confirmButtonText: t('commerce.promo.code.exportNowAction'),
-        cancelButtonText: t('common.close'),
-      }
-    );
+  const accepted = await confirmAction({
+    title: t('commerce.promo.batch.exportCsvAction'),
+    message: t('commerce.promo.code.createdExportPrompt', { count: batch.code_count }),
+    type: 'success',
+    confirmText: t('commerce.promo.code.exportNowAction'),
+    cancelText: t('common.close'),
+  });
+  if (accepted) {
     await triggerExportCsv(batch.id);
-  } catch {
-    // 运营选择稍后导出
   }
 };
 

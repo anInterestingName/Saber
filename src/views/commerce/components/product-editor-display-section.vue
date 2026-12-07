@@ -1,15 +1,14 @@
 <template>
   <form-section
-    :title="t('commerce.product.workbenchAnchorDisplay')"
+    :title="title || t('commerce.product.workbenchCardDisplayTitle')"
+    :description="sectionDescription"
     :columns="1"
     :divided="false"
   >
-    <el-alert
+    <inline-hint
       v-if="multiSkuEnabled && deliveryType === 'CARD'"
-      :title="t('commerce.product.spuDefaultNote')"
-      type="info"
-      :closable="false"
-      show-icon
+      tone="info"
+      :text="t('commerce.product.spuDefaultNote')"
     />
 
     <el-form-item :label="t('commerce.product.highlightsLabel')">
@@ -47,7 +46,7 @@
             :key="`${tag}-${idx}`"
             :closable="!readOnly"
             effect="light"
-            type="success"
+            type="info"
             @close="emit('remove-highlight', idx)"
           >
             {{ tag }}
@@ -130,8 +129,11 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { NoticeMode } from '@/api/commerce/selfService';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 
 const props = defineProps<{
+  title?: string;
+  sectionDescription?: string;
   highlights: string[];
   description: string;
   usageGuide: string;

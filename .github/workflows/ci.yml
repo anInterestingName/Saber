@@ -1,0 +1,69 @@
+name: Saber CI
+
+on:
+  push:
+    branches: ["main", "master", "develop", "release", "feat/**", "fix/**"]
+  pull_request:
+    branches: ["main", "master", "develop", "release"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: saber-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify-and-build:
+    name: 类型检查、审计、单测与构建验证
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: 检出仓库代码
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: 安装 Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+
+      - name: 启用 Corepack 并激活 pnpm
+        id: pnpm-setup
+        shell: bash
+        run: |
+          corepack enable
+          corepack prepare pnpm@10.23.0 --activate
+          echo "store_path=$(pnpm store path --silent)" >> "${GITHUB_OUTPUT}"
+
+      - name: 缓存 pnpm store
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ${{ steps.pnpm-setup.outputs.store_path }}
+          key: ${{ runner.os }}-pnpm-store-${{ hashFiles('**/pnpm-lock.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-pnpm-store-
+
+      - name: 安装依赖
+        run: pnpm install --frozen-lockfile
+
+      - name: 运行全量质量门禁（type-check + style-audit + i18n-audit + unit tests）
+        run: pnpm run check
+
+      - name: 验证生产构建产物
+        run: |
+          pnpm run build:prod
+          test -f dist/index.html
+
+      - name: 配置 Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: 验证前端 Docker 镜像可构建（不推送）
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: ./src/docker/Dockerfile
+          platforms: linux/amd64
+          push: false
+          cache-from: type=gha,scope=saber-ci
+          cache-to: type=gha,mode=max,scope=saber-ci

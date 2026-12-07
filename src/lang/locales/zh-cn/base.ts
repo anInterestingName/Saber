@@ -47,6 +47,7 @@ export default {
       levelRequired: '请选择区划等级',
       sortRequired: '请输入区划排序',
       selectFirst: '请先选择一项区划',
+      deleteConfirmTitle: '删除行政区划',
       deleteConfirm: '确定将 [{name}] 数据删除?',
     },
   },

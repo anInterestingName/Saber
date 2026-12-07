@@ -3,7 +3,9 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
+import { compileScript, parse } from '@vue/compiler-sfc';
 import ts from 'typescript';
+import * as vue from 'vue';
 
 const read = filePath => readFileSync(filePath, 'utf8');
 const plain = value => JSON.parse(JSON.stringify(value));
@@ -702,4 +704,212 @@ test('promo.ts 与 payment.ts 严格对齐后端 snake_case 契约与 Blob 鉴�
     expectedVersion: 2,
   });
   assert.equal(calls[15].config.meta.silentError, true);
+});
+
+test('REQ-2026-054 FE-04/FE-05 回归：promo-codes.vue 页头精简联排开关与方案 A 收口、catalog.vue 状态条迁至 StatusTag', async () => {
+  // 1. promo-codes.vue 模板与样式静态核验
+  const promoSrc = read('src/views/commerce/promo-codes.vue');
+  const promoDesc = parse(promoSrc, { filename: 'src/views/commerce/promo-codes.vue' }).descriptor;
+  const promoTpl = promoDesc.template?.content ?? '';
+  const promoCss = promoDesc.styles.map(item => item.content).join('\n');
+
+  const statusSlotMatch = promoTpl.match(/<template[^>]*#status>([\s\S]*?)<\/template>/);
+  const actionsSlotMatch = promoTpl.match(/<template[^>]*#actions>([\s\S]*?)<\/template>/);
+  assert.ok(statusSlotMatch, 'promo-codes.vue 应存在 #status 插槽');
+  assert.ok(actionsSlotMatch, 'promo-codes.vue 应存在 #actions 插槽');
+
+  const statusSlot = statusSlotMatch[1];
+  const actionsSlot = actionsSlotMatch[1];
+
+  // #actions 精简移除页头反向总开关按钮，仅留刷新与新建活动
+  assert.equal(promoTpl.includes('switchDisableAction'), false);
+  assert.equal(promoTpl.includes('switchEnableAction'), false);
+  assert.equal(actionsSlot.includes('handleToggleMasterSwitch'), false);
+  assert.equal(actionsSlot.includes("t('common.refresh')"), true);
+  assert.equal(actionsSlot.includes("t('commerce.promo.campaign.createAction')"), true);
+
+  // #status 只读标签正名为 neutral，包含紧凑点状摘要与受控内联 <el-switch>
+  assert.equal(statusSlot.includes('<status-tag tone="neutral" :label="t(\'common.readOnly\')" />'), true);
+  assert.equal(statusSlot.includes('class="promo-switch-summary"'), true);
+  assert.equal(statusSlot.includes('class="promo-switch-summary__dot"'), true);
+  assert.match(
+    statusSlot,
+    /<el-switch[\s\S]*?:model-value="Boolean\(switchSetting\.enabled\)"[\s\S]*?:disabled="!canEdit \|\| switchLoading \|\| switchSubmitting"[\s\S]*?@change="val => handleToggleMasterSwitch\(Boolean\(val\)\)"/
+  );
+  assert.match(
+    promoCss,
+    /\.promo-switch-summary\s*\{[^}]*border:\s*1px solid var\(--saber-border\)[^}]*background:\s*var\(--saber-surface\)/
+  );
+  assert.match(
+    promoCss,
+    /\.promo-switch-summary__dot--ok\s*\{[^}]*background:\s*var\(--saber-status-success-dot\)/
+  );
+
+  // 全模板 0 裸 <el-tag>，分类标签走 variant="category"，异常告警走 tone="danger"，活动状态经 resolveCampaignTone 正名
+  assert.equal(promoTpl.includes('<el-tag'), false);
+  assert.match(
+    promoTpl,
+    /<status-tag\s+variant="category"\s+:label="promoPricingModeLabel\(row\.apply_pricing_mode\)"\s*\/>/
+  );
+  assert.match(
+    promoTpl,
+    /<status-tag\s+v-if="!row\.allow_stack_tier_bonus"\s+variant="category"\s+:label="t\('commerce\.promo\.campaign\.tierBonusNoStackTag'\)"\s*\/>/
+  );
+  assert.match(
+    promoTpl,
+    /<status-tag\s+v-if="!row\.allow_epay"\s+variant="category"\s+:label="t\('commerce\.promo\.campaign\.epayDisabledTag'\)"\s*\/>/
+  );
+  assert.match(promoTpl, /<status-tag\s+tone="danger"\s+:label="[\s\S]*?lateCommittedBadge/);
+  assert.match(promoTpl, /:tone="resolveCampaignTone\(row\.campaign_state\)"/);
+
+  // 2. promo-codes.vue 运行态校验：DRAFT/ENDED 正名 neutral、内联总开关复用 confirmAction 与只读保护
+  const mountPromoCodes = ({ canEdit, confirmImpl, updateImpl }) => {
+    const { content } = compileScript(promoDesc, { id: 'src/views/commerce/promo-codes.vue' });
+    const elementPlusStub = {
+      ElMessage: { info() {}, warning() {}, success() {}, error() {} },
+      ElMessageBox: { confirm: confirmImpl },
+    };
+    const zhT = makeTranslator(zhLocale);
+    const feedbackStub = evaluate(read('src/utils/feedback.ts'), {
+      vue,
+      'element-plus': elementPlusStub,
+      '@/lang': { t: zhT },
+    });
+    const usePagedListModule = evaluate(read('src/composables/usePagedList.ts'), { vue });
+    const { default: component } = evaluate(
+      content,
+      {
+        vue: { ...vue, onScopeDispose() {} },
+        'vue-i18n': { useI18n: () => ({ t: zhT }) },
+        '@element-plus/icons-vue': new Proxy({}, { get: () => ({}) }),
+        '@/axios': { BladeBusinessError: class BladeBusinessError extends Error {} },
+        '@/api/commerce/promo': {
+          PROMO_RECHARGE_ENABLED_KEY: 'commerce.promo.recharge_enabled',
+          listPromoCampaigns: async () => ({ records: [], total: 0, current: 1, size: 10 }),
+          promoSettings: {
+            list: async () => ({
+              data: {
+                data: [{ key: 'commerce.promo.recharge_enabled', enabled: true, version: 3 }],
+              },
+            }),
+            update: updateImpl,
+          },
+          setPromoCampaignState: async () => ({}),
+        },
+        '@/components/inline-hint/main.vue': { default: {} },
+        '@/components/list-panel/main.vue': { default: {} },
+        '@/components/list-pagination/main.vue': { default: {} },
+        '@/components/page-container/main.vue': { default: {} },
+        '@/components/row-actions/main.vue': { default: {} },
+        '@/components/search-panel/main.vue': { default: {} },
+        '@/components/status-tag/main.vue': { default: {} },
+        '@/composables/usePagedList': usePagedListModule,
+        '@/store/user': {
+          useUserStore: () => ({
+            tenantId: '000000',
+            userInfo: { userId: '1' },
+            sessionGeneration: 's1',
+          }),
+        },
+        '@/utils/feedback': feedbackStub,
+        '@/utils/session': {
+          getAuthSession: () => ({ generation: 's1' }),
+          isSessionCurrent: () => true,
+        },
+        './adminSupport': {
+          useCommerceAction: action => vue.ref(action === 'promo:view' ? true : canEdit),
+          versionConflict: () => false,
+        },
+        './components/promo-campaign-dialog.vue': { default: {} },
+        './components/promo-campaign-drawer.vue': { default: {} },
+        './promoPresentation': zhPromo,
+        './selfServicePresentation': { formatDateTime: value => value || '—' },
+      },
+      { AbortController }
+    );
+    return component.setup({}, { emit() {}, expose() {} });
+  };
+
+  let confirmCalls = 0;
+  let acceptConfirm = true;
+  const updateCalls = [];
+  const promoState = mountPromoCodes({
+    canEdit: true,
+    confirmImpl: async () => {
+      confirmCalls += 1;
+      if (!acceptConfirm) throw new Error('cancel');
+      return 'confirm';
+    },
+    updateImpl: async payload => {
+      updateCalls.push(plain(payload));
+      return { data: { data: { key: payload.key, enabled: payload.enabled, version: 4 } } };
+    },
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+
+  assert.equal(promoState.resolveCampaignTone('DRAFT'), 'neutral');
+  assert.equal(promoState.resolveCampaignTone('ENDED'), 'neutral');
+  assert.equal(promoState.resolveCampaignTone('ACTIVE'), 'success');
+  assert.equal(promoState.resolveCampaignTone('PAUSED'), 'warning');
+
+  assert.equal(promoState.switchSetting.value?.enabled, true);
+  await promoState.handleToggleMasterSwitch(false);
+  assert.equal(confirmCalls, 1);
+  assert.deepEqual(updateCalls, [
+    { key: 'commerce.promo.recharge_enabled', enabled: false, expectedVersion: 3 },
+  ]);
+  assert.equal(promoState.switchSetting.value?.enabled, false);
+
+  // 取消确认不发请求且保持当前开关状态
+  acceptConfirm = false;
+  await promoState.handleToggleMasterSwitch(true);
+  assert.equal(confirmCalls, 2);
+  assert.equal(updateCalls.length, 1);
+  assert.equal(promoState.switchSetting.value?.enabled, false);
+
+  // 只读权限下触发总开关直接拦截，不弹确认框也不发请求
+  let roConfirmCalls = 0;
+  let roUpdateCalls = 0;
+  const promoReadOnlyState = mountPromoCodes({
+    canEdit: false,
+    confirmImpl: async () => {
+      roConfirmCalls += 1;
+      return 'confirm';
+    },
+    updateImpl: async () => {
+      roUpdateCalls += 1;
+      return { data: { data: null } };
+    },
+  });
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await promoReadOnlyState.handleToggleMasterSwitch(false);
+  assert.equal(roConfirmCalls, 0);
+  assert.equal(roUpdateCalls, 0);
+
+  // 3. catalog.vue #status 指标条迁至 <status-tag> 方案 A
+  const catalogSrc = read('src/views/commerce/catalog.vue');
+  const catalogTpl =
+    parse(catalogSrc, { filename: 'src/views/commerce/catalog.vue' }).descriptor.template?.content ??
+    '';
+  const catalogStatusMatch = catalogTpl.match(/<template[\s\S]*?#status\s*>([\s\S]*?)<\/template>/);
+  assert.ok(catalogStatusMatch, 'catalog.vue 应存在 #status 插槽');
+  const catalogStatus = catalogStatusMatch[1];
+
+  assert.equal(catalogStatus.includes('<el-tag'), false);
+  assert.match(
+    catalogStatus,
+    /<status-tag[\s\S]*?tone="success"[\s\S]*?commerce\.catalog\.kpiPublished/
+  );
+  assert.match(
+    catalogStatus,
+    /<status-tag[\s\S]*?variant="category"[\s\S]*?commerce\.catalog\.kpiTotalSkus/
+  );
+  assert.match(
+    catalogStatus,
+    /<status-tag[\s\S]*?tone="danger"[\s\S]*?commerce\.catalog\.kpiAlert/
+  );
+  assert.match(
+    catalogStatus,
+    /<status-tag[\s\S]*?tone="neutral"[\s\S]*?commerce\.catalog\.kpiAllZeroAlert/
+  );
 });

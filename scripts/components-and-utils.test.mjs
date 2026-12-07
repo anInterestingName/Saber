@@ -77,6 +77,8 @@ test('WO-11 M20: tags.vue 在 100ms 刷新窗口内卸载时清理定时器并�
         currentTag: vue.ref(store.currentTag || null),
         homeTag: vue.ref(store.homeTag || { path: '/wel/index', fullPath: '/wel/index' }),
         setting: vue.ref(store.setting || { tag: true }),
+        isAdmin: vue.ref(Boolean(store.isAdmin)),
+        permission: vue.ref(store.permission || {}),
       }),
     },
     'element-plus': { ElDropdown: {} },
@@ -95,6 +97,17 @@ test('WO-11 M20: tags.vue 在 100ms 刷新窗口内卸载时清理定时器并�
         currentTag: null,
         homeTag: { path: '/wel/index', fullPath: '/wel/index' },
       }),
+    },
+    '@/store/user': {
+      useUserStore: () => ({
+        isAdmin: false,
+        permission: {},
+      }),
+    },
+    '@/utils/workspaceView': {
+      isAdminWorkspace: () => false,
+      isWorkspaceHomePath: () => false,
+      resolveWorkspaceHomeTitle: translate => translate('route.dashboard'),
     },
   };
 
@@ -252,6 +265,12 @@ test('WO-11 L6b: keepAliveNames 返回已匹配组件名或规范路由 name，�
     '@/store/user': { useUserStore: () => ({}) },
     '@/utils/auth': { getToken: () => 'tok' },
     '@/router/dynamic-router': { clearDynamicRoutes() {} },
+    '@/lang': { t: key => key },
+    '@/utils/workspaceView': {
+      isAdminWorkspace: () => false,
+      isWorkspaceHomePath: () => false,
+      resolveWorkspaceHomeTitle: translate => translate('route.dashboard'),
+    },
     '@/views/commerce/settingsNavigation': { isLegacyPaymentSection: () => false, paymentSectionToTab: () => '' },
   });
   setupPermissionGuards(

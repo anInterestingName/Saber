@@ -286,14 +286,6 @@
           :disabled="detailLoading || datasourceLoading || datasourceFailed"
           label-width="auto"
         >
-          <el-alert v-if="datasourceFailed" type="error" :closable="false" show-icon>
-            <template #title>
-              {{ t('tool.code.datasourceLoadFailed') }}
-              <el-button type="primary" link @click="loadDatasourceOptions">
-                {{ t('tool.code.retry') }}
-              </el-button>
-            </template>
-          </el-alert>
           <form-section :title="t('tool.code.basicSection')" :columns="2" :divided="false">
             <el-form-item :label="t('tool.code.datasource')" prop="datasourceId">
               <el-select v-model="form.datasourceId" filterable :loading="datasourceLoading">
@@ -304,6 +296,13 @@
                   :value="source.id"
                 />
               </el-select>
+              <inline-hint
+                v-if="datasourceFailed"
+                tone="danger"
+                :text="t('tool.code.datasourceLoadFailed')"
+                :action-text="t('tool.code.retry')"
+                @action="loadDatasourceOptions"
+              />
             </el-form-item>
             <el-form-item :label="t('tool.code.codeName')" prop="codeName">
               <el-input v-model="form.codeName" maxlength="100" />
@@ -360,7 +359,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { CopyDocument, Cpu, Delete, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import { storeToRefs } from 'pinia';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -370,6 +369,8 @@ import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { useUserStore } from '@/store/user';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
@@ -487,7 +488,7 @@ const detail = useRemoteDetail<CodeEntity, string>(async id => {
   return response.data.data;
 });
 const datasourceState = useRemoteOptions<DatasourceOption>(async () => {
-  const response = await getDatasourceSelect();
+  const response = await getDatasourceSelect({ silentError: true });
   return response.data.data;
 });
 const {
@@ -579,7 +580,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('tool.code.operationSuccess'));
+    showSuccessMessage(t('tool.code.operationSuccess'));
   } catch {
     // Axios 已处理接口错误，保留路径和生成参数供重试。
   } finally {
@@ -589,19 +590,23 @@ const handleSubmit = async () => {
 
 const confirmDelete = async (deleteIds: string) => {
   if (generating.value || deleting.value) return;
+  const confirmed = await confirmAction({
+    title: t('tool.code.confirmDeleteTitle'),
+    message: t('tool.code.confirmDelete'),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
+  deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('tool.code.confirmDelete'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning',
-    });
-    deleting.value = true;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('tool.code.operationSuccess'));
+    showSuccessMessage(t('tool.code.operationSuccess'));
   } catch {
-    // 用户取消或接口失败时保留当前列表和选择。
+    // 接口失败时保留当前列表和选择。
   } finally {
     deleting.value = false;
   }
@@ -609,7 +614,7 @@ const confirmDelete = async (deleteIds: string) => {
 const handleRowDelete = (row: CodeEntity) => void confirmDelete(row.id);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('tool.code.selectAtLeastOne'));
+    showWarningMessage(t('tool.code.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -621,7 +626,7 @@ const handleCopy = async (row: CodeEntity) => {
   try {
     await copy(row.id);
     await refresh();
-    ElMessage.success(t('tool.code.copySuccess'));
+    showSuccessMessage(t('tool.code.copySuccess'));
   } catch {
     // Axios 已处理接口错误。
   } finally {
@@ -630,26 +635,25 @@ const handleCopy = async (row: CodeEntity) => {
 };
 const handleBuild = async () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('tool.code.selectAtLeastOne'));
+    showWarningMessage(t('tool.code.selectAtLeastOne'));
     return;
   }
+  const confirmed = await confirmAction({
+    title: t('tool.code.buildConfirmTitle'),
+    message: t('tool.code.buildConfirmMessage', { count: selectedRows.value.length }),
+    type: 'warning',
+    confirmText: t('tool.code.buildConfirmButton'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed) return;
+  generating.value = true;
   try {
-    await ElMessageBox.confirm(
-      t('tool.code.buildConfirmMessage', { count: selectedRows.value.length }),
-      t('tool.code.buildConfirmTitle'),
-      {
-        confirmButtonText: t('tool.code.buildConfirmButton'),
-        cancelButtonText: t('common.cancel'),
-        type: 'warning',
-      }
-    );
-    generating.value = true;
     await build(ids.value);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('tool.code.buildSuccess'));
-  } catch (error) {
-    if (generating.value) ElMessage.warning(t('tool.code.buildFailed'));
+    showSuccessMessage(t('tool.code.buildSuccess'));
+  } catch {
+    if (generating.value) showWarningMessage(t('tool.code.buildFailed'));
   } finally {
     generating.value = false;
   }

@@ -78,22 +78,17 @@
                     <el-tag size="small" type="info" effect="plain">
                       {{ t(`commerce.payment.channelName.${merchant.channel}`) }}
                     </el-tag>
-                    <el-tag
-                      v-if="merchant.credential_configured"
-                      size="small"
-                      type="success"
-                      effect="light"
-                      class="saber-mono"
-                    >
-                      {{
-                        t('commerce.payment.credentialVersionBadge', {
-                          version: merchant.credential_version || '1',
-                        })
-                      }}
-                    </el-tag>
-                    <el-tag v-else size="small" type="warning" effect="light">
-                      {{ t('commerce.payment.unconfigured') }}
-                    </el-tag>
+                    <status-tag
+                      :tone="merchant.credential_configured ? 'success' : 'warning'"
+                      :class="{ 'saber-mono': merchant.credential_configured }"
+                      :label="
+                        merchant.credential_configured
+                          ? t('commerce.payment.credentialVersionBadge', {
+                              version: merchant.credential_version || '1',
+                            })
+                          : t('commerce.payment.unconfigured')
+                      "
+                    />
                     <el-tag v-if="merchant.identity_locked" size="small" type="info" effect="plain">
                       {{ t('commerce.payment.providerHub.identityLockedTag') }}
                     </el-tag>
@@ -193,14 +188,12 @@
                 {{ t('commerce.payment.capability.servingMethods') }}
               </span>
               <div v-if="servingMethods(merchant.id).length > 0" class="provider-card__serving-tags">
-                <el-tag
+                <status-tag
                   v-for="method in servingMethods(merchant.id)"
                   :key="method"
-                  size="small"
-                  effect="light"
-                >
-                  {{ t(`commerce.payment.channelName.${method}`) }}
-                </el-tag>
+                  variant="category"
+                  :label="t(`commerce.payment.channelName.${method}`)"
+                />
               </div>
               <span v-else class="provider-card__serving-empty">
                 {{ t('commerce.payment.capability.noServingMethods') }}
@@ -296,8 +289,8 @@
                     <el-tag
                       v-if="channelInstanceCount(channel) > 0"
                       size="small"
-                      type="primary"
-                      effect="light"
+                      type="info"
+                      effect="plain"
                       class="saber-mono"
                     >
                       {{
@@ -379,6 +372,7 @@ import type {
 } from '@/api/commerce/payment';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import {
   buildMerchantNotifyUrl,
   getChannelCapabilities,
@@ -749,14 +743,14 @@ const handleSwitchChange = (merchant: PaymentMerchant, nextEnabled: boolean) => 
   align-items: center;
   gap: var(--saber-space-1);
   padding: var(--saber-space-1) var(--saber-space-2);
-  border: 1px solid var(--saber-border);
+  border: 1px solid transparent;
   border-radius: var(--saber-radius-xs);
   font-size: var(--saber-font-size-xs);
   line-height: var(--saber-line-height-tight);
 }
 
 .provider-cap-pill--active {
-  background: var(--saber-surface);
+  background: var(--saber-surface-muted);
   color: var(--saber-text-primary);
 }
 
@@ -773,7 +767,7 @@ const handleSwitchChange = (merchant: PaymentMerchant, nextEnabled: boolean) => 
 }
 
 .provider-cap-pill__dot--active {
-  background: var(--el-color-success);
+  background: var(--saber-status-success-dot);
 }
 
 .provider-cap-pill__dot--muted {

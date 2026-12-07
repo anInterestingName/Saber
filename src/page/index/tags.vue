@@ -128,7 +128,13 @@ import { MoreFilled, Refresh } from '@element-plus/icons-vue';
 import type { TabPaneName, TabsPaneContext } from 'element-plus';
 import { useCommonStore } from '@/store/common';
 import { useTagsStore, type TagItem } from '@/store/tags';
+import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
+import {
+  isAdminWorkspace,
+  isWorkspaceHomePath,
+  resolveWorkspaceHomeTitle,
+} from '@/utils/workspaceView';
 
 defineOptions({
   name: 'tags',
@@ -142,8 +148,13 @@ const { t } = useI18n();
 const router = useRouter();
 const commonStore = useCommonStore();
 const tagsStore = useTagsStore();
+const userStore = useUserStore();
 const { setting } = storeToRefs(commonStore);
 const { homeTag: tagWel, currentTag, tagList } = storeToRefs(tagsStore);
+const { isAdmin, permission } = storeToRefs(userStore);
+const isAdminView = computed(() =>
+  isAdminWorkspace({ isAdmin: isAdmin.value, permission: permission.value })
+);
 
 const rootRef = ref<HTMLElement>();
 const contextMenuRef = ref<HTMLElement>();
@@ -230,6 +241,9 @@ watch(contextmenuFlag, open => {
 });
 
 const generateTitle = (item: TagItem) => {
+  if (isWorkspaceHomePath(item.path)) {
+    return resolveWorkspaceHomeTitle(t, isAdminView.value);
+  }
   const queryName = Array.isArray(item.query?.name) ? item.query.name[0] : item.query?.name;
   const menuItem: MenuItem = {
     name: item.name,

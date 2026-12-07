@@ -3,27 +3,24 @@
     :model-value="modelValue"
     :title="dialogTitle"
     size="lg"
+    :failed="Boolean(orderError) && !orderLoading && !activeOrder"
     @update:model-value="handleVisibleChange"
+    @retry="initializeDialog"
     @close="resetSessionState"
   >
+    <template #failed="{ retry }">
+      <el-result status="error" :title="orderError || t('common.loadFailed')">
+        <template #extra>
+          <el-button type="primary" :disabled="orderLoading" @click="retry">
+            {{ t('commerce.cardUsage.retryLoad') }}
+          </el-button>
+        </template>
+      </el-result>
+    </template>
+
     <div v-if="orderLoading && !activeOrder" class="card-use-loading">
       <el-skeleton :rows="5" animated />
     </div>
-
-    <el-alert
-      v-else-if="orderError"
-      type="error"
-      :closable="false"
-      show-icon
-      :title="orderError"
-      class="card-use-alert"
-    >
-      <template #default>
-        <el-button size="small" type="primary" plain @click="initializeDialog">
-          {{ t('commerce.cardUsage.retryLoad') }}
-        </el-button>
-      </template>
-    </el-alert>
 
     <template v-else-if="activeOrder">
       <section v-if="mode === 'post-order'" class="success-banner">
@@ -201,10 +198,6 @@ const handleViewOrders = () => {
   padding: var(--saber-space-4) 0;
 }
 
-.card-use-alert {
-  margin-bottom: var(--saber-space-4);
-}
-
 .success-banner {
   display: flex;
   flex-wrap: wrap;
@@ -213,9 +206,9 @@ const handleViewOrders = () => {
   gap: var(--saber-space-3);
   padding: var(--saber-space-4);
   margin-bottom: var(--saber-space-4);
-  border: 1px solid var(--el-color-success-light-7);
+  border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-control);
-  background: var(--el-color-success-light-9);
+  background: var(--saber-surface-muted);
 }
 
 .success-banner__main {
@@ -233,8 +226,8 @@ const handleViewOrders = () => {
   height: var(--saber-control-height-small);
   flex-shrink: 0;
   border-radius: var(--saber-radius-round);
-  background: var(--el-color-success);
-  color: var(--saber-text-on-accent);
+  background: var(--saber-status-success-soft);
+  color: var(--saber-status-success-text);
 }
 
 .success-banner__body {

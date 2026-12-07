@@ -315,7 +315,7 @@ const selectItem = (item: SettingsRailItem) => {
   align-items: center;
   gap: var(--saber-space-1);
   padding: 0 var(--saber-space-1);
-  border: 1px solid var(--saber-border);
+  border: 1px solid transparent;
   border-radius: var(--saber-radius-xs);
   background: var(--saber-surface-muted);
   color: var(--saber-text-secondary);
@@ -334,32 +334,32 @@ const selectItem = (item: SettingsRailItem) => {
 
 .settings-rail__pill--warning {
   background: var(--saber-status-warning-soft);
-  border-color: var(--saber-status-warning-border);
+  border-color: transparent;
   color: var(--saber-status-warning-text);
   font-weight: 600;
 }
 
 .settings-rail__pill--danger {
   background: var(--saber-status-danger-soft);
-  border-color: var(--saber-status-danger-border);
+  border-color: transparent;
   color: var(--saber-status-danger-text);
 }
 
 .settings-rail__pill--success {
-  background: var(--saber-status-success-soft);
-  border-color: var(--saber-status-success-border);
+  background: var(--saber-surface-muted);
+  border-color: transparent;
   color: var(--saber-status-success-text);
 }
 
 .settings-rail__pill--info {
   background: var(--saber-status-info-soft);
-  border-color: var(--saber-status-info-border);
+  border-color: transparent;
   color: var(--saber-status-info-text);
 }
 
 .settings-rail__pill--primary {
   background: var(--saber-settings-accent-soft);
-  border-color: var(--saber-settings-accent-border);
+  border-color: transparent;
   color: var(--saber-settings-accent-text);
 }
 

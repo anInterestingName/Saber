@@ -2,6 +2,21 @@ import type { Component } from 'vue';
 
 export type StatusTone = 'success' | 'warning' | 'danger' | 'info' | 'neutral' | 'primary';
 
+export type StatusTagVariant = 'auto' | 'minimal' | 'soft' | 'category';
+
+export type InlineHintTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger';
+
+export interface StatusTagProps {
+  label?: string;
+  tone?: StatusTone;
+  type?: StatusTone;
+  variant?: StatusTagVariant;
+  dot?: boolean;
+  size?: 'small' | 'default' | 'large';
+  effect?: 'light' | 'plain';
+  round?: boolean;
+}
+
 export interface StatusTabItem {
   name: string;
   label: string;

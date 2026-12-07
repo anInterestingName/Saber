@@ -147,7 +147,7 @@ const handleRetry = () => {
   gap: var(--saber-space-2);
   margin-bottom: var(--saber-space-3);
   padding: var(--saber-space-2) var(--saber-space-3);
-  border: 1px solid var(--saber-settings-accent-border);
+  border: 1px solid var(--saber-accent-border);
   border-radius: var(--saber-radius-control);
   background: var(--saber-accent-soft);
 }

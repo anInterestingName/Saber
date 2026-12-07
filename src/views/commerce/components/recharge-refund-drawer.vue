@@ -2,39 +2,12 @@
   <detail-drawer
     v-model="open"
     :title="t('commerce.recharge.userRefund.dialogTitle')"
+    :subtitle="t('commerce.recharge.userRefund.neutralNotice')"
     size="sm"
     :submitting="submitting"
     :dirty="Boolean(draft.reason.trim()) && !draft.request_id"
     destroy-on-close
   >
-    <el-alert
-      :title="t('commerce.recharge.userRefund.neutralNotice')"
-      type="info"
-      show-icon
-      :closable="false"
-    />
-    <el-alert
-      v-if="error"
-      :title="error"
-      type="warning"
-      show-icon
-      :closable="false"
-    />
-
-    <el-alert
-      v-if="directPurchase?.fallback_reason"
-      :title="
-        t('commerce.directPay.list.fallbackAlert', {
-          reason: directPurchaseFallbackReasonText(directPurchase.fallback_reason),
-          amount: formatRechargeMoney(directPurchase.cash_amount_fen),
-        })
-      "
-      type="warning"
-      show-icon
-      :closable="false"
-      class="refund-fallback-alert"
-    />
-
     <detail-section
       v-if="order"
       :title="t('commerce.recharge.receipt')"
@@ -82,6 +55,11 @@
       <field-value
         :label="t('commerce.orders.cashMethodLabel')"
         :value="t(`commerce.payment.channelName.${directPurchase.cash_method}`)"
+      />
+      <field-value
+        v-if="directPurchase.fallback_reason"
+        :label="t('commerce.directPay.list.fallbackReasonLabel')"
+        :value="directPurchaseFallbackReasonText(directPurchase.fallback_reason)"
       />
     </detail-section>
 
@@ -150,12 +128,10 @@ withDefaults(
     directPurchase?: DirectPurchase;
     draft: ApplyMyRefundInput;
     submitting: boolean;
-    error?: string;
   }>(),
   {
     order: undefined,
     directPurchase: undefined,
-    error: '',
   }
 );
 
@@ -203,10 +179,6 @@ defineExpose({
 </script>
 
 <style scoped lang="scss">
-.refund-fallback-alert {
-  margin-top: var(--saber-space-3);
-}
-
 .refund-apply-form {
   margin-top: var(--saber-space-3);
 }

@@ -5,37 +5,59 @@
     :description="t('commerce.promo.pageDesc')"
     :show-breadcrumb="false"
   >
-    <template v-if="canView && switchSetting" #status>
-      <status-tag
-        :type="switchSetting.enabled ? 'success' : 'info'"
-        :label="
-          t(
-            switchSetting.enabled ? 'commerce.promo.switchEnabled' : 'commerce.promo.switchDisabled'
-          )
-        "
-      />
-      <el-tag size="small" type="info" effect="plain" class="saber-mono">
-        {{ t('commerce.promo.switchVersionBadge', { version: switchSetting.version }) }}
-      </el-tag>
+    <template v-if="canView && (!canEdit || switchSetting || switchError)" #status>
+      <div class="promo-header-status">
+        <el-tooltip v-if="!canEdit" :content="t('commerce.promo.readOnlyHint')" placement="top">
+          <status-tag tone="neutral" :label="t('common.readOnly')" />
+        </el-tooltip>
+        <div v-if="switchSetting" class="promo-switch-summary">
+          <span class="promo-switch-summary__item">
+            <span
+              class="promo-switch-summary__dot"
+              :class="
+                switchSetting.enabled
+                  ? 'promo-switch-summary__dot--ok'
+                  : 'promo-switch-summary__dot--off'
+              "
+              aria-hidden="true"
+            />
+            <span class="promo-switch-summary__label">
+              {{
+                t(
+                  switchSetting.enabled
+                    ? 'commerce.promo.switchEnabled'
+                    : 'commerce.promo.switchDisabled'
+                )
+              }}
+            </span>
+          </span>
+          <span class="promo-switch-summary__sep" aria-hidden="true">·</span>
+          <span class="promo-switch-summary__version saber-mono">
+            {{ t('commerce.promo.switchVersionBadge', { version: switchSetting.version }) }}
+          </span>
+          <el-switch
+            :model-value="Boolean(switchSetting.enabled)"
+            size="small"
+            :loading="switchSubmitting"
+            :disabled="!canEdit || switchLoading || switchSubmitting"
+            :aria-label="t('commerce.promo.switchLabel')"
+            @change="val => handleToggleMasterSwitch(Boolean(val))"
+          />
+        </div>
+        <inline-hint
+          v-if="switchError"
+          tone="danger"
+          compact
+          :text="switchError"
+          :action-text="t('commerce.promo.switchRefresh')"
+          :action-loading="switchLoading"
+          :action-disabled="switchSubmitting"
+          @action="loadMasterSwitch('authoritative')"
+        />
+      </div>
     </template>
 
     <template v-if="canView" #actions>
-      <el-button
-        v-if="canEdit && switchSetting"
-        :type="switchSetting.enabled ? 'warning' : 'success'"
-        plain
-        :loading="switchSubmitting"
-        :disabled="switchLoading"
-        @click="handleToggleMasterSwitch"
-      >
-        {{
-          t(
-            switchSetting.enabled
-              ? 'commerce.promo.switchDisableAction'
-              : 'commerce.promo.switchEnableAction'
-          )
-        }}
-      </el-button>
       <el-button :icon="Refresh" :loading="loading || switchLoading" @click="handleRefreshAll">
         {{ t('common.refresh') }}
       </el-button>
@@ -47,35 +69,6 @@
     <el-result v-if="!canView" icon="warning" :title="t('commerce.promo.noPermission')" />
 
     <template v-else>
-      <el-alert
-        v-if="!canEdit"
-        :title="t('commerce.promo.readOnlyHint')"
-        type="info"
-        show-icon
-        :closable="false"
-        class="promo-page__alert"
-      />
-
-      <el-alert
-        v-if="switchError"
-        :title="switchError"
-        type="warning"
-        show-icon
-        :closable="false"
-        class="promo-page__alert"
-      >
-        <template #default>
-          <el-button
-            link
-            type="primary"
-            :disabled="switchLoading || switchSubmitting"
-            @click="loadMasterSwitch('authoritative')"
-          >
-            {{ t('commerce.promo.switchRefresh') }}
-          </el-button>
-        </template>
-      </el-alert>
-
       <search-panel :model="filters" :loading="loading" @search="handleSearch" @reset="handleReset">
         <el-col :xs="24" :sm="12" :md="8">
           <el-form-item :label="t('commerce.promo.campaign.keywordLabel')">
@@ -115,27 +108,27 @@
         </el-col>
       </search-panel>
 
-      <list-panel title="">
+      <list-panel title="" :failed="failed" :loading="loading" @retry="refreshCampaigns">
         <el-table v-loading="loading" :data="campaigns" row-key="id">
           <el-table-column :label="t('commerce.promo.campaign.nameColumn')" min-width="210">
             <template #default="{ row }">
               <div class="promo-cell">
                 <span class="promo-cell__primary">{{ row.name }}</span>
                 <div class="promo-cell__tags">
-                  <el-tag size="small" type="info" effect="plain">
-                    {{ promoPricingModeLabel(row.apply_pricing_mode) }}
-                  </el-tag>
-                  <el-tag
+                  <status-tag
+                    variant="category"
+                    :label="promoPricingModeLabel(row.apply_pricing_mode)"
+                  />
+                  <status-tag
                     v-if="!row.allow_stack_tier_bonus"
-                    size="small"
-                    type="info"
-                    effect="plain"
-                  >
-                    {{ t('commerce.promo.campaign.tierBonusNoStackTag') }}
-                  </el-tag>
-                  <el-tag v-if="!row.allow_epay" size="small" type="warning" effect="plain">
-                    {{ t('commerce.promo.campaign.epayDisabledTag') }}
-                  </el-tag>
+                    variant="category"
+                    :label="t('commerce.promo.campaign.tierBonusNoStackTag')"
+                  />
+                  <status-tag
+                    v-if="!row.allow_epay"
+                    variant="category"
+                    :label="t('commerce.promo.campaign.epayDisabledTag')"
+                  />
                 </div>
               </div>
             </template>
@@ -183,13 +176,14 @@
                   {{ formatCampaignQuota(row as PromoCampaign) }}
                 </span>
                 <div v-if="row.late_committed_count > 0" class="promo-cell__tags">
-                  <el-tag size="small" type="danger" effect="light">
-                    {{
+                  <status-tag
+                    tone="danger"
+                    :label="
                       t('commerce.promo.campaign.lateCommittedBadge', {
                         count: row.late_committed_count,
                       })
-                    }}
-                  </el-tag>
+                    "
+                  />
                 </div>
               </div>
             </template>
@@ -207,7 +201,7 @@
           <el-table-column :label="t('commerce.promo.campaign.stateColumn')" min-width="115">
             <template #default="{ row }">
               <status-tag
-                :type="promoCampaignStateMeta(row.campaign_state).tagType"
+                :tone="resolveCampaignTone(row.campaign_state)"
                 :label="promoCampaignStateMeta(row.campaign_state).label"
               />
             </template>
@@ -255,7 +249,6 @@
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Plus, Refresh } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   PROMO_RECHARGE_ENABLED_KEY,
   listPromoCampaigns,
@@ -269,6 +262,7 @@ import {
 } from '@/api/commerce/promo';
 import type { RuntimeSetting, SettingReadMode } from '@/api/runtimeSettings';
 import { BladeBusinessError } from '@/axios';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
@@ -277,6 +271,13 @@ import SearchPanel from '@/components/search-panel/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
+import type { StatusTone } from '@/types/primitives';
+import {
+  confirmAction,
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction, versionConflict } from './adminSupport';
 import PromoCampaignDialog from './components/promo-campaign-dialog.vue';
@@ -354,6 +355,7 @@ const {
   data: campaigns,
   page,
   loading,
+  failed,
   search: searchCampaigns,
   refresh: refreshCampaigns,
 } = usePagedList({
@@ -410,6 +412,7 @@ const loadMasterSwitch = async (mode: SettingReadMode = 'cached') => {
     switchSetting.value = target;
     if (!target) {
       switchError.value = t('commerce.promo.switchLoadFailed');
+      showErrorMessage(switchError.value);
     }
   } catch (error) {
     if (
@@ -421,6 +424,7 @@ const loadMasterSwitch = async (mode: SettingReadMode = 'cached') => {
     }
     switchError.value =
       error instanceof BladeBusinessError ? error.message : t('commerce.promo.switchLoadFailed');
+    showErrorMessage(switchError.value);
   } finally {
     if (switchReadController === controller) {
       switchReadController = undefined;
@@ -429,23 +433,36 @@ const loadMasterSwitch = async (mode: SettingReadMode = 'cached') => {
   }
 };
 
-const handleToggleMasterSwitch = async () => {
+const resolveCampaignTone = (state?: PromoCampaignState): StatusTone => {
+  const tagType = promoCampaignStateMeta(state).tagType;
+  if (
+    tagType === 'success' ||
+    tagType === 'warning' ||
+    tagType === 'danger' ||
+    tagType === 'primary'
+  ) {
+    return tagType;
+  }
+  return 'neutral';
+};
+
+const handleToggleMasterSwitch = async (requestedEnabled?: boolean) => {
   const current = switchSetting.value;
   if (!canEdit.value || !current || switchLoading.value || switchSubmitting.value) return;
-  const nextEnabled = !current.enabled;
+  const nextEnabled =
+    typeof requestedEnabled === 'boolean' ? requestedEnabled : !current.enabled;
+  if (nextEnabled === Boolean(current.enabled)) return;
   const sessionSnap = captureSessionContext();
 
-  try {
-    await ElMessageBox.confirm(
-      t(nextEnabled ? 'commerce.promo.switchConfirmEnable' : 'commerce.promo.switchConfirmDisable'),
-      t('commerce.common.confirmAction'),
-      { type: nextEnabled ? 'info' : 'warning' }
-    );
-  } catch {
-    return;
-  }
-
-  if (!isSessionContextCurrent(sessionSnap)) return;
+  const accepted = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: t(
+      nextEnabled ? 'commerce.promo.switchConfirmEnable' : 'commerce.promo.switchConfirmDisable'
+    ),
+    type: nextEnabled ? 'info' : 'warning',
+    danger: !nextEnabled,
+  });
+  if (!accepted || !isSessionContextCurrent(sessionSnap)) return;
 
   switchWriteController?.abort();
   const controller = new AbortController();
@@ -469,7 +486,7 @@ const handleToggleMasterSwitch = async () => {
       return;
     }
     switchSetting.value = res.data.data;
-    ElMessage.success(t('commerce.promo.switchUpdated'));
+    showSuccessMessage(t('commerce.promo.switchUpdated'));
   } catch (error) {
     if (
       switchWriteController !== controller ||
@@ -479,11 +496,11 @@ const handleToggleMasterSwitch = async () => {
       return;
     }
     if (error instanceof BladeBusinessError && error.code === 48302) {
-      ElMessage.warning(t('commerce.promo.switchVersionConflict'));
+      showWarningMessage(t('commerce.promo.switchVersionConflict'));
       await loadMasterSwitch('authoritative');
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('errors.api.saveFailed')
     );
   } finally {
@@ -581,19 +598,13 @@ const transitionCampaignState = async (
       : 'commerce.promo.campaign.confirmEnd';
 
   const sessionSnap = captureSessionContext();
-  try {
-    await ElMessageBox.confirm(
-      t(confirmKey, { name: row.name }),
-      t('commerce.common.confirmAction'),
-      {
-        type: targetState === 'ENDED' ? 'warning' : 'info',
-      }
-    );
-  } catch {
-    return;
-  }
-
-  if (!isSessionContextCurrent(sessionSnap)) return;
+  const accepted = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: t(confirmKey, { name: row.name }),
+    type: targetState === 'ENDED' ? 'warning' : 'info',
+    danger: targetState === 'ENDED',
+  });
+  if (!accepted || !isSessionContextCurrent(sessionSnap)) return;
 
   stateUpdatingId.value = `${row.id}:${targetState}`;
   try {
@@ -606,16 +617,16 @@ const transitionCampaignState = async (
       { silentError: true }
     );
     if (!isSessionContextCurrent(sessionSnap)) return;
-    ElMessage.success(t('commerce.promo.campaign.stateUpdated'));
+    showSuccessMessage(t('commerce.promo.campaign.stateUpdated'));
     await refreshCampaigns();
   } catch (error) {
     if (!isSessionContextCurrent(sessionSnap)) return;
     if (error instanceof BladeBusinessError && versionConflict(error)) {
-      ElMessage.warning(t('commerce.promo.campaign.versionConflict'));
+      showWarningMessage(t('commerce.promo.campaign.versionConflict'));
       await refreshCampaigns();
       return;
     }
-    ElMessage.error(
+    showErrorMessage(
       error instanceof BladeBusinessError ? error.message : t('errors.api.saveFailed')
     );
   } finally {
@@ -662,8 +673,59 @@ onScopeDispose(abortSwitchControllers);
 </script>
 
 <style scoped lang="scss">
-.promo-page__alert {
-  margin-bottom: var(--saber-space-4);
+.promo-header-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
+.promo-switch-summary {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-1) var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-tight);
+}
+
+.promo-switch-summary__item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-1);
+  white-space: nowrap;
+}
+
+.promo-switch-summary__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--saber-radius-round);
+  flex-shrink: 0;
+}
+
+.promo-switch-summary__dot--ok {
+  background: var(--saber-status-success-dot);
+}
+
+.promo-switch-summary__dot--off {
+  background: var(--saber-text-tertiary);
+}
+
+.promo-switch-summary__label {
+  color: var(--saber-text-secondary);
+}
+
+.promo-switch-summary__sep {
+  color: var(--saber-text-tertiary);
+}
+
+.promo-switch-summary__version {
+  color: var(--saber-text-tertiary);
 }
 
 .promo-cell {

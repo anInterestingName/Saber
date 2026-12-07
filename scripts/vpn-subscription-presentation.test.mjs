@@ -205,6 +205,7 @@ const setupMySubscriptions = listMySubscriptionsImpl => {
       }),
     },
     '@/utils/clipboard': { copyText: async () => true },
+    '@/utils/feedback': { showErrorMessage() {}, showSuccessMessage() {} },
     '@/views/commerce/adminSupport': { useCommerceAction: () => vue.ref(false) },
     './accountPresentation': accountPresentation,
     './components/vpn-traffic-meter.vue': { default: {} },

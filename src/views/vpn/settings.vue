@@ -12,7 +12,7 @@
         </el-tag>
         <status-tag
           v-if="!summary.canEdit"
-          tone="warning"
+          tone="neutral"
           :label="t('vpn.settings.readOnlyBadge')"
         />
         <status-tag
@@ -67,13 +67,13 @@ import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave } from 'vue-router';
 import { Refresh, RefreshRight } from '@element-plus/icons-vue';
-import { ElMessageBox } from 'element-plus';
 import { vpnSettings } from '@/api/vpn/settings';
 import PageContainer from '@/components/page-container/main.vue';
 import RuntimeSettingsPanel, {
   type RuntimeSettingsSummary,
 } from '@/components/runtime-settings-panel/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import { confirmAction } from '@/utils/feedback';
 
 const { t } = useI18n();
 const panelRef = ref<InstanceType<typeof RuntimeSettingsPanel>>();
@@ -117,16 +117,13 @@ const groups = computed(() => [
 
 onBeforeRouteLeave(async () => {
   if (!summary.value.canEdit || summary.value.dirtyCount === 0) return true;
-  try {
-    await ElMessageBox.confirm(t('common.overlayGuard.message'), t('common.overlayGuard.title'), {
-      type: 'warning',
-      confirmButtonText: t('common.overlayGuard.confirm'),
-      cancelButtonText: t('common.overlayGuard.cancel'),
-    });
-    return true;
-  } catch {
-    return false;
-  }
+  return confirmAction({
+    title: t('common.overlayGuard.title'),
+    message: t('common.overlayGuard.message'),
+    type: 'warning',
+    confirmText: t('common.overlayGuard.confirm'),
+    cancelText: t('common.overlayGuard.cancel'),
+  });
 });
 </script>
 

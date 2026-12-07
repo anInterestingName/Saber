@@ -49,20 +49,26 @@ const fromDTO = (row: RegionDTO): RegionRecord => ({
 });
 /** 非分页接口，返回数组，不构造服务端 total。 */
 export const getList = async (
-  params: { parentCode?: string; code?: string; name?: string } = {}
+  params: { parentCode?: string; code?: string; name?: string } = {},
+  config?: { silentError?: boolean }
 ) => {
   const response = await request<BladeResponse<RegionDTO[]>>({
     url: '/blade-system/region/list',
     method: 'get',
+    meta: config?.silentError ? { silentError: true } : undefined,
     params: { parent_code: params.parentCode, code: params.code, name: params.name },
   });
   return { ...response, data: { ...response.data, data: response.data.data.map(fromDTO) } };
 };
-export function getLazyTree<T>(parentCode: string): Promise<{ data: BladeResponse<T[]> }>;
-export async function getLazyTree(parentCode: string) {
+export function getLazyTree<T>(
+  parentCode: string,
+  config?: { silentError?: boolean }
+): Promise<{ data: BladeResponse<T[]> }>;
+export async function getLazyTree(parentCode: string, config?: { silentError?: boolean }) {
   const response = await request<BladeResponse<RegionDTO[]>>({
     url: '/blade-system/region/tree',
     method: 'get',
+    meta: config?.silentError ? { silentError: true } : undefined,
     params: { parent_code: parentCode },
   });
   return {
@@ -79,9 +85,12 @@ export async function getLazyTree(parentCode: string) {
     },
   };
 }
-export function getDetail<T = RegionRecord>(code: string): Promise<{ data: BladeResponse<T> }>;
-export async function getDetail(code: string) {
-  const response = await getList({ code });
+export function getDetail<T = RegionRecord>(
+  code: string,
+  config?: { silentError?: boolean }
+): Promise<{ data: BladeResponse<T> }>;
+export async function getDetail(code: string, config?: { silentError?: boolean }) {
+  const response = await getList({ code }, config);
   const row = response.data.data.find(item => item.code === code);
   if (!row) throw new Error(t('errors.api.regionNotFound'));
   return { ...response, data: { ...response.data, data: row } };

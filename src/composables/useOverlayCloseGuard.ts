@@ -1,8 +1,8 @@
 import { readonly, ref } from 'vue';
-import { ElMessageBox } from 'element-plus';
 import { t } from '@/lang';
+import { confirmAction } from '@/utils/feedback';
 
-interface OverlayCloseGuardOptions {
+export interface OverlayCloseGuardOptions {
   submitting: () => boolean;
   dirty: () => boolean;
   title?: string | (() => string | undefined);
@@ -21,18 +21,13 @@ export const useOverlayCloseGuard = (options: OverlayCloseGuardOptions) => {
 
     confirming.value = true;
     try {
-      await ElMessageBox.confirm(
-        resolveText(options.message) || t('common.overlayGuard.message'),
-        resolveText(options.title) || t('common.overlayGuard.title'),
-        {
-          type: 'warning',
-          confirmButtonText: t('common.overlayGuard.confirm'),
-          cancelButtonText: t('common.overlayGuard.cancel'),
-        }
-      );
-      return true;
-    } catch {
-      return false;
+      return await confirmAction({
+        title: resolveText(options.title) || t('common.overlayGuard.title'),
+        message: resolveText(options.message) || t('common.overlayGuard.message'),
+        type: 'warning',
+        confirmText: t('common.overlayGuard.confirm'),
+        cancelText: t('common.overlayGuard.cancel'),
+      });
     } finally {
       confirming.value = false;
     }

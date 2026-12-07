@@ -1,18 +1,5 @@
 <template>
   <auth-layout>
-    <el-alert
-      v-if="userStore.sessionNotice"
-      :title="
-        t(
-          userStore.sessionNotice === 'expired'
-            ? 'login.sessionExpired'
-            : 'login.sessionUnavailable'
-        )
-      "
-      type="warning"
-      :closable="false"
-      show-icon
-    />
     <div class="auth-form-header">
       <h1>{{ t(copy[mode].title) }}</h1>
       <p>{{ t(copy[mode].hint) }}</p>
@@ -109,7 +96,7 @@
 </template>
 
 <script setup lang="ts">
-import { onMounted, ref } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import website from '@/config/website';
 import { getRegisterConfig, type RegisterConfig, type RegisterResult } from '@/api/user';
@@ -119,6 +106,7 @@ import RegisterForm from './register.vue';
 import ForgotPassword from './forgot-password.vue';
 import { useEmailLoginConfig } from '@/composables/useEmailLoginConfig';
 import { useUserStore } from '@/store/user';
+import { showWarningMessage } from '@/utils/feedback';
 
 const { t } = useI18n();
 const userStore = useUserStore();
@@ -191,7 +179,24 @@ const handleResetSuccess = (account: string) => {
   mode.value = 'login';
 };
 
+const consumeSessionNotice = () => {
+  const notice = userStore.sessionNotice;
+  if (!notice) return;
+  userStore.sessionNotice = '';
+  showWarningMessage(
+    t(notice === 'expired' ? 'login.sessionExpired' : 'login.sessionUnavailable')
+  );
+};
+
+watch(
+  () => userStore.sessionNotice,
+  notice => {
+    if (notice) consumeSessionNotice();
+  }
+);
+
 onMounted(() => {
+  consumeSessionNotice();
   void loadRegisterConfig();
 });
 </script>

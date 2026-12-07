@@ -28,7 +28,7 @@ const parsePositiveInt64Safe = (raw?: string | number | null): bigint | null => 
 };
 
 export type ProductStatusTabKey = 'all' | '2' | '1' | '3' | 'alert';
-export type SemanticTone = 'info' | 'success' | 'warning' | 'danger' | 'primary';
+export type SemanticTone = 'neutral' | 'info' | 'success' | 'warning' | 'danger' | 'primary';
 
 export interface ProductStatusTabItem {
   name: ProductStatusTabKey;
@@ -61,7 +61,7 @@ export const buildProductStatusTabs = (counts?: ProductStatusCounts): ProductSta
       label: t('commerce.product.tabAll'),
       labelKey: 'commerce.product.tabAll',
       count: toTabCount(counts?.all),
-      tone: 'info',
+      tone: 'neutral',
       badgeType: 'info',
       dotClass: '',
       hasAlert: false,
@@ -81,9 +81,9 @@ export const buildProductStatusTabs = (counts?: ProductStatusCounts): ProductSta
       label: t('commerce.product.tabDraft'),
       labelKey: 'commerce.product.tabDraft',
       count: toTabCount(counts?.draft),
-      tone: 'info',
+      tone: 'neutral',
       badgeType: 'info',
-      dotClass: 'product-tab-dot--info',
+      dotClass: '',
       hasAlert: false,
     },
     {
@@ -101,7 +101,7 @@ export const buildProductStatusTabs = (counts?: ProductStatusCounts): ProductSta
       label: t('commerce.product.tabAlert'),
       labelKey: 'commerce.product.tabAlert',
       count: alertCount,
-      tone: hasAlert ? 'danger' : 'info',
+      tone: hasAlert ? 'danger' : 'neutral',
       badgeType: hasAlert ? 'danger' : 'info',
       dotClass: hasAlert ? 'product-tab-dot--danger' : '',
       hasAlert,

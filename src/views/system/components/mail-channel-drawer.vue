@@ -37,20 +37,6 @@
       :description="t('system.mail.policy.keyringNotReadyDesc')"
     />
 
-    <el-alert
-      v-if="conflictDetected"
-      type="error"
-      :closable="false"
-      show-icon
-      :title="t('system.mail.channels.conflictPrompt')"
-    >
-      <template #default>
-        <el-button type="primary" link :loading="reloading" @click="handleReloadLatest">
-          {{ t('system.mail.page.reloadLatest') }}
-        </el-button>
-      </template>
-    </el-alert>
-
     <el-form
       ref="formRef"
       :model="form"
@@ -270,6 +256,17 @@
       </form-section>
     </el-form>
 
+    <template v-if="conflictDetected" #footer-extra>
+      <inline-hint
+        tone="danger"
+        compact
+        :text="t('system.mail.channels.conflictPrompt')"
+        :action-text="t('common.reloadLatest')"
+        :action-loading="reloading"
+        @action="handleReloadLatest"
+      />
+    </template>
+
     <template #footer="{ close }">
       <el-button :disabled="submitting" @click="close()">
         {{ t('common.cancel') }}
@@ -289,12 +286,14 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElForm, ElMessage, type FormRules } from 'element-plus';
+import { ElForm, type FormRules } from 'element-plus';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { BladeBusinessError } from '@/axios';
 import { useFormDirty } from '@/composables/useFormDirty';
+import { showSuccessMessage } from '@/utils/feedback';
 import {
   listMailChannels,
   MAIL_ERROR_CODES,
@@ -696,7 +695,7 @@ const handleSubmit = async () => {
     conflictDetected.value = false;
     form.value.secret = '';
     markClean(form.value);
-    ElMessage.success(t('system.mail.channels.saveSuccess'));
+    showSuccessMessage(t('system.mail.channels.saveSuccess'));
     emit('saved', saved);
     visible.value = false;
   } catch (error) {

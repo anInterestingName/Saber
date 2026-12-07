@@ -1,35 +1,64 @@
 <template>
   <div
     class="product-cover-thumb"
-    :class="[`product-cover-thumb--${size}`, `product-cover-thumb--${toneClass}`]"
+    :class="[
+      `product-cover-thumb--${size}`,
+      `product-cover-thumb--ratio-${ratioClass}`,
+      `product-cover-thumb--${toneClass}`,
+      {
+        'product-cover-thumb--interactive': interactive,
+        'product-cover-thumb--frameless': frameless,
+        'product-cover-thumb--has-image': hasImage,
+      },
+    ]"
     :aria-hidden="decorative ? 'true' : undefined"
   >
     <img
-      v-if="safeUrl && !loadFailed"
-      :src="safeUrl"
+      v-if="resolvedSrc && !loadFailed && !fetchFailed"
+      :src="resolvedSrc"
       :alt="alt"
       class="product-cover-thumb__img"
       @error="loadFailed = true"
     />
-    <el-icon v-else :size="iconSize">
-      <Ticket v-if="deliveryType === 'CARD'" />
-      <Connection v-else-if="deliveryType === 'SERVICE'" />
-      <Document v-else />
-    </el-icon>
+    <div v-else class="product-cover-thumb__fallback">
+      <div
+        class="product-cover-thumb__fallback-icon"
+        :class="{ 'product-cover-thumb__fallback-icon--plate': size === 'fluid' }"
+      >
+        <el-icon :size="iconSize">
+          <Ticket v-if="deliveryType === 'CARD'" />
+          <Connection v-else-if="deliveryType === 'SERVICE'" />
+          <Document v-else />
+        </el-icon>
+      </div>
+      <span
+        v-if="size === 'fluid' && showFallbackLabel"
+        class="product-cover-thumb__fallback-label"
+      >
+        {{ resolvedFallbackLabel }}
+      </span>
+    </div>
+    <slot name="overlay" />
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { Connection, Document, Ticket } from '@element-plus/icons-vue';
-import { resolveSafeCoverUrl } from '../selfServicePresentation';
+import { useCommerceCoverUrl } from '../useCommerceCoverUrl';
 
 const props = withDefaults(
   defineProps<{
     coverUrl?: string | null;
     deliveryType?: string;
     alt?: string;
-    size?: 'sm' | 'md' | 'lg';
+    size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'fluid';
+    ratio?: '4/3' | '1/1';
+    interactive?: boolean;
+    frameless?: boolean;
+    showFallbackLabel?: boolean;
+    fallbackLabel?: string;
     decorative?: boolean;
   }>(),
   {
@@ -37,16 +66,24 @@ const props = withDefaults(
     deliveryType: 'FILE',
     alt: '',
     size: 'md',
+    ratio: '4/3',
+    interactive: false,
+    frameless: false,
+    showFallbackLabel: false,
+    fallbackLabel: '',
     decorative: true,
   }
 );
 
+const { t } = useI18n();
 const loadFailed = ref(false);
-const safeUrl = computed(() => resolveSafeCoverUrl(props.coverUrl ?? undefined));
+const { resolvedSrc, failed: fetchFailed } = useCommerceCoverUrl(() => props.coverUrl);
 
-watch(safeUrl, () => {
+watch(resolvedSrc, () => {
   loadFailed.value = false;
 });
+
+const hasImage = computed(() => Boolean(resolvedSrc.value && !loadFailed.value && !fetchFailed.value));
 
 const toneClass = computed(() => {
   if (props.deliveryType === 'CARD') return 'card';
@@ -54,15 +91,33 @@ const toneClass = computed(() => {
   return 'file';
 });
 
+const ratioClass = computed(() => (props.ratio === '1/1' ? 'square' : 'wide'));
+
 const iconSize = computed(() => {
-  if (props.size === 'lg') return 24;
+  if (props.size === 'fluid') return 28;
+  if (props.size === 'lg' || props.size === 'xl') return 24;
+  if (props.size === 'xs') return 14;
   if (props.size === 'sm') return 18;
   return 20;
+});
+
+const resolvedFallbackLabel = computed(() => {
+  if (props.fallbackLabel) return props.fallbackLabel;
+  const typeKey =
+    props.deliveryType === 'CARD'
+      ? 'commerce.deliveryType.card'
+      : props.deliveryType === 'SERVICE'
+        ? 'commerce.deliveryType.service'
+        : 'commerce.deliveryType.file';
+  return t('commerce.product.coverFallbackByType', { type: t(typeKey) });
 });
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/cover-tokens';
+
 .product-cover-thumb {
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -70,48 +125,143 @@ const iconSize = computed(() => {
   overflow: hidden;
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
+  background: var(--saber-commerce-cover-surface);
   color: var(--saber-text-secondary);
 }
 
+.product-cover-thumb--ratio-wide {
+  aspect-ratio: 4 / 3;
+}
+
+.product-cover-thumb--ratio-square {
+  aspect-ratio: 1 / 1;
+}
+
+.product-cover-thumb--xs {
+  height: var(--saber-control-height-small);
+  border-radius: var(--saber-radius-xs);
+}
+
 .product-cover-thumb--sm {
-  width: var(--saber-control-height);
   height: var(--saber-control-height);
   border-radius: var(--saber-radius-control);
 }
 
 .product-cover-thumb--md {
-  width: var(--saber-control-height-large);
   height: var(--saber-control-height-large);
 }
 
 .product-cover-thumb--lg {
-  width: var(--saber-space-8);
-  height: var(--saber-space-8);
+  height: var(--saber-space-9);
+}
+
+.product-cover-thumb--xl {
+  height: calc(var(--saber-space-9) + var(--saber-space-4));
+}
+
+.product-cover-thumb--fluid {
+  display: flex;
+  width: 100%;
+  height: auto;
+}
+
+.product-cover-thumb--frameless {
+  border: none;
+  border-radius: 0;
 }
 
 .product-cover-thumb--card {
-  color: var(--saber-status-success-text);
-  background: var(--saber-status-success-soft);
-  border-color: var(--saber-status-success-border);
+  color: var(--saber-commerce-cover-card-ink);
+  background: var(--saber-commerce-cover-card-bg);
+  border-color: var(--saber-commerce-cover-card-border);
 }
 
 .product-cover-thumb--service {
-  color: var(--el-color-primary);
-  background: var(--saber-accent-soft);
-  border-color: var(--el-color-primary-light-7);
+  color: var(--saber-commerce-cover-service-ink);
+  background: var(--saber-commerce-cover-service-bg);
+  border-color: var(--saber-commerce-cover-service-border);
 }
 
 .product-cover-thumb--file {
-  color: var(--saber-status-info-text);
-  background: var(--saber-status-info-soft);
-  border-color: var(--saber-status-info-border);
+  color: var(--saber-commerce-cover-file-ink);
+  background: var(--saber-commerce-cover-file-bg);
+  border-color: var(--saber-commerce-cover-file-border);
+}
+
+.product-cover-thumb--has-image {
+  background: var(--saber-commerce-cover-surface);
+  border-color: var(--saber-border);
 }
 
 .product-cover-thumb__img {
+  position: absolute;
+  inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
   display: block;
+  transition: transform var(--saber-motion-normal) var(--saber-nav-ease);
+}
+
+.product-cover-thumb--interactive:hover .product-cover-thumb__img {
+  transform: scale(1.03);
+}
+
+.product-cover-thumb__fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-2);
+  text-align: center;
+}
+
+.product-cover-thumb--xs .product-cover-thumb__fallback,
+.product-cover-thumb--sm .product-cover-thumb__fallback,
+.product-cover-thumb--md .product-cover-thumb__fallback,
+.product-cover-thumb--lg .product-cover-thumb__fallback,
+.product-cover-thumb--xl .product-cover-thumb__fallback {
+  gap: 0;
+  padding: 0;
+}
+
+.product-cover-thumb__fallback-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.product-cover-thumb__fallback-icon--plate {
+  width: var(--saber-space-9);
+  height: var(--saber-space-9);
+  border-radius: var(--saber-radius-overlay);
+  background: var(--saber-commerce-cover-icon-plate-bg);
+  border: 1px solid var(--saber-commerce-cover-icon-plate-border);
+  box-shadow: var(--saber-shadow);
+}
+
+.product-cover-thumb__fallback-label {
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
+  line-height: var(--saber-line-height-tight);
+  color: currentColor;
+  opacity: 0.88;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-cover-thumb__img {
+    transition: none;
+  }
+
+  .product-cover-thumb--interactive:hover .product-cover-thumb__img {
+    transform: none;
+  }
 }
 </style>

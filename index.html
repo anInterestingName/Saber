@@ -5,6 +5,91 @@
   <meta charset="UTF-8" />
   <link rel="icon" type="image/svg+xml" href="/img/staratlas-spark.svg" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    (function () {
+      try {
+        var setting = {};
+        try {
+          var raw = window.localStorage && window.localStorage.getItem('saber-setting');
+          if (raw) {
+            var parsed = JSON.parse(raw);
+            if (parsed && typeof parsed === 'object') {
+              var candidate = 'content' in parsed ? parsed.content : parsed;
+              if (candidate && typeof candidate === 'object' && !Array.isArray(candidate)) {
+                setting = candidate;
+              }
+            }
+          }
+        } catch (e) {}
+
+        var theme =
+          setting.theme === 'light' || setting.theme === 'dark' || setting.theme === 'system'
+            ? setting.theme
+            : 'system';
+        var prefersDark =
+          typeof window.matchMedia === 'function' &&
+          window.matchMedia('(prefers-color-scheme: dark)').matches;
+        var isDark = theme === 'dark' || (theme === 'system' && prefersDark);
+        var layout =
+          setting.layout === 'side' || setting.layout === 'top' || setting.layout === 'mix'
+            ? setting.layout
+            : setting.sidebar === 'horizontal'
+              ? 'top'
+              : 'mix';
+
+        var legacyMap = {
+          '#1677ff': '#2563eb',
+          '#1890ff': '#2563eb',
+          '#2f54eb': '#4f46e5',
+          '#722ed1': '#7c3aed',
+          '#13c2c2': '#0d9488',
+          '#52c41a': '#059669',
+          '#f5222d': '#e11d48',
+          '#fa541c': '#e11d48',
+          '#faad14': '#e11d48',
+        };
+        var presetLightMap = {
+          '#3b82f6': '#2563eb',
+          '#6366f1': '#4f46e5',
+          '#f4f4f5': '#18181b',
+          '#8b5cf6': '#7c3aed',
+          '#14b8a6': '#0d9488',
+          '#10b981': '#059669',
+          '#f43f5e': '#e11d48',
+        };
+        var presetDarkMap = {
+          '#2563eb': '#3b82f6',
+          '#4f46e5': '#6366f1',
+          '#18181b': '#f4f4f5',
+          '#7c3aed': '#8b5cf6',
+          '#0d9488': '#14b8a6',
+          '#059669': '#10b981',
+          '#e11d48': '#f43f5e',
+        };
+
+        var rawColor =
+          typeof setting.colorPrimary === 'string' ? setting.colorPrimary.trim().toLowerCase() : '';
+        var color = /^#[0-9a-f]{6}$/.test(rawColor) ? legacyMap[rawColor] || rawColor : '#2563eb';
+        var primary = isDark ? presetDarkMap[color] || color : presetLightMap[color] || color;
+
+        var root = document.documentElement;
+        root.classList.toggle('dark', isDark);
+        if (root.dataset) {
+          if (!isDark && setting.sidebarTheme === 'dark' && layout !== 'top') {
+            root.dataset.sidebarTone = 'dark';
+          } else {
+            delete root.dataset.sidebarTone;
+          }
+        }
+        root.style.setProperty('--el-color-primary', primary);
+        root.style.setProperty('--saber-canvas', isDark ? '#0d1014' : '#f7f8fa');
+        root.style.setProperty(
+          '--saber-text-primary',
+          isDark ? 'rgba(255, 255, 255, 0.92)' : '#1f2329'
+        );
+      } catch (e) {}
+    })();
+  </script>
   <link rel="stylesheet" type="text/css" href="//at.alicdn.com/t/font_567566_82imxaft0by.css" />
   <link rel="stylesheet" type="text/css" href="//at.alicdn.com/t/font_1066523_6bvkeuqao36.css">
   <link rel="stylesheet" href="/css/loading.css">

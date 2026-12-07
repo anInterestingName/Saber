@@ -1,0 +1,3738 @@
+{
+  "$description": "Saber 5.x W3C Design Tokens Format 清单（与 primitives.scss / semantic.scss 执行 100% 双向校验，并记录 element-bridge.scss 关键桥接映射）",
+  "$extensions": {
+    "saber": {
+      "format": "w3c-dtcg",
+      "version": "2.1.0",
+      "requirement": "REQ-2026-054",
+      "sources": ["primitives.scss", "semantic.scss", "element-bridge.scss"]
+    }
+  },
+  "primitive": {
+    "neutral": {
+      "0": {
+        "$type": "color",
+        "$value": "#ffffff",
+        "$description": "冷灰中性阶梯原语 0 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-0",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "50": {
+        "$type": "color",
+        "$value": "#fafbfd",
+        "$description": "冷灰中性阶梯原语 50 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-50",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "100": {
+        "$type": "color",
+        "$value": "#f7f8fa",
+        "$description": "冷灰中性阶梯原语 100 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-100",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "150": {
+        "$type": "color",
+        "$value": "#f4f6f9",
+        "$description": "冷灰中性阶梯原语 150 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-150",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "200": {
+        "$type": "color",
+        "$value": "#edf1f5",
+        "$description": "冷灰中性阶梯原语 200 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-200",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "250": {
+        "$type": "color",
+        "$value": "#e7ebf0",
+        "$description": "冷灰中性阶梯原语 250 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-250",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "300": {
+        "$type": "color",
+        "$value": "#d6dce4",
+        "$description": "冷灰中性阶梯原语 300 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-300",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#b4bbc5",
+        "$description": "冷灰中性阶梯原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#6b7280",
+        "$description": "冷灰中性阶梯原语 500 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-500",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#5f6875",
+        "$description": "冷灰中性阶梯原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-600",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#374151",
+        "$description": "冷灰中性阶梯原语 700 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-700",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "750": {
+        "$type": "color",
+        "$value": "#27303e",
+        "$description": "冷灰中性阶梯原语 750 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-750",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "800": {
+        "$type": "color",
+        "$value": "#262e3a",
+        "$description": "冷灰中性阶梯原语 800 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-800",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "825": {
+        "$type": "color",
+        "$value": "#202733",
+        "$description": "冷灰中性阶梯原语 825 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-825",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "840": {
+        "$type": "color",
+        "$value": "#1f2329",
+        "$description": "冷灰中性阶梯原语 840 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-840",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "850": {
+        "$type": "color",
+        "$value": "#1a2028",
+        "$description": "冷灰中性阶梯原语 850 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-850",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "875": {
+        "$type": "color",
+        "$value": "#191f27",
+        "$description": "冷灰中性阶梯原语 875 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-875",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "900": {
+        "$type": "color",
+        "$value": "#161b22",
+        "$description": "冷灰中性阶梯原语 900 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-900",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "925": {
+        "$type": "color",
+        "$value": "#12151a",
+        "$description": "冷灰中性阶梯原语 925 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-925",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "950": {
+        "$type": "color",
+        "$value": "#0d1014",
+        "$description": "冷灰中性阶梯原语 950 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-950",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "emerald": {
+      "400": {
+        "$type": "color",
+        "$value": "#34d399",
+        "$description": "成功语义 Emerald 原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-emerald-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#10b981",
+        "$description": "成功语义 Emerald 原语 500 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-emerald-500",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#059669",
+        "$description": "成功语义 Emerald 原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-emerald-600",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#047857",
+        "$description": "成功语义 Emerald 原语 700 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-emerald-700",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "amber": {
+      "400": {
+        "$type": "color",
+        "$value": "#fbbf24",
+        "$description": "警告语义 Amber 原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-amber-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#f59e0b",
+        "$description": "警告语义 Amber 原语 500 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-amber-500",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#d97706",
+        "$description": "警告语义 Amber 原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-amber-600",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#b45309",
+        "$description": "警告语义 Amber 原语 700 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-amber-700",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "red": {
+      "400": {
+        "$type": "color",
+        "$value": "#f87171",
+        "$description": "危险/错误语义 Rose-Red 原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-red-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#ef4444",
+        "$description": "危险/错误语义 Rose-Red 原语 500 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-red-500",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#dc2626",
+        "$description": "危险/错误语义 Rose-Red 原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-red-600",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#b91c1c",
+        "$description": "危险/错误语义 Rose-Red 原语 700 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-red-700",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "sky": {
+      "400": {
+        "$type": "color",
+        "$value": "#38bdf8",
+        "$description": "信息语义 Sky 原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-sky-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#0ea5e9",
+        "$description": "信息语义 Sky 原语 500 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-sky-500",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#0284c7",
+        "$description": "信息语义 Sky 原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-sky-600",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#0369a1",
+        "$description": "信息语义 Sky 原语 700 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-sky-700",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "slate": {
+      "100": {
+        "$type": "color",
+        "$value": "#f1f5f9",
+        "$description": "中性信息 Slate 冷灰原语 100 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-slate-100",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "400": {
+        "$type": "color",
+        "$value": "#94a3b8",
+        "$description": "中性信息 Slate 冷灰原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-slate-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#64748b",
+        "$description": "中性信息 Slate 冷灰原语 500 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-slate-500",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#475569",
+        "$description": "中性信息 Slate 冷灰原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-slate-600",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#334155",
+        "$description": "中性信息 Slate 冷灰原语 700 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-slate-700",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "blue": {
+      "400": {
+        "$type": "color",
+        "$value": "#60a5fa",
+        "$description": "主色/图表蓝色辅助原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-blue-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "500": {
+        "$type": "color",
+        "$value": "#3b82f6",
+        "$description": "主色/图表蓝色辅助原语 500 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-blue-500",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#2563eb",
+        "$description": "主色/图表蓝色辅助原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-blue-600",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "700": {
+        "$type": "color",
+        "$value": "#1d4ed8",
+        "$description": "主色/图表蓝色辅助原语 700 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-blue-700",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "violet": {
+      "400": {
+        "$type": "color",
+        "$value": "#a78bfa",
+        "$description": "主色/图表紫罗兰辅助原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-violet-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#7c3aed",
+        "$description": "主色/图表紫罗兰辅助原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-violet-600",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "rose": {
+      "400": {
+        "$type": "color",
+        "$value": "#fb7185",
+        "$description": "主色/图表玫瑰红辅助原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-rose-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#e11d48",
+        "$description": "主色/图表玫瑰红辅助原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-rose-600",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "teal": {
+      "400": {
+        "$type": "color",
+        "$value": "#2dd4bf",
+        "$description": "主色/图表苍青辅助原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-teal-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#0d9488",
+        "$description": "主色/图表苍青辅助原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-teal-600",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "orange": {
+      "400": {
+        "$type": "color",
+        "$value": "#fb923c",
+        "$description": "图表橙色辅助原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-orange-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#ea580c",
+        "$description": "图表橙色辅助原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-orange-600",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    },
+    "indigo": {
+      "400": {
+        "$type": "color",
+        "$value": "#818cf8",
+        "$description": "主色/图表靛蓝辅助原语 400 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-indigo-400",
+            "source": "primitives.scss"
+          }
+        }
+      },
+      "600": {
+        "$type": "color",
+        "$value": "#4f46e5",
+        "$description": "主色/图表靛蓝辅助原语 600 阶（仅限主题层引用，业务层禁止直引）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-indigo-600",
+            "source": "primitives.scss"
+          }
+        }
+      }
+    }
+  },
+  "semantic": {
+    "typography": {
+      "fontFamily": {
+        "sans": {
+          "$type": "fontFamily",
+          "$value": "'Inter Variable', 'Inter', 'Noto Sans SC Variable', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'MiSans', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif",
+          "$description": "界面无衬线字体族",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-sans",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "mono": {
+          "$type": "fontFamily",
+          "$value": "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans SC Variable', 'PingFang SC', monospace",
+          "$description": "等宽代码与数据字体族",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-mono",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "letterSpacing": {
+        "tight": {
+          "$type": "dimension",
+          "$value": "-0.015em",
+          "$description": "紧凑标题字距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-tracking-tight",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "display": {
+          "$type": "dimension",
+          "$value": "-0.02em",
+          "$description": "展示级标题字距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-tracking-display",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "fontSize": {
+        "xs": {
+          "$type": "dimension",
+          "$value": "12px",
+          "$description": "超小字号（12px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-xs",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "sm": {
+          "$type": "dimension",
+          "$value": "13px",
+          "$description": "辅助/次要字号（13px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-sm",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "base": {
+          "$type": "dimension",
+          "$value": "14px",
+          "$description": "正文基准字号（14px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-base",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "md": {
+          "$type": "dimension",
+          "$value": "15px",
+          "$description": "中等强调字号（15px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-md",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "lg": {
+          "$type": "dimension",
+          "$value": "16px",
+          "$description": "区块标题字号（16px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-lg",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "xl": {
+          "$type": "dimension",
+          "$value": "18px",
+          "$description": "弹层/页面小标题字号（18px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-xl",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "2xl": {
+          "$type": "dimension",
+          "$value": "20px",
+          "$description": "页面主标题字号（20px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-2xl",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "3xl": {
+          "$type": "dimension",
+          "$value": "24px",
+          "$description": "指标/核心展示字号（24px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-font-size-3xl",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "lineHeight": {
+        "tight": {
+          "$type": "number",
+          "$value": "1.4",
+          "$description": "紧凑行高（标签、标题）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-line-height-tight",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "normal": {
+          "$type": "number",
+          "$value": "1.55",
+          "$description": "正文标准行高",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-line-height-normal",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "relaxed": {
+          "$type": "number",
+          "$value": "1.7",
+          "$description": "长文本宽松行高",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-line-height-relaxed",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      }
+    },
+    "primary": {
+      "base": {
+        "$type": "color",
+        "$value": "var(--saber-blue-600)",
+        "$description": "品牌主色填充基准（初始对齐 Ocean 蓝，运行时由 theme.ts 覆写）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-blue-500)"
+            }
+          }
+        }
+      },
+      "rgb": {
+        "$type": "other",
+        "$value": "37, 99, 235",
+        "$description": "品牌主色 RGB 通道三元组（供 rgba() 透明混色使用）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary-rgb",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "59, 130, 246"
+            }
+          }
+        }
+      },
+      "light-3": {
+        "$type": "color",
+        "$value": "#6692f1",
+        "$description": "品牌主色 3 级亮阶（按钮 Hover 等）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary-light-3",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#639cf8"
+            }
+          }
+        }
+      },
+      "light-5": {
+        "$type": "color",
+        "$value": "#92b1f5",
+        "$description": "品牌主色 5 级亮阶（焦点环与禁用混色）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary-light-5",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#294f8c"
+            }
+          }
+        }
+      },
+      "light-7": {
+        "$type": "color",
+        "$value": "#bed0f9",
+        "$description": "品牌主色 7 级亮阶（浅边框混色）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary-light-7",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#213a62"
+            }
+          }
+        }
+      },
+      "light-8": {
+        "$type": "color",
+        "$value": "#d3e0fb",
+        "$description": "品牌主色 8 级亮阶（极浅边框混色）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary-light-8",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#1e2f4c"
+            }
+          }
+        }
+      },
+      "light-9": {
+        "$type": "color",
+        "$value": "#e9effd",
+        "$description": "品牌主色 9 级柔底（选中与柔和强调背景）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary-light-9",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#1a2537"
+            }
+          }
+        }
+      },
+      "dark-2": {
+        "$type": "color",
+        "$value": "#1e4fbc",
+        "$description": "品牌主色 2 级深阶（按钮 Active 按下态）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--el-color-primary-dark-2",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#2f68c5"
+            }
+          }
+        }
+      }
+    },
+    "spacing": {
+      "1": {
+        "$type": "dimension",
+        "$value": "4px",
+        "$description": "基础间距 1 档（4px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-1",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "2": {
+        "$type": "dimension",
+        "$value": "8px",
+        "$description": "基础间距 2 档（8px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-2",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "3": {
+        "$type": "dimension",
+        "$value": "12px",
+        "$description": "基础间距 3 档（12px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-3",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "4": {
+        "$type": "dimension",
+        "$value": "16px",
+        "$description": "基础间距 4 档（16px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-4",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "5": {
+        "$type": "dimension",
+        "$value": "20px",
+        "$description": "基础间距 5 档（20px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-5",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "6": {
+        "$type": "dimension",
+        "$value": "24px",
+        "$description": "基础间距 6 档（24px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-6",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "7": {
+        "$type": "dimension",
+        "$value": "32px",
+        "$description": "基础间距 7 档（32px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-7",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "8": {
+        "$type": "dimension",
+        "$value": "40px",
+        "$description": "基础间距 8 档（40px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-8",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "9": {
+        "$type": "dimension",
+        "$value": "48px",
+        "$description": "基础间距 9 档（48px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-space-9",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "page-gutter-x": {
+        "$type": "dimension",
+        "$value": "24px",
+        "$description": "页面默认水平内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-page-gutter-x",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "page-gutter-x-wide": {
+        "$type": "dimension",
+        "$value": "32px",
+        "$description": "宽屏页面水平内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-page-gutter-x-wide",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "page-gutter-x-mobile": {
+        "$type": "dimension",
+        "$value": "16px",
+        "$description": "移动端页面水平内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-page-gutter-x-mobile",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "section-gap": {
+        "$type": "dimension",
+        "$value": "24px",
+        "$description": "页面主要区块纵向间距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-section-gap",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "form-row-gap": {
+        "$type": "dimension",
+        "$value": "20px",
+        "$description": "表单行纵向间距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-form-row-gap",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "layout": {
+      "content-max-width": {
+        "$type": "dimension",
+        "$value": "1280px",
+        "$description": "内容型页面最大阅读宽度",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-content-max-width",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "search-column-width": {
+        "$type": "other",
+        "$value": "clamp(224px, 25%, 368px)",
+        "$description": "SearchPanel 自适应筛选项列宽",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-search-column-width",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "sizing": {
+      "control": {
+        "default": {
+          "$type": "dimension",
+          "$value": "36px",
+          "$description": "标准控件高度（中密度 36px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-control-height",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "small": {
+          "$type": "dimension",
+          "$value": "28px",
+          "$description": "小号控件高度（28px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-control-height-small",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "large": {
+          "$type": "dimension",
+          "$value": "44px",
+          "$description": "大号控件高度（44px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-control-height-large",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      }
+    },
+    "navigation": {
+      "sizing": {
+        "item-height": {
+          "$type": "dimension",
+          "$value": "36px",
+          "$description": "侧栏一级导航项高度",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-item-height",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "sub-item-height": {
+          "$type": "dimension",
+          "$value": "32px",
+          "$description": "侧栏子级导航项高度",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-sub-item-height",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "top-item-height": {
+          "$type": "dimension",
+          "$value": "32px",
+          "$description": "顶栏导航项高度",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-top-item-height",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "item-gap-y": {
+          "$type": "dimension",
+          "$value": "2px",
+          "$description": "侧栏导航项纵向间距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-item-gap-y",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "item-gap-x": {
+          "$type": "dimension",
+          "$value": "8px",
+          "$description": "侧栏导航项水平外边距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-item-gap-x",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "item-padding-x": {
+          "$type": "dimension",
+          "$value": "12px",
+          "$description": "侧栏导航项水平内边距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-item-padding-x",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "sub-level-step": {
+          "$type": "dimension",
+          "$value": "16px",
+          "$description": "侧栏多级菜单缩进步进",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-sub-level-step",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "icon-size": {
+          "$type": "dimension",
+          "$value": "16px",
+          "$description": "一级导航图标尺寸",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-icon-size",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "sub-icon-size": {
+          "$type": "dimension",
+          "$value": "15px",
+          "$description": "子级导航图标尺寸",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-sub-icon-size",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "icon-gap": {
+          "$type": "dimension",
+          "$value": "10px",
+          "$description": "侧栏图标与文字间距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-icon-gap",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "top-icon-gap": {
+          "$type": "dimension",
+          "$value": "6px",
+          "$description": "顶栏图标与文字间距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-top-icon-gap",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "top-item-padding-x": {
+          "$type": "dimension",
+          "$value": "11px",
+          "$description": "顶栏导航项水平内边距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-top-item-padding-x",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "top-item-gap": {
+          "$type": "dimension",
+          "$value": "4px",
+          "$description": "顶栏导航项间距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-top-item-gap",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "popup-padding": {
+          "$type": "dimension",
+          "$value": "6px",
+          "$description": "折叠侧栏弹出菜单内边距",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-popup-padding",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "popup-radius": {
+          "$type": "dimension",
+          "$value": "10px",
+          "$description": "折叠侧栏弹出菜单圆角",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-popup-radius",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "anchor-border-radius": {
+          "$type": "other",
+          "$value": "0 3px 3px 0",
+          "$description": "侧栏激活指示锚条圆角",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-nav-anchor-border-radius",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "tags-height": {
+          "$type": "dimension",
+          "$value": "46px",
+          "$description": "多标签页栏总高度",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-tags-height",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "header": {
+        "bg": {
+          "$type": "color",
+          "$value": "var(--saber-chrome-bg)",
+          "$description": "顶栏背景色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-header-bg",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "sidebar": {
+        "bg": {
+          "$type": "color",
+          "$value": "var(--saber-chrome-bg)",
+          "$description": "侧栏背景色（支持可选深色侧栏覆写）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-bg",
+              "source": "semantic.scss",
+              "modes": {
+                "sidebarDark": "var(--saber-neutral-925)"
+              }
+            }
+          }
+        },
+        "hover": {
+          "$type": "color",
+          "$value": "rgba(31, 35, 41, 0.055)",
+          "$description": "侧栏菜单项悬浮背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-hover",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "rgba(255, 255, 255, 0.065)",
+                "sidebarDark": "rgba(255, 255, 255, 0.065)"
+              }
+            }
+          }
+        },
+        "hover-text": {
+          "$type": "color",
+          "$value": "var(--saber-text-primary)",
+          "$description": "侧栏菜单项悬浮文字色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-hover-text",
+              "source": "semantic.scss",
+              "modes": {
+                "sidebarDark": "rgba(255, 255, 255, 0.92)"
+              }
+            }
+          }
+        },
+        "icon": {
+          "$type": "color",
+          "$value": "var(--saber-text-tertiary)",
+          "$description": "侧栏菜单默认图标色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-icon",
+              "source": "semantic.scss",
+              "modes": {
+                "sidebarDark": "rgba(255, 255, 255, 0.56)"
+              }
+            }
+          }
+        },
+        "guide": {
+          "$type": "color",
+          "$value": "rgba(31, 35, 41, 0.11)",
+          "$description": "侧栏子菜单纵向引导线颜色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-guide",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "rgba(255, 255, 255, 0.11)",
+                "sidebarDark": "rgba(255, 255, 255, 0.11)"
+              }
+            }
+          }
+        },
+        "active": {
+          "$type": "color",
+          "$value": "var(--saber-accent-soft)",
+          "$description": "侧栏激活菜单项背景色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-active",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-accent-soft)",
+                "sidebarDark": "var(--saber-accent-soft-dark, var(--saber-accent-soft))"
+              }
+            }
+          }
+        },
+        "text": {
+          "$type": "color",
+          "$value": "var(--saber-text-secondary)",
+          "$description": "侧栏菜单默认文字色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-text",
+              "source": "semantic.scss",
+              "modes": {
+                "sidebarDark": "rgba(255, 255, 255, 0.72)"
+              }
+            }
+          }
+        },
+        "text-active": {
+          "$type": "color",
+          "$value": "var(--saber-accent-text)",
+          "$description": "侧栏激活菜单项文字与图标色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-text-active",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-accent-text)",
+                "sidebarDark": "var(--saber-accent-text-dark, var(--saber-accent-text))"
+              }
+            }
+          }
+        },
+        "tip-bg": {
+          "$type": "color",
+          "$value": "var(--saber-surface)",
+          "$description": "侧栏底部提示/折叠区卡片背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-tip-bg",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "rgba(255, 255, 255, 0.06)",
+                "sidebarDark": "rgba(255, 255, 255, 0.06)"
+              }
+            }
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": "var(--saber-border)",
+          "$description": "侧栏右边框与内部分隔线",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-sidebar-border",
+              "source": "semantic.scss",
+              "modes": {
+                "sidebarDark": "var(--saber-neutral-800)"
+              }
+            }
+          }
+        }
+      }
+    },
+    "motion": {
+      "nav-spring-ease": {
+        "$type": "cubicBezier",
+        "$value": "cubic-bezier(0.34, 1.35, 0.64, 1)",
+        "$description": "导航指示器轻弹性缓动曲线",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-nav-spring-ease",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "fast": {
+        "$type": "duration",
+        "$value": "160ms",
+        "$description": "微交互快速过渡时长（160ms）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-motion-fast",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "normal": {
+        "$type": "duration",
+        "$value": "200ms",
+        "$description": "标准过渡与视图切换时长（200ms）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-motion-normal",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "transition-route": {
+        "$type": "duration",
+        "$value": "180ms",
+        "$description": "页面路由切换动画时长（180ms）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-transition-route",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "nav-duration": {
+        "$type": "duration",
+        "$value": "260ms",
+        "$description": "侧栏折叠与主栅格过渡时长（260ms）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-nav-duration",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "nav-ease": {
+        "$type": "cubicBezier",
+        "$value": "cubic-bezier(0.22, 1, 0.36, 1)",
+        "$description": "全局平滑减速缓动曲线",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-nav-ease",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "table": {
+      "header-padding-y": {
+        "$type": "dimension",
+        "$value": "10px",
+        "$description": "表格表头纵向内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-table-header-padding-y",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "cell-padding-y": {
+        "$type": "dimension",
+        "$value": "10px",
+        "$description": "表格单元格默认纵向内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-table-cell-padding-y",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "cell-padding-y-compact": {
+        "$type": "dimension",
+        "$value": "6px",
+        "$description": "紧凑子表单元格纵向内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-table-cell-padding-y-compact",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "stripe-bg": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-50)",
+        "$description": "表格斑马纹交替行背景色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-table-stripe-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-875)"
+            }
+          }
+        }
+      }
+    },
+    "radius": {
+      "xs": {
+        "$type": "dimension",
+        "$value": "4px",
+        "$description": "极小圆角（标签、徽标、小按钮 4px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-radius-xs",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "control": {
+        "$type": "dimension",
+        "$value": "6px",
+        "$description": "控件标准圆角（输入框、按钮、Tooltip 6px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-radius-control",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "surface": {
+        "$type": "dimension",
+        "$value": "8px",
+        "$description": "卡片、Toast、Alert 表面圆角（8px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-radius-surface",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "overlay": {
+        "$type": "dimension",
+        "$value": "12px",
+        "$description": "弹窗、确认框、通知与气泡面板圆角（12px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-radius-overlay",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "drawer": {
+        "$type": "dimension",
+        "$value": "0px",
+        "$description": "侧边抽屉贴边圆角（0px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-radius-drawer",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "round": {
+        "$type": "dimension",
+        "$value": "999px",
+        "$description": "全圆角胶囊（999px）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-radius-round",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "surface": {
+      "canvas": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-100)",
+        "$description": "页面最底层画布背景（浅 #f7f8fa / 暗 #0d1014）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-canvas",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-950)"
+            }
+          }
+        }
+      },
+      "chrome": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "顶栏与侧栏外壳背景（浅 #ffffff / 暗 #12151a）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chrome-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-925)"
+            }
+          }
+        }
+      },
+      "page": {
+        "$type": "color",
+        "$value": "var(--saber-canvas)",
+        "$description": "页面容器背景别名（映射画布）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-page-bg",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "base": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "一级卡片与内容面板表面（浅 #ffffff / 暗 #161b22）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-surface",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-900)"
+            }
+          }
+        }
+      },
+      "hero": {
+        "$type": "gradient",
+        "$value": "linear-gradient( 135deg, var(--saber-surface) 0%, color-mix(in srgb, var(--el-color-primary) 4%, var(--saber-surface)) 100% )",
+        "$description": "主视觉/概览头部卡片淡主色渐变表面",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-surface-hero",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "linear-gradient( 135deg, var(--saber-surface) 0%, color-mix(in srgb, var(--el-color-primary) 9%, var(--saber-surface)) 100% )"
+            }
+          }
+        }
+      },
+      "elevated": {
+        "$type": "color",
+        "$value": "var(--saber-surface)",
+        "$description": "抬升卡片表面",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-surface-elevated",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-surface-overlay)"
+            }
+          }
+        }
+      },
+      "muted": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-150)",
+        "$description": "弱层次表面（表头、展开行、次级区底色）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-surface-muted",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-825)"
+            }
+          }
+        }
+      },
+      "overlay": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "浮层表面（弹窗、确认框、Toast、通知、下拉与 Popover）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-surface-overlay",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-850)"
+            }
+          }
+        }
+      },
+      "drawer": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "侧边抽屉主体表面",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-surface-drawer",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-surface-overlay)"
+            }
+          }
+        }
+      },
+      "subtle": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-200)",
+        "$description": "微沉底表面（进度条轨道、禁用底、次级按钮悬浮）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-surface-subtle",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-750)"
+            }
+          }
+        }
+      },
+      "input": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "表单输入控件内部填充底色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-input-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#11151b"
+            }
+          }
+        }
+      },
+      "compact-table": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "抽屉或弹窗内紧凑子表背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-compact-table-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-surface)"
+            }
+          }
+        }
+      },
+      "list-table": {
+        "$type": "color",
+        "$value": "var(--saber-surface)",
+        "$description": "主列表表格背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-list-table-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-surface)"
+            }
+          }
+        }
+      }
+    },
+    "border": {
+      "default": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-250)",
+        "$description": "默认 1px 结构细边框与分隔线",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-border",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-800)"
+            }
+          }
+        }
+      },
+      "strong": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-300)",
+        "$description": "强化边框（控件悬浮、未开 Switch 轨道、暗黑浮层边线）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-border-strong",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-700)"
+            }
+          }
+        }
+      },
+      "overlay": {
+        "$type": "color",
+        "$value": "var(--saber-border)",
+        "$description": "弹层、Toast、通知与 Popover 统一边框色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-overlay-border",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-border-strong)"
+            }
+          }
+        }
+      }
+    },
+    "text": {
+      "primary": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-840)",
+        "$description": "一级主文本与高对比正文色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-text-primary",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.92)"
+            }
+          }
+        }
+      },
+      "secondary": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-600)",
+        "$description": "二级正文、表单标签与描述文本色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-text-secondary",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.72)"
+            }
+          }
+        }
+      },
+      "tertiary": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-500)",
+        "$description": "三级辅助文本与占位符色（浅色 #6b7280 达 WCAG AA）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-text-tertiary",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.52)"
+            }
+          }
+        }
+      },
+      "disabled": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-400)",
+        "$description": "禁用态文本与图标色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-text-disabled",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.32)"
+            }
+          }
+        }
+      },
+      "on-accent": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "纯白反色基础文本",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-text-on-accent",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "ink-on-bright": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-840)",
+        "$description": "亮色实心填充上的高对比深墨字（#1f2329）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-ink-on-bright",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "on-primary": {
+        "$type": "color",
+        "$value": "var(--saber-text-on-accent)",
+        "$description": "实心主色填充上的自动反色前景（兼容 Graphite 暗黑）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-text-on-primary",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "backdrop": {
+      "default": {
+        "$type": "color",
+        "$value": "rgba(0, 0, 0, 0.7)",
+        "$description": "深色媒体预览/遮幕背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-backdrop",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(0, 0, 0, 0.78)"
+            }
+          }
+        }
+      },
+      "overlay": {
+        "$type": "color",
+        "$value": "rgba(15, 23, 42, 0.42)",
+        "$description": "模态弹层冷灰遮罩背景（ElOverlay 统一源）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-overlay-backdrop",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(2, 6, 23, 0.68)"
+            }
+          }
+        }
+      },
+      "mobile": {
+        "$type": "color",
+        "$value": "rgba(15, 23, 42, 0.48)",
+        "$description": "移动端侧栏抽屉遮罩背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-mobile-backdrop",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(0, 0, 0, 0.65)"
+            }
+          }
+        }
+      }
+    },
+    "state": {
+      "hover": {
+        "$type": "color",
+        "$value": "rgba(31, 35, 41, 0.045)",
+        "$description": "标准通用悬浮态叠加底色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-state-hover",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.06)"
+            }
+          }
+        }
+      },
+      "active": {
+        "$type": "color",
+        "$value": "rgba(31, 35, 41, 0.085)",
+        "$description": "标准通用按下态叠加底色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-state-active",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.11)"
+            }
+          }
+        }
+      },
+      "selected": {
+        "$type": "color",
+        "$value": "var(--saber-accent-soft)",
+        "$description": "标准选中态柔底（表格当前行、树选中节点等）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-state-selected",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "selected-hover": {
+        "$type": "color",
+        "$value": "color-mix( in srgb, var(--el-color-primary) 16%, var(--saber-surface) )",
+        "$description": "已选中项再次悬浮时的加深底色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-state-selected-hover",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "color-mix( in srgb, var(--el-color-primary) 22%, var(--saber-surface) )"
+            }
+          }
+        }
+      },
+      "disabled-bg": {
+        "$type": "color",
+        "$value": "var(--saber-surface-subtle)",
+        "$description": "禁用态统一背景色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-state-disabled-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-surface)"
+            }
+          }
+        }
+      },
+      "disabled-text": {
+        "$type": "color",
+        "$value": "var(--saber-text-disabled)",
+        "$description": "禁用态统一文本色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-state-disabled-text",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "disabled-border": {
+        "$type": "color",
+        "$value": "var(--saber-border)",
+        "$description": "禁用态统一边框色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-state-disabled-border",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "neutralInfo": {
+      "soft": {
+        "$type": "color",
+        "$value": "var(--saber-slate-100)",
+        "$description": "中性冷灰标签/次要标记柔底（Slate，与 Sky Info 分离）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-info-soft",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "color-mix(in srgb, var(--saber-slate-400) 14%, var(--saber-surface))"
+            }
+          }
+        }
+      },
+      "border": {
+        "$type": "color",
+        "$value": "color-mix(in srgb, var(--saber-slate-500) 24%, transparent)",
+        "$description": "中性冷灰标签边框色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-info-border",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "color-mix(in srgb, var(--saber-slate-400) 28%, transparent)"
+            }
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "var(--saber-slate-600)",
+        "$description": "中性冷灰标签与次要按钮高对比文本色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-neutral-info-text",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-slate-400)"
+            }
+          }
+        }
+      }
+    },
+    "tooltip": {
+      "bg": {
+        "$type": "color",
+        "$value": "#181c24",
+        "$description": "Tooltip 气泡背景色（浅 #181c24 / 暗 #27303e，消除暗黑白反色）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-tooltip-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-neutral-750)"
+            }
+          }
+        }
+      },
+      "border": {
+        "$type": "color",
+        "$value": "#181c24",
+        "$description": "Tooltip 气泡边框色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-tooltip-border",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-border-strong)"
+            }
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "Tooltip 气泡正文高对比文字色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-tooltip-text",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-text-primary)"
+            }
+          }
+        }
+      }
+    },
+    "status": {
+      "success": {
+        "soft": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-emerald-500) 8%, transparent)",
+          "$description": "成功状态柔底背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-success-soft",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-emerald-400) 13%, transparent)"
+              }
+            }
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-emerald-500) 18%, transparent)",
+          "$description": "成功状态 1px 语义边框",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-success-border",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-emerald-400) 22%, transparent)"
+              }
+            }
+          }
+        },
+        "text": {
+          "$type": "color",
+          "$value": "var(--saber-emerald-700)",
+          "$description": "成功状态高对比文本色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-success-text",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-emerald-400)"
+              }
+            }
+          }
+        },
+        "dot": {
+          "$type": "color",
+          "$value": "var(--saber-emerald-500)",
+          "$description": "成功状态圆点、锚线与图标强调色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-success-dot",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-emerald-400)"
+              }
+            }
+          }
+        }
+      },
+      "warning": {
+        "soft": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-amber-500) 8%, transparent)",
+          "$description": "警告状态柔底背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-warning-soft",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-amber-400) 13%, transparent)"
+              }
+            }
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-amber-500) 20%, transparent)",
+          "$description": "警告状态 1px 语义边框",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-warning-border",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-amber-400) 22%, transparent)"
+              }
+            }
+          }
+        },
+        "text": {
+          "$type": "color",
+          "$value": "var(--saber-amber-700)",
+          "$description": "警告状态高对比文本色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-warning-text",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-amber-400)"
+              }
+            }
+          }
+        },
+        "dot": {
+          "$type": "color",
+          "$value": "var(--saber-amber-500)",
+          "$description": "警告状态圆点、锚线与图标强调色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-warning-dot",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-amber-400)"
+              }
+            }
+          }
+        }
+      },
+      "danger": {
+        "soft": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-red-500) 8%, transparent)",
+          "$description": "危险/错误状态柔底背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-danger-soft",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-red-400) 13%, transparent)"
+              }
+            }
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-red-500) 18%, transparent)",
+          "$description": "危险/错误状态 1px 语义边框",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-danger-border",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-red-400) 22%, transparent)"
+              }
+            }
+          }
+        },
+        "text": {
+          "$type": "color",
+          "$value": "var(--saber-red-700)",
+          "$description": "危险/错误状态高对比文本色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-danger-text",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-red-400)"
+              }
+            }
+          }
+        },
+        "dot": {
+          "$type": "color",
+          "$value": "var(--saber-red-500)",
+          "$description": "危险/错误状态圆点、锚线与图标强调色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-danger-dot",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-red-400)"
+              }
+            }
+          }
+        }
+      },
+      "info": {
+        "soft": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-sky-500) 8%, transparent)",
+          "$description": "信息提醒（Sky 蓝）柔底背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-info-soft",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-sky-400) 13%, transparent)"
+              }
+            }
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-sky-500) 18%, transparent)",
+          "$description": "信息提醒（Sky 蓝）1px 语义边框",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-info-border",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--saber-sky-400) 22%, transparent)"
+              }
+            }
+          }
+        },
+        "text": {
+          "$type": "color",
+          "$value": "var(--saber-sky-700)",
+          "$description": "信息提醒（Sky 蓝）高对比文本色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-info-text",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-sky-400)"
+              }
+            }
+          }
+        },
+        "dot": {
+          "$type": "color",
+          "$value": "var(--saber-sky-500)",
+          "$description": "信息提醒（Sky 蓝）圆点、锚线与图标强调色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-status-info-dot",
+              "source": "semantic.scss",
+              "modes": {
+                "dark": "var(--saber-sky-400)"
+              }
+            }
+          }
+        }
+      }
+    },
+    "delta": {
+      "positive": {
+        "$type": "color",
+        "$value": "var(--saber-status-success-text)",
+        "$description": "财务与数值正向增减（入账/上升）文本色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-delta-positive",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "negative": {
+        "$type": "color",
+        "$value": "var(--saber-status-danger-text)",
+        "$description": "财务与数值负向增减（扣减/下降）文本色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-delta-negative",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "chart": {
+      "1": {
+        "$type": "color",
+        "$value": "var(--saber-blue-600)",
+        "$description": "无障碍分类图表色 1（蓝）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-1",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-blue-400)"
+            }
+          }
+        }
+      },
+      "2": {
+        "$type": "color",
+        "$value": "var(--saber-emerald-600)",
+        "$description": "无障碍分类图表色 2（翡翠绿）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-2",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-emerald-400)"
+            }
+          }
+        }
+      },
+      "3": {
+        "$type": "color",
+        "$value": "var(--saber-amber-600)",
+        "$description": "无障碍分类图表色 3（琥珀黄）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-3",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-amber-400)"
+            }
+          }
+        }
+      },
+      "4": {
+        "$type": "color",
+        "$value": "var(--saber-violet-600)",
+        "$description": "无障碍分类图表色 4（紫罗兰）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-4",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-violet-400)"
+            }
+          }
+        }
+      },
+      "5": {
+        "$type": "color",
+        "$value": "var(--saber-rose-600)",
+        "$description": "无障碍分类图表色 5（玫瑰红）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-5",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-rose-400)"
+            }
+          }
+        }
+      },
+      "6": {
+        "$type": "color",
+        "$value": "var(--saber-teal-600)",
+        "$description": "无障碍分类图表色 6（苍青）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-6",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-teal-400)"
+            }
+          }
+        }
+      },
+      "7": {
+        "$type": "color",
+        "$value": "var(--saber-orange-600)",
+        "$description": "无障碍分类图表色 7（橙）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-7",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-orange-400)"
+            }
+          }
+        }
+      },
+      "8": {
+        "$type": "color",
+        "$value": "var(--saber-indigo-600)",
+        "$description": "无障碍分类图表色 8（靛蓝）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-chart-8",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-indigo-400)"
+            }
+          }
+        }
+      }
+    },
+    "overlay": {
+      "dialog": {
+        "sm": {
+          "$type": "dimension",
+          "$value": "600px",
+          "$description": "小号弹窗语义宽度（600px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-dialog-size-sm",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "md": {
+          "$type": "dimension",
+          "$value": "760px",
+          "$description": "中号弹窗语义宽度（760px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-dialog-size-md",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "lg": {
+          "$type": "dimension",
+          "$value": "920px",
+          "$description": "大号弹窗语义宽度（920px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-dialog-size-lg",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "drawer": {
+        "xs": {
+          "$type": "dimension",
+          "$value": "320px",
+          "$description": "超窄抽屉语义宽度（320px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-drawer-size-xs",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "sm": {
+          "$type": "dimension",
+          "$value": "480px",
+          "$description": "小号抽屉语义宽度（480px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-drawer-size-sm",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "md": {
+          "$type": "dimension",
+          "$value": "640px",
+          "$description": "中号抽屉语义宽度（640px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-drawer-size-md",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "lg": {
+          "$type": "dimension",
+          "$value": "840px",
+          "$description": "大号抽屉语义宽度（840px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-drawer-size-lg",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "xl": {
+          "$type": "dimension",
+          "$value": "1040px",
+          "$description": "超大号抽屉语义宽度（1040px）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-drawer-size-xl",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "header-height": {
+        "$type": "dimension",
+        "$value": "56px",
+        "$description": "弹层与抽屉头部统一高度",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-overlay-header-height",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "body-padding": {
+        "$type": "dimension",
+        "$value": "24px",
+        "$description": "弹层与抽屉正文默认内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-overlay-body-padding",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "footer-height": {
+        "$type": "dimension",
+        "$value": "60px",
+        "$description": "弹层与抽屉底部操作栏统一高度",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-overlay-footer-height",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "drawer-bar-padding-y": {
+        "$type": "dimension",
+        "$value": "var(--saber-space-3)",
+        "$description": "抽屉顶底栏纵向内边距",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-drawer-bar-padding-y",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "shadow": {
+      "default": {
+        "$type": "shadow",
+        "$value": "0 1px 3px rgba(0, 0, 0, 0.06)",
+        "$description": "常规微抬升阴影",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-shadow",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "0 1px 3px rgba(0, 0, 0, 0.32)"
+            }
+          }
+        }
+      },
+      "card-hover": {
+        "$type": "shadow",
+        "$value": "0 10px 26px -12px rgba(15, 23, 42, 0.14), 0 2px 6px rgba(15, 23, 42, 0.05)",
+        "$description": "可交互卡片悬浮投影",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-shadow-card-hover",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "0 14px 32px -12px rgba(0, 0, 0, 0.56), 0 2px 8px rgba(0, 0, 0, 0.32)"
+            }
+          }
+        }
+      },
+      "auth-action": {
+        "$type": "shadow",
+        "$value": "0 8px 20px rgba(var(--el-color-primary-rgb), 0.18)",
+        "$description": "登录主按钮主色投影",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-shadow-auth-action",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "popover": {
+        "$type": "shadow",
+        "$value": "0 8px 24px rgba(31, 35, 41, 0.1)",
+        "$description": "Toast、Tooltip、Popover 与下拉菜单统一阴影",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-shadow-popover",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "0 10px 28px rgba(0, 0, 0, 0.44)"
+            }
+          }
+        }
+      },
+      "overlay": {
+        "$type": "shadow",
+        "$value": "0 18px 48px rgba(31, 35, 41, 0.16)",
+        "$description": "弹窗、确认框与通知卡片统一深层阴影",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-shadow-overlay",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "0 24px 56px rgba(0, 0, 0, 0.56)"
+            }
+          }
+        }
+      },
+      "drawer": {
+        "$type": "shadow",
+        "$value": "-12px 0 36px rgba(31, 35, 41, 0.12)",
+        "$description": "侧边抽屉边缘投影",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-shadow-drawer",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "-12px 0 40px rgba(0, 0, 0, 0.46)"
+            }
+          }
+        }
+      }
+    },
+    "auth": {
+      "accent": {
+        "$type": "color",
+        "$value": "var(--el-color-primary)",
+        "$description": "登录与锁屏页主色跟随槽位",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-accent",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--el-color-primary)"
+            }
+          }
+        }
+      },
+      "accent-hover": {
+        "$type": "color",
+        "$value": "var(--saber-accent-hover-strong, var(--el-color-primary-dark-2))",
+        "$description": "登录与锁屏页主色悬浮态",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-accent-hover",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-accent-hover-strong, var(--el-color-primary-light-3))"
+            }
+          }
+        }
+      },
+      "canvas-bg": {
+        "$type": "color",
+        "$value": "#eef2f7",
+        "$description": "登录与锁屏页外围画布底色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-canvas-bg",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "#090c12"
+            }
+          }
+        }
+      },
+      "card-radius": {
+        "$type": "dimension",
+        "$value": "20px",
+        "$description": "登录主卡片圆角",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-card-radius",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "card-shadow": {
+        "$type": "shadow",
+        "$value": "0 28px 70px -24px rgba(15, 23, 42, 0.22), 0 4px 16px -4px rgba(15, 23, 42, 0.08)",
+        "$description": "登录主卡片立体阴影",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-card-shadow",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "0 32px 80px -20px rgba(0, 0, 0, 0.72), 0 1px 2px rgba(0, 0, 0, 0.45)"
+            }
+          }
+        }
+      },
+      "visual-bg": {
+        "$type": "color",
+        "$value": "#07090e",
+        "$description": "登录左侧视觉展示面板底色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-visual-bg",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "visual-scrim": {
+        "$type": "gradient",
+        "$value": "linear-gradient( 180deg, rgba(6, 8, 14, 0.46) 0%, rgba(6, 8, 14, 0.1) 44%, rgba(6, 8, 14, 0.88) 100% )",
+        "$description": "登录左侧视觉面板暗角渐变遮幕",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-visual-scrim",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "visual-text": {
+        "$type": "color",
+        "$value": "#f8f6f1",
+        "$description": "登录视觉面板主标题文字色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-visual-text",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "visual-muted": {
+        "$type": "color",
+        "$value": "rgba(248, 246, 241, 0.78)",
+        "$description": "登录视觉面板次要说明文字色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-visual-muted",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "visual-accent": {
+        "$type": "color",
+        "$value": "#e0a028",
+        "$description": "登录视觉面板装饰点缀金",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-visual-accent",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "glass-bg": {
+        "$type": "color",
+        "$value": "rgba(10, 14, 22, 0.52)",
+        "$description": "登录视觉面板毛玻璃徽标背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-glass-bg",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "glass-border": {
+        "$type": "color",
+        "$value": "rgba(255, 255, 255, 0.16)",
+        "$description": "登录视觉面板毛玻璃边框",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-glass-border",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "pill-bg": {
+        "$type": "color",
+        "$value": "rgba(255, 255, 255, 0.08)",
+        "$description": "登录视觉面板胶囊标签背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-pill-bg",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "preview-bar": {
+        "$type": "color",
+        "$value": "rgba(15, 23, 42, 0.09)",
+        "$description": "外观面板预览条背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-preview-bar",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.14)"
+            }
+          }
+        }
+      },
+      "swatch-ring": {
+        "$type": "shadow",
+        "$value": "0 0 0 2px var(--saber-surface), 0 0 0 4px var(--saber-text-primary)",
+        "$description": "主题色块选中态双层外环",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-auth-swatch-ring",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "preview": {
+      "light": {
+        "bg": {
+          "$type": "color",
+          "$value": "#f5f5f5",
+          "$description": "浅色模式缩略图背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-light-bg",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#ffffff",
+          "$description": "浅色模式缩略图表面",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-light-surface",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": "#e5e7eb",
+          "$description": "浅色模式缩略图边框",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-light-border",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "dark": {
+        "bg": {
+          "$type": "color",
+          "$value": "#0f1115",
+          "$description": "暗黑模式缩略图背景",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-dark-bg",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "surface": {
+          "$type": "color",
+          "$value": "#171a21",
+          "$description": "暗黑模式缩略图表面",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-dark-surface",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "header": {
+          "$type": "color",
+          "$value": "#1d2028",
+          "$description": "暗黑模式缩略图顶栏",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-dark-header",
+              "source": "semantic.scss"
+            }
+          }
+        },
+        "card": {
+          "$type": "color",
+          "$value": "#242832",
+          "$description": "暗黑模式缩略图卡片",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-dark-card",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      },
+      "system": {
+        "bg": {
+          "$type": "gradient",
+          "$value": "linear-gradient(135deg, #f5f5f5 0 50%, #0f1115 50% 100%)",
+          "$description": "跟随系统模式缩略图对角双色渐变",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--saber-preview-system-bg",
+              "source": "semantic.scss"
+            }
+          }
+        }
+      }
+    },
+    "accent": {
+      "fill": {
+        "$type": "color",
+        "$value": "var(--el-color-primary)",
+        "$description": "主色填充别名（跟随 --el-color-primary）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "text": {
+        "$type": "color",
+        "$value": "var(--saber-blue-700)",
+        "$description": "主色文本与非实心图标高可读槽位（全预设 WCAG AA >= 4.5:1）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent-text",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--saber-accent-text-dark)"
+            }
+          }
+        }
+      },
+      "text-dark": {
+        "$type": "color",
+        "$value": "var(--saber-blue-400)",
+        "$description": "暗黑/深色侧栏专用主色文本槽位",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent-text-dark",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "soft": {
+        "$type": "color",
+        "$value": "var(--el-color-primary-light-9)",
+        "$description": "主色柔和浅底（选中、标签、微强调背景）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent-soft",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "color-mix(in srgb, var(--el-color-primary) 16%, var(--saber-surface))"
+            }
+          }
+        }
+      },
+      "soft-dark": {
+        "$type": "color",
+        "$value": "color-mix(in srgb, var(--saber-accent-text-dark) 16%, transparent)",
+        "$description": "暗黑/深色侧栏专用主色柔和底色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent-soft-dark",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "hover": {
+        "$type": "color",
+        "$value": "var(--el-color-primary-light-9)",
+        "$description": "主色柔底悬浮态背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent-hover",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "color-mix(in srgb, var(--el-color-primary) 12%, var(--saber-surface))"
+            }
+          }
+        }
+      },
+      "hover-strong": {
+        "$type": "color",
+        "$value": "var(--el-color-primary-dark-2)",
+        "$description": "主色强交互悬浮/按下背景",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent-hover-strong",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "var(--el-color-primary-light-3)"
+            }
+          }
+        }
+      },
+      "border": {
+        "$type": "color",
+        "$value": "rgba(var(--el-color-primary-rgb), 0.28)",
+        "$description": "主色强调 1px 边框色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-accent-border",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(var(--el-color-primary-rgb), 0.38)"
+            }
+          }
+        }
+      }
+    },
+    "focus": {
+      "ring-color": {
+        "$type": "color",
+        "$value": "var(--el-color-primary-light-5)",
+        "$description": "焦点环基础着色变量",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-focus-ring-color",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "ring-default": {
+        "$type": "shadow",
+        "$value": "0 0 0 2px var(--saber-surface), 0 0 0 4px var(--saber-focus-ring-color)",
+        "$description": "独立按钮与卡片通用外扩焦点环",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-focus-ring",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "ring-primary": {
+        "$type": "shadow",
+        "$value": "0 0 0 1px var(--el-color-primary) inset, 0 0 0 3px color-mix(in srgb, var(--el-color-primary) 18%, transparent)",
+        "$description": "复合输入容器（Input/Select/DatePicker）常规聚焦环",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-focus-ring-primary",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "ring-danger": {
+        "$type": "shadow",
+        "$value": "0 0 0 1px var(--el-color-danger) inset, 0 0 0 3px color-mix(in srgb, var(--el-color-danger) 18%, transparent)",
+        "$description": "表单校验错误态输入聚焦环",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-focus-ring-danger",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "ring-inset": {
+        "$type": "shadow",
+        "$value": "inset 0 0 0 2px var(--saber-focus-ring-color)",
+        "$description": "下拉菜单项与滚动选项防裁剪内描边焦点环",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-focus-ring-inset",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    },
+    "scrollbar": {
+      "thumb": {
+        "$type": "color",
+        "$value": "rgba(31, 35, 41, 0.22)",
+        "$description": "自定义滚动条滑块默认色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-scrollbar-thumb",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.2)"
+            }
+          }
+        }
+      },
+      "thumb-hover": {
+        "$type": "color",
+        "$value": "rgba(31, 35, 41, 0.38)",
+        "$description": "自定义滚动条滑块悬浮色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-scrollbar-thumb-hover",
+            "source": "semantic.scss",
+            "modes": {
+              "dark": "rgba(255, 255, 255, 0.34)"
+            }
+          }
+        }
+      }
+    },
+    "qr": {
+      "bg": {
+        "$type": "color",
+        "$value": "var(--saber-neutral-0)",
+        "$description": "二维码静默区固定白底（防暗黑反色破坏扫码）",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-qr-bg",
+            "source": "semantic.scss"
+          }
+        }
+      },
+      "fg": {
+        "$type": "color",
+        "$value": "#111827",
+        "$description": "二维码高对比深色码点前景色",
+        "$extensions": {
+          "saber": {
+            "cssVar": "--saber-qr-fg",
+            "source": "semantic.scss"
+          }
+        }
+      }
+    }
+  },
+  "component": {
+    "elementBridge": {
+      "surface": {
+        "bg": {
+          "$type": "color",
+          "$value": "var(--saber-surface)",
+          "$description": "Element Plus 主表面背景映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-bg-color",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-surface)"
+              }
+            }
+          }
+        },
+        "page": {
+          "$type": "color",
+          "$value": "var(--saber-canvas)",
+          "$description": "Element Plus 页面画布背景映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-bg-color-page",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-canvas)"
+              }
+            }
+          }
+        },
+        "overlay": {
+          "$type": "color",
+          "$value": "var(--saber-surface-overlay)",
+          "$description": "Element Plus 浮层表面背景映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-bg-color-overlay",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-surface-overlay)"
+              }
+            }
+          }
+        }
+      },
+      "text": {
+        "primary": {
+          "$type": "color",
+          "$value": "var(--saber-text-primary)",
+          "$description": "Element Plus 一级文字色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-text-color-primary",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-text-primary)"
+              }
+            }
+          }
+        },
+        "regular": {
+          "$type": "color",
+          "$value": "var(--saber-text-secondary)",
+          "$description": "Element Plus 常规文字色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-text-color-regular",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-text-secondary)"
+              }
+            }
+          }
+        },
+        "secondary": {
+          "$type": "color",
+          "$value": "var(--saber-text-tertiary)",
+          "$description": "Element Plus 次要文字色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-text-color-secondary",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-text-tertiary)"
+              }
+            }
+          }
+        },
+        "placeholder": {
+          "$type": "color",
+          "$value": "var(--saber-text-tertiary)",
+          "$description": "Element Plus 占位文字色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-text-color-placeholder",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-text-tertiary)"
+              }
+            }
+          }
+        },
+        "disabled": {
+          "$type": "color",
+          "$value": "var(--saber-text-disabled)",
+          "$description": "Element Plus 禁用文字色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-text-color-disabled",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-text-disabled)"
+              }
+            }
+          }
+        }
+      },
+      "border": {
+        "default": {
+          "$type": "color",
+          "$value": "var(--saber-border)",
+          "$description": "Element Plus 默认边框色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-border-color",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-border-strong)"
+              }
+            }
+          }
+        },
+        "light": {
+          "$type": "color",
+          "$value": "var(--saber-border)",
+          "$description": "Element Plus 轻边框色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-border-color-light",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-border)"
+              }
+            }
+          }
+        },
+        "lighter": {
+          "$type": "color",
+          "$value": "var(--saber-border)",
+          "$description": "Element Plus 更轻边框色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-border-color-lighter",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-border)"
+              }
+            }
+          }
+        }
+      },
+      "disabled": {
+        "bg": {
+          "$type": "color",
+          "$value": "var(--saber-state-disabled-bg)",
+          "$description": "Element Plus 禁用控件背景映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-disabled-bg-color",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-state-disabled-bg)"
+              }
+            }
+          }
+        },
+        "text": {
+          "$type": "color",
+          "$value": "var(--saber-state-disabled-text)",
+          "$description": "Element Plus 禁用控件文字映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-disabled-text-color",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-state-disabled-text)"
+              }
+            }
+          }
+        },
+        "border": {
+          "$type": "color",
+          "$value": "var(--saber-state-disabled-border)",
+          "$description": "Element Plus 禁用控件边框映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-disabled-border-color",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-state-disabled-border)"
+              }
+            }
+          }
+        }
+      },
+      "overlay": {
+        "backdrop": {
+          "$type": "color",
+          "$value": "var(--saber-overlay-backdrop)",
+          "$description": "Element Plus 模态遮罩冷灰底色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-overlay-color-lighter",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-overlay-backdrop)"
+              }
+            }
+          }
+        },
+        "loading-mask": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--saber-surface) 82%, transparent)",
+          "$description": "Element Plus Loading 遮罩底色映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-mask-color",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "rgba(13, 16, 20, 0.72)"
+              }
+            }
+          }
+        }
+      },
+      "shadow": {
+        "overlay": {
+          "$type": "shadow",
+          "$value": "var(--saber-shadow-overlay)",
+          "$description": "Element Plus 弹层深阴影映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-box-shadow",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-shadow-overlay)"
+              }
+            }
+          }
+        },
+        "popover": {
+          "$type": "shadow",
+          "$value": "var(--saber-shadow-popover)",
+          "$description": "Element Plus 气泡/轻浮层阴影映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-box-shadow-light",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-shadow-popover)"
+              }
+            }
+          }
+        },
+        "subtle": {
+          "$type": "shadow",
+          "$value": "var(--saber-shadow)",
+          "$description": "Element Plus 轻卡片阴影映射",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-box-shadow-lighter",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-shadow)"
+              }
+            }
+          }
+        }
+      },
+      "status": {
+        "success": {
+          "$type": "color",
+          "$value": "var(--saber-emerald-600)",
+          "$description": "Element Plus 成功基准色（单轨 Emerald）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-success",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-emerald-400)"
+              }
+            }
+          }
+        },
+        "success-soft": {
+          "$type": "color",
+          "$value": "color-mix( in srgb, var(--el-color-success) 8%, var(--saber-neutral-0) )",
+          "$description": "Element Plus 成功 9 级柔底",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-success-light-9",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--el-color-success) 13%, var(--saber-surface))"
+              }
+            }
+          }
+        },
+        "warning": {
+          "$type": "color",
+          "$value": "var(--saber-amber-600)",
+          "$description": "Element Plus 警告基准色（单轨 Amber）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-warning",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-amber-400)"
+              }
+            }
+          }
+        },
+        "warning-soft": {
+          "$type": "color",
+          "$value": "color-mix( in srgb, var(--el-color-warning) 8%, var(--saber-neutral-0) )",
+          "$description": "Element Plus 警告 9 级柔底",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-warning-light-9",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--el-color-warning) 13%, var(--saber-surface))"
+              }
+            }
+          }
+        },
+        "danger": {
+          "$type": "color",
+          "$value": "var(--saber-red-600)",
+          "$description": "Element Plus 危险基准色（单轨 Rose-Red）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-danger",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-red-400)"
+              }
+            }
+          }
+        },
+        "danger-soft": {
+          "$type": "color",
+          "$value": "color-mix(in srgb, var(--el-color-danger) 8%, var(--saber-neutral-0))",
+          "$description": "Element Plus 危险 9 级柔底",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-danger-light-9",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--el-color-danger) 13%, var(--saber-surface))"
+              }
+            }
+          }
+        },
+        "error": {
+          "$type": "color",
+          "$value": "var(--saber-red-600)",
+          "$description": "Element Plus 错误基准色（对齐 danger）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-error",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-red-400)"
+              }
+            }
+          }
+        }
+      },
+      "neutral": {
+        "info": {
+          "$type": "color",
+          "$value": "var(--saber-slate-500)",
+          "$description": "Element Plus 中性信息色（回归 Slate 冷灰，与 Sky Info 分离）",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-info",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-slate-400)"
+              }
+            }
+          }
+        },
+        "info-soft": {
+          "$type": "color",
+          "$value": "var(--saber-neutral-info-soft)",
+          "$description": "Element Plus 中性信息 9 级柔底",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-info-light-9",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "var(--saber-neutral-info-soft)"
+              }
+            }
+          }
+        },
+        "info-dark": {
+          "$type": "color",
+          "$value": "var(--saber-slate-700)",
+          "$description": "Element Plus 中性信息深阶色",
+          "$extensions": {
+            "saber": {
+              "cssVar": "--el-color-info-dark-2",
+              "source": "element-bridge.scss",
+              "modes": {
+                "dark": "color-mix(in srgb, var(--el-color-info) 88%, var(--saber-surface))"
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

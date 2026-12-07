@@ -70,7 +70,7 @@
     </el-col>
   </search-panel>
 
-  <list-panel title="">
+  <list-panel title="" :failed="failed" :loading="loading" @retry="load">
     <status-tabs
       v-if="!personal"
       :model-value="statusTabValue"
@@ -156,7 +156,13 @@
         <template #default="{ row }">
           <div class="order-info-cell">
             <div class="order-no-cell">
-              <el-button link type="primary" class="saber-mono" @click.stop="open(row.id)">
+              <el-button
+                link
+                :type="personal ? 'default' : 'primary'"
+                class="saber-mono"
+                :class="{ 'order-no-link--quiet': personal }"
+                @click.stop="open(row.id)"
+              >
                 {{ row.order_no }}
               </el-button>
               <el-tooltip :content="t('common.copy')" placement="top">
@@ -176,14 +182,11 @@
                 </span>
               </template>
               <template v-else>
-                <el-tag
+                <status-tag
                   v-if="row.delivery_type"
-                  :type="deliveryTypeMeta(row.delivery_type).tagType"
-                  size="small"
-                  effect="plain"
-                >
-                  {{ deliveryTypeMeta(row.delivery_type).label }}
-                </el-tag>
+                  variant="category"
+                  :label="deliveryTypeMeta(row.delivery_type).label"
+                />
                 <status-tag
                   :type="row.refundable ? 'success' : 'warning'"
                   :label="
@@ -194,15 +197,13 @@
                     )
                   "
                 />
-                <el-tag
+                <status-tag
                   v-if="row.failure_code"
-                  type="danger"
-                  size="small"
-                  effect="light"
+                  tone="danger"
+                  :dot="false"
+                  :label="row.failure_code"
                   class="saber-mono"
-                >
-                  {{ row.failure_code }}
-                </el-tag>
+                />
               </template>
             </div>
           </div>
@@ -211,16 +212,32 @@
 
       <el-table-column
         :label="t('commerce.orders.productAndSku')"
-        min-width="210"
-        show-overflow-tooltip
+        min-width="240"
       >
         <template #default="{ row }">
           <div v-if="row.product_name" class="order-summary-cell">
-            <span class="order-summary-cell__name">{{ row.product_name }}</span>
-            <span class="order-summary-cell__meta">
-              <span>{{ row.sku_name || t('commerce.orders.defaultSku') }}</span>
-              <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
-            </span>
+            <product-cover-thumb
+              :cover-url="row.cover_url"
+              :delivery-type="row.delivery_type"
+              :alt="t('commerce.orders.coverSnapshotAlt', { product: row.product_name })"
+              size="xs"
+              ratio="4/3"
+              class="order-summary-cell__cover"
+            />
+            <div class="order-summary-cell__info">
+              <span class="order-summary-cell__name" :title="row.product_name">
+                {{ row.product_name }}
+              </span>
+              <span class="order-summary-cell__meta">
+                <span
+                  class="order-summary-cell__sku"
+                  :title="row.sku_name || t('commerce.orders.defaultSku')"
+                >
+                  {{ row.sku_name || t('commerce.orders.defaultSku') }}
+                </span>
+                <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
+              </span>
+            </div>
           </div>
           <span v-else>—</span>
         </template>
@@ -276,7 +293,7 @@
               </span>
               <status-tag
                 v-else
-                :type="orderPaymentMethodMeta(row as Order).tagType || 'info'"
+                variant="category"
                 :label="orderPaymentMethodMeta(row as Order).label"
               />
             </div>
@@ -311,14 +328,15 @@
           <div v-else-if="row.renewed_expires_at" class="fulfillment-subtext saber-mono">
             {{ formatEpoch(row.renewed_expires_at) }}
           </div>
-          <el-tag
+          <div
             v-if="!personal && settlementRefundMeta(row.settlement_status)"
-            :type="settlementRefundMeta(row.settlement_status)?.tagType"
-            size="small"
-            effect="light"
+            class="fulfillment-subtext"
           >
-            {{ settlementRefundMeta(row.settlement_status)?.label }}
-          </el-tag>
+            <status-tag
+              :type="settlementRefundMeta(row.settlement_status)?.tagType"
+              :label="settlementRefundMeta(row.settlement_status)?.label"
+            />
+          </div>
           <div
             v-else-if="personal && settlementRefundMeta(row.settlement_status)"
             class="fulfillment-subtext"
@@ -354,7 +372,7 @@
           align="center"
         >
           <template #default="{ row }">
-            <div @click.stop>
+            <div :class="{ 'orders-row-actions--personal': personal }" @click.stop>
               <row-actions
                 :show-edit="false"
                 :show-delete="false"
@@ -409,13 +427,29 @@
           </div>
 
           <div class="personal-order-card__body">
-            <strong class="personal-order-card__product">
-              {{ row.product_name || row.order_no }}
-            </strong>
-            <div class="personal-order-card__meta">
-              <span v-if="row.delivery_type">{{ deliveryTypeMeta(row.delivery_type).label }}</span>
-              <span>{{ row.sku_name || t('commerce.orders.defaultSku') }}</span>
-              <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
+            <div class="personal-order-card__product-row">
+              <product-cover-thumb
+                :cover-url="row.cover_url"
+                :delivery-type="row.delivery_type"
+                :alt="
+                  t('commerce.orders.coverSnapshotAlt', {
+                    product: row.product_name || row.order_no,
+                  })
+                "
+                size="sm"
+                ratio="4/3"
+                class="personal-order-card__cover"
+              />
+              <div class="personal-order-card__product-info">
+                <strong class="personal-order-card__product">
+                  {{ row.product_name || row.order_no }}
+                </strong>
+                <div class="personal-order-card__meta">
+                  <span v-if="row.delivery_type">{{ deliveryTypeMeta(row.delivery_type).label }}</span>
+                  <span>{{ row.sku_name || t('commerce.orders.defaultSku') }}</span>
+                  <span v-if="row.quantity" class="qty-pill saber-mono">× {{ row.quantity }}</span>
+                </div>
+              </div>
             </div>
             <div
               v-if="
@@ -498,14 +532,19 @@
               </el-button>
               <el-button
                 v-if="canBuyAgain(row)"
-                type="primary"
-                plain
+                :type="hasPersonalPrimaryAction(row) ? 'default' : 'primary'"
+                :plain="!hasPersonalPrimaryAction(row)"
                 size="small"
                 @click="buyAgain(row)"
               >
                 {{ t('commerce.orders.buyAgain') }}
               </el-button>
-              <el-button type="primary" plain size="small" @click="open(row.id)">
+              <el-button
+                :type="hasPersonalPrimaryAction(row) || canBuyAgain(row) ? 'default' : 'primary'"
+                :plain="!(hasPersonalPrimaryAction(row) || canBuyAgain(row))"
+                size="small"
+                @click="open(row.id)"
+              >
                 {{ t('commerce.orders.detailAction') }}
               </el-button>
             </div>
@@ -564,7 +603,7 @@ import { computed, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { CopyDocument, Filter, Search } from '@element-plus/icons-vue';
-import { ElMessage, type TableInstance } from 'element-plus';
+import type { TableInstance } from 'element-plus';
 import {
   getMyDelivery,
   getMyDownload,
@@ -585,6 +624,7 @@ import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { copyText } from '@/utils/clipboard';
+import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import type { TranslationItem } from '@/utils/displayLabels';
 import { useCommerceAction } from '../adminSupport';
 import {
@@ -601,6 +641,7 @@ import StatusTabs from '@/components/status-tabs/main.vue';
 import { cardUsageProgressMeta } from '../cardUsagePresentation';
 import CardUseDialog from './card-use-dialog.vue';
 import OrderDetailDrawer from './order-detail-drawer.vue';
+import ProductCoverThumb from './product-cover-thumb.vue';
 
 const props = withDefaults(
   defineProps<{
@@ -801,7 +842,7 @@ const activeFilterChips = computed<Array<{ key: FilterChipKey; label: string }>>
   return chips;
 });
 
-const { data, page, loading, search, load, reset, changePage, changeSize } = usePagedList({
+const { data, page, loading, failed, search, load, reset, changePage, changeSize } = usePagedList({
   createInitialQuery: () => ({
     order_no: '',
     buyer_id: '',
@@ -892,6 +933,16 @@ const isPersonalFileDelivered = (row: Pick<Order, 'delivery_type' | 'fulfillment
   row.delivery_type === 'FILE' &&
   row.fulfillment_status === 'DELIVERED';
 
+const hasPersonalPrimaryAction = (
+  row: Pick<Order, 'delivery_type' | 'fulfillment_status'>
+): boolean =>
+  isPersonalCardDelivered(row) ||
+  isPersonalFileDelivered(row) ||
+  (props.personal &&
+    canViewSubscriptions.value &&
+    row.delivery_type === 'SERVICE' &&
+    row.fulfillment_status === 'DELIVERED');
+
 const downloadingOrderMap = ref<Record<string, boolean>>({});
 const downloadOrderFile = async (orderId: string) => {
   if (!canDeliver.value || downloadingOrderMap.value[orderId]) return;
@@ -900,7 +951,7 @@ const downloadOrderFile = async (orderId: string) => {
     const delivery = await getMyDelivery(orderId);
     const unit = delivery.records?.find(item => item.entitlement_id);
     if (!unit?.entitlement_id) {
-      ElMessage.error(t('commerce.orders.deliveryLoadFailed'));
+      showErrorMessage(t('commerce.orders.deliveryLoadFailed'));
       return;
     }
     const res = await getMyDownload(unit.entitlement_id);
@@ -908,7 +959,7 @@ const downloadOrderFile = async (orderId: string) => {
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
       window.open(parsed.href, '_blank', 'noopener,noreferrer');
     } else {
-      ElMessage.error(t('commerce.orders.invalidDownloadUrl'));
+      showErrorMessage(t('commerce.orders.invalidDownloadUrl'));
     }
   } catch {
     return;
@@ -1041,18 +1092,18 @@ const handleRowClick = (row: Order) => {
 const copyOrderNo = async (orderNo: string) => {
   const copied = await copyText(orderNo);
   if (copied) {
-    ElMessage.success(t('commerce.orders.orderNoCopied'));
+    showSuccessMessage(t('commerce.orders.orderNoCopied'));
   } else {
-    ElMessage.error(t('commerce.orders.clipboardUnavailable'));
+    showErrorMessage(t('commerce.orders.clipboardUnavailable'));
   }
 };
 
 const copyBuyerId = async (buyerId: string) => {
   const copied = await copyText(buyerId);
   if (copied) {
-    ElMessage.success(t('commerce.orders.buyerIdCopied'));
+    showSuccessMessage(t('commerce.orders.buyerIdCopied'));
   } else {
-    ElMessage.error(t('commerce.orders.clipboardUnavailable'));
+    showErrorMessage(t('commerce.orders.clipboardUnavailable'));
   }
 };
 
@@ -1065,7 +1116,7 @@ const filterByBuyer = (row: Order) => {
       : displayName || account || row.buyer_id;
   pinnedBuyerOption.value = { value: row.buyer_id, label };
   filters.value.buyer_id = row.buyer_id;
-  ElMessage.success(t('commerce.orders.filterByBuyerApplied', { buyer: label }));
+  showSuccessMessage(t('commerce.orders.filterByBuyerApplied', { buyer: label }));
   return searchOrders();
 };
 
@@ -1225,6 +1276,37 @@ defineExpose({
   gap: var(--saber-space-1);
 }
 
+.order-no-link--quiet {
+  --el-button-text-color: var(--saber-text-primary);
+  --el-button-hover-link-text-color: var(--saber-accent-text);
+  --el-button-hover-text-color: var(--saber-accent-text);
+  --el-button-active-text-color: var(--saber-accent-text);
+  color: var(--saber-text-primary);
+}
+
+.order-no-link--quiet:hover,
+.order-no-link--quiet:focus-visible {
+  color: var(--saber-accent-text);
+  text-decoration: underline;
+}
+
+.orders-row-actions--personal :deep(.row-actions > .el-button:not(:first-child)),
+.orders-row-actions--personal :deep(.row-actions > .row-actions__tooltip-wrap:not(:first-child) .el-button),
+.orders-row-actions--personal :deep(.row-actions > .el-dropdown .el-button) {
+  --el-button-text-color: var(--saber-text-secondary);
+  --el-button-hover-link-text-color: var(--saber-accent-text);
+  --el-button-hover-text-color: var(--saber-accent-text);
+  --el-button-active-text-color: var(--saber-accent-text);
+  color: var(--saber-text-secondary);
+}
+
+.orders-row-actions--personal :deep(.row-actions > .el-button:not(:first-child):not(.is-disabled):hover),
+.orders-row-actions--personal :deep(.row-actions > .el-button:not(:first-child):not(.is-disabled):focus-visible),
+.orders-row-actions--personal :deep(.row-actions > .el-dropdown .el-button:not(.is-disabled):hover),
+.orders-row-actions--personal :deep(.row-actions > .el-dropdown .el-button:not(.is-disabled):focus-visible) {
+  color: var(--saber-accent-text);
+}
+
 .buyer-cell__account,
 .buyer-cell__id {
   color: var(--saber-text-secondary);
@@ -1252,13 +1334,29 @@ defineExpose({
 
 .order-summary-cell {
   display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
+.order-summary-cell__cover {
+  flex-shrink: 0;
+}
+
+.order-summary-cell__info {
+  display: flex;
   flex-direction: column;
   gap: var(--saber-space-1);
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .order-summary-cell__name {
   color: var(--saber-text-primary);
   font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .order-summary-cell__meta {
@@ -1268,6 +1366,14 @@ defineExpose({
   gap: var(--saber-space-1);
   color: var(--saber-text-secondary);
   font-size: var(--saber-font-size-xs);
+  min-width: 0;
+}
+
+.order-summary-cell__sku {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .qty-pill {
@@ -1361,13 +1467,32 @@ defineExpose({
 
 .personal-order-card__body {
   display: grid;
+  gap: var(--saber-space-2);
+}
+
+.personal-order-card__product-row {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+  min-width: 0;
+}
+
+.personal-order-card__cover {
+  flex-shrink: 0;
+}
+
+.personal-order-card__product-info {
+  display: grid;
   gap: var(--saber-space-1);
+  min-width: 0;
+  flex: 1 1 auto;
 }
 
 .personal-order-card__product {
   color: var(--saber-text-primary);
   font-size: var(--saber-font-size-md);
   font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
 .personal-order-card__meta {

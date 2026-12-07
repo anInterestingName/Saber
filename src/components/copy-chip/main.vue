@@ -160,7 +160,7 @@ onBeforeUnmount(() => {
 
   &:hover,
   &:focus-visible {
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
     background: var(--saber-accent-soft);
   }
 

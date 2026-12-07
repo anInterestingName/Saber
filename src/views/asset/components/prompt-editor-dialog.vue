@@ -168,14 +168,26 @@
         <section v-if="warnings.length" class="prompt-editor-readonly-warnings">
           <h3>{{ t('asset.editorDialog.serverWarnings') }}</h3>
           <div class="prompt-editor-warnings">
-            <el-alert
-              v-for="(warning, index) in warnings"
+            <inline-hint
+              v-for="(warning, index) in visibleWarnings"
               :key="index"
-              :title="formatIssue(warning)"
-              type="warning"
-              :closable="false"
-              show-icon
+              tone="warning"
+              :text="formatIssue(warning)"
             />
+            <el-button
+              v-if="hasMoreWarnings"
+              class="prompt-editor-warnings__toggle"
+              link
+              type="primary"
+              size="small"
+              @click="toggleWarnings"
+            >
+              {{
+                warningsExpanded
+                  ? t('asset.editorDialog.collapseWarnings')
+                  : t('asset.editorDialog.expandWarnings', { count: warnings.length - 2 })
+              }}
+            </el-button>
           </div>
         </section>
       </template>
@@ -235,16 +247,13 @@
                 :disabled="option.value === 2 && !canUseAutoPublish"
               />
             </el-select>
+            <inline-hint
+              v-if="form.publishMode === 2"
+              class="prompt-editor-publish-hint"
+              tone="warning"
+              :text="t('asset.editorDialog.autoPublishAlert')"
+            />
           </el-form-item>
-
-          <el-alert
-            v-if="form.publishMode === 2"
-            class="prompt-editor-span-full"
-            :title="t('asset.editorDialog.autoPublishAlert')"
-            type="warning"
-            :closable="false"
-            show-icon
-          />
 
           <el-form-item
             v-if="form.publishMode === 2"
@@ -382,36 +391,47 @@
           :columns="1"
         >
           <div class="prompt-editor-warnings">
-            <el-alert
-              v-for="(warning, index) in warnings"
+            <inline-hint
+              v-for="(warning, index) in visibleWarnings"
               :key="index"
-              :title="formatIssue(warning)"
-              type="warning"
-              :closable="false"
-              show-icon
+              tone="warning"
+              :text="formatIssue(warning)"
             />
+            <el-button
+              v-if="hasMoreWarnings"
+              class="prompt-editor-warnings__toggle"
+              link
+              type="primary"
+              size="small"
+              @click="toggleWarnings"
+            >
+              {{
+                warningsExpanded
+                  ? t('asset.editorDialog.collapseWarnings')
+                  : t('asset.editorDialog.expandWarnings', { count: warnings.length - 2 })
+              }}
+            </el-button>
           </div>
         </form-section>
-
-        <el-alert
-          v-if="conflictSummary"
-          class="prompt-editor-conflict"
-          :title="t('asset.editorDialog.conflictTitle')"
-          type="error"
-          :closable="false"
-          show-icon
-        >
-          <template #default>
-            {{
-              t('asset.editorDialog.conflictDetail', {
-                draftRevision: conflictSummary.draftRevision,
-                lockVersion: conflictSummary.lockVersion,
-              })
-            }}
-          </template>
-        </el-alert>
       </el-form>
     </div>
+
+    <template v-if="conflictSummary" #footer-extra>
+      <inline-hint
+        tone="danger"
+        compact
+        :text="
+          t('asset.editorDialog.conflictSummaryInline', {
+            draftRevision: conflictSummary.draftRevision,
+            lockVersion: conflictSummary.lockVersion,
+          })
+        "
+        :action-text="t('asset.editorDialog.loadLatestDraft')"
+        :action-loading="loading"
+        :action-disabled="saving"
+        @action="reloadFromConflict"
+      />
+    </template>
 
     <template #footer="{ close }">
       <div class="prompt-editor-dialog__footer">
@@ -456,15 +476,17 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { DocumentChecked, Edit, View } from '@element-plus/icons-vue';
-import { ElForm, ElInput, ElMessage, type FormRules } from 'element-plus';
+import { ElForm, ElInput, type FormRules } from 'element-plus';
 import PromptVariableEditor from './prompt-variable-editor.vue';
 import PromptPreviewDrawer from './prompt-preview-drawer.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useFormDirty } from '@/composables/useFormDirty';
+import { showSuccessMessage } from '@/utils/feedback';
 import type { StatusTone } from '@/types/primitives';
 import { BladeBusinessError } from '@/axios';
 import {
@@ -533,6 +555,7 @@ const promptTypeName = ref('');
 const publishModeName = ref('');
 const currentVersionNo = ref<number>();
 const warnings = ref<PromptValidationIssue[]>([]);
+const warningsExpanded = ref(false);
 const conflictSummary = ref<PromptDetail | null>(null);
 const loading = ref(false);
 const loadFailed = ref(false);
@@ -607,6 +630,13 @@ const resolvedPublishModeLabel = computed(
 const namedVariables = computed(() =>
   form.value.variables.filter(variable => Boolean(variable.name.trim()))
 );
+const visibleWarnings = computed(() =>
+  warningsExpanded.value ? warnings.value : warnings.value.slice(0, 2)
+);
+const hasMoreWarnings = computed(() => warnings.value.length > 2);
+const toggleWarnings = () => {
+  warningsExpanded.value = !warningsExpanded.value;
+};
 
 const getVariableTypeLabel = (type: PromptVariableType) => t(`asset.variableTypes.${type}`);
 const formatVariableValue = (value: PromptValue) => {
@@ -625,7 +655,7 @@ const insertVariableToken = async (name: string) => {
 
   if (!textarea) {
     form.value[field] = current ? `${current}${token}` : token;
-    ElMessage.success(t('asset.editorDialog.insertedPlaceholder', { token }));
+    showSuccessMessage(t('asset.editorDialog.insertedPlaceholder', { token }));
     return;
   }
 
@@ -636,7 +666,7 @@ const insertVariableToken = async (name: string) => {
   textarea.focus();
   const caret = start + token.length;
   textarea.setSelectionRange(caret, caret);
-  ElMessage.success(t('asset.editorDialog.insertedPlaceholder', { token }));
+  showSuccessMessage(t('asset.editorDialog.insertedPlaceholder', { token }));
 };
 
 const validateContent = (_rule: object, _value: string, callback: (error?: Error) => void) => {
@@ -731,6 +761,7 @@ const applyDetailMetadata = (detail: PromptDetail) => {
   publishModeName.value = detail.publishModeName ?? '';
   currentVersionNo.value = detail.currentVersionNo;
   warnings.value = detail.warnings ?? [];
+  warningsExpanded.value = false;
 };
 
 const applyDetail = (detail: PromptDetail) => {
@@ -765,12 +796,15 @@ const loadDetail = async () => {
     const response = await getPromptDetail(localPromptId.value);
     if (request !== latestDetailRequest) return;
     applyDetail(response.data.data);
+    conflictSummary.value = null;
     await nextTick(() => formRef.value?.clearValidate());
   } catch {
     if (request === latestDetailRequest) {
       form.value = createInitialForm();
       markClean();
       warnings.value = [];
+      warningsExpanded.value = false;
+      conflictSummary.value = null;
       loadFailed.value = true;
     }
   } finally {
@@ -825,6 +859,10 @@ const loadConflictSummary = async () => {
   }
 };
 
+const reloadFromConflict = async () => {
+  await loadDetail();
+};
+
 const saveDraft = async () => {
   if (!formRef.value || saving.value) return;
   form.value.promptName = form.value.promptName.trim();
@@ -850,10 +888,11 @@ const saveDraft = async () => {
     status.value = mutation.status;
     currentVersionNo.value = mutation.versionNo ?? currentVersionNo.value;
     warnings.value = mutation.warnings ?? [];
+    warningsExpanded.value = false;
     internalMode.value = 'edit';
     draftDirty.value = mutation.publishMode !== 2;
     markClean();
-    ElMessage.success(
+    showSuccessMessage(
       mutation.publishMode === 2 && mutation.versionNo
         ? t('asset.editorDialog.saveAndPublishSuccess', { version: mutation.versionNo })
         : t('asset.editorDialog.saveSuccess')
@@ -893,6 +932,7 @@ function resetDialog() {
   publishModeName.value = '';
   currentVersionNo.value = undefined;
   warnings.value = [];
+  warningsExpanded.value = false;
   conflictSummary.value = null;
   loading.value = false;
   loadFailed.value = false;
@@ -1020,13 +1060,21 @@ function resetDialog() {
   gap: var(--saber-space-2);
 }
 
+.prompt-editor-publish-hint {
+  width: 100%;
+  margin-top: var(--saber-space-1);
+}
+
 .prompt-editor-warnings {
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
   gap: var(--saber-space-2);
 }
 
-.prompt-editor-conflict {
-  margin-top: var(--saber-space-5);
+.prompt-editor-warnings__toggle {
+  height: auto;
+  padding: 0;
 }
 
 @media (max-width: 767px) {

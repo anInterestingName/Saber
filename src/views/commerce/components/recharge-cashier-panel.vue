@@ -45,18 +45,20 @@
       class="direct-fallback-card"
       role="status"
     >
-      <el-alert
-        type="warning"
-        show-icon
-        :closable="false"
-        :title="t('commerce.directPay.checkout.fallbackHeadline')"
-        :description="
+      <div class="direct-fallback-card__head">
+        <status-tag type="warning" :label="statusLabel" />
+        <h4 class="direct-fallback-card__title">
+          {{ t('commerce.directPay.checkout.fallbackHeadline') }}
+        </h4>
+      </div>
+      <p class="direct-fallback-card__desc">
+        {{
           t('commerce.directPay.checkout.fallbackSummary', {
             amount: formatBalanceMoney(directIntent.cash_points),
             reason: directPurchaseFallbackReasonText(directIntent.fallback_reason),
           })
-        "
-      />
+        }}
+      </p>
       <div class="direct-fallback-card__actions">
         <el-button type="primary" size="small" @click="emit('viewDirectRecords', directIntent)">
           {{ t('commerce.directPay.checkout.viewDirectRecords') }}
@@ -98,21 +100,23 @@
       </div>
     </section>
 
-    <el-alert
+    <section
       v-else-if="directIntent.intent_state === 'CLOSED'"
-      :title="
-        isExpired ? t('commerce.directPay.checkout.expired') : t('commerce.directPay.state.CLOSED')
-      "
-      type="warning"
-      show-icon
-      :closable="false"
+      class="cashier-card cashier-card--result"
     >
-      <template #default>
-        <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
-          {{ t('commerce.directPay.checkout.chooseAgain') }}
-        </el-button>
-      </template>
-    </el-alert>
+      <el-result
+        icon="warning"
+        :title="
+          isExpired ? t('commerce.directPay.checkout.expired') : t('commerce.directPay.state.CLOSED')
+        "
+      >
+        <template #extra>
+          <el-button type="primary" :disabled="submitting" @click="emit('reset')">
+            {{ t('commerce.directPay.checkout.chooseAgain') }}
+          </el-button>
+        </template>
+      </el-result>
+    </section>
 
     <section v-else-if="hasQr && qrValue && !isExpired" class="cashier-card">
       <div class="cashier-card__head">
@@ -231,33 +235,24 @@
       </div>
     </section>
 
-    <el-alert
-      v-else-if="qrUnavailable"
-      :title="t('commerce.recharge.qrUnavailable')"
-      type="warning"
-      show-icon
-      :closable="false"
-    />
-    <el-alert
-      v-else-if="isExpired"
-      :title="t('commerce.directPay.checkout.expired')"
-      type="warning"
-      show-icon
-      :closable="false"
-    >
-      <template #default>
-        <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
-          {{ t('commerce.directPay.checkout.chooseAgain') }}
-        </el-button>
-      </template>
-    </el-alert>
-    <el-alert
+    <section v-else-if="qrUnavailable" class="cashier-card cashier-card--result">
+      <el-result icon="warning" :title="t('commerce.recharge.qrUnavailable')" />
+    </section>
+    <section v-else-if="isExpired" class="cashier-card cashier-card--result">
+      <el-result icon="warning" :title="t('commerce.directPay.checkout.expired')">
+        <template #extra>
+          <el-button type="primary" :disabled="submitting" @click="emit('reset')">
+            {{ t('commerce.directPay.checkout.chooseAgain') }}
+          </el-button>
+        </template>
+      </el-result>
+    </section>
+    <section
       v-else-if="directIntent.intent_state === 'UNPAID' && !redirectUrl"
-      :title="t('commerce.recharge.noInstruction')"
-      type="info"
-      show-icon
-      :closable="false"
-    />
+      class="cashier-card cashier-card--hint"
+    >
+      <inline-hint tone="info" :text="t('commerce.recharge.noInstruction')" />
+    </section>
   </template>
 
   <template v-else-if="started">
@@ -455,49 +450,40 @@
       </div>
     </section>
 
-    <el-alert
-      v-else-if="qrUnavailable"
-      :title="t('commerce.recharge.qrUnavailable')"
-      type="warning"
-      show-icon
-      :closable="false"
-    />
-    <el-alert
-      v-else-if="isExpired"
-      :title="t('commerce.recharge.expired')"
-      type="warning"
-      show-icon
-      :closable="false"
-    >
-      <template #default>
-        <el-button link type="primary" :disabled="submitting" @click="emit('reset')">
-          {{ t('commerce.recharge.newOrder') }}
-        </el-button>
-      </template>
-    </el-alert>
-    <el-alert
+    <section v-else-if="qrUnavailable" class="cashier-card cashier-card--result">
+      <el-result icon="warning" :title="t('commerce.recharge.qrUnavailable')" />
+    </section>
+    <section v-else-if="isExpired" class="cashier-card cashier-card--result">
+      <el-result icon="warning" :title="t('commerce.recharge.expired')">
+        <template #extra>
+          <el-button type="primary" :disabled="submitting" @click="emit('reset')">
+            {{ t('commerce.recharge.newOrder') }}
+          </el-button>
+        </template>
+      </el-result>
+    </section>
+    <section
       v-else-if="started.order.payment_state === 'PENDING' && !redirectUrl"
-      :title="t('commerce.recharge.noInstruction')"
-      type="info"
-      show-icon
-      :closable="false"
-    />
+      class="cashier-card cashier-card--hint"
+    >
+      <inline-hint tone="info" :text="t('commerce.recharge.noInstruction')" />
+    </section>
   </template>
 
-  <el-alert
-    v-if="pollFailed"
-    :title="t('commerce.recharge.pollFailed')"
-    type="warning"
-    show-icon
-    :closable="false"
-  />
-  <el-alert
-    v-if="pollPaused && autoPolling"
-    :title="t('commerce.recharge.pollPaused')"
-    type="info"
-    show-icon
-    :closable="false"
-  />
+  <div v-if="pollFailed || (pollPaused && autoPolling)" class="cashier-polling-notices">
+    <inline-hint
+      v-if="pollFailed"
+      tone="warning"
+      compact
+      :text="t('commerce.recharge.pollFailed')"
+    />
+    <inline-hint
+      v-if="pollPaused && autoPolling"
+      tone="info"
+      compact
+      :text="t('commerce.recharge.pollPaused')"
+    />
+  </div>
 
   <section v-if="refundProgress" class="refund-ticket-card">
     <div class="refund-ticket-card__head">
@@ -547,15 +533,6 @@
       </li>
     </ol>
 
-    <el-alert
-      v-if="userRefundTicket?.state === 'REJECTED' && userRefundTicket.review_note"
-      type="error"
-      show-icon
-      :closable="false"
-      :title="t('commerce.recharge.userRefund.reviewNoteLabel')"
-      :description="userRefundTicket.review_note"
-    />
-
     <detail-section v-if="userRefundTicket" variant="plain" :divided="false">
       <field-value
         :label="t('commerce.recharge.userRefund.ticketIdLabel')"
@@ -568,7 +545,7 @@
         :value="userRefundTicket.reason"
       />
       <field-value
-        v-if="userRefundTicket.review_note && userRefundTicket.state !== 'REJECTED'"
+        v-if="userRefundTicket.review_note"
         :label="t('commerce.recharge.userRefund.reviewNoteLabel')"
         :value="userRefundTicket.review_note"
       />
@@ -598,14 +575,6 @@
       />
     </detail-section>
   </section>
-
-  <el-alert
-    v-if="detailDisabledReasonKey"
-    :title="t(detailDisabledReasonKey)"
-    type="info"
-    show-icon
-    :closable="false"
-  />
 
   <detail-section
     v-if="showReceipt && isDirectMode && directIntent"
@@ -775,6 +744,7 @@ import type {
 } from '@/api/commerce/payment';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import QrCode from '@/components/qr-code/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import PaymentBrandIcon from './payment-brand-icon.vue';
@@ -806,7 +776,6 @@ const props = withDefaults(
     autoPolling: boolean;
     formattedCountdown?: string;
     refundProgress?: RefundProgressStep[] | null;
-    detailDisabledReasonKey?: string;
     canCancelRefund?: boolean;
     cancellingRefund?: boolean;
     canCancelOrder?: boolean;
@@ -825,7 +794,6 @@ const props = withDefaults(
     redirectUrl: '',
     formattedCountdown: '',
     refundProgress: null,
-    detailDisabledReasonKey: '',
     canCancelRefund: false,
     cancellingRefund: false,
     canCancelOrder: false,
@@ -1062,7 +1030,7 @@ const hasBonusPoints = computed(() => {
 }
 
 .cashier-card__points {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-sm);
   font-weight: 600;
 }
@@ -1082,6 +1050,31 @@ const hasBonusPoints = computed(() => {
 .direct-fallback-card {
   display: grid;
   gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.direct-fallback-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.direct-fallback-card__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+}
+
+.direct-fallback-card__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-sm);
+  line-height: var(--saber-line-height-normal);
 }
 
 .direct-fallback-card__actions {
@@ -1089,6 +1082,18 @@ const hasBonusPoints = computed(() => {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--saber-space-2);
+}
+
+.cashier-card--result,
+.cashier-card--hint {
+  padding: var(--saber-space-4);
+}
+
+.cashier-polling-notices {
+  display: grid;
+  justify-items: center;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-1) 0;
 }
 
 .cashier-card__title {
@@ -1265,7 +1270,7 @@ const hasBonusPoints = computed(() => {
 .refund-step--process .refund-step__node {
   border-color: var(--el-color-primary);
   background: var(--saber-accent-soft);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .refund-step--error .refund-step__node {

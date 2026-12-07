@@ -87,7 +87,6 @@
           <span>{{ t('vpn.accountWorkspace.claimStep2') }}</span>
         </div>
       </div>
-      <el-alert v-if="bindError" :title="bindError" type="warning" :closable="false" class="claim-alert" />
       <el-form v-show="!preview" label-position="top" :disabled="bindLoading" @submit.prevent>
         <el-form-item :label="t('vpn.accountWorkspace.targetPanelLabel')">
           {{ panelName || t('vpn.common.defaultPanelCode') }}
@@ -182,7 +181,6 @@
 
 <script setup lang="ts">
 import { Link, Plus, Tickets } from '@element-plus/icons-vue';
-import { ElMessage } from 'element-plus';
 import { computed, onScopeDispose, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { BladeBusinessError } from '@/axios';
@@ -199,6 +197,7 @@ import {
 } from '@/api/vpn/accounts';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useUserStore } from '@/store/user';
+import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import AccountManagement from './account-management.vue';
 import AccountRecords from './account-records.vue';
 import VpnOptionSelect from './vpn-option-select.vue';
@@ -248,7 +247,6 @@ const handleRowAction = (key: string, account: VpnAccount) => {
 
 const bindOpen = ref(false);
 const bindLoading = ref(false);
-const bindError = ref('');
 const tenantLabel = ref('');
 const ownerLabel = ref('');
 const preview = ref<AccountPreview>();
@@ -276,7 +274,6 @@ const resetBinding = () => {
   bindRequest?.abort();
   bindRequest = undefined;
   bindLoading.value = false;
-  bindError.value = '';
   preview.value = undefined;
   Object.assign(target, { username: '', tenantId: '', ownerUserId: '' });
   markBindClean();
@@ -294,16 +291,16 @@ const loadPreview = async () => {
   const request = new AbortController();
   bindRequest = request;
   bindLoading.value = true;
-  bindError.value = '';
   try {
     const response = await previewAccount({ ...target, panelId: props.panelId }, request.signal);
     if (!request.signal.aborted) preview.value = response.data.data;
   } catch (error) {
     if (!request.signal.aborted)
-      bindError.value =
+      showErrorMessage(
         error instanceof BladeBusinessError
           ? error.message
-          : t('vpn.accountWorkspace.errors.previewFailed');
+          : t('vpn.accountWorkspace.errors.previewFailed')
+      );
   } finally {
     if (!request.signal.aborted) bindLoading.value = false;
   }
@@ -314,7 +311,6 @@ const confirmBinding = async () => {
   const request = new AbortController();
   bindRequest = request;
   bindLoading.value = true;
-  bindError.value = '';
   try {
     await bindAccount(
       { ...target, panelId: props.panelId, previewVersion: preview.value.version },
@@ -322,15 +318,16 @@ const confirmBinding = async () => {
     );
     if (request.signal.aborted) return;
     bindOpen.value = false;
-    ElMessage.success(t('vpn.accountWorkspace.bindConfirmed'));
+    showSuccessMessage(t('vpn.accountWorkspace.bindConfirmed'));
     records.value?.refresh();
   } catch (error) {
     if (!request.signal.aborted) {
       preview.value = undefined;
-      bindError.value =
+      showErrorMessage(
         error instanceof BladeBusinessError
           ? t('vpn.accountWorkspace.errors.bindRePreviewWithReason', { message: error.message })
-          : t('vpn.accountWorkspace.errors.bindUnconfirmed');
+          : t('vpn.accountWorkspace.errors.bindUnconfirmed')
+      );
     }
   } finally {
     if (!request.signal.aborted) bindLoading.value = false;
@@ -386,12 +383,12 @@ onScopeDispose(() => bindRequest?.abort());
 }
 
 .claim-step--active {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-weight: 600;
 }
 
 .claim-step--done {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
 }
 
 .claim-step__num {
@@ -409,9 +406,5 @@ onScopeDispose(() => bindRequest?.abort());
   flex: 1 1 auto;
   height: 1px;
   background: var(--saber-border);
-}
-
-.claim-alert {
-  margin-bottom: var(--saber-space-3);
 }
 </style>

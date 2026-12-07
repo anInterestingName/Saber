@@ -18,39 +18,28 @@
     <template #status>
       <div class="payment-merchant-drawer__header-meta">
         <payment-brand-icon :channel="draft.channel" size="sm" />
-        <el-tag v-if="identityLocked" size="small" type="info" effect="plain">
-          {{ t('commerce.payment.merchantDrawer.identityLockedBadge') }}
-        </el-tag>
-        <el-tag
+        <status-tag
+          v-if="identityLocked"
+          variant="category"
+          :label="t('commerce.payment.merchantDrawer.identityLockedBadge')"
+        />
+        <status-tag
           v-if="isEdit && isConfigured"
-          size="small"
-          type="success"
-          effect="light"
-          class="saber-mono"
-        >
-          {{
+          tone="success"
+          :label="
             t('commerce.payment.credentialVersionBadge', {
               version: currentCredentialVersion,
             })
-          }}
-        </el-tag>
-        <el-tag v-else size="small" type="info" effect="plain">
-          {{ t('commerce.payment.merchantDrawer.writeOnlyBadge') }}
-        </el-tag>
+          "
+          class="saber-mono"
+        />
+        <status-tag
+          v-else
+          variant="category"
+          :label="t('commerce.payment.merchantDrawer.writeOnlyBadge')"
+        />
       </div>
     </template>
-
-    <el-alert
-      v-if="reloadRequired"
-      :title="t('commerce.payment.versionConflict')"
-      type="warning"
-      show-icon
-      :closable="false"
-    >
-      <el-button link type="primary" @click="handleReloadFromConflict">
-        {{ t('commerce.payment.reloadNow') }}
-      </el-button>
-    </el-alert>
 
     <el-form
       ref="formRef"
@@ -202,17 +191,15 @@
         </div>
 
         <template v-if="replaceCredentials && encryptionReady">
-          <el-alert
-            :title="
+          <inline-hint
+            tone="info"
+            :text="
               t(
                 isEpayV2
                   ? 'commerce.payment.merchantDrawer.epayV2CredentialsHint'
                   : 'commerce.payment.credentialHint'
               )
             "
-            type="info"
-            show-icon
-            :closable="false"
           />
 
           <el-form-item
@@ -242,29 +229,18 @@
                   )
                 }}
               </span>
-              <span
+              <inline-hint
                 v-if="hasFieldValue(field)"
-                class="payment-merchant-drawer__format-pill"
-                :class="
-                  isPemValid(field)
-                    ? 'payment-merchant-drawer__format-pill--ok'
-                    : 'payment-merchant-drawer__format-pill--warn'
+                :tone="isPemValid(field) ? 'success' : 'warning'"
+                compact
+                :text="
+                  t(
+                    isPemValid(field)
+                      ? 'commerce.payment.merchantDrawer.pemFormatValid'
+                      : 'commerce.payment.merchantDrawer.pemFormatInvalid'
+                  )
                 "
-              >
-                <el-icon>
-                  <CircleCheck v-if="isPemValid(field)" />
-                  <Warning v-else />
-                </el-icon>
-                <span>
-                  {{
-                    t(
-                      isPemValid(field)
-                        ? 'commerce.payment.merchantDrawer.pemFormatValid'
-                        : 'commerce.payment.merchantDrawer.pemFormatInvalid'
-                    )
-                  }}
-                </span>
-              </span>
+              />
             </div>
 
             <!-- 微信 API v3 密钥实时 32 字节计数 -->
@@ -282,12 +258,10 @@
             </div>
           </el-form-item>
 
-          <el-alert
+          <inline-hint
             v-if="draft.channel === 'ALIPAY' && isConfigured"
-            :title="t('commerce.payment.wapReplaceWarning')"
-            type="warning"
-            show-icon
-            :closable="false"
+            tone="warning"
+            :text="t('commerce.payment.wapReplaceWarning')"
           />
 
           <el-form-item
@@ -328,20 +302,14 @@
 
       <!-- Section 4: 退款策略开关 -->
       <form-section :title="t('commerce.payment.merchantDrawer.sectionRefundPolicy')" :columns="1">
-        <el-alert
-          v-if="isEpayV1"
-          :title="t('commerce.payment.merchantDrawer.epayV1RefundWarningTitle')"
-          :description="t('commerce.payment.merchantDrawer.epayV1RefundWarning')"
-          type="warning"
-          show-icon
-          :closable="false"
-        />
-        <el-alert
+        <inline-hint v-if="isEpayV1" tone="warning">
+          <strong>{{ t('commerce.payment.merchantDrawer.epayV1RefundWarningTitle') }}</strong>
+          — {{ t('commerce.payment.merchantDrawer.epayV1RefundWarning') }}
+        </inline-hint>
+        <inline-hint
           v-else-if="isEpayV2"
-          :title="t('commerce.payment.merchantDrawer.epayV2RefundHint')"
-          type="info"
-          show-icon
-          :closable="false"
+          tone="info"
+          :text="t('commerce.payment.merchantDrawer.epayV2RefundHint')"
         />
 
         <el-form-item :label="t('commerce.payment.merchantDrawer.allowRefundLabel')">
@@ -367,6 +335,16 @@
       </form-section>
     </el-form>
 
+    <template v-if="reloadRequired" #footer-extra>
+      <inline-hint
+        tone="danger"
+        compact
+        :text="t('commerce.payment.versionConflict')"
+        :action-text="t('commerce.payment.reloadNow')"
+        @action="handleReloadFromConflict"
+      />
+    </template>
+
     <template #footer="{ close }">
       <el-button :disabled="submitting" @click="close">
         {{ t('common.cancel') }}
@@ -386,8 +364,8 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
-import { CircleCheck, Lock, Warning } from '@element-plus/icons-vue';
+import type { FormInstance, FormRules } from 'element-plus';
+import { Lock } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import {
   savePaymentMerchant,
@@ -401,6 +379,13 @@ import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import FormSection from '@/components/form-section/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import {
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import {
@@ -783,7 +768,7 @@ const handleSubmit = async () => {
     initialSnapshot.value = snapshotState();
     emit('saved', saved);
     emit('update:modelValue', false);
-    ElMessage.success(t('common.operationSuccess'));
+    showSuccessMessage(t('common.operationSuccess'));
   } catch (error) {
     if (!isSessionCurrent(generation)) return;
     if (
@@ -791,9 +776,9 @@ const handleSubmit = async () => {
       (error instanceof BladeBusinessError && error.code === 48302)
     ) {
       emit('conflict');
-      ElMessage.warning(t('commerce.payment.versionConflict'));
+      showWarningMessage(t('commerce.payment.versionConflict'));
     } else {
-      ElMessage.error(
+      showErrorMessage(
         error instanceof BladeBusinessError ? error.message : t('commerce.payment.saveUnconfirmed')
       );
     }
@@ -868,7 +853,7 @@ watch(
 }
 
 .payment-merchant-drawer__security-icon {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
   flex-shrink: 0;
 }
 
@@ -906,39 +891,18 @@ watch(
   line-height: var(--saber-line-height-normal);
 }
 
-.payment-merchant-drawer__format-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-1);
-  padding: var(--saber-space-1) var(--saber-space-2);
-  border-radius: var(--saber-radius-round);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 500;
-  line-height: var(--saber-line-height-tight);
-}
-
-.payment-merchant-drawer__format-pill--ok {
-  background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
-}
-
-.payment-merchant-drawer__format-pill--warn {
-  background: var(--saber-pay-warning-soft);
-  color: var(--el-color-warning);
-}
-
 .payment-merchant-drawer__byte-counter {
   font-size: var(--saber-font-size-xs);
   color: var(--saber-text-secondary);
 }
 
 .payment-merchant-drawer__byte-counter--ok {
-  color: var(--el-color-success);
+  color: var(--saber-status-success-text);
   font-weight: 600;
 }
 
 .payment-merchant-drawer__byte-counter--warn {
-  color: var(--el-color-warning);
+  color: var(--saber-status-warning-text);
   font-weight: 600;
 }
 

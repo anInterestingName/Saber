@@ -28,10 +28,11 @@ export const getDetail = (id: string) => {
   });
 };
 
-export const getDatasourceSelect = () =>
+export const getDatasourceSelect = (config?: { silentError?: boolean }) =>
   request<BladeResponse<DatasourceOption[]>>({
     url: '/blade-develop/datasource/select',
     method: 'get',
+    meta: config?.silentError ? { silentError: true } : undefined,
   });
 
 export const remove = (ids: string) => {

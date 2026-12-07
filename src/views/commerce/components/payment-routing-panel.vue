@@ -48,20 +48,16 @@
                 <span class="payment-policy-row__label">
                   {{ t('commerce.payment.routing.directPayEnabledLabel') }}
                 </span>
-                <el-tag
-                  size="small"
-                  :type="draftDirectPayEnabled ? 'success' : 'info'"
-                  effect="light"
-                  round
-                >
-                  {{
+                <status-tag
+                  :tone="draftDirectPayEnabled ? 'success' : 'neutral'"
+                  :label="
                     t(
                       draftDirectPayEnabled
                         ? 'commerce.payment.directPay.statusOpen'
                         : 'commerce.payment.directPay.statusClosed'
                     )
-                  }}
-                </el-tag>
+                  "
+                />
               </div>
               <p class="payment-policy-row__hint">
                 {{ t('commerce.payment.directPay.desc') }}
@@ -94,9 +90,12 @@
               </li>
             </ul>
           </div>
-          <p v-else class="payment-routing-direct-pay__ready">
-            {{ t('commerce.payment.directPay.readyHint') }}
-          </p>
+          <inline-hint
+            v-else
+            tone="success"
+            compact
+            :text="t('commerce.payment.directPay.readyHint')"
+          />
 
           <div class="payment-policy-row">
             <div class="payment-policy-row__info">
@@ -114,12 +113,11 @@
             />
           </div>
 
-          <el-alert
+          <inline-hint
             v-if="!draftPolicy.combo_pay_enabled"
-            :title="t('commerce.payment.routing.comboDisabledNotice')"
-            type="info"
-            show-icon
-            :closable="false"
+            tone="info"
+            compact
+            :text="t('commerce.payment.routing.comboDisabledNotice')"
           />
 
           <div class="payment-policy-default">
@@ -142,18 +140,15 @@
                   <span class="payment-routing-card__option-name">
                     {{ t(`commerce.payment.routing.defaultMethodOption.${opt}`) }}
                   </span>
-                  <el-tag
+                  <status-tag
                     v-if="!isDefaultMethodOptionSavedReady(opt)"
-                    size="small"
-                    effect="light"
-                    type="warning"
-                  >
-                    {{
+                    tone="warning"
+                    :label="
                       opt === 'BALANCE'
                         ? t('commerce.payment.routing.defaultMethodBalanceDisabledTag')
                         : t('commerce.payment.routing.defaultMethodNotSavedTag')
-                    }}
-                  </el-tag>
+                    "
+                  />
                 </div>
               </el-option>
             </el-select>
@@ -222,27 +217,22 @@
                           : t(`commerce.payment.channelName.${item.method}`)
                       }}
                     </h3>
-                    <el-tag
-                      :type="item.effectiveVisible ? 'success' : 'info'"
-                      size="small"
-                      :effect="item.effectiveVisible ? 'light' : 'plain'"
-                    >
-                      {{
+                    <status-tag
+                      :tone="item.effectiveVisible ? 'success' : 'neutral'"
+                      :label="
                         t(
                           item.effectiveVisible
                             ? 'commerce.payment.routing.visibleTag'
                             : 'commerce.payment.routing.hiddenTag'
                         )
-                      }}
-                    </el-tag>
-                    <el-tag
+                      "
+                    />
+                    <status-tag
                       v-if="draftPolicy.default_method === item.method"
-                      size="small"
-                      type="primary"
-                      effect="light"
-                    >
-                      {{ t('commerce.payment.preview.defaultBadge') }}
-                    </el-tag>
+                      tone="primary"
+                      :dot="false"
+                      :label="t('commerce.payment.preview.defaultBadge')"
+                    />
                     <span class="payment-routing-card__order saber-mono">
                       {{ t('commerce.payment.routing.sortOrder', { order: index + 1 }) }}
                     </span>
@@ -308,9 +298,10 @@
                 <p class="payment-routing-card__hint">
                   {{ t('commerce.payment.routing.balanceMethodDesc') }}
                 </p>
-                <el-tag size="small" type="info" effect="plain">
-                  {{ t('commerce.payment.routing.balanceAlwaysBound') }}
-                </el-tag>
+                <status-tag
+                  variant="category"
+                  :label="t('commerce.payment.routing.balanceAlwaysBound')"
+                />
               </div>
             </div>
 
@@ -356,17 +347,15 @@
                         <div class="payment-routing-card__option">
                           <span class="payment-routing-card__option-name">{{ merchant.name }}</span>
                           <span class="payment-routing-card__option-tags">
-                            <el-tag size="small" effect="plain" type="info">
-                              {{ t(`commerce.payment.channelName.${merchant.channel}`) }}
-                            </el-tag>
-                            <el-tag
+                            <status-tag
+                              variant="category"
+                              :label="t(`commerce.payment.channelName.${merchant.channel}`)"
+                            />
+                            <status-tag
                               v-if="!isMerchantActivatable(merchant)"
-                              size="small"
-                              effect="light"
-                              type="warning"
-                            >
-                              {{ t('commerce.payment.unconfigured') }}
-                            </el-tag>
+                              tone="warning"
+                              :label="t('commerce.payment.unconfigured')"
+                            />
                           </span>
                         </div>
                       </el-option>
@@ -421,13 +410,10 @@
                           <el-icon><Monitor /></el-icon>
                           <span>{{ t('commerce.payment.capability.pc') }}</span>
                         </span>
-                        <el-tag
-                          :type="item.desktopDelivery.supported ? 'success' : 'warning'"
-                          size="small"
-                          effect="light"
-                        >
-                          {{ t(item.desktopDelivery.labelKey) }}
-                        </el-tag>
+                        <status-tag
+                          :tone="item.desktopDelivery.supported ? 'success' : 'warning'"
+                          :label="t(item.desktopDelivery.labelKey)"
+                        />
                       </div>
                       <p class="payment-routing-card__terminal-hint">
                         {{ t(item.desktopDelivery.hintKey) }}
@@ -440,13 +426,10 @@
                           <el-icon><Iphone /></el-icon>
                           <span>{{ t('commerce.payment.capability.h5') }}</span>
                         </span>
-                        <el-tag
-                          :type="item.mobileDelivery.supported ? 'success' : 'warning'"
-                          size="small"
-                          effect="light"
-                        >
-                          {{ t(item.mobileDelivery.labelKey) }}
-                        </el-tag>
+                        <status-tag
+                          :tone="item.mobileDelivery.supported ? 'success' : 'warning'"
+                          :label="t(item.mobileDelivery.labelKey)"
+                        />
                       </div>
                       <p class="payment-routing-card__terminal-hint">
                         {{ t(item.mobileDelivery.hintKey) }}
@@ -485,7 +468,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage } from 'element-plus';
 import { ArrowDown, ArrowUp, Iphone, Monitor, Right, Wallet } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import {
@@ -502,6 +484,13 @@ import {
   type PaymentSettings,
   type ReorderPaymentMethodsReply,
 } from '@/api/commerce/payment';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import {
+  showErrorMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import {
@@ -821,10 +810,10 @@ const canSaveCard = (item: GatewayRoutingCardView) => {
 const handleWriteError = (error: object) => {
   if (versionConflict(error) || (error instanceof BladeBusinessError && error.code === 48302)) {
     emit('conflict');
-    ElMessage.warning(t('commerce.payment.versionConflict'));
+    showWarningMessage(t('commerce.payment.versionConflict'));
     return;
   }
-  ElMessage.error(
+  showErrorMessage(
     error instanceof BladeBusinessError ? error.message : t('commerce.payment.saveUnconfirmed')
   );
 };
@@ -864,7 +853,7 @@ const savePolicy = async () => {
       lastSyncedPolicySnapshot.value = JSON.stringify(synced);
     }
     if (latestSettings) {
-      ElMessage.success(t('commerce.payment.routing.policySaved'));
+      showSuccessMessage(t('commerce.payment.routing.policySaved'));
     }
   } catch (error) {
     if (isSessionCurrent(generation)) {
@@ -905,7 +894,7 @@ const saveCard = async (method: PaymentMethod) => {
     drafts.value[method] = { ...normalizedSaved };
     lastSyncedSnapshots.value[method] = JSON.stringify(normalizedSaved);
     emit('saved', normalizedSaved);
-    ElMessage.success(t('commerce.payment.routing.routingSaved'));
+    showSuccessMessage(t('commerce.payment.routing.routingSaved'));
   } catch (error) {
     if (isSessionCurrent(generation)) handleWriteError(error as object);
   } finally {
@@ -1004,7 +993,7 @@ const moveMethod = async (method: CheckoutPaymentMethod, delta: -1 | 1) => {
     emit('reordered', reply);
     await nextTick();
     localReorderRefreshing.value = false;
-    ElMessage.success(t('commerce.payment.routing.sortSaved'));
+    showSuccessMessage(t('commerce.payment.routing.sortSaved'));
   } catch (error) {
     if (isSessionCurrent(generation)) handleWriteError(error as object);
   } finally {
@@ -1173,9 +1162,10 @@ const moveMethod = async (method: CheckoutPaymentMethod, delta: -1 | 1) => {
   flex-direction: column;
   gap: var(--saber-space-1);
   padding: var(--saber-space-2) var(--saber-space-3);
-  border: 1px solid var(--el-color-warning-light-5);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-warning-dot);
   border-radius: var(--saber-radius-control);
-  background: var(--saber-pay-warning-soft);
+  background: var(--saber-status-warning-soft);
   font-size: var(--saber-font-size-xs);
 }
 
@@ -1188,16 +1178,6 @@ const moveMethod = async (method: CheckoutPaymentMethod, delta: -1 | 1) => {
   margin: 0;
   padding-left: var(--saber-space-4);
   color: var(--saber-text-secondary);
-}
-
-.payment-routing-direct-pay__ready {
-  margin: 0;
-  padding: var(--saber-space-2) var(--saber-space-3);
-  border: 1px solid var(--el-color-success-light-5);
-  border-radius: var(--saber-radius-control);
-  background: var(--saber-pay-success-soft);
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-xs);
 }
 
 .payment-routing-panel__cards {
@@ -1248,7 +1228,7 @@ const moveMethod = async (method: CheckoutPaymentMethod, delta: -1 | 1) => {
   flex-shrink: 0;
   border-radius: var(--saber-radius-surface);
   background: var(--saber-settings-accent-soft);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-md);
 }
 
@@ -1362,7 +1342,7 @@ const moveMethod = async (method: CheckoutPaymentMethod, delta: -1 | 1) => {
 
 .payment-routing-card__error {
   margin: 0;
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-size: var(--saber-font-size-xs);
 }
 
@@ -1415,15 +1395,15 @@ const moveMethod = async (method: CheckoutPaymentMethod, delta: -1 | 1) => {
 }
 
 .payment-routing-card__flow-chip--ready {
-  border-color: var(--el-color-success-light-5);
-  background: var(--saber-pay-success-soft);
-  color: var(--el-color-success);
+  border-color: var(--saber-border);
+  background: var(--saber-surface);
+  color: var(--saber-status-success-text);
 }
 
 .payment-routing-card__flow-chip--warn {
-  border-color: var(--el-color-warning-light-5);
-  background: var(--saber-pay-warning-soft);
-  color: var(--el-color-warning);
+  border-color: transparent;
+  background: var(--saber-status-warning-soft);
+  color: var(--saber-status-warning-text);
 }
 
 .payment-routing-card__flow-arrow {

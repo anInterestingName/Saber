@@ -33,7 +33,13 @@
         </el-col>
       </search-panel>
 
-      <list-panel :selected-count="selectedRows.length" @clear-selection="clearTableSelection">
+      <list-panel
+        :selected-count="selectedRows.length"
+        :failed="failed"
+        :loading="loading"
+        @clear-selection="clearTableSelection"
+        @retry="refresh"
+      >
         <template v-if="canAdd" #actions>
           <el-button type="primary" :icon="Plus" @click="openAdd">
             {{ t('common.add') }}
@@ -279,8 +285,8 @@
         :title="t('system.topmenu.grantDialogTitle')"
         :subtitle="
           grantTarget
-            ? t('system.topmenu.grantTargetSubtitle', { name: grantTarget.name })
-            : undefined
+            ? `${t('system.topmenu.grantTargetSubtitle', { name: grantTarget.name })} — ${t('system.topmenu.grantAlert')}`
+            : t('system.topmenu.grantAlert')
         "
         size="sm"
         :loading="grantLoading"
@@ -305,13 +311,6 @@
           </el-result>
         </template>
 
-        <el-alert
-          class="topmenu-grant-dialog__alert"
-          type="info"
-          :closable="false"
-          show-icon
-          :title="t('system.topmenu.grantAlert')"
-        />
         <div class="topmenu-grant-dialog">
           <tree-check-panel
             v-model="grantKeys"
@@ -341,7 +340,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh, Setting } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import { useRouter } from 'vue-router';
 import PageContainer from '@/components/page-container/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -375,6 +374,7 @@ import {
   type TopMenuRecord,
 } from '@/api/system/topmenu';
 import { hasActionPermission } from '@/utils/permission';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import type { CrudMode } from '@/types/crud';
 import type { PaginationChange } from '@/types/list';
 import type { TreeKey, TreeNode } from '@/types/tree';
@@ -437,7 +437,7 @@ const formRules = computed<FormRules>(() => ({
   sort: [{ required: true, message: t('system.topmenu.menuSortRequired'), trigger: 'change' }],
 }));
 
-const { data, page, loading, load, search, reset, refresh } = usePagedList<
+const { data, page, loading, failed, load, search, reset, refresh } = usePagedList<
   TopMenuRecord,
   TopMenuQuery,
   TopMenuListResponse
@@ -482,7 +482,7 @@ const syncTopNavigation = async (deletedIds: string[] = []) => {
       router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);
     }
   } catch {
-    ElMessage.warning(t('system.topmenu.navRefreshFailed'));
+    showWarningMessage(t('system.topmenu.navRefreshFailed'));
   }
 };
 
@@ -559,7 +559,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
     await syncTopNavigation();
   } catch {
     // Axios 已处理错误提示，保留当前输入供重试。
@@ -579,16 +579,20 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
     const message = targetName
       ? t('system.common.confirmDeleteNamed', { name: targetName })
       : t('system.common.confirmBatchDeleteCount', { count: selectedRows.value.length });
-    await ElMessageBox.confirm(message, {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
+    const confirmed = await confirmAction({
+      title: targetName
+        ? t('system.common.deleteConfirmTitle')
+        : t('system.common.batchDeleteConfirmTitle'),
+      message,
       type: 'warning',
+      danger: true,
+      confirmText: t('common.delete'),
     });
-    if (!canDelete.value) return;
+    if (!confirmed || !canDelete.value) return;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('system.common.operationSuccess'));
+    showSuccessMessage(t('system.common.operationSuccess'));
     await syncTopNavigation(idArray);
   } catch {
     // 用户取消或接口失败时保持当前列表状态。
@@ -599,7 +603,7 @@ const confirmDelete = async (deleteIds: string, targetName?: string) => {
 const handleRowDelete = (row: TopMenuRecord) => void confirmDelete(row.id, row.name || row.code);
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('system.common.selectAtLeastOne'));
+    showWarningMessage(t('system.common.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);
@@ -620,10 +624,10 @@ const commitSortChange = async (row: TopMenuRecord, nextSort: number) => {
     const latest = (await getDetail(row.id)).data.data;
     await update({ ...latest, sort: nextSort });
     await refresh();
-    ElMessage.success(t('system.topmenu.sortUpdated'));
+    showSuccessMessage(t('system.topmenu.sortUpdated'));
     await syncTopNavigation();
   } catch {
-    ElMessage.warning(t('system.topmenu.sortSaveFailed'));
+    showWarningMessage(t('system.topmenu.sortSaveFailed'));
   } finally {
     delete pendingSortValues.value[row.id];
     delete sortingMap.value[row.id];
@@ -684,7 +688,7 @@ const openGrant = (row: TopMenuRecord) => {
 };
 const openGrantFromSelection = () => {
   if (selectedRows.value.length !== 1) {
-    ElMessage.warning(t('system.topmenu.selectOneToGrant'));
+    showWarningMessage(t('system.topmenu.selectOneToGrant'));
     return;
   }
   openGrant(selectedRows.value[0]);
@@ -711,7 +715,7 @@ const submitGrant = async () => {
     grantVisible.value = false;
     clearGrant();
     await refresh();
-    ElMessage.success(t('system.topmenu.grantSaved'));
+    showSuccessMessage(t('system.topmenu.grantSaved'));
     await syncTopNavigation();
   } catch {
     // 配置失败时保留勾选状态供重试。
@@ -775,10 +779,6 @@ onBeforeUnmount(() => {
 
 .topmenu-selection-bar__tooltip-wrap {
   display: inline-flex;
-}
-
-.topmenu-grant-dialog__alert {
-  margin-bottom: var(--saber-space-3);
 }
 
 .topmenu-grant-dialog {

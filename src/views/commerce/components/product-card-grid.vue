@@ -7,125 +7,145 @@
         class="product-card"
         :class="{ 'product-card--selected': selectedIds.has(row.id) }"
       >
-        <div class="product-card__top">
-          <div class="product-card__identity">
-            <el-checkbox
-              :model-value="selectedIds.has(row.id)"
-              :disabled="busy"
-              :aria-label="row.name"
-              @click.stop
-              @change="emit('toggle-select', row)"
-            />
-            <product-cover-thumb
-              :cover-url="row.cover_url"
-              :delivery-type="row.delivery_type"
-              :alt="row.name"
-              size="md"
-              decorative
-            />
-            <div class="product-card__title-wrap">
-              <button
-                v-if="canEdit"
-                type="button"
-                class="product-card__title-btn"
-                :disabled="busy"
-                @click="emit('edit', row)"
-              >
-                {{ row.name }}
-              </button>
-              <span v-else class="product-card__title">{{ row.name }}</span>
-              <div class="product-card__sub-meta">
-                <copy-chip :value="row.code" size="small" />
-                <span class="product-card__category" :title="resolveCategoryPath(row.category_id)">
-                  {{ resolveCategoryPath(row.category_id) }}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div class="product-card__status-wrap">
-            <el-tooltip
-              v-if="canPublish"
-              :content="row.status === 2 ? t('commerce.product.unpublish') : t('commerce.product.publish')"
-              placement="top"
-            >
-              <el-switch
-                size="small"
-                :model-value="row.status === 2"
-                :loading="Boolean(publishingIds?.[row.id])"
-                :disabled="busy || Boolean(publishingIds?.[row.id])"
-                :aria-label="row.name"
-                @change="val => emit('toggle-publish', row, Boolean(val))"
-              />
-            </el-tooltip>
-            <status-tag
-              :type="productStateTones[row.status] ?? 'info'"
-              :label="productStates[row.status] || String(row.status)"
-            />
-          </div>
-        </div>
-
-        <p v-if="row.description" class="product-card__desc">{{ row.description }}</p>
-
-        <div class="product-card__badges">
-          <el-tag :type="deliveryTones[row.delivery_type] ?? 'info'" size="small" effect="light">
-            {{ deliveryLabels[row.delivery_type] || row.delivery_type }}
-          </el-tag>
-          <el-tag :type="healthOf(row).tagType" size="small" effect="light">
-            {{ healthOf(row).label }}
-          </el-tag>
-          <span v-if="healthOf(row).detail" class="product-card__health-detail">
-            {{ healthOf(row).detail }}
-          </span>
-        </div>
-
-        <div v-if="row.highlights?.length" class="product-card__highlights">
-          <el-tag
-            v-for="(tag, idx) in row.highlights.slice(0, 3)"
-            :key="`${row.id}-${idx}`"
-            size="small"
-            effect="plain"
-            type="info"
-            class="product-card__highlight-tag"
+        <!-- 顶部通栏 4:3 封面区 -->
+        <div class="product-card__media">
+          <product-cover-thumb
+            :cover-url="row.cover_url"
+            :delivery-type="row.delivery_type"
+            :alt="row.name"
+            size="fluid"
+            ratio="4/3"
+            interactive
+            frameless
+            show-fallback-label
           >
-            {{ tag }}
-          </el-tag>
+            <template #overlay>
+              <div class="product-card__media-top">
+                <div class="product-card__media-pill" @click.stop>
+                  <el-checkbox
+                    :model-value="selectedIds.has(row.id)"
+                    :disabled="busy"
+                    :aria-label="row.name"
+                    @change="emit('toggle-select', row)"
+                  />
+                  <span class="product-card__media-delivery">
+                    {{ deliveryLabels[row.delivery_type] || row.delivery_type }}
+                  </span>
+                </div>
+
+                <div class="product-card__media-pill product-card__media-pill--status" @click.stop>
+                  <el-tooltip
+                    v-if="canPublish"
+                    :content="
+                      row.status === 2
+                        ? t('commerce.product.unpublish')
+                        : t('commerce.product.publish')
+                    "
+                    placement="top"
+                  >
+                    <el-switch
+                      size="small"
+                      :model-value="row.status === 2"
+                      :loading="Boolean(publishingIds?.[row.id])"
+                      :disabled="busy || Boolean(publishingIds?.[row.id])"
+                      :aria-label="row.name"
+                      @change="val => emit('toggle-publish', row, Boolean(val))"
+                    />
+                  </el-tooltip>
+                  <status-tag
+                    :tone="productStateTones[row.status] ?? 'neutral'"
+                    :label="productStates[row.status] || String(row.status)"
+                  />
+                </div>
+              </div>
+            </template>
+          </product-cover-thumb>
         </div>
 
-        <footer class="product-card__footer">
-          <div class="product-card__price-block">
-            <span class="product-card__price saber-mono">
-              {{ priceOf(row).formatted }}
-            </span>
-            <span class="product-card__sku-count saber-mono">
-              {{ priceOf(row).skuCountLabel }}
-            </span>
-          </div>
-
-          <div class="product-card__actions">
-            <el-button size="small" :disabled="busy" @click="emit('preview', row)">
-              {{ t('commerce.product.previewAction') }}
-            </el-button>
-            <el-button
-              v-if="row.delivery_type === 'CARD' && canImport"
-              size="small"
-              :disabled="busy"
-              @click="emit('restock', row)"
-            >
-              {{ t('commerce.product.quickRestock') }}
-            </el-button>
-            <el-button
+        <!-- 卡片信息主体 -->
+        <div class="product-card__body">
+          <div class="product-card__title-wrap">
+            <button
               v-if="canEdit"
-              type="primary"
-              plain
-              size="small"
+              type="button"
+              class="product-card__title-btn"
               :disabled="busy"
               @click="emit('edit', row)"
             >
-              {{ t('common.edit') }}
-            </el-button>
+              {{ row.name }}
+            </button>
+            <span v-else class="product-card__title">{{ row.name }}</span>
+            <div class="product-card__sub-meta">
+              <copy-chip :value="row.code" size="small" />
+              <span class="product-card__category" :title="resolveCategoryPath(row.category_id)">
+                {{ resolveCategoryPath(row.category_id) }}
+              </span>
+            </div>
           </div>
-        </footer>
+
+          <p v-if="row.description" class="product-card__desc">{{ row.description }}</p>
+
+          <div class="product-card__badges">
+            <status-tag :tone="healthOf(row).tagType" :label="healthOf(row).label" />
+            <status-tag
+              v-if="skuCoverCoverageOf(row)"
+              :tone="skuCoverCoverageOf(row)?.tone"
+              :variant="skuCoverCoverageOf(row)?.variant"
+              :label="skuCoverCoverageOf(row)?.label"
+            />
+            <span v-if="healthOf(row).detail" class="product-card__health-detail">
+              {{ healthOf(row).detail }}
+            </span>
+          </div>
+
+          <div v-if="row.highlights?.length" class="product-card__highlights">
+            <el-tag
+              v-for="(tag, idx) in row.highlights.slice(0, 3)"
+              :key="`${row.id}-${idx}`"
+              size="small"
+              effect="plain"
+              type="info"
+              class="product-card__highlight-tag"
+            >
+              {{ tag }}
+            </el-tag>
+          </div>
+
+          <footer class="product-card__footer">
+            <div class="product-card__price-block">
+              <span class="product-card__price saber-mono">
+                {{ priceOf(row).formatted }}
+              </span>
+              <span class="product-card__sku-count saber-mono">
+                {{ priceOf(row).skuCountLabel }}
+              </span>
+            </div>
+
+            <div class="product-card__actions">
+              <el-button size="small" :disabled="busy" @click="emit('preview', row)">
+                {{ t('commerce.product.previewAction') }}
+              </el-button>
+              <el-button
+                v-if="row.delivery_type === 'CARD' && canImport"
+                size="small"
+                :disabled="busy"
+                @click="emit('restock', row)"
+              >
+                {{ t('commerce.product.quickRestock') }}
+              </el-button>
+              <el-button
+                v-if="canEdit"
+                type="primary"
+                plain
+                size="small"
+                :disabled="busy"
+                @click="emit('edit', row)"
+              >
+                {{ t('common.edit') }}
+              </el-button>
+            </div>
+          </footer>
+        </div>
       </article>
     </div>
 
@@ -156,16 +176,24 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
-import type { TagProps } from 'element-plus';
-import type { Product } from '@/api/commerce/catalog';
+import type { Product, Sku } from '@/api/commerce/catalog';
 import CopyChip from '@/components/copy-chip/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import type { StatusTagVariant, StatusTone } from '@/types/primitives';
 import { resolveProductHealthBadge, resolveProductPriceRange } from '../catalogPresentation';
+import { resolveSafeCoverUrl } from '../selfServicePresentation';
 import ProductCoverThumb from './product-cover-thumb.vue';
+
+interface SkuCoverCoverageBadge {
+  label: string;
+  tone: StatusTone;
+  variant: StatusTagVariant;
+}
 
 const props = defineProps<{
   products: Product[];
   categoryPaths: Map<string, string>;
+  skusByProductId?: Record<string, Sku[]>;
   selectedIds: Set<string>;
   loading?: boolean;
   busy?: boolean;
@@ -194,8 +222,8 @@ const productStates = computed<Record<number, string>>(() => ({
   3: t('commerce.product.stateUnpublished'),
 }));
 
-const productStateTones: Record<number, TagProps['type']> = {
-  1: 'info',
+const productStateTones: Record<number, StatusTone> = {
+  1: 'neutral',
   2: 'success',
   3: 'warning',
 };
@@ -206,20 +234,55 @@ const deliveryLabels = computed<Record<string, string>>(() => ({
   SERVICE: t('commerce.product.deliveryService'),
 }));
 
-const deliveryTones: Record<string, TagProps['type']> = {
-  CARD: 'success',
-  FILE: 'info',
-  SERVICE: 'primary',
-};
-
 const resolveCategoryPath = (categoryId: string) =>
   props.categoryPaths.get(categoryId) || categoryId;
 
 const healthOf = (row: Product) => resolveProductHealthBadge(row);
 const priceOf = (row: Product) => resolveProductPriceRange(row);
+
+const skuCoverCoverageOf = (row: Product): SkuCoverCoverageBadge | null => {
+  const skus = props.skusByProductId?.[row.id];
+  if (skus && skus.length > 1) {
+    const customCount = skus.filter(sku =>
+      Boolean((sku.cover_attach_id ?? '').trim() || resolveSafeCoverUrl(sku.cover_url))
+    ).length;
+    if (customCount === 0) {
+      return {
+        label: t('commerce.product.skuCoverAllInheritedTag'),
+        tone: 'neutral',
+        variant: 'category',
+      };
+    }
+    if (customCount === skus.length) {
+      return {
+        label: t('commerce.product.skuCoverAllCustomTag'),
+        tone: 'primary',
+        variant: 'auto',
+      };
+    }
+    return {
+      label: t('commerce.product.skuCoverCoverageTag', {
+        custom: customCount,
+        total: skus.length,
+      }),
+      tone: 'primary',
+      variant: 'auto',
+    };
+  }
+  if ((row.sku_count ?? 0) > 1) {
+    return {
+      label: t('commerce.product.multiSkuTotalTag', { count: row.sku_count ?? 0 }),
+      tone: 'neutral',
+      variant: 'category',
+    };
+  }
+  return null;
+};
 </script>
 
 <style scoped lang="scss">
+@use '@/views/commerce/styles/cover-tokens';
+
 .product-card-grid-shell {
   min-width: 0;
   min-height: 160px;
@@ -235,8 +298,7 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-4);
+  overflow: hidden;
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface);
@@ -254,27 +316,48 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
   background: var(--saber-accent-soft);
 }
 
-.product-card__top {
+.product-card__media {
+  position: relative;
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.product-card__media-top {
+  position: absolute;
+  top: var(--saber-space-2);
+  left: var(--saber-space-2);
+  right: var(--saber-space-2);
+  z-index: 2;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   justify-content: space-between;
   gap: var(--saber-space-2);
-  min-width: 0;
 }
 
-.product-card__identity {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--saber-space-2);
-  min-width: 0;
-  flex: 1 1 auto;
-}
-
-.product-card__status-wrap {
+.product-card__media-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--saber-space-2);
-  flex-shrink: 0;
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border: 1px solid var(--saber-commerce-cover-badge-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-commerce-cover-badge-bg);
+  color: var(--saber-commerce-cover-badge-ink);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 500;
+  backdrop-filter: blur(8px);
+}
+
+.product-card__media-delivery {
+  white-space: nowrap;
+}
+
+.product-card__body {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  min-width: 0;
 }
 
 .product-card__title-wrap {
@@ -282,7 +365,6 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
   flex-direction: column;
   gap: var(--saber-space-1);
   min-width: 0;
-  flex: 1 1 auto;
 }
 
 .product-card__title,
@@ -303,7 +385,7 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
   cursor: pointer;
 
   &:hover:not(:disabled) {
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
   }
 
   &:focus-visible {
@@ -384,13 +466,6 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
   font-size: var(--saber-font-size-lg);
   font-weight: 600;
   line-height: var(--saber-line-height-tight);
-
-  small {
-    margin-left: var(--saber-space-1);
-    color: var(--saber-text-secondary);
-    font-size: var(--saber-font-size-xs);
-    font-weight: 400;
-  }
 }
 
 .product-card__sku-count {
@@ -403,6 +478,10 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
+}
+
+.product-card__actions .el-button + .el-button {
+  margin-left: 0;
 }
 
 .product-card-grid__empty {
@@ -431,6 +510,12 @@ const priceOf = (row: Product) => resolveProductPriceRange(row);
 @media (max-width: 767px) {
   .product-card-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .product-card {
+    transition: none;
   }
 }
 </style>

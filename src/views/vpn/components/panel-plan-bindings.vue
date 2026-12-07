@@ -1,6 +1,14 @@
 <template>
   <el-result v-if="!canView" icon="warning" :title="t('vpn.panelBindings.viewDenied')" />
-  <list-panel v-else :title="t('vpn.panelBindings.title')" compact>
+  <list-panel
+    v-else
+    :title="t('vpn.panelBindings.title')"
+    compact
+    :failed="listFailed"
+    :loading="loading"
+    :error-text="t('vpn.panelBindings.bindingsLoadFailed')"
+    @retry="bindings.refresh()"
+  >
     <template #actions>
       <el-form :inline="true" class="binding-filter" @submit.prevent="loadTenant">
         <el-form-item :label="t('vpn.panelBindings.targetTenantLabel')">
@@ -14,22 +22,26 @@
         </el-form-item>
       </el-form>
     </template>
+    <template v-if="!canEdit || panelEnabled === false" #tools>
+      <el-tooltip
+        v-if="!canEdit"
+        :content="t('vpn.panelBindings.readOnlyAlert')"
+        placement="top"
+      >
+        <status-tag tone="neutral" :label="t('common.readOnly')" />
+      </el-tooltip>
+      <el-tooltip
+        v-if="panelEnabled === false"
+        :content="t('vpn.panelBindings.panelDisabledAlert')"
+        placement="top"
+      >
+        <status-tag tone="warning" :label="t('vpn.panelBindings.panelDisabledTag')" />
+      </el-tooltip>
+    </template>
     <div class="binding-content">
       <p class="binding-note">
         {{ t('vpn.panelBindings.currentPanelNote', { panel: panelName || panelId }) }}
       </p>
-      <el-alert
-        v-if="!canEdit"
-        type="info"
-        :title="t('vpn.panelBindings.readOnlyAlert')"
-        :closable="false"
-      />
-      <el-alert
-        v-if="panelEnabled === false"
-        type="info"
-        :title="t('vpn.panelBindings.panelDisabledAlert')"
-        :closable="false"
-      />
       <el-form
         v-if="canEdit && chosenTenant"
         :inline="true"
@@ -73,27 +85,15 @@
           </el-button>
         </el-form-item>
       </el-form>
-      <el-alert
+      <inline-hint
         v-if="plansFailed"
-        type="warning"
-        :title="t('vpn.panelBindings.plansLoadFailed')"
-        :closable="false"
-      >
-        <el-button link type="primary" @click="loadPlans">
-          {{ t('vpn.panelBindings.retryPlans') }}
-        </el-button>
-      </el-alert>
-      <el-alert
-        v-if="listFailed"
-        type="warning"
-        :title="t('vpn.panelBindings.bindingsLoadFailed')"
-        :closable="false"
-      >
-        <el-button link type="primary" :disabled="submitting" @click="bindings.refresh()">
-          {{ t('vpn.panelBindings.retryBindings') }}
-        </el-button>
-      </el-alert>
-      <el-alert v-if="writeError" type="warning" :title="writeError" :closable="false" />
+        tone="warning"
+        compact
+        :text="t('vpn.panelBindings.plansLoadFailed')"
+        :action-text="t('vpn.panelBindings.retryPlans')"
+        :action-loading="plansLoading"
+        @action="loadPlans"
+      />
       <el-table v-loading="loading" :data="rows" row-key="planId" :empty-text="emptyText">
         <el-table-column :label="t('vpn.panelBindings.planCol')" min-width="160" show-overflow-tooltip>
           <template #default="{ row }">
@@ -155,7 +155,6 @@
 <script setup lang="ts">
 import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import {
   listPanelPlanBindings,
@@ -163,6 +162,7 @@ import {
   updatePanelPlanBinding,
 } from '@/api/vpn/panelPlans';
 import type { VpnPlan } from '@/api/vpn/plans';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
@@ -170,6 +170,7 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useUserStore } from '@/store/user';
+import { confirmAction, showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import VpnOptionSelect from './vpn-option-select.vue';
 
 const props = defineProps<{ panelId: string; panelName?: string; panelEnabled?: boolean }>();
@@ -183,7 +184,6 @@ const selectedPlan = ref('');
 const changingPlan = ref('');
 const action = ref<'add' | 'default' | 'toggle'>();
 const submitting = ref(false);
-const writeError = ref('');
 const validTenant = computed(() => /^[A-Za-z0-9_-]{1,12}$/.test(tenantChoice.value));
 const listFailed = ref(false);
 const emptyText = computed(() => {
@@ -240,7 +240,6 @@ const loadTenant = () => {
   if (!canView.value || submitting.value) return;
   chosenTenant.value = validTenant.value ? tenantChoice.value : '';
   selectedPlan.value = '';
-  writeError.value = '';
   rows.value = [];
   page.value.total = 0;
   planRead?.abort();
@@ -270,7 +269,6 @@ const setBinding = async (
   const controller = new AbortController();
   write = controller;
   submitting.value = true;
-  writeError.value = '';
   changingPlan.value = planId;
   action.value = nextAction;
   try {
@@ -288,13 +286,13 @@ const setBinding = async (
     rows.value = rows.value.map(row => (row.planId === planId ? data.data : row));
     if (nextAction === 'add') selectedPlan.value = '';
     if (defaultForNew === undefined) {
-      ElMessage.success(
+      showSuccessMessage(
         enabled
           ? t('vpn.panelBindings.bindingEnabledSuccess')
           : t('vpn.panelBindings.bindingDisabledSuccess')
       );
     } else {
-      ElMessage.success(
+      showSuccessMessage(
         defaultForNew
           ? t('vpn.panelBindings.setDefaultSuccess')
           : t('vpn.panelBindings.unsetDefaultSuccess')
@@ -303,8 +301,9 @@ const setBinding = async (
     await bindings.refresh();
   } catch (error) {
     if (write === controller)
-      writeError.value =
-        error instanceof BladeBusinessError ? error.message : t('vpn.panelBindings.saveFailed');
+      showErrorMessage(
+        error instanceof BladeBusinessError ? error.message : t('vpn.panelBindings.saveFailed')
+      );
   } finally {
     if (write === controller) {
       write = undefined;
@@ -383,27 +382,21 @@ const toggleBinding = async (planId: string) => {
   if (!canEdit.value || submitting.value || loading.value) return;
   if (!row.enabled && row.planState === 'retired') return;
   if (row.enabled) {
-    try {
-      const baseMessage = t('vpn.panelBindings.disableConfirmMessage', {
-        tenantId: row.tenantId,
-        plan: row.planName || row.planCode,
-        panel: props.panelName || props.panelId,
-      });
-      await ElMessageBox.confirm(
-        row.defaultForNew
-          ? `${baseMessage} ${t('vpn.panelBindings.disableConfirmDefaultExtra')}`
-          : baseMessage,
-        t('vpn.panelBindings.disableConfirmTitle'),
-        {
-          type: 'warning',
-          confirmButtonText: t('vpn.panelBindings.disableConfirmButton'),
-          confirmButtonType: 'danger',
-          autofocus: false,
-        }
-      );
-    } catch {
-      return;
-    }
+    const baseMessage = t('vpn.panelBindings.disableConfirmMessage', {
+      tenantId: row.tenantId,
+      plan: row.planName || row.planCode,
+      panel: props.panelName || props.panelId,
+    });
+    const confirmed = await confirmAction({
+      title: t('vpn.panelBindings.disableConfirmTitle'),
+      message: row.defaultForNew
+        ? `${baseMessage} ${t('vpn.panelBindings.disableConfirmDefaultExtra')}`
+        : baseMessage,
+      type: 'warning',
+      confirmText: t('vpn.panelBindings.disableConfirmButton'),
+      danger: true,
+    });
+    if (!confirmed) return;
   }
   if (
     row.panelId === props.panelId &&
@@ -419,7 +412,6 @@ const clearWrite = () => {
   write = undefined;
   submitting.value = false;
   changingPlan.value = '';
-  writeError.value = '';
   action.value = undefined;
 };
 

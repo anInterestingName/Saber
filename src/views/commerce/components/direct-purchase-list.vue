@@ -1,38 +1,31 @@
 <template>
   <section v-if="targetId && (focusedLoading || focusedFailed || focusedCheckout)" class="direct-spotlight">
     <el-skeleton v-if="focusedLoading && !focusedCheckout" :rows="3" animated />
-    <el-alert
+    <el-result
       v-else-if="focusedFailed && !focusedCheckout"
-      type="warning"
-      show-icon
-      :closable="false"
+      status="warning"
       :title="t('commerce.recharge.detailFailed')"
     >
-      <template #default>
-        <div class="direct-spotlight__alert-actions">
-          <el-button link type="primary" size="small" @click="loadTargetDetail(targetId)">
-            {{ t('common.reload') }}
-          </el-button>
-          <el-button link size="small" @click="dismissTarget">
-            {{ t('commerce.orders.close') }}
-          </el-button>
-        </div>
+      <template #extra>
+        <el-button type="primary" size="small" @click="loadTargetDetail(targetId)">
+          {{ t('common.reload') }}
+        </el-button>
+        <el-button size="small" @click="dismissTarget">
+          {{ t('commerce.orders.close') }}
+        </el-button>
       </template>
-    </el-alert>
+    </el-result>
     <template v-else-if="focusedCheckout">
       <div class="direct-spotlight__head">
         <div class="direct-spotlight__title-group">
           <strong class="direct-spotlight__title">
             {{ focusedCheckout.intent.product_name }} · {{ focusedCheckout.intent.sku_name }}
           </strong>
-          <el-tag
+          <status-tag
             v-if="focusedCheckout.intent.delivery_type"
-            :type="deliveryTypeMeta(focusedCheckout.intent.delivery_type).tagType"
-            size="small"
-            effect="plain"
-          >
-            {{ deliveryTypeMeta(focusedCheckout.intent.delivery_type).label }}
-          </el-tag>
+            variant="category"
+            :label="deliveryTypeMeta(focusedCheckout.intent.delivery_type).label"
+          />
           <span class="qty-pill saber-mono">× {{ focusedCheckout.intent.quantity }}</span>
           <status-tag
             :type="directPurchaseStateMeta(focusedCheckout.intent.intent_state).tagType"
@@ -41,22 +34,6 @@
         </div>
         <el-button link :icon="Close" :aria-label="t('commerce.orders.close')" @click="dismissTarget" />
       </div>
-
-      <el-alert
-        v-if="focusedCheckout.intent.intent_state === 'FALLBACK_CREDITED'"
-        type="warning"
-        show-icon
-        :closable="false"
-        :title="t('commerce.directPay.checkout.fallbackHeadline')"
-        :description="
-          t('commerce.directPay.list.fallbackAlert', {
-            reason: directPurchaseFallbackReasonText(focusedCheckout.intent.fallback_reason),
-            amount: formatBalanceMoney(
-              focusedCheckout.intent.cash_amount_fen || focusedCheckout.intent.cash_points
-            ),
-          })
-        "
-      />
 
       <detail-section variant="plain" :columns="3" :divided="false">
         <field-value
@@ -76,6 +53,20 @@
           mono
         />
       </detail-section>
+
+      <inline-hint
+        v-if="focusedCheckout.intent.intent_state === 'FALLBACK_CREDITED'"
+        tone="warning"
+        class="direct-spotlight__fallback"
+        :text="
+          t('commerce.directPay.list.fallbackAlert', {
+            reason: directPurchaseFallbackReasonText(focusedCheckout.intent.fallback_reason),
+            amount: formatBalanceMoney(
+              focusedCheckout.intent.cash_amount_fen || focusedCheckout.intent.cash_points
+            ),
+          })
+        "
+      />
 
       <div class="direct-spotlight__actions">
         <el-button
@@ -142,7 +133,7 @@
     </template>
   </section>
 
-  <list-panel title="">
+  <list-panel title="" :failed="failed" :loading="loading" @retry="load">
     <div class="direct-filters">
       <div
         class="direct-state-pills"
@@ -183,14 +174,11 @@
                 <span class="qty-pill saber-mono">× {{ row.quantity }}</span>
               </div>
               <div class="direct-product-cell__meta">
-                <el-tag
+                <status-tag
                   v-if="row.delivery_type"
-                  :type="deliveryTypeMeta(row.delivery_type).tagType"
-                  size="small"
-                  effect="plain"
-                >
-                  {{ deliveryTypeMeta(row.delivery_type).label }}
-                </el-tag>
+                  variant="category"
+                  :label="deliveryTypeMeta(row.delivery_type).label"
+                />
                 <span>{{ row.sku_name }}</span>
               </div>
               <div class="direct-product-cell__id saber-mono">
@@ -340,14 +328,11 @@
               <span class="qty-pill saber-mono">× {{ row.quantity }}</span>
             </div>
             <div class="direct-product-cell__meta">
-              <el-tag
+              <status-tag
                 v-if="row.delivery_type"
-                :type="deliveryTypeMeta(row.delivery_type).tagType"
-                size="small"
-                effect="plain"
-              >
-                {{ deliveryTypeMeta(row.delivery_type).label }}
-              </el-tag>
+                variant="category"
+                :label="deliveryTypeMeta(row.delivery_type).label"
+              />
               <span>{{ row.sku_name }}</span>
             </div>
           </div>
@@ -491,7 +476,6 @@
     :direct-purchase="refundTargetIntent"
     :draft="refundDraft"
     :submitting="refundSubmitting"
-    :error="refundError"
     @update:reason="value => (refundDraft.reason = value)"
     @discard="discardPendingRefund"
     @submit="submitUserRefund"
@@ -521,7 +505,6 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { Close } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import {
   applyMyRefund,
   cancelMyDirectPurchase,
@@ -538,6 +521,7 @@ import { BladeBusinessError } from '@/axios';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
@@ -546,6 +530,13 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { copyText } from '@/utils/clipboard';
+import {
+  confirmAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { generateQrMatrix } from '@/utils/qrCode';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction } from '../adminSupport';
@@ -612,7 +603,7 @@ const stateFilterOptions = computed<Array<{ value: DirectPurchaseState | ''; lab
   { value: 'CLOSED', label: t('commerce.directPay.state.CLOSED') },
 ]);
 
-const { data, loading, page, search, load, changePage, changeSize } = usePagedList({
+const { data, loading, failed, page, search, load, changePage, changeSize } = usePagedList({
   fetcher: (current, size, query) => listMyDirectPurchases(current, size, query),
   createInitialQuery: () => ({ intent_state: '' as DirectPurchaseState | '' }),
   resolveResponse: result => ({
@@ -917,26 +908,21 @@ const cancellingId = ref('');
 const cancelDirectOrder = async (intent: DirectPurchase) => {
   const generation = getAuthSession()?.generation;
   if (!generation || !canCancelDirectPurchase(intent) || cancellingId.value) return;
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.directPay.checkout.confirmCancel'),
-      t('commerce.common.confirmAction'),
-      {
-        type: 'warning',
-        confirmButtonText: t('commerce.directPay.list.cancelOrder'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: t('commerce.directPay.checkout.confirmCancel'),
+    type: 'warning',
+    danger: true,
+    confirmText: t('commerce.directPay.list.cancelOrder'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed || !isSessionCurrent(generation)) return;
 
   cancellingId.value = intent.id;
   try {
     const closed = await cancelMyDirectPurchase(intent.id);
     if (!isSessionCurrent(generation)) return;
-    ElMessage.success(t('commerce.directPay.checkout.cancelSuccess'));
+    showSuccessMessage(t('commerce.directPay.checkout.cancelSuccess'));
     if (cashierCheckout.value?.intent.id === intent.id) {
       cashierCheckout.value = { intent: closed };
     }
@@ -947,7 +933,7 @@ const cancelDirectOrder = async (intent: DirectPurchase) => {
   } catch (cause) {
     if (!isSessionCurrent(generation)) return;
     if (cause instanceof BladeBusinessError && cause.code === 48205) {
-      ElMessage.info(t('commerce.directPay.checkout.cancelAlreadyPaid'));
+      showInfoMessage(t('commerce.directPay.checkout.cancelAlreadyPaid'));
       if (cashierOpen.value && cashierIntentId.value === intent.id) {
         await refreshCashier(false);
       }
@@ -956,7 +942,7 @@ const cancelDirectOrder = async (intent: DirectPurchase) => {
       }
       await Promise.all([load(), refreshUnpaidCount()]);
     } else if (cause instanceof BladeBusinessError) {
-      ElMessage.error(cause.message);
+      showErrorMessage(cause.message);
     }
   } finally {
     if (cancellingId.value === intent.id) {
@@ -1020,10 +1006,12 @@ const openRefundDrawer = (intent: DirectPurchase) => {
           reason: saved.reason.trim(),
         };
         refundError.value = t('commerce.recharge.unconfirmed');
+        showWarningMessage(refundError.value);
       }
     }
   } catch {
     refundError.value = t('commerce.shop.sessionStorageError');
+    showErrorMessage(refundError.value);
   }
   refundDrawerOpen.value = true;
   void nextTick(() => refundFormRef.value?.clearValidate());
@@ -1064,6 +1052,7 @@ const submitUserRefund = async () => {
         ? 'commerce.recharge.userRefund.reasonPlaceholder'
         : 'commerce.recharge.userRefund.reasonRequired'
     );
+    showErrorMessage(refundError.value);
     return;
   }
   refundSubmitting.value = true;
@@ -1080,6 +1069,7 @@ const submitUserRefund = async () => {
       refundDraft.value = payload;
     } catch {
       refundError.value = t('commerce.shop.sessionStorageError');
+      showErrorMessage(refundError.value);
       return;
     }
     await applyMyRefund(payload);
@@ -1088,7 +1078,7 @@ const submitUserRefund = async () => {
     refundDraft.value = { recharge_id: '', request_id: '', reason: '' };
     refundTargetIntent.value = undefined;
     refundDrawerOpen.value = false;
-    ElMessage.success(t('commerce.recharge.userRefund.submitSuccess'));
+    showSuccessMessage(t('commerce.recharge.userRefund.submitSuccess'));
     await refreshAll();
   } catch (cause) {
     if (!isSessionCurrent(generation)) return;
@@ -1096,9 +1086,11 @@ const submitUserRefund = async () => {
       clearRefundStorage(generation, payload.recharge_id);
       refundDraft.value = { ...refundDraft.value, request_id: '' };
       refundError.value = (cause as BladeBusinessError).message;
+      showErrorMessage(refundError.value);
       void refreshAll();
     } else {
       refundError.value = t('commerce.recharge.unconfirmed');
+      showErrorMessage(refundError.value);
     }
   } finally {
     refundSubmitting.value = false;
@@ -1111,34 +1103,28 @@ const cancelRefundTicket = async (intent: DirectPurchase) => {
   if (!generation || cancellingRefundId.value || !ticket || ticket.state !== 'PENDING_REVIEW') {
     return;
   }
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.recharge.userRefund.cancelConfirmMessage'),
-      t('commerce.recharge.userRefund.cancelConfirmTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.recharge.userRefund.cancelConfirmTitle'),
+    message: t('commerce.recharge.userRefund.cancelConfirmMessage'),
+    type: 'warning',
+    confirmText: t('common.confirm'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed || !isSessionCurrent(generation)) return;
   cancellingRefundId.value = ticket.id;
   try {
     await cancelMyRefund({ id: ticket.id, revision: ticket.revision });
     if (!isSessionCurrent(generation)) return;
     clearRefundStorage(generation, intent.recharge_id);
-    ElMessage.success(t('commerce.recharge.userRefund.cancelSuccess'));
+    showSuccessMessage(t('commerce.recharge.userRefund.cancelSuccess'));
     await refreshAll();
   } catch (cause) {
     if (!isSessionCurrent(generation)) return;
     if (cause instanceof BladeBusinessError && (cause.code === 48205 || cause.code === 48232)) {
-      ElMessage.warning(cause.message || t('commerce.recharge.review.conflictRefreshed'));
+      showWarningMessage(cause.message || t('commerce.recharge.review.conflictRefreshed'));
       await refreshAll();
     } else {
-      ElMessage.error(
+      showErrorMessage(
         cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed')
       );
     }
@@ -1176,9 +1162,9 @@ const goTo = (path: string) => {
 
 const copyId = async (id: string) => {
   if (await copyText(id)) {
-    ElMessage.success(t('commerce.recharge.orderIdCopied'));
+    showSuccessMessage(t('commerce.recharge.orderIdCopied'));
   } else {
-    ElMessage.error(t('commerce.orders.clipboardUnavailable'));
+    showErrorMessage(t('commerce.orders.clipboardUnavailable'));
   }
 };
 
@@ -1345,8 +1331,7 @@ defineExpose({
   font-weight: 600;
 }
 
-.direct-spotlight__actions,
-.direct-spotlight__alert-actions {
+.direct-spotlight__actions {
   display: flex;
   flex-wrap: wrap;
   align-items: center;

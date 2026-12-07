@@ -206,7 +206,7 @@ const handleSelect = (item: MetricStripItem) => {
 }
 
 .metric-strip__trend--primary {
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
 }
 
 .metric-strip__trend--neutral {

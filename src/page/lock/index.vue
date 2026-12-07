@@ -52,12 +52,12 @@ import { onBeforeUnmount, ref } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { ElMessage, ElMessageBox } from 'element-plus';
 import { Lock, SwitchButton, Unlock, UserFilled } from '@element-plus/icons-vue';
 import AuthLayout from '@/components/auth-layout/main.vue';
 import { useCommonStore } from '@/store/common';
 import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
+import { confirmAction, showErrorMessage, showWarningMessage } from '@/utils/feedback';
 import { getAuthSession, StaleSessionError } from '@/utils/session';
 
 const { t } = useI18n();
@@ -78,13 +78,13 @@ let errorTimer: ReturnType<typeof setTimeout> | undefined;
 
 const handleLogout = async () => {
   if (unlocking.value) return;
-  const confirmed = await ElMessageBox.confirm(t('layout.lockLogoutConfirm'), t('tip'), {
-    confirmButtonText: t('submitText'),
-    cancelButtonText: t('cancelText'),
+  const confirmed = await confirmAction({
+    title: t('navbar.logOut'),
+    message: t('layout.lockLogoutConfirm'),
     type: 'warning',
-  })
-    .then(() => true)
-    .catch(() => false);
+    confirmText: t('login.exit'),
+    cancelText: t('common.cancel'),
+  });
   if (!confirmed) return;
 
   unlocking.value = true;
@@ -92,7 +92,7 @@ const handleLogout = async () => {
     await userStore.LogOut();
   } catch (error) {
     if (!(error instanceof StaleSessionError) && !getAuthSession()) {
-      ElMessage.warning(t('logoutUnconfirmed'));
+      showWarningMessage(t('logoutUnconfirmed'));
     }
   } finally {
     unlocking.value = false;
@@ -107,7 +107,7 @@ const handleLogin = async () => {
   if (unlocking.value) return;
   if (passwd.value !== lockPassword.value) {
     passwd.value = '';
-    ElMessage.error(t('layout.lockPasswordMismatch'));
+    showErrorMessage(t('layout.lockPasswordMismatch'));
     passwdError.value = false;
     if (errorTimer) clearTimeout(errorTimer);
     passwdError.value = true;

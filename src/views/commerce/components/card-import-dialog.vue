@@ -9,21 +9,17 @@
     @close="clearImport"
   >
     <template v-if="uncertain" #status>
-      <el-tag type="warning" size="small" effect="light">
-        {{ t('commerce.inventory.resumeImport') }}
-      </el-tag>
+      <status-tag tone="warning" :label="t('commerce.inventory.resumeImport')" />
     </template>
 
     <div class="import-dialog-body">
-      <el-alert
-        :title="
+      <inline-hint
+        tone="info"
+        :text="
           importMode === 'manual'
             ? t('commerce.inventory.manualImportGuide')
             : t('commerce.inventory.importGuide', { header: t('commerce.inventory.csvHeader') })
         "
-        type="info"
-        :closable="false"
-        show-icon
       />
 
       <el-form ref="form" :model="draft" label-position="top" :disabled="importing || uncertain">
@@ -47,14 +43,11 @@
                     })
                   }}
                 </span>
-                <el-tag
+                <status-tag
                   v-if="singleLockedSku.status !== 1"
-                  type="warning"
-                  size="small"
-                  effect="light"
-                >
-                  {{ t('commerce.inventory.skuDisabledTag') }}
-                </el-tag>
+                  tone="warning"
+                  :label="t('commerce.inventory.skuDisabledTag')"
+                />
               </div>
               <div class="import-manual-hint saber-mono">
                 {{
@@ -190,19 +183,16 @@
               <span class="sku-format-banner__label">
                 {{ t('commerce.inventory.skuEffectiveFormatLabel') }}
               </span>
-              <el-tag
-                :type="isStructuredFormat ? 'primary' : 'info'"
-                size="small"
-                effect="light"
-              >
-                {{
+              <status-tag
+                variant="category"
+                :label="
                   isStructuredFormat
                     ? t('commerce.product.structuredFormatBadge', {
                         count: activeCardFormat.fields?.length ?? 0,
                       })
                     : t('commerce.product.plainFormatBadge')
-                }}
-              </el-tag>
+                "
+              />
               <span class="sku-format-banner__value saber-mono">
                 {{ formatCardFormatSummary(activeCardFormat) }}
               </span>
@@ -334,21 +324,15 @@
               <span class="mapping-preview__title">
                 {{ t('commerce.inventory.mappingPreviewTitle') }}
               </span>
-              <el-tag
+              <status-tag
                 v-if="!mappingPreview.hasSample"
-                size="small"
-                type="info"
-                effect="plain"
-              >
-                {{ t('commerce.inventory.mappingPreviewEmpty') }}
-              </el-tag>
-              <el-tag
+                tone="neutral"
+                :label="t('commerce.inventory.mappingPreviewEmpty')"
+              />
+              <status-tag
                 v-else
-                size="small"
-                :type="mappingPreview.valid ? 'success' : 'warning'"
-                effect="light"
-              >
-                {{
+                :tone="mappingPreview.valid ? 'success' : 'warning'"
+                :label="
                   mappingPreview.valid
                     ? t('commerce.inventory.mappingPreviewValid', {
                         count: mappingPreview.segmentCount,
@@ -358,8 +342,8 @@
                         min: mappingPreview.expectedMin,
                         max: mappingPreview.expectedMax,
                       })
-                }}
-              </el-tag>
+                "
+              />
             </div>
 
             <div v-if="mappingPreview.hasSample" class="mapping-preview__grid">
@@ -371,20 +355,19 @@
               >
                 <div class="mapping-preview__item-head">
                   <span class="mapping-preview__item-label">{{ item.label }}</span>
-                  <el-tag
-                    size="small"
-                    :type="item.required ? 'danger' : 'info'"
-                    effect="plain"
-                  >
-                    {{
+                  <status-tag
+                    variant="category"
+                    :label="
                       item.required
                         ? t('commerce.cardFormat.fieldRequiredTag')
                         : t('commerce.cardFormat.fieldOptionalTag')
-                    }}
-                  </el-tag>
-                  <el-tag v-if="item.sensitive" size="small" type="warning" effect="plain">
-                    {{ t('commerce.cardFormat.fieldSensitiveTag') }}
-                  </el-tag>
+                    "
+                  />
+                  <status-tag
+                    v-if="item.sensitive"
+                    variant="category"
+                    :label="t('commerce.cardFormat.fieldSensitiveTag')"
+                  />
                 </div>
                 <div class="mapping-preview__item-val saber-mono">
                   <template v-if="item.value">
@@ -446,97 +429,70 @@
       </el-form>
 
       <el-alert
-        v-if="message"
+        v-if="uncertain && message"
         :title="message"
-        :type="uncertain ? 'warning' : 'error'"
+        type="warning"
         :closable="false"
         show-icon
       />
 
       <section v-if="preview" class="import-preview-card">
         <div class="import-preview-card__stats">
+          <status-tag
+            :type="!preview.valid ? 'danger' : 'success'"
+            :label="
+              !preview.valid && preview.error_count === 0
+                ? t('commerce.inventory.previewZeroAcceptedError')
+                : !preview.valid
+                ? t('commerce.inventory.previewErrorBanner', { count: preview.error_count })
+                : t('commerce.inventory.previewPassed')
+            "
+          />
           <el-tag size="small" type="info" effect="plain" class="saber-mono">
             {{ t('commerce.inventory.previewStatsSubmitted', { count: preview.count }) }}
           </el-tag>
-          <el-tag
-            size="small"
-            :type="previewAcceptedCount > 0 ? 'success' : 'danger'"
-            effect="light"
+          <status-tag
+            :tone="previewAcceptedCount > 0 ? 'success' : 'danger'"
             class="saber-mono"
-          >
-            {{ t('commerce.inventory.previewStatsAccepted', { count: previewAcceptedCount }) }}
-          </el-tag>
-          <el-tag
+            :label="t('commerce.inventory.previewStatsAccepted', { count: previewAcceptedCount })"
+          />
+          <status-tag
             v-if="(preview.skipped_duplicate_count ?? 0) > 0"
-            size="small"
-            type="warning"
-            effect="plain"
+            tone="warning"
             class="saber-mono"
-          >
-            {{
+            :label="
               t('commerce.inventory.previewStatsSkippedDup', {
                 count: preview.skipped_duplicate_count,
               })
-            }}
-          </el-tag>
-          <el-tag
+            "
+          />
+          <status-tag
             v-if="(preview.skipped_exists_count ?? 0) > 0"
-            size="small"
-            type="warning"
-            effect="plain"
+            tone="warning"
             class="saber-mono"
-          >
-            {{
+            :label="
               t('commerce.inventory.previewStatsSkippedExists', {
                 count: preview.skipped_exists_count,
               })
-            }}
-          </el-tag>
-          <el-tag
+            "
+          />
+          <status-tag
             v-if="(preview.relaxed_fallback_count ?? 0) > 0"
-            size="small"
-            type="primary"
-            effect="plain"
+            tone="primary"
             class="saber-mono"
-          >
-            {{
+            :label="
               t('commerce.inventory.previewStatsRelaxedFallback', {
                 count: preview.relaxed_fallback_count,
               })
-            }}
-          </el-tag>
-          <el-tag
+            "
+          />
+          <status-tag
             v-if="preview.error_count > 0"
-            size="small"
-            type="danger"
-            effect="light"
+            tone="danger"
             class="saber-mono"
-          >
-            {{ t('commerce.inventory.previewStatsErrors', { count: preview.error_count }) }}
-          </el-tag>
+            :label="t('commerce.inventory.previewStatsErrors', { count: preview.error_count })"
+          />
         </div>
-
-        <el-alert
-          v-if="!preview.valid && preview.error_count === 0"
-          :title="t('commerce.inventory.previewZeroAcceptedError')"
-          type="error"
-          :closable="false"
-          show-icon
-        />
-        <el-alert
-          v-else-if="!preview.valid"
-          :title="t('commerce.inventory.previewErrorBanner', { count: preview.error_count })"
-          type="error"
-          :closable="false"
-          show-icon
-        />
-        <el-alert
-          v-else
-          :title="t('commerce.inventory.previewPassed')"
-          type="success"
-          :closable="false"
-          show-icon
-        />
 
         <el-table v-if="preview.errors.length" :data="preview.errors" max-height="300">
           <el-table-column
@@ -597,7 +553,7 @@ import { computed, nextTick, onUnmounted, ref, shallowRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
 import { Upload } from '@element-plus/icons-vue';
-import { ElMessage, type FormInstance, type UploadFile, type UploadInstance } from 'element-plus';
+import type { FormInstance, UploadFile, UploadInstance } from 'element-plus';
 import { BladeBusinessError } from '@/axios';
 import type { Product, Sku } from '@/api/commerce/catalog';
 import {
@@ -611,7 +567,10 @@ import {
 } from '@/api/commerce/inventory';
 import type { CardFormat } from '@/api/commerce/selfService';
 import AppDialog from '@/components/app-dialog/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
+import { showErrorMessage, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent, subscribeAuthSession } from '@/utils/session';
 import { newRequestId, parseCardFile, parseCardLines, positiveInt64 } from '../adminInput';
 import { useCommerceAction } from '../adminSupport';
@@ -958,7 +917,7 @@ const openForProduct = (product: Product, skus: Sku[], initialSkuId = '') => {
     return;
   }
   if (!skus || skus.length === 0) {
-    ElMessage.warning(t('commerce.inventory.quickRestockNoCardSku'));
+    showWarningMessage(t('commerce.inventory.quickRestockNoCardSku'));
     return;
   }
   invalidate();
@@ -1011,13 +970,13 @@ const selectFile = (selected: UploadFile) => {
 const getCleanableText = async (): Promise<string | null> => {
   if (importMode.value === 'manual') {
     if (!manualText.value.trim()) {
-      ElMessage.warning(t('commerce.inventory.cleanerNothingToClean'));
+      showWarningMessage(t('commerce.inventory.cleanerNothingToClean'));
       return null;
     }
     return manualText.value;
   }
   if (!file.value) {
-    ElMessage.warning(t('commerce.inventory.cleanerNothingToClean'));
+    showWarningMessage(t('commerce.inventory.cleanerNothingToClean'));
     return null;
   }
   if (filePreviewLines.value.length > 0) {
@@ -1030,6 +989,7 @@ const getCleanableText = async (): Promise<string | null> => {
   } catch (error) {
     message.value =
       error instanceof Error ? error.message : t('commerce.inventory.fileReadError');
+    showErrorMessage(message.value);
     return null;
   }
 };
@@ -1038,7 +998,7 @@ const commitCleanedText = (cleaned: string) => {
   importMode.value = 'manual';
   manualText.value = cleaned;
   invalidate();
-  ElMessage.success(t('commerce.inventory.cleanerAppliedToast'));
+  showSuccessMessage(t('commerce.inventory.cleanerAppliedToast'));
 };
 
 const applyReplaceDelimiter = async () => {
@@ -1088,6 +1048,7 @@ const runPreview = async () => {
     if (mode === 'manual') {
       if (new TextEncoder().encode(rawText).length > 3 * 1024 * 1024) {
         message.value = t('commerce.inventory.manualSizeError');
+        showErrorMessage(message.value);
         return;
       }
       try {
@@ -1096,32 +1057,39 @@ const runPreview = async () => {
         if (!task.signal.aborted) {
           message.value =
             error instanceof Error ? error.message : t('commerce.inventory.manualLinesRangeError');
+          showErrorMessage(message.value);
         }
         return;
       }
     } else {
       if (!selected || selected.size < 1 || selected.size > 3 * 1024 * 1024) {
         message.value = t('commerce.inventory.fileSizeRangeError');
+        showErrorMessage(message.value);
         return;
       }
       let bytes: ArrayBuffer;
       try {
         bytes = await selected.arrayBuffer();
       } catch {
-        if (!task.signal.aborted) message.value = t('commerce.inventory.fileReadError');
+        if (!task.signal.aborted) {
+          message.value = t('commerce.inventory.fileReadError');
+          showErrorMessage(message.value);
+        }
         return;
       }
       if (task.signal.aborted) return;
       try {
         contents = parseCardFile(selected.name || 'cards.csv', bytes);
       } catch (error) {
-        if (!task.signal.aborted)
+        if (!task.signal.aborted) {
           message.value =
             error instanceof TypeError
               ? t('commerce.inventory.utf8RequiredError')
               : error instanceof Error
               ? error.message
               : t('commerce.inventory.fileReadError');
+          showErrorMessage(message.value);
+        }
         return;
       }
     }
@@ -1135,19 +1103,24 @@ const runPreview = async () => {
     };
     if (new TextEncoder().encode(JSON.stringify(input)).length > 4 * 1024 * 1024 - 512) {
       message.value = t('commerce.inventory.payloadTooLargeError');
+      showErrorMessage(message.value);
       return;
     }
     const result = await previewCards(input, task.signal);
     if (task.signal.aborted) return;
     if (result.valid && !result.preview_digest) {
       message.value = t('commerce.inventory.previewDigestMissing');
+      showErrorMessage(message.value);
       return;
     }
     preview.value = result;
     const acceptedCount = result.accepted_count ?? (result.valid ? result.count : 0);
     if (result.valid && acceptedCount > 0) prepared = input;
   } catch {
-    if (!task.signal.aborted) message.value = t('commerce.inventory.previewFailed');
+    if (!task.signal.aborted) {
+      message.value = t('commerce.inventory.previewFailed');
+      showErrorMessage(message.value);
+    }
   } finally {
     if (previewTask === task) {
       previewTask = undefined;
@@ -1178,7 +1151,7 @@ const confirmImport = async () => {
     lockedProduct.value = null;
     lockedSkus.value = [];
     visible.value = false;
-    ElMessage.success(
+    showSuccessMessage(
       importedProductName
         ? t('commerce.inventory.quickRestockSuccess', {
             name: importedProductName,
@@ -1200,6 +1173,7 @@ const confirmImport = async () => {
     ) {
       invalidate();
       message.value = t('commerce.inventory.importRejected');
+      showErrorMessage(message.value);
     } else {
       uncertain.value = true;
       message.value = t('commerce.inventory.importUncertain');
@@ -1284,7 +1258,7 @@ defineExpose({
   align-items: center;
   justify-content: space-between;
   gap: var(--saber-space-2);
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
   font-size: var(--saber-font-size-xs);
 }
 
@@ -1317,7 +1291,7 @@ defineExpose({
 }
 
 .sku-option__disabled {
-  color: var(--el-color-warning);
+  color: var(--saber-status-warning-text);
   font-size: var(--saber-font-size-xs);
   flex-shrink: 0;
 }
@@ -1507,7 +1481,7 @@ defineExpose({
 }
 
 .mapping-preview__empty-val {
-  color: var(--el-color-danger);
+  color: var(--saber-status-danger-text);
 }
 
 .mapping-preview__extra {

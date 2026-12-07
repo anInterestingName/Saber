@@ -4,9 +4,9 @@
     :mode="internalMode"
     :entity-name="t('system.tag.tagEntityName')"
     :loading="detailLoading"
-    :failed="loadFailed"
+    :failed="dialogFailed"
     :submitting="submitting"
-    :confirm-disabled="loadFailed || !treeReady || !canSaveCurrentMode"
+    :confirm-disabled="dialogFailed || !canSaveCurrentMode"
     :dirty="isDirty"
     :can-edit="canEdit"
     size="sm"
@@ -15,16 +15,24 @@
     @confirm="handleSubmit"
     @cancel="resetDialog"
     @close="resetDialog"
-    @retry="loadDetail"
+    @retry="handleDialogRetry"
   >
     <template #failed="{ retry }">
       <el-result
         status="error"
-        :title="t('system.tag.tagLoadFailedTitle')"
-        :sub-title="t('system.tag.detailLoadFailedHint')"
+        :title="
+          !treeReady ? t('system.tag.treeLoadFailedTitle') : t('system.tag.tagLoadFailedTitle')
+        "
+        :sub-title="
+          !treeReady ? t('system.tag.treeNotReadyAlert') : t('system.tag.detailLoadFailedHint')
+        "
       >
         <template #extra>
-          <el-button type="primary" :disabled="!localTagId || detailLoading" @click="retry">
+          <el-button
+            type="primary"
+            :disabled="detailLoading || treeLoading || (treeReady && !localTagId)"
+            @click="retry"
+          >
             {{ t('common.reload') }}
           </el-button>
         </template>
@@ -75,34 +83,10 @@
       ref="formRef"
       :model="form"
       :rules="formRules"
-      :disabled="detailLoading || loadFailed"
+      :disabled="detailLoading || dialogFailed"
       label-width="auto"
       status-icon
     >
-      <el-alert
-        v-if="!treeReady"
-        class="tag-editor-dialog__alert"
-        type="error"
-        :title="t('system.tag.treeNotReadyAlert')"
-        :closable="false"
-        show-icon
-      />
-      <el-alert
-        v-if="conflict"
-        class="tag-editor-dialog__alert"
-        type="error"
-        :title="t('system.tag.tagConflictTitle')"
-        :closable="false"
-        show-icon
-      >
-        <template #default>
-          {{ t('system.tag.conflictHint') }}
-          <el-button type="primary" link @click="loadDetail">{{
-            t('system.tag.reloadLatestDetail')
-          }}</el-button>
-        </template>
-      </el-alert>
-
       <form-section :title="t('system.common.basicInfo')" :columns="1">
         <el-form-item :label="t('system.tag.belongsToCategory')">
           <el-input :model-value="`${categoryName} (${categoryCode})`" disabled />
@@ -150,6 +134,17 @@
         </el-form-item>
       </form-section>
     </el-form>
+
+    <template v-if="conflict" #footer-extra>
+      <inline-hint
+        tone="danger"
+        compact
+        :text="t('system.tag.tagConflictTitle')"
+        :action-text="t('common.reloadLatest')"
+        :action-loading="detailLoading"
+        @action="loadDetail"
+      />
+    </template>
   </form-dialog>
 </template>
 
@@ -157,13 +152,15 @@
 import { computed, nextTick, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import dayjs from 'dayjs';
-import { ElForm, ElMessage, type FormRules } from 'element-plus';
+import { ElForm, type FormRules } from 'element-plus';
 import FormDialog from '@/components/form-dialog/main.vue';
 import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { BladeBusinessError } from '@/axios';
+import { showSuccessMessage } from '@/utils/feedback';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import {
@@ -186,6 +183,7 @@ interface TagEditorDialogProps {
   parentId?: string;
   tree: TagTreeNode[];
   treeReady: boolean;
+  treeLoading?: boolean;
   canCreate?: boolean;
   canEdit?: boolean;
 }
@@ -203,6 +201,7 @@ interface TagForm {
 const props = withDefaults(defineProps<TagEditorDialogProps>(), {
   tagId: undefined,
   parentId: '0',
+  treeLoading: false,
   canCreate: false,
   canEdit: false,
 });
@@ -210,6 +209,7 @@ const props = withDefaults(defineProps<TagEditorDialogProps>(), {
 const emit = defineEmits<{
   'update:modelValue': [visible: boolean];
   saved: [];
+  'retry-tree': [];
 }>();
 
 const createInitialForm = (): TagForm => ({
@@ -255,6 +255,7 @@ const detail = useRemoteDetail<TagDetail, string>(async id => {
   return response.data.data;
 });
 const { data: detailData, loading: detailLoading, failed: loadFailed } = detail;
+const dialogFailed = computed(() => loadFailed.value || !props.treeReady);
 
 const { dirty: isDirty, markClean } = useFormDirty(form, {
   enabled: () =>
@@ -313,6 +314,15 @@ const loadDetail = async () => {
   const value = await detail.load(localTagId.value);
   if (value) applyDetail(value);
   await nextTick(() => formRef.value?.clearValidate());
+};
+
+const handleDialogRetry = () => {
+  if (!props.treeReady) {
+    emit('retry-tree');
+  }
+  if (loadFailed.value && localTagId.value) {
+    void loadDetail();
+  }
 };
 
 const handleViewEdit = async () => {
@@ -374,7 +384,7 @@ const handleSubmit = async () => {
       });
     }
     markClean(form.value);
-    ElMessage.success(t('common.saveSuccess'));
+    showSuccessMessage(t('common.saveSuccess'));
     emit('saved');
     visible.value = false;
   } catch (error) {
@@ -398,10 +408,6 @@ function resetDialog() {
 </script>
 
 <style scoped lang="scss">
-.tag-editor-dialog__alert {
-  margin-bottom: var(--saber-space-5);
-}
-
 :deep(.el-input-number),
 :deep(.el-tree-select) {
   width: 100%;

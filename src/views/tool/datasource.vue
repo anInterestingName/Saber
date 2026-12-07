@@ -288,7 +288,7 @@
 import { computed, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Plus, Refresh } from '@element-plus/icons-vue';
-import { ElForm, ElMessage, ElMessageBox, type FormRules, type TableInstance } from 'element-plus';
+import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
@@ -297,6 +297,7 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
+import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
@@ -500,7 +501,7 @@ const handleSubmit = async () => {
     resetDialogState();
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('tool.datasource.operationSuccess'));
+    showSuccessMessage(t('tool.datasource.operationSuccess'));
   } catch {
     // Axios 已处理错误提示，保留弹窗和密码输入供用户重试。
   } finally {
@@ -510,19 +511,23 @@ const handleSubmit = async () => {
 
 const confirmDelete = async (deleteIds: string) => {
   if (deleting.value) return;
+  const confirmed = await confirmAction({
+    title: t('tool.datasource.confirmDeleteTitle'),
+    message: t('tool.datasource.confirmDelete'),
+    type: 'warning',
+    confirmText: t('common.delete'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
+  deleting.value = true;
   try {
-    await ElMessageBox.confirm(t('tool.datasource.confirmDelete'), {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning',
-    });
-    deleting.value = true;
     await remove(deleteIds);
     clearTableSelection();
     await refresh();
-    ElMessage.success(t('tool.datasource.operationSuccess'));
+    showSuccessMessage(t('tool.datasource.operationSuccess'));
   } catch {
-    // 用户取消或接口失败时保留当前列表和选择状态。
+    // 接口失败时保留当前列表和选择状态。
   } finally {
     deleting.value = false;
   }
@@ -534,7 +539,7 @@ const handleRowDelete = (row: DatasourceListItem) => {
 
 const handleBatchDelete = () => {
   if (selectedRows.value.length === 0) {
-    ElMessage.warning(t('tool.datasource.selectAtLeastOne'));
+    showWarningMessage(t('tool.datasource.selectAtLeastOne'));
     return;
   }
   void confirmDelete(ids.value);

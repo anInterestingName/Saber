@@ -43,16 +43,11 @@
           <div class="user-hero__summary">
             <div class="user-hero__name-row">
               <h2 class="user-hero__name">{{ displayName }}</h2>
-              <el-tag type="primary" size="small" effect="light">
-                {{ roleSummary }}
-              </el-tag>
-              <el-tag
-                :type="profileStatus === 1 ? 'success' : 'danger'"
-                size="small"
-                effect="light"
-              >
-                {{ statusLabel }}
-              </el-tag>
+              <status-tag variant="category" :label="roleSummary" />
+              <status-tag
+                :tone="profileStatus === 1 ? 'success' : 'danger'"
+                :label="statusLabel"
+              />
             </div>
 
             <div class="user-hero__meta">
@@ -85,7 +80,7 @@
                 class="user-chip user-chip--static"
                 :class="{ 'is-verified': Boolean(boundEmail) }"
               >
-                <el-icon><Message /></el-icon>
+                <el-icon class="user-chip__mail-icon"><Message /></el-icon>
                 <span class="user-chip__value">
                   {{ boundEmail || t('userProfile.secEmailUnbound') }}
                 </span>
@@ -107,36 +102,28 @@
             <span class="avatar-hint">{{ t('userProfile.avatarHint') }}</span>
           </div>
         </div>
-        <el-alert
-          v-if="avatarDirty"
-          class="user-card__alert"
-          type="warning"
-          :closable="false"
-          show-icon
-        >
-          <div class="user-card__alert-body">
-            <span>{{ t('userProfile.avatarUnsavedHint') }}</span>
-            <div class="user-card__alert-actions">
-              <el-button
-                type="warning"
-                size="small"
-                :loading="saving"
-                :disabled="uploading || loading"
-                @click="saveAvatarOnly"
-              >
-                {{ t('userProfile.saveAvatarNow') }}
-              </el-button>
-              <el-button
-                size="small"
-                plain
-                :disabled="saving || uploading"
-                @click="revertAvatar"
-              >
-                {{ t('userProfile.revertAvatar') }}
-              </el-button>
-            </div>
+        <div v-if="avatarDirty" class="user-hero__pending" role="status">
+          <inline-hint tone="warning" :text="t('userProfile.avatarUnsavedHint')" />
+          <div class="user-hero__pending-actions">
+            <el-button
+              type="primary"
+              size="small"
+              :loading="saving"
+              :disabled="uploading || loading"
+              @click="saveAvatarOnly"
+            >
+              {{ t('userProfile.saveAvatarNow') }}
+            </el-button>
+            <el-button
+              size="small"
+              plain
+              :disabled="saving || uploading"
+              @click="revertAvatar"
+            >
+              {{ t('userProfile.revertAvatar') }}
+            </el-button>
           </div>
-        </el-alert>
+        </div>
       </section>
 
       <!-- 主体双栏：左侧 3 组用户导航 + 右侧卡片栈 -->
@@ -253,13 +240,10 @@
                 />
                 <field-value :label="t('userProfile.roles')" :value="roleSummary" />
                 <field-value :label="t('userProfile.status')">
-                  <el-tag
-                    :type="profileStatus === 1 ? 'success' : 'danger'"
-                    size="small"
-                    effect="light"
-                  >
-                    {{ statusLabel }}
-                  </el-tag>
+                  <status-tag
+                    :tone="profileStatus === 1 ? 'success' : 'danger'"
+                    :label="statusLabel"
+                  />
                 </field-value>
                 <field-value :label="t('userProfile.emailStatus')" mono>
                   {{ boundEmail || t('userProfile.secEmailUnbound') }}
@@ -312,12 +296,16 @@
                       {{ t('login.emailRetry') }}
                     </el-button>
                   </div>
-                  <div v-else-if="boundEmail" class="security-email-row__badge">
-                    <el-icon><CircleCheck /></el-icon>
+                  <inline-hint
+                    v-else-if="boundEmail"
+                    class="security-email-row__bound"
+                    tone="success"
+                    compact
+                  >
                     <span class="saber-mono">{{
                       t('userProfile.emailBoundText', { email: boundEmail })
                     }}</span>
-                  </div>
+                  </inline-hint>
                   <p v-else class="security-email-row__unbound">
                     {{ t('userProfile.emailUnboundText') }}
                   </p>
@@ -331,13 +319,13 @@
                   {{ t('userProfile.manageLoginEmail') }}
                 </el-button>
               </div>
-              <el-alert
-                v-if="!emailConfigLoading && !emailEnabled"
-                class="user-card__alert"
-                :title="emailConfigFailed ? t('login.emailConfigFailed') : t('login.emailDisabled')"
-                type="info"
-                :closable="false"
-              />
+              <div v-if="!emailConfigLoading && !emailEnabled" class="security-email-disabled">
+                <status-tag tone="neutral" :label="t('common.disabled')" />
+                <inline-hint
+                  :tone="emailConfigFailed ? 'warning' : 'info'"
+                  :text="emailConfigFailed ? t('login.emailConfigFailed') : t('login.emailDisabled')"
+                />
+              </div>
             </section>
 
             <section class="user-card">
@@ -488,6 +476,23 @@
                   <span>{{ t('userProfile.themeSystemDesc') }}</span>
                 </button>
               </div>
+              <div class="sidebar-tone-row">
+                <div class="sidebar-tone-row__info">
+                  <strong>{{ t('layout.sidebarToneDark') }}</strong>
+                  <span>
+                    {{
+                      setting.layout === 'top'
+                        ? t('userProfile.sidebarToneDarkTopHint')
+                        : t('userProfile.sidebarToneDarkDesc')
+                    }}
+                  </span>
+                </div>
+                <el-switch
+                  :model-value="setting.sidebarTheme === 'dark'"
+                  :disabled="setting.layout === 'top'"
+                  @change="setSidebarTheme"
+                />
+              </div>
             </section>
 
             <section class="user-card">
@@ -505,13 +510,13 @@
                   <button
                     type="button"
                     class="accent-swatch"
-                    :class="{ 'is-active': setting.colorPrimary === item.value }"
-                    :style="{ '--swatch-color': item.value }"
+                    :class="{ 'is-active': isPrimaryColorActive(item) }"
+                    :style="{ '--swatch-color': resolvePresetPreviewColor(item, setting.theme) }"
                     :aria-label="t(item.labelKey)"
-                    :aria-pressed="setting.colorPrimary === item.value"
+                    :aria-pressed="isPrimaryColorActive(item)"
                     @click="setPrimaryColor(item.value)"
                   >
-                    <el-icon v-if="setting.colorPrimary === item.value"><Check /></el-icon>
+                    <el-icon v-if="isPrimaryColorActive(item)"><Check /></el-icon>
                   </button>
                 </el-tooltip>
               </div>
@@ -621,8 +626,6 @@ import {
 } from '@element-plus/icons-vue';
 import {
   ElForm,
-  ElMessage,
-  ElMessageBox,
   type FormRules,
   type UploadRawFile,
 } from 'element-plus';
@@ -631,6 +634,15 @@ import BrandMark from '@/components/brand-mark/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import EmailCodeForm from '@/components/email-code-form/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
+import {
+  confirmAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { useEmailLoginConfig } from '@/composables/useEmailLoginConfig';
 import { getEmailBinding } from '@/api/email';
 import { resolveResourceLink, uploadFile } from '@/api/resource/file';
@@ -638,7 +650,7 @@ import { getUserInfo, updatePassword, updateUserInfo, type UserRecord } from '@/
 import type { AppLanguage } from '@/lang/locale';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
-import type { ThemeMode } from '@/types/setting';
+import type { SidebarThemeMode, ThemeMode } from '@/types/setting';
 import {
   getAuthSession,
   StaleSessionError,
@@ -646,7 +658,13 @@ import {
   type AuthSession,
 } from '@/utils/session';
 import { copyWithToast } from '@/utils/clipboard';
-import { applyTheme, primaryColorOptions } from '@/utils/theme';
+import {
+  applyTheme,
+  normalizePrimaryColor,
+  primaryColorOptions,
+  resolvePresetPreviewColor,
+  type PrimaryColorOption,
+} from '@/utils/theme';
 
 type UserSectionKey = 'profile' | 'security' | 'appearance';
 
@@ -939,7 +957,7 @@ const loadAll = async () => {
 const handleAvatarUpload = async (rawFile: UploadRawFile) => {
   if (uploading.value || saving.value) return false;
   if (!/^image\/(png|jpeg|jpg|webp|gif)$/i.test(rawFile.type)) {
-    ElMessage.warning(t('userProfile.avatarFormatWarning'));
+    showWarningMessage(t('userProfile.avatarFormatWarning'));
     return false;
   }
   uploading.value = true;
@@ -947,10 +965,10 @@ const handleAvatarUpload = async (rawFile: UploadRawFile) => {
     const uploaded = await uploadFile(rawFile);
     profileForm.value.avatar = uploaded.link;
     avatarPreview.value = uploaded.previewLink;
-    ElMessage.success(t('userProfile.avatarUploaded'));
+    showSuccessMessage(t('userProfile.avatarUploaded'));
   } catch (error) {
     if (error instanceof Error && error.name !== 'BladeBusinessError') {
-      ElMessage.error(error.message);
+      showErrorMessage(error.message);
     }
   } finally {
     uploading.value = false;
@@ -978,7 +996,7 @@ const saveProfile = async () => {
     const refreshed = (await getUserInfo()).data.data;
     await applyProfile(refreshed);
     await userStore.GetUserInfo();
-    ElMessage.success(t('userProfile.profileSaved'));
+    showSuccessMessage(t('userProfile.profileSaved'));
   } catch {
     /* 保存失败保留已上传头像引用与表单输入供用户重试。 */
   } finally {
@@ -990,7 +1008,7 @@ const revertAvatar = () => {
   if (!savedRecord.value || saving.value || uploading.value) return;
   profileForm.value.avatar = savedRecord.value.avatar || '';
   avatarPreview.value = savedAvatarPreview.value;
-  ElMessage.info(t('userProfile.avatarReverted'));
+  showInfoMessage(t('userProfile.avatarReverted'));
 };
 
 const saveAvatarOnly = async () => {
@@ -1017,7 +1035,7 @@ const saveAvatarOnly = async () => {
       profileForm.value.phone = draftPhone;
     }
     await userStore.GetUserInfo();
-    ElMessage.success(t('userProfile.avatarSaved'));
+    showSuccessMessage(t('userProfile.avatarSaved'));
   } catch {
     /* 保存失败保留已上传头像引用供用户重试。 */
   } finally {
@@ -1025,22 +1043,14 @@ const saveAvatarOnly = async () => {
   }
 };
 
-const confirmDiscardUnsaved = async () => {
-  try {
-    await ElMessageBox.confirm(
-      t('userProfile.unsavedProfileConfirm'),
-      t('userProfile.unsavedProfileTitle'),
-      {
-        confirmButtonText: t('userProfile.unsavedProfileDiscard'),
-        cancelButtonText: t('userProfile.unsavedProfileStay'),
-        type: 'warning',
-      }
-    );
-    return true;
-  } catch {
-    return false;
-  }
-};
+const confirmDiscardUnsaved = async () =>
+  await confirmAction({
+    title: t('userProfile.unsavedProfileTitle'),
+    message: t('userProfile.unsavedProfileConfirm'),
+    type: 'warning',
+    confirmText: t('userProfile.unsavedProfileDiscard'),
+    cancelText: t('userProfile.unsavedProfileStay'),
+  });
 
 const selectSection = async (key: UserSectionKey) => {
   if (key === activeSection.value) return;
@@ -1068,7 +1078,7 @@ const savePassword = async () => {
     );
     password.value = { oldPassword: '', newPassword: '', confirmation: '' };
     passwordRef.value?.clearValidate();
-    ElMessage.success(t('userProfile.passwordChanged'));
+    showSuccessMessage(t('userProfile.passwordChanged'));
   } catch {
     /* 失败保留输入，不记录密码。 */
   } finally {
@@ -1096,14 +1106,24 @@ const copyValue = (value: string) =>
     errorMessage: t('userProfile.copyFailed'),
   });
 
+const normalizedColorPrimary = computed(() => normalizePrimaryColor(setting.value.colorPrimary));
+const isPrimaryColorActive = (item: PrimaryColorOption) =>
+  normalizedColorPrimary.value === item.value || normalizedColorPrimary.value === item.darkValue;
+
 const setThemeMode = (theme: ThemeMode) => {
   commonStore.setSetting({ theme });
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
 };
 
 const setPrimaryColor = (colorPrimary: string) => {
   commonStore.setSetting({ colorPrimary });
-  applyTheme(setting.value);
+  applyTheme(setting.value, { transition: true });
+};
+
+const setSidebarTheme = (enabled: string | number | boolean) => {
+  const sidebarTheme: SidebarThemeMode = enabled ? 'dark' : 'auto';
+  commonStore.setSetting({ sidebarTheme });
+  applyTheme(setting.value, { transition: true });
 };
 
 const setLanguage = (lang: AppLanguage) => {
@@ -1112,17 +1132,13 @@ const setLanguage = (lang: AppLanguage) => {
 
 const handleSignOut = async () => {
   if (signingOut.value) return;
-  const confirmed = await ElMessageBox.confirm(
-    t('userProfile.signOutConfirmMessage'),
-    t('userProfile.signOutConfirmTitle'),
-    {
-      confirmButtonText: t('common.confirm'),
-      cancelButtonText: t('common.cancel'),
-      type: 'warning',
-    }
-  )
-    .then(() => true)
-    .catch(() => false);
+  const confirmed = await confirmAction({
+    title: t('userProfile.signOutConfirmTitle'),
+    message: t('userProfile.signOutConfirmMessage'),
+    type: 'warning',
+    confirmText: t('userProfile.signOut'),
+    cancelText: t('common.cancel'),
+  });
   if (!confirmed) return;
 
   signingOut.value = true;
@@ -1130,7 +1146,7 @@ const handleSignOut = async () => {
     await userStore.LogOut();
   } catch (error) {
     if (!(error instanceof StaleSessionError) && !getAuthSession()) {
-      ElMessage.warning(t('logoutUnconfirmed'));
+      showWarningMessage(t('logoutUnconfirmed'));
     }
   } finally {
     signingOut.value = false;
@@ -1199,7 +1215,7 @@ onBeforeUnmount(() => {
   &--mark {
     padding: var(--saber-space-3);
     box-sizing: border-box;
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
   }
 }
 
@@ -1298,9 +1314,11 @@ onBeforeUnmount(() => {
   }
 
   &.is-verified {
-    border-color: var(--el-color-success-light-7);
-    color: var(--el-color-success);
-    background: var(--el-color-success-light-9);
+    color: var(--saber-text-primary);
+
+    .user-chip__mail-icon {
+      color: var(--saber-status-success-text);
+    }
   }
 }
 
@@ -1350,7 +1368,7 @@ onBeforeUnmount(() => {
   &.is-active {
     border-color: var(--el-color-primary-light-7);
     background: var(--saber-surface);
-    color: var(--el-color-primary);
+    color: var(--saber-accent-text);
     box-shadow: var(--saber-shadow);
   }
 }
@@ -1415,23 +1433,30 @@ onBeforeUnmount(() => {
   }
 }
 
-.user-card__alert {
-  margin-top: var(--saber-space-4);
-}
-
-.user-card__alert-body {
+.user-hero__pending {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--saber-space-3);
+  margin-top: var(--saber-space-4);
+  padding-top: var(--saber-space-3);
+  border-top: 1px solid var(--saber-border);
 }
 
-.user-card__alert-actions {
+.user-hero__pending-actions {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
+}
+
+.security-email-disabled {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+  margin-top: var(--saber-space-3);
 }
 
 .avatar-hint {
@@ -1497,7 +1522,7 @@ onBeforeUnmount(() => {
   font-weight: 600;
 
   &.is-ok {
-    color: var(--el-color-success);
+    color: var(--saber-status-success-text);
   }
 }
 
@@ -1536,21 +1561,12 @@ onBeforeUnmount(() => {
   font-size: var(--saber-font-size-xs);
 
   &.is-error {
-    color: var(--el-color-danger);
+    color: var(--saber-status-danger-text);
   }
 }
 
-.security-email-row__badge {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-2);
+.security-email-row__bound {
   margin-top: var(--saber-space-3);
-  padding: var(--saber-space-1) var(--saber-space-3);
-  border: 1px solid var(--el-color-success-light-7);
-  border-radius: var(--saber-radius-control);
-  color: var(--el-color-success);
-  font-size: var(--saber-font-size-xs);
-  background: var(--el-color-success-light-9);
 }
 
 .security-email-row__unbound {
@@ -1576,7 +1592,7 @@ onBeforeUnmount(() => {
     line-height: 1.5;
 
     &.is-met {
-      color: var(--el-color-success);
+      color: var(--saber-status-success-text);
     }
   }
 }
@@ -1612,7 +1628,7 @@ onBeforeUnmount(() => {
 .session-row__icon {
   padding: var(--saber-space-2);
   border-radius: var(--saber-radius-control);
-  color: var(--el-color-primary);
+  color: var(--saber-accent-text);
   font-size: var(--saber-font-size-lg);
   background: var(--saber-accent-soft);
 }
@@ -1749,6 +1765,35 @@ onBeforeUnmount(() => {
   border-radius: var(--saber-radius-xs);
 }
 
+.sidebar-tone-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+  margin-top: var(--saber-space-4);
+  padding-top: var(--saber-space-4);
+  border-top: 1px solid var(--saber-border);
+}
+
+.sidebar-tone-row__info {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+
+  strong {
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-sm);
+    font-weight: 600;
+  }
+
+  span {
+    color: var(--saber-text-secondary);
+    font-size: var(--saber-font-size-xs);
+    line-height: 1.5;
+  }
+}
+
 .accent-swatches {
   display: flex;
   flex-wrap: wrap;
@@ -1764,7 +1809,7 @@ onBeforeUnmount(() => {
   padding: 0;
   border: 0;
   border-radius: var(--saber-radius-round);
-  color: var(--saber-text-on-accent);
+  color: var(--saber-text-on-primary);
   background: var(--swatch-color);
   cursor: pointer;
   transition: transform var(--saber-motion-fast), box-shadow var(--saber-motion-fast);
@@ -1868,6 +1913,7 @@ onBeforeUnmount(() => {
   height: 16px;
   margin-top: var(--saber-space-1);
   border-radius: var(--saber-radius-xs);
+  color: var(--saber-text-on-primary);
   background: var(--el-color-primary);
 }
 

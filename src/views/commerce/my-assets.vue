@@ -28,19 +28,19 @@
     </template>
 
     <div class="points-shell">
-      <el-alert
-        v-if="accountFailed"
-        type="error"
-        :closable="false"
-        show-icon
-        :title="t('commerce.myAssets.loadFailed')"
-      >
-        <template #default>
-          <el-button link type="primary" :loading="accountLoading" @click="reload">
-            {{ t('common.reload') }}
-          </el-button>
-        </template>
-      </el-alert>
+      <section v-if="accountFailed" class="points-overview points-overview--failed">
+        <el-result
+          status="error"
+          :title="t('commerce.myAssets.loadFailed')"
+          :sub-title="t('common.loadFailedHint')"
+        >
+          <template #extra>
+            <el-button type="primary" :loading="accountLoading" @click="reload">
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
+      </section>
 
       <section v-else v-loading="accountLoading" class="points-overview">
         <div class="points-overview__main">
@@ -80,7 +80,13 @@
         </div>
       </section>
 
-      <list-panel v-if="effectiveTab === 'ledger'" :title="t('commerce.myAssets.ledgerTitle')">
+      <list-panel
+        v-if="effectiveTab === 'ledger'"
+        :title="t('commerce.myAssets.ledgerTitle')"
+        :failed="failed"
+        :loading="loading"
+        @retry="load"
+      >
         <template v-if="page.total > 0" #actions>
           <el-tag type="info" size="small" effect="plain" round class="saber-mono">
             {{ t('commerce.myAssets.totalRecords', { count: page.total }) }}
@@ -116,12 +122,14 @@
               <template #default="{ row }">
                 <div class="ledger-source-cell">
                   <status-tag
-                    :type="entrySourceMeta(row.source_type).tagType"
+                    :variant="row.source_type === 'REFUND_HOLD' ? 'soft' : 'category'"
+                    :tone="entrySourceMeta(row.source_type).tagType"
                     :label="entrySourceMeta(row.source_type).label"
                   />
                   <status-tag
                     v-if="isFallbackDirectEntry(row)"
-                    type="warning"
+                    variant="soft"
+                    tone="warning"
                     :label="t('commerce.directPay.state.FALLBACK_CREDITED')"
                   />
                 </div>
@@ -230,12 +238,14 @@
               <div class="ledger-mobile-card__top">
                 <div class="ledger-source-cell">
                   <status-tag
-                    :type="entrySourceMeta(row.source_type).tagType"
+                    :variant="row.source_type === 'REFUND_HOLD' ? 'soft' : 'category'"
+                    :tone="entrySourceMeta(row.source_type).tagType"
                     :label="entrySourceMeta(row.source_type).label"
                   />
                   <status-tag
                     v-if="isFallbackDirectEntry(row)"
-                    type="warning"
+                    variant="soft"
+                    tone="warning"
                     :label="t('commerce.directPay.state.FALLBACK_CREDITED')"
                   />
                 </div>
@@ -313,7 +323,13 @@
         </template>
       </list-panel>
 
-      <list-panel v-else :title="t('commerce.myAssets.rechargeHistoryTitle')">
+      <list-panel
+        v-else
+        :title="t('commerce.myAssets.rechargeHistoryTitle')"
+        :failed="rechargeFailed"
+        :loading="rechargeLoading"
+        @retry="loadRecharges"
+      >
         <template #actions>
           <el-tag
             v-if="rechargePage.total > 0"
@@ -371,7 +387,6 @@
       :order="refundTargetOrder"
       :draft="refundDraft"
       :submitting="refundSubmitting"
-      :error="refundError"
       @update:reason="value => (refundDraft.reason = value)"
       @discard="discardPendingRefund"
       @submit="submitUserRefund"
@@ -384,7 +399,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Refresh } from '@element-plus/icons-vue';
-import { ElMessage, ElMessageBox, type TagProps } from 'element-plus';
+import type { TagProps } from 'element-plus';
 import {
   applyMyRefund,
   cancelMyRecharge,
@@ -403,6 +418,13 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
+import {
+  confirmAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+  showWarningMessage,
+} from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction } from './adminSupport';
 import RechargeDialog from './components/recharge-dialog.vue';
@@ -513,7 +535,7 @@ const accountStatusText = computed(() => {
   return account.value.status === 1 ? t('common.normal') : t('commerce.myAssets.statusFrozen');
 });
 const accountStatusTone = computed(() => {
-  if (!account.value?.id) return 'info';
+  if (!account.value?.id) return 'neutral';
   return account.value.status === 1 ? 'success' : 'danger';
 });
 
@@ -525,7 +547,7 @@ const directionTabs = computed<Array<{ label: string; value: EntryDirection }>>(
 const directionFilter = ref<EntryDirection>('');
 const ledgerLoaded = ref(false);
 
-const { data, loading, page, search, load, changePage, changeSize } = usePagedList({
+const { data, loading, failed, page, search, load, changePage, changeSize } = usePagedList({
   fetcher: getMyEntries,
   createInitialQuery: () => ({
     direction: '' as EntryDirection,
@@ -574,6 +596,7 @@ const refundDraft = ref<ApplyMyRefundInput>({ recharge_id: '', request_id: '', r
 const {
   data: rechargeRecords,
   loading: rechargeLoading,
+  failed: rechargeFailed,
   page: rechargePage,
   load: loadRecharges,
   changePage: changeRechargePage,
@@ -651,34 +674,29 @@ const cancelRechargeOrder = async (order: RechargeOrder) => {
   const generation = getAuthSession()?.generation;
   if (!generation || !canCancelRechargeOrder(order) || cancellingOrderId.value) return;
   const hadPromo = hasPromoApplied(order);
-  try {
-    await ElMessageBox.confirm(
-      t(
-        hadPromo
-          ? 'commerce.promo.checkout.confirmCancelOrderWithPromo'
-          : 'commerce.promo.checkout.confirmCancelOrder'
-      ),
-      t('commerce.common.confirmAction'),
-      {
-        type: 'warning',
-        confirmButtonText: t(
-          hadPromo
-            ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
-            : 'commerce.promo.checkout.cancelOrderAction'
-        ),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.common.confirmAction'),
+    message: t(
+      hadPromo
+        ? 'commerce.promo.checkout.confirmCancelOrderWithPromo'
+        : 'commerce.promo.checkout.confirmCancelOrder'
+    ),
+    type: 'warning',
+    danger: true,
+    confirmText: t(
+      hadPromo
+        ? 'commerce.promo.checkout.cancelOrderWithPromoAction'
+        : 'commerce.promo.checkout.cancelOrderAction'
+    ),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed || !isSessionCurrent(generation)) return;
 
   cancellingOrderId.value = order.id;
   try {
     await cancelMyRecharge(order.id);
     if (!isSessionCurrent(generation)) return;
-    ElMessage.success(
+    showSuccessMessage(
       t(
         hadPromo
           ? 'commerce.promo.checkout.orderCancelledSuccess'
@@ -689,13 +707,13 @@ const cancelRechargeOrder = async (order: RechargeOrder) => {
   } catch (cause) {
     if (!isSessionCurrent(generation)) return;
     if (cause instanceof BladeBusinessError && cause.code === 48205) {
-      ElMessage.info(t('commerce.promo.checkout.orderAlreadyPaidNotice'));
+      showInfoMessage(t('commerce.promo.checkout.orderAlreadyPaidNotice'));
       await reload();
       showRecharge(order.id);
     } else if (cause instanceof BladeBusinessError) {
-      ElMessage.error(cause.message);
+      showErrorMessage(cause.message);
     } else {
-      ElMessage.error(t('commerce.promo.checkout.cancelOrderFailed'));
+      showErrorMessage(t('commerce.promo.checkout.cancelOrderFailed'));
     }
   } finally {
     if (cancellingOrderId.value === order.id) {
@@ -731,10 +749,12 @@ const openRefundDialog = (order: RechargeOrder) => {
           reason: saved.reason.trim(),
         };
         refundError.value = t('commerce.recharge.unconfirmed');
+        showWarningMessage(refundError.value);
       }
     }
   } catch {
     refundError.value = t('commerce.shop.sessionStorageError');
+    showErrorMessage(refundError.value);
   }
   refundDialogOpen.value = true;
   void nextTick(() => refundFormRef.value?.clearValidate());
@@ -770,6 +790,7 @@ const submitUserRefund = async () => {
         ? 'commerce.recharge.userRefund.reasonPlaceholder'
         : 'commerce.recharge.userRefund.reasonRequired'
     );
+    showErrorMessage(refundError.value);
     return;
   }
   refundSubmitting.value = true;
@@ -786,6 +807,7 @@ const submitUserRefund = async () => {
       refundDraft.value = payload;
     } catch {
       refundError.value = t('commerce.shop.sessionStorageError');
+      showErrorMessage(refundError.value);
       return;
     }
     await applyMyRefund(payload);
@@ -794,7 +816,7 @@ const submitUserRefund = async () => {
     refundDraft.value = { recharge_id: '', request_id: '', reason: '' };
     refundTargetOrder.value = undefined;
     refundDialogOpen.value = false;
-    ElMessage.success(t('commerce.recharge.userRefund.submitSuccess'));
+    showSuccessMessage(t('commerce.recharge.userRefund.submitSuccess'));
     await reload();
   } catch (cause) {
     if (!isSessionCurrent(generation)) return;
@@ -802,9 +824,11 @@ const submitUserRefund = async () => {
       clearRefundStorage(generation, payload.recharge_id);
       refundDraft.value = { ...refundDraft.value, request_id: '' };
       refundError.value = (cause as BladeBusinessError).message;
+      showErrorMessage(refundError.value);
       await reload();
     } else {
       refundError.value = t('commerce.recharge.unconfirmed');
+      showErrorMessage(refundError.value);
     }
   } finally {
     refundSubmitting.value = false;
@@ -817,35 +841,29 @@ const cancelRechargeRefund = async (order: RechargeOrder) => {
   if (!generation || cancellingRefund.value || !ticket || ticket.state !== 'PENDING_REVIEW') {
     return;
   }
-  try {
-    await ElMessageBox.confirm(
-      t('commerce.recharge.userRefund.cancelConfirmMessage'),
-      t('commerce.recharge.userRefund.cancelConfirmTitle'),
-      {
-        type: 'warning',
-        confirmButtonText: t('common.confirm'),
-        cancelButtonText: t('common.cancel'),
-      }
-    );
-  } catch {
-    return;
-  }
-  if (!isSessionCurrent(generation)) return;
+  const confirmed = await confirmAction({
+    title: t('commerce.recharge.userRefund.cancelConfirmTitle'),
+    message: t('commerce.recharge.userRefund.cancelConfirmMessage'),
+    type: 'warning',
+    confirmText: t('common.confirm'),
+    cancelText: t('common.cancel'),
+  });
+  if (!confirmed || !isSessionCurrent(generation)) return;
   cancellingRefund.value = true;
   cancellingRefundId.value = ticket.id;
   try {
     await cancelMyRefund({ id: ticket.id, revision: ticket.revision });
     if (!isSessionCurrent(generation)) return;
     clearRefundStorage(generation, order.id);
-    ElMessage.success(t('commerce.recharge.userRefund.cancelSuccess'));
+    showSuccessMessage(t('commerce.recharge.userRefund.cancelSuccess'));
     await reload();
   } catch (cause) {
     if (!isSessionCurrent(generation)) return;
     if (cause instanceof BladeBusinessError && (cause.code === 48205 || cause.code === 48232)) {
-      ElMessage.warning(cause.message || t('commerce.recharge.review.conflictRefreshed'));
+      showWarningMessage(cause.message || t('commerce.recharge.review.conflictRefreshed'));
       await reload();
     } else {
-      ElMessage.error(
+      showErrorMessage(
         cause instanceof BladeBusinessError ? cause.message : t('commerce.recharge.unconfirmed')
       );
     }
@@ -985,11 +1003,11 @@ onUnmounted(stopExpiryTimer);
 }
 
 .points-stat__value--positive {
-  color: var(--el-color-success);
+  color: var(--saber-delta-positive);
 }
 
 .points-stat__value--negative {
-  color: var(--el-color-danger);
+  color: var(--saber-delta-negative);
 }
 
 .points-overview__main {
@@ -1079,11 +1097,11 @@ onUnmounted(stopExpiryTimer);
 }
 
 .ledger-delta--positive {
-  color: var(--el-color-success);
+  color: var(--saber-delta-positive);
 }
 
 .ledger-delta--negative {
-  color: var(--el-color-danger);
+  color: var(--saber-delta-negative);
 }
 
 .ledger-balance-change,

@@ -1,4 +1,4 @@
-import axios, { type AxiosRequestConfig } from 'axios';
+import axios, { type AxiosRequestConfig, type AxiosResponse } from 'axios';
 import { serialize } from '@/utils/util';
 import { ElMessage } from 'element-plus';
 import website from '@/config/website';
@@ -13,6 +13,26 @@ import { getAuthSession, isSessionCurrent, StaleSessionError } from '@/utils/ses
 type UnauthorizedHandler = () => Promise<void>;
 type SessionRefreshHandler = () => Promise<void>;
 
+export interface TraceContext {
+  traceId: string;
+  timestamp: number;
+  url?: string;
+  status?: number;
+}
+
+type TraceObserver = (context: TraceContext) => void;
+type TraceHeaderPrimitive = string | string[] | number | boolean | null | undefined;
+type TraceHeadersGetter = {
+  get?: (name: string) => TraceHeaderPrimitive | object;
+  forEach?: (callback: (value: TraceHeaderPrimitive | object, key: string) => void) => void;
+};
+export type TraceHeadersLike =
+  | AxiosResponse['headers']
+  | TraceHeadersGetter
+  | object
+  | null
+  | undefined;
+
 interface ErrorBody {
   code?: number;
   msg?: string;
@@ -20,7 +40,12 @@ interface ErrorBody {
 }
 
 export class BladeBusinessError extends Error {
-  constructor(public readonly code: number, message: string, public readonly payload?: object) {
+  constructor(
+    public readonly code: number,
+    message: string,
+    public readonly payload?: object,
+    public readonly traceId?: string
+  ) {
     super(message);
     this.name = 'BladeBusinessError';
   }
@@ -29,6 +54,142 @@ export class BladeBusinessError extends Error {
 let unauthorizedHandler: UnauthorizedHandler | undefined;
 let refreshHandler: SessionRefreshHandler | undefined;
 let unauthorizedTask: Promise<void> | null = null;
+let lastTraceContext: TraceContext | null = null;
+let traceObserver: TraceObserver | undefined;
+
+const MAX_TRACE_ID_LEN = 128;
+const MAX_TOAST_MESSAGE_LEN = 160;
+
+const normalizeHeaderValue = (value: TraceHeaderPrimitive | object): string | undefined => {
+  if (typeof value === 'string') {
+    const cleaned = value.replace(/[\r\n\t]+/g, ' ').trim();
+    return cleaned ? cleaned.slice(0, MAX_TRACE_ID_LEN) : undefined;
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const normalized = normalizeHeaderValue(item);
+      if (normalized) return normalized;
+    }
+  }
+  return undefined;
+};
+
+const extractHeaderValue = (
+  headers: TraceHeadersLike,
+  headerName: string
+): string | undefined => {
+  if (!headers || typeof headers !== 'object') return undefined;
+  const target = headerName.toLowerCase();
+  const getterHeaders = headers as TraceHeadersGetter;
+  if (typeof getterHeaders.get === 'function') {
+    const direct =
+      normalizeHeaderValue(getterHeaders.get(target)) ??
+      normalizeHeaderValue(getterHeaders.get(headerName));
+    if (direct) return direct;
+  }
+  if (typeof getterHeaders.forEach === 'function') {
+    let matched: string | undefined;
+    getterHeaders.forEach((value, key) => {
+      if (!matched && typeof key === 'string' && key.toLowerCase() === target) {
+        matched = normalizeHeaderValue(value);
+      }
+    });
+    if (matched) return matched;
+  }
+  for (const [key, value] of Object.entries(headers)) {
+    if (key.toLowerCase() === target) {
+      const normalized = normalizeHeaderValue(value);
+      if (normalized) return normalized;
+    }
+  }
+  return undefined;
+};
+
+/** 大小写兼容提取响应头中的 X-Trace-Id。 */
+export const extractTraceId = (headers?: TraceHeadersLike): string | undefined =>
+  extractHeaderValue(headers, 'X-Trace-Id');
+
+export const setTraceObserver = (observer?: TraceObserver) => {
+  traceObserver = observer;
+};
+
+export const getLastTraceContext = (maxAgeMs?: number): TraceContext | null => {
+  if (!lastTraceContext) return null;
+  if (
+    typeof maxAgeMs === 'number' &&
+    maxAgeMs >= 0 &&
+    Date.now() - lastTraceContext.timestamp > maxAgeMs
+  ) {
+    return null;
+  }
+  return { ...lastTraceContext };
+};
+
+export const clearLastTraceContext = () => {
+  lastTraceContext = null;
+};
+
+const recordResponseTrace = (
+  headers?: TraceHeadersLike,
+  config?: AxiosRequestConfig,
+  status?: number
+): string | undefined => {
+  const traceId = extractTraceId(headers);
+  if (!traceId) return undefined;
+  const context: TraceContext = {
+    traceId,
+    timestamp: Date.now(),
+    url: config?.url,
+    status,
+  };
+  lastTraceContext = context;
+  if (traceObserver) {
+    try {
+      traceObserver(context);
+    } catch {
+      // 观测回调异常不影响正常请求链路
+    }
+  }
+  return traceId;
+};
+
+const isServerErrorStatus = (status: number) => status >= 500 && status < 600;
+
+const looksLikeRawErrorDump = (text: string) =>
+  /[\r\n]/.test(text) ||
+  /<(?:!doctype|html|head|body)\b/i.test(text) ||
+  /\b(?:goroutine\s+\d+|stack\s*trace|panic:|at\s+[\w$.<>]+\s*\([^)]*:\d+:\d+\))/i.test(text);
+
+const formatReadableErrorMessage = (
+  rawMessage: string,
+  httpStatus: number,
+  code: number,
+  fallback: string,
+  traceId?: string
+) => {
+  const text = String(rawMessage || '').trim();
+  const isInternalOr5xx = isServerErrorStatus(httpStatus) || isServerErrorStatus(code);
+  let readable = text || fallback;
+  if (isInternalOr5xx) {
+    if (!text || looksLikeRawErrorDump(text) || /^Request failed with status code 5\d{2}$/i.test(text)) {
+      readable = fallback;
+    } else if (text.length > MAX_TOAST_MESSAGE_LEN) {
+      readable = `${text.slice(0, MAX_TOAST_MESSAGE_LEN)}…`;
+    }
+    if (traceId && !readable.includes(traceId)) {
+      return `${readable} (Trace ID: ${traceId})`;
+    }
+    return readable;
+  }
+  if (looksLikeRawErrorDump(readable)) {
+    const firstLine = readable.split(/\r?\n/)[0]?.trim() || '';
+    if (!firstLine || looksLikeRawErrorDump(firstLine)) return fallback;
+    return firstLine.length > MAX_TOAST_MESSAGE_LEN
+      ? `${firstLine.slice(0, MAX_TOAST_MESSAGE_LEN)}…`
+      : firstLine;
+  }
+  return readable;
+};
 
 export const setUnauthorizedHandler = (handler: UnauthorizedHandler) => {
   unauthorizedHandler = handler;
@@ -59,7 +220,8 @@ const rejectResponse = async (
   httpStatus: number,
   code: number,
   message: string,
-  payload?: object
+  payload?: object,
+  traceId?: string
 ) => {
   assertCurrentRequest(config);
   const authFailure = httpStatus === 401 || [401, 40001, 40002].includes(code);
@@ -78,11 +240,20 @@ const rejectResponse = async (
       return axios.request({ ...config, authRetried: true });
     }
     await notifySessionExpired();
-    throw new BladeBusinessError(code || 401, message, payload);
+    throw new BladeBusinessError(code || 401, message, payload, traceId);
   }
-  if (!config.meta?.silentError && !(website.statusWhiteList || []).includes(code))
-    ElMessage.error(message);
-  throw new BladeBusinessError(code || httpStatus, message, payload);
+  if (!config.meta?.silentError && !(website.statusWhiteList || []).includes(code)) {
+    ElMessage.error(
+      formatReadableErrorMessage(
+        message,
+        httpStatus,
+        code,
+        t('errors.http.requestFailed'),
+        traceId
+      )
+    );
+  }
+  throw new BladeBusinessError(code || httpStatus, message, payload, traceId);
 };
 
 // Blob 下载也必须识别 JSON 业务失败，以便统一处理鉴权和错误提示。
@@ -188,9 +359,10 @@ axios.interceptors.response.use(
   async response => {
     NProgress.done();
     assertCurrentRequest(response.config);
+    const traceId = recordResponseTrace(response.headers, response.config, response.status);
     response.data = await decodeBlobError(
       response.data,
-      String(response.headers['content-type'] || '')
+      extractHeaderValue(response.headers, 'Content-Type') || ''
     );
     assertCurrentRequest(response.config);
     if (response.config.meta?.oidcProtocol) return response;
@@ -201,7 +373,8 @@ axios.interceptors.response.use(
         response.status,
         code,
         response.data?.msg || t('errors.http.requestFailed'),
-        response.data?.data
+        response.data?.data,
+        traceId
       );
     }
     return response;
@@ -213,21 +386,33 @@ axios.interceptors.response.use(
     if (!axios.isAxiosError<ErrorBody>(error)) throw error;
     assertCurrentRequest(error.config);
     const response = error.response;
+    const traceId = response
+      ? recordResponseTrace(response.headers, error.config, response.status)
+      : undefined;
     if (response && error.config) {
       const body = (await decodeBlobError(
         response.data,
-        String(response.headers['content-type'] || '')
+        extractHeaderValue(response.headers, 'Content-Type') || ''
       )) as ErrorBody;
       return rejectResponse(
         error.config,
         response.status,
         Number(body?.code ?? response.status),
         body?.msg || error.message || t('errors.http.requestFailed'),
-        body?.data
+        body?.data,
+        traceId
       );
     }
-    if (!error.config?.meta?.silentError)
-      ElMessage.error(error.message || t('errors.http.networkFailed'));
+    if (!error.config?.meta?.silentError) {
+      ElMessage.error(
+        formatReadableErrorMessage(
+          error.message || t('errors.http.networkFailed'),
+          0,
+          0,
+          t('errors.http.networkFailed')
+        )
+      );
+    }
     throw error;
   }
 );

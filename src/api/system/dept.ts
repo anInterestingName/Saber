@@ -84,9 +84,13 @@ const filterDeptTree = (
 };
 
 export function getDeptTree<T extends TreeNode = DeptRecord>(
-  params?: DeptQuery | string
+  params?: DeptQuery | string,
+  config?: { silentError?: boolean }
 ): Promise<{ data: BladeResponse<T[]> }>;
-export async function getDeptTree(params?: DeptQuery | string) {
+export async function getDeptTree(
+  params?: DeptQuery | string,
+  config?: { silentError?: boolean }
+) {
   const query: DeptQuery = typeof params === 'object' && params !== null ? params : {};
   const deptNameKeyword = query.deptName?.trim().toLowerCase() ?? '';
   const fullNameKeyword = query.fullName?.trim().toLowerCase() ?? '';
@@ -97,6 +101,7 @@ export async function getDeptTree(params?: DeptQuery | string) {
     params: {
       dept_name: query.deptName?.trim() || undefined,
     },
+    ...(config?.silentError ? { meta: { silentError: true } } : {}),
   });
 
   const rawTree = Array.isArray(response.data.data) ? response.data.data.map(fromDTO) : [];

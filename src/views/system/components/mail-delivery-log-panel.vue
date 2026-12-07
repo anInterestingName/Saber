@@ -7,14 +7,6 @@
       :sub-title="t('system.mail.page.noPermissionDesc')"
     />
     <template v-else>
-      <el-alert
-        class="mail-logs-panel__notice"
-        type="info"
-        :title="t('system.mail.logs.ephemeralNotice')"
-        :closable="false"
-        show-icon
-      />
-
       <search-panel
         :model="searchForm"
         :loading="loading"
@@ -85,6 +77,9 @@
         :loading="loading"
         @retry="refresh"
       >
+        <template #actions>
+          <inline-hint :text="t('system.mail.logs.ephemeralNotice')" />
+        </template>
         <template #tools>
           <el-tooltip :content="t('system.mail.page.refresh')" placement="top">
             <el-button
@@ -220,7 +215,7 @@
       <detail-drawer
         v-model="detailVisible"
         :title="t('system.mail.logs.drawerTitle')"
-        :subtitle="t('system.mail.logs.drawerSubtitle')"
+        :subtitle="`${t('system.mail.logs.drawerSubtitle')} — ${t('system.mail.logs.ephemeralNotice')}`"
         size="lg"
         @close="handleDetailClose"
       >
@@ -230,13 +225,6 @@
             :label="getStatusLabel(activeLog.sendStatus)"
           />
         </template>
-
-        <el-alert
-          type="info"
-          :title="t('system.mail.logs.ephemeralNotice')"
-          :closable="false"
-          show-icon
-        />
 
         <template v-if="activeLog">
           <detail-section
@@ -358,6 +346,7 @@ import CopyChip from '@/components/copy-chip/main.vue';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
@@ -518,10 +507,6 @@ defineExpose({
 <style scoped lang="scss">
 .mail-logs-panel {
   min-width: 0;
-}
-
-.mail-logs-panel__notice {
-  margin-bottom: var(--saber-space-4);
 }
 
 .mail-logs-panel__date-range {
