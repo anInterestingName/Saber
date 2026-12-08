@@ -463,6 +463,18 @@
       </el-result>
     </section>
     <section
+      v-else-if="started.order.payment_state === 'CLOSED'"
+      class="cashier-card cashier-card--result"
+    >
+      <el-result icon="info" :title="t('commerce.recharge.closedNotice')">
+        <template #extra>
+          <el-button type="primary" :disabled="submitting" @click="emit('reset')">
+            {{ t('commerce.recharge.newOrder') }}
+          </el-button>
+        </template>
+      </el-result>
+    </section>
+    <section
       v-else-if="started.order.payment_state === 'PENDING' && !redirectUrl"
       class="cashier-card cashier-card--hint"
     >

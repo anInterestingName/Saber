@@ -18,7 +18,7 @@ export default {
       'Self-registration is not enabled for this tenant. Contact your administrator.',
     sessionExpired: 'Your saved session has expired. Please complete sign-in again.',
     sessionUnavailable:
-      'The session service or network is unavailable. Automatic recovery has stopped. Reconnect and sign in again.',
+      'The session service or network is unavailable. Reconnect and refresh to retry, or sign in again.',
     rememberSession: 'Stay signed in for {days} days',
     cancelRememberSession: 'Sign Out & Forget Browser',
     cancelRememberSessionConfirm:

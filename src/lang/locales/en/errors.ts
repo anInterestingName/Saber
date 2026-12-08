@@ -20,7 +20,8 @@ export default {
       invalidCategory: 'Invalid menu category',
     },
     auth: {
-      sessionUnavailable: 'Session recovery is unavailable; reconnect and sign in again',
+      sessionUnavailable:
+        'Session recovery is unavailable; reconnect and refresh to retry, or sign in again',
       oidcResponseInvalid: 'Invalid OIDC login response',
       tenantRequired: 'Please enter tenant ID',
       emailResponseInvalid: 'Invalid email login response',

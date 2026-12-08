@@ -551,6 +551,10 @@ test('rechargeStatus 与 formatRechargeMoney 完整覆盖所有状态及大数�
     rechargePresentation.rechargeStatus(order({ payment_state: 'CLOSED', credit_state: 'CANCELLED' })),
     'closed'
   );
+  assert.equal(
+    rechargePresentation.rechargeStatus(order({ payment_state: 'PENDING', credit_state: 'CANCELLED' })),
+    'paymentPending'
+  );
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'PENDING' })), 'creditPending');
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'CREDITED' })), 'credited');
   assert.equal(rechargePresentation.rechargeStatus(order({ payment_state: 'PAID', credit_state: 'REFUND_HELD' })), 'refund-PENDING');
@@ -2238,13 +2242,14 @@ test('recharge-dialog 支持主动取消未支付订单释放优惠码，及渠�
   assert.equal(cancelCalls.length, 0);
   assert.match(confirmCalls[0], /释放已占用的优惠码/);
 
-  // 2. 确认取消 -> 关单并更新为 CLOSED/CANCELLED（展示为已关闭而非已退款）
+  // 2. 确认取消 -> 关单并更新为 CLOSED/CANCELLED（展示为已关闭而非已退款，且不生成退款工单进度）
   confirmShouldReject = false;
   await state.cancelOrder(state.started.value.order);
   assert.deepEqual(cancelCalls, ['95001']);
   assert.equal(state.started.value.order.payment_state, 'CLOSED');
   assert.equal(state.started.value.order.credit_state, 'CANCELLED');
   assert.equal(state.started.value.instruction, undefined);
+  assert.equal(state.refundProgress.value, null);
   assert.equal(state.statusLabel(state.started.value.order), '已关闭');
   assert.equal(state.canCancelOrder(state.started.value.order), false);
   assert.match(messages.success[0], /优惠码已释放/);
@@ -2276,6 +2281,7 @@ test('recharge-dialog 支持主动取消未支付订单释放优惠码，及渠�
     'commerce.promo.checkout.goToHistoryAction',
     'commerce.promo.checkout.cancelOrderWithPromoAction',
     'commerce.promo.checkout.promoCodeSnapshotLabel',
+    'commerce.recharge.closedNotice',
   ]) {
     assert.ok(dialogTpl.includes(key), `recharge-dialog 模板应引用 ${key}`);
   }
@@ -2346,6 +2352,20 @@ test('rechargePresentation 新增退款审核态、不可退原因映射与脱�
   assert.equal(rechargePresentation.buildUserRefundProgress(creditedOrder), null);
   assert.equal(rechargePresentation.isUserRechargeCreditedView(creditedOrder), true);
   assert.equal(rechargePresentation.canCancelUserRefundTicket(creditedOrder), false);
+
+  // 3.1 未支付与已关闭订单（含 CLOSED/CANCELLED）绝不生成退款工单进度
+  for (const nonPaidOrder of [
+    mkOrder({ payment_state: 'CLOSED', credit_state: 'CANCELLED' }),
+    mkOrder({ payment_state: 'PENDING', credit_state: 'UNPAID' }),
+    mkOrder({ payment_state: 'CREATED', credit_state: 'UNPAID' }),
+    mkOrder({ payment_state: 'UNKNOWN', credit_state: 'UNPAID' }),
+  ]) {
+    assert.equal(rechargePresentation.buildUserRefundProgress(nonPaidOrder), null);
+    assert.equal(rechargePresentation.isUserRechargeCreditedView(nonPaidOrder), false);
+    assert.equal(rechargePresentation.canCancelUserRefundTicket(nonPaidOrder), false);
+  }
+  assert.equal(typeof resolveLocaleKey(zhLocale, 'commerce.recharge.closedNotice'), 'string');
+  assert.equal(typeof resolveLocaleKey(enLocale, 'commerce.recharge.closedNotice'), 'string');
 
   // 4. PENDING_REVIEW 工单可撤销且处于 4 步审核中
   const pendingReviewOrder = mkOrder({
@@ -2463,6 +2483,24 @@ test('rechargePresentation 新增退款审核态、不可退原因映射与脱�
   );
   assert.deepEqual(
     JSON.parse(JSON.stringify(succeededSteps.map(s => [s.key, s.status]))),
+    [
+      ['submitted', 'finish'],
+      ['reviewing', 'finish'],
+      ['processing', 'finish'],
+      ['succeeded', 'finish'],
+    ]
+  );
+
+  // 6.1 已支付 CREDIT_PAUSE 退款完成（无 refund_state 时以 PAID + CANCELLED 兜底）仍正常展示 4 步进度
+  const paidPausedRefundSteps = rechargePresentation.buildUserRefundProgress(
+    mkOrder({
+      payment_state: 'PAID',
+      credit_state: 'CANCELLED',
+      refund_state: undefined,
+    })
+  );
+  assert.deepEqual(
+    JSON.parse(JSON.stringify(paidPausedRefundSteps.map(s => [s.key, s.status]))),
     [
       ['submitted', 'finish'],
       ['reviewing', 'finish'],

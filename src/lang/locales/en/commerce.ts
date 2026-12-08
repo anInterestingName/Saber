@@ -24,6 +24,7 @@ export default {
       pendingSummary:
         'Previous submission is unconfirmed. Re-check the order first or discard it to start over.',
       expired: 'This payment order has expired. Please choose a package to start a new order.',
+      closedNotice: 'This payment order is closed. Please choose a package to start a new order.',
       continuePay: 'Continue Payment',
       pollPaused: 'Auto-refresh paused. Click Refresh to check the latest status.',
       pollFailed: 'Failed to refresh status. Check your network and try again.',

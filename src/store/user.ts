@@ -34,7 +34,12 @@ import {
   subscribeAuthSession,
   type AuthSession,
 } from '@/utils/session';
-import { BladeBusinessError, notifySessionExpired, setSessionRefreshHandler } from '@/axios';
+import {
+  BladeBusinessError,
+  isSessionAuthRejection,
+  notifySessionExpired,
+  setSessionRefreshHandler,
+} from '@/axios';
 import { t } from '@/lang';
 import { clearOidcLogin, prepareOidcLogout } from '@/utils/oidc';
 import { useCommonStore } from './common';
@@ -83,6 +88,11 @@ let sessionSubscribed = false;
 let loginAttempt = 0;
 let startupTask: Promise<void> | null = null;
 let startupComplete = false;
+let transientRefreshRetries = 0;
+
+const TRANSIENT_REFRESH_DELAYS = [5000, 15000, 30000];
+const isPageVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+const isBrowserOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
 
 const permissionMap = (actions: string[] = []) => {
   const result: PermissionMap = {};
@@ -133,6 +143,16 @@ export const useUserStore = defineStore('user', {
             startupComplete = true;
             return;
           }
+          const existing = getAuthSession();
+          if (
+            existing &&
+            existing.authMethod === 'browser' &&
+            existing.expiresAt > Date.now() + 30000 &&
+            (!existing.absoluteExpiresAt || existing.absoluteExpiresAt > Date.now())
+          ) {
+            startupComplete = true;
+            return;
+          }
           const config = await getBrowserSessionConfig();
           if (!config.data.data.enabled) {
             startupComplete = true;
@@ -145,15 +165,16 @@ export const useUserStore = defineStore('user', {
             saveAuthSession(createBrowserSession(response.data.data, generation));
           } catch (error) {
             if (error instanceof StaleSessionError) return;
-            if (error instanceof BladeBusinessError && [401, 40001, 40002].includes(error.code)) {
-              this.sessionNotice = error.code === 40001 ? 'expired' : '';
+            if (isSessionAuthRejection(error)) {
+              this.sessionNotice =
+                error instanceof BladeBusinessError && error.code === 40001 ? 'expired' : '';
               this.clearSession(false);
-            } else {
-              // 无法确认轮换结果时不自动重放旧 Cookie；恢复联网后先撤销，再完整认证。
-              setLogoutIntent('pending');
-              this.clearSession();
-              throw new Error(t('errors.auth.sessionUnavailable'));
+              startupComplete = true;
+              return;
             }
+            // 瞬态网络或服务异常保留长期会话凭据，待网络恢复或刷新后可继续尝试恢复。
+            this.sessionNotice = 'unavailable';
+            throw new Error(t('errors.auth.sessionUnavailable'));
           }
           startupComplete = true;
         });
@@ -182,6 +203,22 @@ export const useUserStore = defineStore('user', {
         // 另一标签页更换身份时重建整个页面，清除仍驻留组件的数据和请求。
         if (external) window.location.reload();
       });
+      if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+        document.addEventListener('visibilitychange', () => {
+          if (!isPageVisible()) {
+            this.StopSessionMaintenance();
+            return;
+          }
+          transientRefreshRetries = 0;
+          if (isBrowserOnline() && getAuthSession()) this.scheduleRefresh();
+        });
+      }
+      if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+        window.addEventListener('online', () => {
+          transientRefreshRetries = 0;
+          if (isPageVisible() && getAuthSession()) this.scheduleRefresh();
+        });
+      }
       this.applySession(getAuthSession());
     },
     clearViewState() {
@@ -217,23 +254,34 @@ export const useUserStore = defineStore('user', {
       if (refreshTimer) clearTimeout(refreshTimer);
       refreshTimer = undefined;
       const session = getAuthSession();
-      if (!session) return;
+      if (!session || !isPageVisible() || !isBrowserOnline()) return;
       // 不支持Web Locks时保留尚未过期的访问能力，到期重登而不冒险重放Refresh Token。
       const advance =
         session.authMethod === 'browser' &&
+        typeof navigator !== 'undefined' &&
         navigator.locks &&
         (session.absoluteExpiresAt || 0) - Date.now() > 30000
           ? 30000
           : 0;
       const delay = Math.max(0, session.expiresAt - Date.now() - advance);
-      refreshTimer = setTimeout(() => {
+      const runRefresh = () => {
         if (!isSessionCurrent(session.generation)) return;
+        if (!isPageVisible() || !isBrowserOnline()) return;
         void this.RefreshToken().catch(error => {
-          if (!(error instanceof StaleSessionError) && isSessionCurrent(session.generation)) {
+          if (error instanceof StaleSessionError) return;
+          if (isSessionAuthRejection(error) || !getAuthSession()) {
+            transientRefreshRetries = 0;
             void notifySessionExpired();
+            return;
+          }
+          if (isPageVisible() && isBrowserOnline() && transientRefreshRetries < 3) {
+            const retryDelay = TRANSIENT_REFRESH_DELAYS[transientRefreshRetries++];
+            if (refreshTimer) clearTimeout(refreshTimer);
+            refreshTimer = setTimeout(runRefresh, retryDelay);
           }
         });
-      }, Math.min(delay, 2147483647));
+      };
+      refreshTimer = setTimeout(runRefresh, Math.min(delay, 2147483647));
     },
     StartSessionMaintenance() {
       this.ensureSessionHooks();
@@ -267,6 +315,7 @@ export const useUserStore = defineStore('user', {
     },
     async completeLogin(token: TokenResult, tenantId: string, generation = sessionGeneration()) {
       this.sessionNotice = '';
+      transientRefreshRetries = 0;
       const session = createAuthSession(token, tenantId, generation);
       clearLogoutIntent();
       saveAuthSession(session);
@@ -275,6 +324,7 @@ export const useUserStore = defineStore('user', {
     },
     async completeBrowserLogin(result: BrowserSessionResult, generation: string) {
       this.sessionNotice = '';
+      transientRefreshRetries = 0;
       if (generation !== sessionGeneration()) throw new StaleSessionError();
       clearLogoutIntent();
       saveAuthSession(createBrowserSession(result, generation));
@@ -284,6 +334,7 @@ export const useUserStore = defineStore('user', {
     async CompleteOidcLogin(token: TokenResult, tenantId: string, idToken: string) {
       this.ensureSessionHooks();
       this.clearSession();
+      transientRefreshRetries = 0;
       if (!token.access_token || !idToken || !(token.expires_in > 0))
         throw new Error(t('errors.auth.oidcResponseInvalid'));
       const session: AuthSession = {
@@ -464,10 +515,23 @@ export const useUserStore = defineStore('user', {
       this.ensureSessionHooks();
       const initial = getAuthSession();
       if (!initial) throw new StaleSessionError();
-      if (initial.authMethod !== 'browser') throw new Error(t('errors.auth.sessionExpiredRelogin'));
+      if (initial.authMethod !== 'browser') {
+        this.clearSession();
+        throw new BladeBusinessError(40001, t('errors.auth.sessionExpiredRelogin'));
+      }
       if (refreshTask && refreshGeneration === initial.generation) return refreshTask;
       const task = withBrowserSessionLock(async () => {
         if (!isSessionCurrent(initial.generation) || logoutIntent()) throw new StaleSessionError();
+        const latest = getAuthSession();
+        if (
+          latest &&
+          latest.generation === initial.generation &&
+          latest.authMethod === 'browser' &&
+          latest.expiresAt > Date.now() + 30000 &&
+          (latest.sessionVersion ?? 0) > (initial.sessionVersion ?? 0)
+        ) {
+          return latest;
+        }
         const response = await refreshBrowserSession();
         if (!isSessionCurrent(initial.generation) || logoutIntent()) throw new StaleSessionError();
         const updated = createBrowserSession(response.data.data, initial.generation);
@@ -479,18 +543,20 @@ export const useUserStore = defineStore('user', {
       refreshTask = task;
       refreshGeneration = initial.generation;
       try {
-        return await task;
+        const result = await task;
+        transientRefreshRetries = 0;
+        return result;
       } catch (error) {
-        if (!(error instanceof StaleSessionError) && isSessionCurrent(initial.generation)) {
-          this.sessionNotice =
-            error instanceof BladeBusinessError && error.code === 40001 ? 'expired' : 'unavailable';
-          setLogoutIntent(
-            error instanceof BladeBusinessError && [401, 40001, 40002].includes(error.code)
-              ? 'confirmed'
-              : 'pending'
-          );
-          this.clearSession();
+        if (error instanceof StaleSessionError) throw error;
+        if (isSessionAuthRejection(error)) {
+          if (isSessionCurrent(initial.generation)) {
+            this.sessionNotice =
+              error instanceof BladeBusinessError && error.code === 40001 ? 'expired' : '';
+            this.clearSession();
+          }
+          throw error;
         }
+        // 瞬态错误保留当前会话与跨标签状态，交由调用方或退避调度处理。
         throw error;
       } finally {
         if (refreshTask === task) {
@@ -502,6 +568,7 @@ export const useUserStore = defineStore('user', {
     clearSession(broadcast = true) {
       clearOidcLogin();
       ++loginAttempt;
+      transientRefreshRetries = 0;
       refreshTask = null;
       refreshGeneration = '';
       this.StopSessionMaintenance();
@@ -551,7 +618,6 @@ export const useUserStore = defineStore('user', {
       }, true);
     },
     async FedLogOut() {
-      setLogoutIntent('confirmed');
       this.clearSession();
     },
     async GetTopMenu() {

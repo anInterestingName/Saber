@@ -58,6 +58,8 @@ CORS精确来源白名单统一处理OPTIONS和实际响应；禁止任意Origin
 
 ## 11. 风险、评审与变更
 
+2026-12-09 / 0.4（WO-BS-01 / WO-BS-03）：前端收敛瞬态故障与鉴权拒绝边界：`src/axios.ts` 导出 `isSessionAuthRejection`，在 pre-refresh 与 40001 重试失败时仅对明确鉴权拒绝或无本地会话触发 `notifySessionExpired()`；`src/store/user.ts` 在锁内重检 `sessionVersion` 避免重复轮换，瞬态异常保留本地会话并支持可见+联网后的有限退避重试（5s/15s/30s），`EnsureSession` 命中未临期本地会话直接跳过冗余轮换，`FedLogOut()` 不再写入 `logoutIntent`；`src/permission.ts` 避免 `/login` 在 `sessionNotice === 'unavailable'` 时二次探测；`src/store/noticeRealtime.ts` 在隐藏或离线时主动暂停 SSE 连接并在恢复后重连。
+
 2026-11-19 / 0.3 新增按账号回显的保持登录偏好，密码保存交由浏览器原生流程。
 
 2026-11-17 v0.1：实现完成待目标验收。长会话属于本地JWT；不为OIDC签发本地HMAC授权。短Token离线有效窗口、无Web Locks降级、原生密码库无法由页面保证和目标HTTPS部署均须验收确认。

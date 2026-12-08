@@ -20,7 +20,7 @@ export default {
       invalidCategory: '菜单类型无效',
     },
     auth: {
-      sessionUnavailable: '会话恢复暂不可用，请恢复网络后重新登录',
+      sessionUnavailable: '会话恢复暂不可用，请恢复网络后刷新重试或重新登录',
       oidcResponseInvalid: 'OIDC 登录响应无效',
       tenantRequired: '请输入租户编号',
       emailResponseInvalid: '邮箱登录响应无效',

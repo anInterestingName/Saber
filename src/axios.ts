@@ -51,6 +51,10 @@ export class BladeBusinessError extends Error {
   }
 }
 
+/** 判断异常是否属于服务端明确的会话失效或未认证拒绝。 */
+export const isSessionAuthRejection = (error: unknown): error is BladeBusinessError =>
+  error instanceof BladeBusinessError && [401, 40001, 40002].includes(error.code);
+
 let unauthorizedHandler: UnauthorizedHandler | undefined;
 let refreshHandler: SessionRefreshHandler | undefined;
 let unauthorizedTask: Promise<void> | null = null;
@@ -215,6 +219,18 @@ const assertCurrentRequest = (config?: AxiosRequestConfig) => {
   }
 };
 
+const handleRefreshFailure = async (config: AxiosRequestConfig, error: unknown): Promise<never> => {
+  if (error instanceof StaleSessionError) throw error;
+  const current = getAuthSession();
+  if (current && config.sessionGeneration && current.generation !== config.sessionGeneration) {
+    throw new StaleSessionError();
+  }
+  if (isSessionAuthRejection(error) || !current) {
+    await notifySessionExpired();
+  }
+  throw error;
+};
+
 const rejectResponse = async (
   config: AxiosRequestConfig,
   httpStatus: number,
@@ -231,10 +247,7 @@ const rejectResponse = async (
       try {
         await refreshHandler();
       } catch (error) {
-        if (error instanceof StaleSessionError) throw error;
-        assertCurrentRequest(config);
-        await notifySessionExpired();
-        throw error;
+        await handleRefreshFailure(config, error);
       }
       assertCurrentRequest(config);
       return axios.request({ ...config, authRetried: true });
@@ -298,6 +311,7 @@ axios.interceptors.request.use(
       config.sessionGeneration = session.generation;
       const advance =
         session.authMethod === 'browser' &&
+        typeof navigator !== 'undefined' &&
         navigator.locks &&
         (session.absoluteExpiresAt || 0) - Date.now() > 30000
           ? 30000
@@ -306,11 +320,7 @@ axios.interceptors.request.use(
         try {
           await refreshHandler();
         } catch (error) {
-          if (!(error instanceof StaleSessionError)) {
-            assertCurrentRequest(config);
-            await notifySessionExpired();
-          }
-          throw error;
+          await handleRefreshFailure(config, error);
         }
         assertCurrentRequest(config);
         session = getAuthSession();

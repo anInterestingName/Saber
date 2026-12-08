@@ -22,6 +22,7 @@ export default {
       pendingSummary:
         '上次提交结果尚未确认，为避免重复扣款，请先确认上次订单状态或主动放弃后重选。',
       expired: '当前支付订单已过期，请返回重选档位发起新订单。',
+      closedNotice: '当前充值订单已关闭，如需充值请返回重选档位发起新订单。',
       continuePay: '继续支付',
       pollPaused: '自动刷新已暂停，请点击刷新按钮查看最新进度。',
       pollFailed: '状态刷新失败，请检查网络后重试。',

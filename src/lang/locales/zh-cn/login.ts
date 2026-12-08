@@ -16,7 +16,7 @@ export default {
     registerConfigUnavailable: '暂时无法读取注册设置，请刷新后重试。',
     registerNotEnabled: '当前租户暂未开放自主注册，请联系管理员。',
     sessionExpired: '保持登录已到期，请重新完成登录验证。',
-    sessionUnavailable: '会话服务或网络暂不可用。自动恢复已停止，请恢复连接后重新登录。',
+    sessionUnavailable: '会话服务或网络暂不可用，请恢复连接后刷新重试或重新登录。',
     rememberSession: '保持登录 {days} 天',
     cancelRememberSession: '退出并取消保持登录',
     cancelRememberSessionConfirm:

@@ -30,7 +30,11 @@ export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
     const isMenu = meta.menu === undefined ? to.query.menu : meta.menu;
     commonStore.setMenuVisible(isMenu === undefined);
 
-    if (!to.path.startsWith('/oidc/') && to.path !== '/500') {
+    if (
+      !to.path.startsWith('/oidc/') &&
+      to.path !== '/500' &&
+      !(to.path === '/login' && userStore.sessionNotice === 'unavailable')
+    ) {
       try {
         await userStore.EnsureSession();
       } catch {

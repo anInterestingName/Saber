@@ -522,7 +522,9 @@ export const rechargeStatus = (order: RechargeOrder) => {
   if (order.refund_state && order.refund_state !== 'FAILED') return `refund-${order.refund_state}`;
   if (order.credit_state === 'REFUND_HELD') return 'refund-PENDING';
   if (order.payment_state === 'CLOSED') return 'closed';
-  if (order.credit_state === 'CANCELLED') return 'refund-SUCCEEDED';
+  if (order.payment_state === 'PAID' && order.credit_state === 'CANCELLED') {
+    return 'refund-SUCCEEDED';
+  }
   if (order.credit_state === 'CREDITED') return 'credited';
   if (order.payment_state === 'PAID') return 'creditPending';
   if (order.payment_state === 'PENDING') return 'paymentPending';
@@ -605,10 +607,19 @@ export interface RefundProgressStep {
   timestamp?: string;
 }
 
+export type BuyerRefundProgressOrder = Pick<
+  RechargeOrder,
+  'credit_state' | 'refund_state' | 'user_refund_ticket'
+> &
+  Partial<Pick<RechargeOrder, 'payment_state'>>;
+
 const resolveBuyerRefundProgressState = (
-  order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
+  order?: BuyerRefundProgressOrder | null
 ): RechargeRefundState | undefined => {
   if (!order) return undefined;
+  if (order.payment_state && order.payment_state !== 'PAID') {
+    return undefined;
+  }
   if (order.user_refund_ticket?.state) {
     return sanitizeBuyerRefundState(order.user_refund_ticket.state);
   }
@@ -625,7 +636,7 @@ const resolveBuyerRefundProgressState = (
  * 为买家端构建脱敏的通用退款工单进度轴（绝不暴露内部异常或积分缺口细节）。
  */
 export const buildUserRefundProgress = (
-  order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
+  order?: BuyerRefundProgressOrder | null
 ): RefundProgressStep[] | null => {
   const state = resolveBuyerRefundProgressState(order);
   if (!state) return null;
@@ -795,7 +806,7 @@ export const canCancelUserRefundTicket = (
  * 仅在已到账且未进入任何退款工单流程时展示常规到账成功横幅。
  */
 export const isUserRechargeCreditedView = (
-  order?: Pick<RechargeOrder, 'credit_state' | 'refund_state' | 'user_refund_ticket'> | null
+  order?: BuyerRefundProgressOrder | null
 ): boolean => Boolean(order && order.credit_state === 'CREDITED' && !buildUserRefundProgress(order));
 
 export interface RechargeOrderSceneMeta {

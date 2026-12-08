@@ -18,6 +18,9 @@ interface PublishedNotice {
 }
 type ConnectionStatus = 'off' | 'connecting' | 'online' | 'retrying' | 'unavailable' | 'paused';
 
+const isPageVisible = () => typeof document === 'undefined' || document.visibilityState !== 'hidden';
+const isBrowserOnline = () => typeof navigator === 'undefined' || navigator.onLine !== false;
+
 export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
   const enabled = ref(import.meta.env.VITE_APP_NOTICE_SSE !== 'false');
   const status = ref<ConnectionStatus>('off');
@@ -28,6 +31,9 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
   let controller: AbortController | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let unsubscribe: (() => void) | undefined;
+  let handleVisibilityChange: (() => void) | undefined;
+  let handleOnline: (() => void) | undefined;
+  let handleOffline: (() => void) | undefined;
   let attempt = 0;
   let sequence = 0;
   let active = false;
@@ -44,6 +50,10 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
     const session = getAuthSession();
     if (!active || !enabled.value || !session) {
       status.value = 'off';
+      return;
+    }
+    if (!isPageVisible() || !isBrowserOnline()) {
+      status.value = 'paused';
       return;
     }
     const current = sequence;
@@ -169,6 +179,10 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
       clearTimeout(idleTimer);
     }
     if (current !== sequence || (signal.aborted && !stalled) || !getAuthSession()) return;
+    if (!isPageVisible() || !isBrowserOnline()) {
+      status.value = 'paused';
+      return;
+    }
     // 稳定流正常轮换不耗尽预算；连续短连接/网络失败最多退避六次。
     if (connectedAt && Date.now() - connectedAt >= 30000) attempt = 0;
     if (attempt >= 6) {
@@ -207,6 +221,34 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
       }
       retry();
     });
+    if (typeof document !== 'undefined' && typeof document.addEventListener === 'function') {
+      handleVisibilityChange = () => {
+        if (!active) return;
+        if (!isPageVisible()) {
+          stopConnection();
+          status.value = 'paused';
+          return;
+        }
+        if (isBrowserOnline() && getAuthSession()) {
+          retry();
+        }
+      };
+      document.addEventListener('visibilitychange', handleVisibilityChange);
+    }
+    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+      handleOnline = () => {
+        if (active && isPageVisible() && getAuthSession()) {
+          retry();
+        }
+      };
+      handleOffline = () => {
+        if (!active) return;
+        stopConnection();
+        status.value = 'paused';
+      };
+      window.addEventListener('online', handleOnline);
+      window.addEventListener('offline', handleOffline);
+    }
     useInboxStore().start();
     retry();
   };
@@ -214,6 +256,20 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
     active = false;
     unsubscribe?.();
     unsubscribe = undefined;
+    if (
+      handleVisibilityChange &&
+      typeof document !== 'undefined' &&
+      typeof document.removeEventListener === 'function'
+    ) {
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    }
+    handleVisibilityChange = undefined;
+    if (typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
+      if (handleOnline) window.removeEventListener('online', handleOnline);
+      if (handleOffline) window.removeEventListener('offline', handleOffline);
+    }
+    handleOnline = undefined;
+    handleOffline = undefined;
     stopConnection();
     status.value = 'off';
     latest.value = null;
