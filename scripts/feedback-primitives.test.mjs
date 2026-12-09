@@ -91,8 +91,24 @@ const loadSfc = (filename, extraDeps = {}, globals = {}) => {
 
 test('App.vue configures global ElMessage grouping and max=3 on el-config-provider', () => {
   const { component, descriptor, source } = loadSfc('src/App.vue', {
+    'vue-router': { useRouter: () => ({ $dynamicRouter: { refreshTitle() {} } }) },
     '@/lang': { elementLocales: { 'zh-cn': { name: 'zh-cn' }, en: { name: 'en' } } },
-    '@/store/common': { useCommonStore: () => ({ language: 'zh-cn' }) },
+    '@/store/common': {
+      useCommonStore: () => ({
+        language: 'zh-cn',
+        setting: {},
+        applyTenantDefaultAppearance() {},
+      }),
+    },
+    '@/store/siteConfig': {
+      useSiteConfigStore: () => ({
+        siteName: 'Saber',
+        appearance: {},
+        loadPublicSiteConfig: async () => ({}),
+      }),
+    },
+    '@/utils/session': { subscribeAuthSession: () => () => {} },
+    '@/utils/theme': { applyTheme() {} },
   });
 
   assert.match(descriptor.template.content, /<el-config-provider[^>]*:message="messageConfig"/);

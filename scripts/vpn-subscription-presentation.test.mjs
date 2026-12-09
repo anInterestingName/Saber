@@ -159,7 +159,21 @@ const evaluateTs = (file, imports = {}, globals = {}) => {
   return exports;
 };
 
-const setupMySubscriptions = listMySubscriptionsImpl => {
+const setupMySubscriptions = (
+  listMySubscriptionsImpl,
+  {
+    cancelMyVpnOrderImpl = async () => ({
+      order_id: '1',
+      cancel_status: 'CANCELLED',
+      settlement_status: 'REFUNDED',
+      refund_points: '100',
+    }),
+    cancelMyPendingDowngradeImpl = async () => ({ data: { data: {} } }),
+    confirmActionImpl = async () => true,
+  } = {}
+) => {
+  const depsCancelMyVpnOrder = cancelMyVpnOrderImpl;
+  const depsCancelMyPendingDowngrade = cancelMyPendingDowngradeImpl;
   const descriptor = parse(fs.readFileSync('src/views/vpn/my-subscriptions.vue', 'utf8')).descriptor;
   const output = ts.transpileModule(descriptor.scriptSetup.content, {
     compilerOptions: {
@@ -177,6 +191,7 @@ const setupMySubscriptions = listMySubscriptionsImpl => {
     '@/utils/clipboard': { copyWithToast: async () => true },
     '@/utils/formatBytes': { formatBytes: v => String(v) },
   });
+  const feedbackCalls = { info: [], success: [], error: [] };
 
   const deps = {
     '@element-plus/icons-vue': { CopyDocument: {}, Hide: {}, View: {} },
@@ -185,9 +200,13 @@ const setupMySubscriptions = listMySubscriptionsImpl => {
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
     'vue-router': { useRouter: () => ({ push: async () => {} }) },
     '@/axios': { BladeBusinessError: class extends Error {} },
+    '@/api/commerce/selfService': {
+      cancelMyVpnOrder: depsCancelMyVpnOrder,
+    },
     '@/api/vpn/subscriptions': {
       listMySubscriptions: listMySubscriptionsImpl,
       getMySubscriptionLink: async () => ({ data: { data: { url: '' } } }),
+      cancelMyPendingDowngrade: depsCancelMyPendingDowngrade,
     },
     '@/components/app-dialog/main.vue': { default: {} },
     '@/components/detail-section/main.vue': { default: {} },
@@ -205,7 +224,12 @@ const setupMySubscriptions = listMySubscriptionsImpl => {
       }),
     },
     '@/utils/clipboard': { copyText: async () => true },
-    '@/utils/feedback': { showErrorMessage() {}, showSuccessMessage() {} },
+    '@/utils/feedback': {
+      confirmAction: confirmActionImpl,
+      showErrorMessage: msg => feedbackCalls.error.push(msg),
+      showInfoMessage: msg => feedbackCalls.info.push(msg),
+      showSuccessMessage: msg => feedbackCalls.success.push(msg),
+    },
     '@/views/commerce/adminSupport': { useCommerceAction: () => vue.ref(false) },
     './accountPresentation': accountPresentation,
     './components/vpn-traffic-meter.vue': { default: {} },
@@ -215,7 +239,7 @@ const setupMySubscriptions = listMySubscriptionsImpl => {
   const scope = vue.effectScope();
   const state = scope.run(() =>
     vm.runInNewContext(
-      `${output}\n({ featured, rows, page, history, historyTotal, subscriptions })`,
+      `${output}\n({ featured, summary, rows, page, history, historyTotal, subscriptions, isCurrent, handleCancelPendingDowngrade })`,
       {
         exports: {},
         require: name => {
@@ -224,6 +248,7 @@ const setupMySubscriptions = listMySubscriptionsImpl => {
         },
         Error,
         BigInt,
+        Date,
         Math,
         Number,
         String,
@@ -233,7 +258,7 @@ const setupMySubscriptions = listMySubscriptionsImpl => {
       }
     )
   );
-  return { state, stop: () => scope.stop() };
+  return { state, feedbackCalls, stop: () => scope.stop() };
 };
 
 test('WO-08 H25: 订阅历史总数 total = k * pageSize + 1 (k=1, 2) 时末页可达且 historyTotal 不随页码回退', async () => {
@@ -298,4 +323,86 @@ test('WO-08 H25: 订阅历史总数 total = k * pageSize + 1 (k=1, 2) 时末页�
   assert.equal(singleState.history.value.length, 0);
   assert.equal(singleState.historyTotal.value, 0);
   stopSingle();
+});
+
+test('M3: superseded/cancelled 状态归类、tier/changeType 呈现与取消待生效降档双路径路由', async () => {
+  const presentation = loadPresentation();
+  assert.equal(presentation.hasOrderBackedDowngrade({ orderId: '9001' }), true);
+  assert.equal(presentation.hasOrderBackedDowngrade({ orderId: '0' }), false);
+  assert.equal(presentation.hasOrderBackedDowngrade({}), false);
+  assert.equal(presentation.subscriptionTierLabel(2), 'vpn.subscription.tierBadge');
+  assert.equal(presentation.subscriptionTierLabel(0), '');
+  assert.deepEqual(
+    { ...presentation.subscriptionCancelOutcome({ cancel_status: 'CANCELLING', settlement_status: 'REFUND_PENDING' }) },
+    { tone: 'info', message: 'vpn.subscription.cancelDowngradeProcessing' }
+  );
+  assert.deepEqual(
+    { ...presentation.subscriptionCancelOutcome({ cancel_status: 'CANCELLED', settlement_status: 'REFUNDED' }) },
+    { tone: 'success', message: 'vpn.subscription.cancelDowngradeSuccessRefunded' }
+  );
+
+  const flush = () => new Promise(resolve => setImmediate(resolve));
+  const orderCalls = [];
+  const grantCalls = [];
+  const { state, feedbackCalls, stop } = setupMySubscriptions(
+    async () => ({
+      data: {
+        data: {
+          records: [
+            { id: 's-active', versionId: 'v2', quotaBytes: '2048', state: 'active', planTier: 2 },
+            { id: 's-super', versionId: 'v1', quotaBytes: '1024', state: 'superseded', planTier: 1 },
+            { id: 's-cancel', versionId: 'v1', quotaBytes: '1024', state: 'cancelled', planTier: 1 },
+          ],
+          total: 3,
+          summary: {
+            currentPeriod: { id: 's-active', versionId: 'v2', quotaBytes: '2048', state: 'active', planTier: 2 },
+            pendingDowngrade: {
+              id: 's-down-order',
+              versionId: 'v1',
+              quotaBytes: '1024',
+              state: 'scheduled',
+              planName: '基础版',
+              planTier: 1,
+              startsAt: 1900000000,
+              orderId: '888001',
+            },
+          },
+        },
+      },
+    }),
+    {
+      cancelMyVpnOrderImpl: async payload => {
+        orderCalls.push(payload);
+        return { order_id: payload.order_id, cancel_status: 'CANCELLED', settlement_status: 'REFUNDED', refund_points: '100' };
+      },
+      cancelMyPendingDowngradeImpl: async id => {
+        grantCalls.push(id);
+        return { data: { data: { id } } };
+      },
+    }
+  );
+
+  await flush();
+  assert.equal(state.isCurrent({ state: 'superseded' }), false);
+  assert.equal(state.isCurrent({ state: 'cancelled' }), false);
+  assert.equal(state.isCurrent({ state: 'active' }), true);
+
+  await state.handleCancelPendingDowngrade(state.summary.value.pendingDowngrade);
+  assert.equal(orderCalls.length, 1);
+  assert.equal(orderCalls[0].order_id, '888001');
+  assert.ok(orderCalls[0].request_id.length >= 16);
+  assert.equal(grantCalls.length, 0);
+  assert.equal(feedbackCalls.success.length, 1);
+
+  await state.handleCancelPendingDowngrade({
+    id: 's-down-free',
+    versionId: 'v1',
+    quotaBytes: '1024',
+    state: 'scheduled',
+    orderId: '0',
+    startsAt: 1900000000,
+  });
+  assert.equal(grantCalls.length, 1);
+  assert.equal(grantCalls[0], 's-down-free');
+  stop();
 });

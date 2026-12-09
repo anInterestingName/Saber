@@ -290,6 +290,7 @@
       :vpn-quote-failed="vpnQuoteFailed"
       :points-feedback="pointsFeedback"
       :redeem-error="redeemError"
+      :redeem-error-code="redeemErrorCode"
       :changed-quote="changedQuote"
       :pending="Boolean(pending) || Boolean(directPending)"
       :needs-recovery="needsRecovery || directNeedsRecovery"
@@ -540,7 +541,10 @@ let directCountdownTimer = 0;
 let directPollSequence = 0;
 let directOptionsSequence = 0;
 const redeemError = ref('');
+const redeemErrorCode = ref(0);
 const submitting = ref(false);
+const vpnQuoteNow = ref(Date.now());
+let vpnQuoteTimer = 0;
 const completedResult = ref<OrderDetail | null>(null);
 const inModalCompletedOrder = ref<OrderDetail | null>(null);
 const cardDialogVisible = ref(false);
@@ -613,6 +617,40 @@ const {
   clear: clearVpnQuote,
 } = useRemoteDetail(getVpnPurchasePreview);
 const isVpnPurchase = computed(() => selected.value?.vpn_purchase_preview === true);
+const isZeroPayableUpgrade = computed(
+  () =>
+    isVpnPurchase.value &&
+    vpnQuote.value?.action === 'upgrade' &&
+    (vpnQuote.value?.payable_points ?? vpnQuote.value?.upgrade_credit?.payable_points) === '0'
+);
+const isUpgradeQuoteExpired = computed(() => {
+  const expiresAt =
+    vpnQuote.value?.quote_expires_at ?? vpnQuote.value?.upgrade_credit?.quote_expires_at ?? 0;
+  return Boolean(
+    isVpnPurchase.value &&
+      vpnQuote.value?.action === 'upgrade' &&
+      expiresAt > 0 &&
+      vpnQuoteNow.value >= expiresAt * 1000
+  );
+});
+watch(
+  () => [
+    visible.value,
+    vpnQuote.value?.quote_expires_at ?? vpnQuote.value?.upgrade_credit?.quote_expires_at ?? 0,
+  ] as const,
+  ([openModal, expiresAt]) => {
+    if (vpnQuoteTimer) {
+      window.clearInterval(vpnQuoteTimer);
+      vpnQuoteTimer = 0;
+    }
+    if (!openModal || !expiresAt || typeof window === 'undefined') return;
+    vpnQuoteNow.value = Date.now();
+    vpnQuoteTimer = window.setInterval(() => {
+      vpnQuoteNow.value = Date.now();
+    }, 1000);
+  },
+  { immediate: true }
+);
 
 const readPending = (key: string) => {
   pending.value = null;
@@ -698,6 +736,7 @@ watch(
     completedResult.value = null;
     inModalCompletedOrder.value = null;
     redeemError.value = '';
+    redeemErrorCode.value = 0;
     selected.value = null;
     clearVpnQuote();
     visible.value = false;
@@ -805,7 +844,7 @@ const fetchCardSkuPreview = async (sku: Sku, signal?: AbortSignal) => {
   }
   const keyAtStart = storageKey.value;
   try {
-    const preview = await getVpnPurchasePreview(sku.id, signal);
+    const preview = await getVpnPurchasePreview(sku.id, { signal, previewOnly: true });
     if (!signal?.aborted && storageKey.value === keyAtStart) {
       cardQuotes.value = { ...cardQuotes.value, [sku.id]: preview };
     }
@@ -944,6 +983,10 @@ watch(
 );
 onScopeDispose(() => {
   window.clearTimeout(keywordTimer);
+  if (vpnQuoteTimer) {
+    window.clearInterval(vpnQuoteTimer);
+    vpnQuoteTimer = 0;
+  }
   stopDirectTimers();
 });
 const resetFilters = () => {
@@ -1048,7 +1091,7 @@ const activeUnitPrice = computed(() => {
 });
 const quoteTotal = computed(() =>
   isVpnPurchase.value
-    ? vpnQuote.value?.points_price ?? '—'
+    ? (vpnQuote.value?.payable_points ?? vpnQuote.value?.points_price ?? '—')
     : selected.value && Number.isInteger(quantity.value) && quantity.value > 0
       ? (BigInt(selected.value.points_price) * BigInt(quantity.value)).toString()
       : '—'
@@ -1067,7 +1110,9 @@ const totalQuoteBigInt = computed(() => {
   return parsed !== null && parsed > 0n ? parsed : 0n;
 });
 const balanceCoversAll = computed(
-  () => totalQuoteBigInt.value > 0n && availableBalanceBigInt.value >= totalQuoteBigInt.value
+  () =>
+    isZeroPayableUpgrade.value ||
+    (totalQuoteBigInt.value > 0n && availableBalanceBigInt.value >= totalQuoteBigInt.value)
 );
 const effectiveUseBalance = computed(
   () =>
@@ -1097,6 +1142,7 @@ const cashOutOfRange = computed(() => {
   return cash < minFen || cash > maxFen;
 });
 const pointsFeedback = computed(() => {
+  if (isZeroPayableUpgrade.value || quoteTotal.value === '0') return '';
   if (!balance.value || quoteTotal.value === '—') return '';
   const shortfall = BigInt(quoteTotal.value) - BigInt(balance.value.available);
   return shortfall > 0n
@@ -1105,6 +1151,9 @@ const pointsFeedback = computed(() => {
 });
 const isSettlementChoiceSelectable = (choice: CheckoutPaymentMethod | ''): boolean => {
   if (!choice) return false;
+  if (isZeroPayableUpgrade.value) {
+    return choice === 'BALANCE';
+  }
   if (choice === 'BALANCE') {
     return (
       balancePayEnabled.value &&
@@ -1115,6 +1164,11 @@ const isSettlementChoiceSelectable = (choice: CheckoutPaymentMethod | ''): boole
   return availableDirectMethods.value.includes(choice);
 };
 const syncDefaultSettlement = (forceRecommend = false) => {
+  if (isZeroPayableUpgrade.value) {
+    settlementChoice.value = 'BALANCE';
+    userSelectedSettlement.value = false;
+    return;
+  }
   if (
     !forceRecommend &&
     userSelectedSettlement.value &&
@@ -1136,12 +1190,14 @@ const handleSettlementChoiceChange = (choice: CheckoutPaymentMethod | '') => {
   userSelectedSettlement.value = true;
   settlementChoice.value = choice;
   redeemError.value = '';
+  redeemErrorCode.value = 0;
 };
 const handleUseBalanceChange = (value: boolean) => {
   useBalance.value = value;
   redeemError.value = '';
+  redeemErrorCode.value = 0;
 };
-watch([balanceKnown, balanceCoversAll, checkoutPolicy], () => {
+watch([balanceKnown, balanceCoversAll, checkoutPolicy, isZeroPayableUpgrade], () => {
   if (directCheckout.value) return;
   syncDefaultSettlement(false);
 });
@@ -1157,13 +1213,14 @@ const canConfirm = computed(() => {
     (!isVpnPurchase.value ||
       (Boolean(vpnQuote.value?.confirmation) &&
         Boolean(vpnQuote.value?.action) &&
-        !vpnQuote.value?.reason)) &&
+        !vpnQuote.value?.reason &&
+        !isUpgradeQuoteExpired.value)) &&
     Number.isInteger(quantity.value) &&
     quantity.value >= 1 &&
     quantity.value <= maxQuantity.value;
   if (!baseValid) return false;
   if (settlementChoice.value === 'BALANCE') {
-    return balancePayEnabled.value && !balanceLoading.value && !pointsFeedback.value;
+    return (balancePayEnabled.value || isZeroPayableUpgrade.value) && !balanceLoading.value && !pointsFeedback.value;
   }
   if (settlementChoice.value !== 'WECHAT' && settlementChoice.value !== 'ALIPAY') {
     return false;
@@ -1214,6 +1271,7 @@ const open = async (id: string, preferredSkuId?: string, syncUrl = true) => {
   useBalance.value = true;
   clearVpnQuote();
   redeemError.value = '';
+  redeemErrorCode.value = 0;
   changedQuote.value = '';
   visible.value = true;
   const optionsPromise = loadDirectPayOptions();
@@ -1264,6 +1322,7 @@ const closeQuote = () => {
 const refreshVpnQuote = () => {
   if (selected.value && isVpnPurchase.value) {
     redeemError.value = '';
+    redeemErrorCode.value = 0;
     return loadVpnQuote(selected.value.id);
   }
 };
@@ -1272,6 +1331,7 @@ const openRecharge = () => {
 };
 const handleRechargeCredited = async () => {
   redeemError.value = '';
+  redeemErrorCode.value = 0;
   userSelectedSettlement.value = false;
   await Promise.all([
     canViewBalance.value ? readBalance() : Promise.resolve(),
@@ -1283,6 +1343,7 @@ const handleRechargeCredited = async () => {
 const selectSku = (id: string) => {
   selected.value = detail.value?.skus.find(sku => sku.id === id) ?? null;
   redeemError.value = '';
+  redeemErrorCode.value = 0;
   quantity.value = 1;
   userSelectedSettlement.value = false;
   useBalance.value = true;
@@ -1359,10 +1420,12 @@ const submit = async (draft: PendingRedemption, key: string) => {
   submitting.value = true;
   completedResult.value = null;
   redeemError.value = '';
+  redeemErrorCode.value = 0;
   try {
     const result = await redeem(draft.request);
     completeAttempt(key);
     if (storageKey.value !== key) return;
+    cardQuotes.value = {};
     completedResult.value = result;
     if (visible.value) {
       inModalCompletedOrder.value = result;
@@ -1392,6 +1455,10 @@ const submit = async (draft: PendingRedemption, key: string) => {
         48219,
         48237,
         48238,
+        48239,
+        48240,
+        48241,
+        48242,
       ].includes(error.code)
     ) {
       completeAttempt(key);
@@ -1410,6 +1477,18 @@ const submit = async (draft: PendingRedemption, key: string) => {
               : t('commerce.shop.noPaymentMethodsAvailable')
             : t('commerce.shop.comboDisabledHint');
         showWarningMessage(t('commerce.shop.methodsRefreshedNotice'));
+      } else if (error.code === 48239) {
+        redeemErrorCode.value = 48239;
+        changedQuote.value = t('commerce.renewal.upgradeQuoteExpired');
+        showWarningMessage(changedQuote.value);
+        await refreshVpnQuote();
+      } else if (error.code === 48241 || error.code === 48242) {
+        redeemErrorCode.value = error.code;
+        redeemError.value =
+          error.code === 48241
+            ? t('commerce.renewal.pendingRenewalsMustRefund')
+            : t('commerce.renewal.downgradePending');
+        await refreshVpnQuote();
       } else if (error.code === 48206 || error.code === 48219) {
         const latest = await open(draft.productId, draft.request.sku_id, true);
         if (storageKey.value !== key) return;
@@ -1529,6 +1608,7 @@ const applyDirectCheckoutResult = async (result: DirectPurchaseCheckout, key: st
     stopDirectTimers();
     completeDirectAttempt(key);
     if (directStorageKey.value !== key) return;
+    cardQuotes.value = {};
     if (result.order) {
       directCheckout.value = null;
       completedResult.value = result.order;
@@ -1673,6 +1753,7 @@ const resetDirectCheckout = () => {
     completeDirectAttempt(directStorageKey.value);
   }
   redeemError.value = '';
+  redeemErrorCode.value = 0;
   changedQuote.value = '';
   userSelectedSettlement.value = false;
   if (canViewBalance.value) void readBalance();
@@ -1698,6 +1779,7 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
   submitting.value = true;
   completedResult.value = null;
   redeemError.value = '';
+  redeemErrorCode.value = 0;
   changedQuote.value = '';
   resetDirectPollingState();
   try {
@@ -1735,10 +1817,26 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
         48236,
         48237,
         48238,
+        48239,
+        48240,
+        48241,
+        48242,
       ].includes(error.code)
     ) {
       completeDirectAttempt(key);
-      if (error.code === 48234) {
+      if (error.code === 48239) {
+        redeemErrorCode.value = 48239;
+        changedQuote.value = t('commerce.renewal.upgradeQuoteExpired');
+        showWarningMessage(changedQuote.value);
+        await refreshVpnQuote();
+      } else if (error.code === 48241 || error.code === 48242) {
+        redeemErrorCode.value = error.code;
+        redeemError.value =
+          error.code === 48241
+            ? t('commerce.renewal.pendingRenewalsMustRefund')
+            : t('commerce.renewal.downgradePending');
+        await refreshVpnQuote();
+      } else if (error.code === 48234) {
         await Promise.all([
           readBalance(),
           loadDirectPayOptions(),
@@ -1746,7 +1844,7 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
         ]);
         if (directStorageKey.value !== key) return;
         userSelectedSettlement.value = false;
-        if (balancePayEnabled.value === true) {
+        if (balancePayEnabled.value === true || isZeroPayableUpgrade.value) {
           settlementChoice.value = 'BALANCE';
           changedQuote.value = t('commerce.directPay.checkout.balanceSufficientRedirect');
           showWarningMessage(changedQuote.value);
@@ -1857,17 +1955,25 @@ const confirmDirectPay = () => {
 };
 
 const confirm = () => {
-  if (settlementChoice.value === 'WECHAT' || settlementChoice.value === 'ALIPAY') {
+  if (
+    !isZeroPayableUpgrade.value &&
+    (settlementChoice.value === 'WECHAT' || settlementChoice.value === 'ALIPAY')
+  ) {
     return confirmDirectPay();
   }
-  if (settlementChoice.value !== 'BALANCE' || !balancePayEnabled.value) return;
+  if (
+    settlementChoice.value !== 'BALANCE' ||
+    (!balancePayEnabled.value && !isZeroPayableUpgrade.value)
+  ) {
+    return;
+  }
   const key = storageKey.value;
   const sku = selected.value;
   if (!sku || !canConfirm.value) return;
   const preview = isVpnPurchase.value ? vpnQuote.value : null;
   const draft: PendingRedemption = {
     productId: productId.value,
-    unitPrice: preview?.points_price ?? sku.points_price,
+    unitPrice: preview?.payable_points ?? preview?.points_price ?? sku.points_price,
     request: {
       sku_id: sku.id,
       quantity: quantity.value,

@@ -64,3 +64,5 @@ Marzban v0.8.4 的批量接口支持重复 `username` 参数。用量接口返�
 部门归属取认领时业务所属部门，后续调整走专门操作。2026-11-20 创建 0.1，目标环境待验收。
 
 2026-11-24 更新账户查询、详情和近期用量交互，实际数据范围与浏览器流程待验收。
+
+2026-12-09 M1 止血变更：隐藏前端存量认领入口（移除 `src/views/vpn/components/account-workspace.vue` 中的「导入已有账户」按钮、认领弹窗与 `vpn:account:bind` 入口判断，保留 `src/api/vpn/accounts.ts` 中 `previewAccount` / `bindAccount` 历史导出并标记 `@deprecated`），并在 `go-blade` `000034` 迁移中收回 `vpn:account:bind` 权限；保留后端历史代码与既有账户绑定数据，既有账户列表、详情、用量、新增、启停、配额/到期调整及操作记录保持不变。

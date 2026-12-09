@@ -18,13 +18,23 @@ export interface VpnSubscription {
     | 'disabled'
     | 'limited'
     | 'expired'
-    | 'not_delivered';
+    | 'not_delivered'
+    | 'superseded'
+    | 'cancelled';
   failureCode?: string;
   startsAt?: number;
   expiresAt?: number;
   serviceExpiresAt?: number;
   usedBytes?: string;
   usageState?: 'available' | 'unavailable';
+  planTier?: number;
+  changeType?: string;
+  sourceSubscriptionId?: string;
+  supersededById?: string;
+  supersededAt?: number;
+  cancelState?: string;
+  cancelledAt?: number;
+  orderId?: string;
 }
 
 export interface SubscriptionSummary {
@@ -34,6 +44,9 @@ export interface SubscriptionSummary {
   serviceExpiresAt?: number;
   nextTrafficResetAt?: number;
   trafficResetPending?: boolean;
+  pendingDowngrade?: VpnSubscription;
+  pendingRenewalCount?: number;
+  hasPendingChange?: boolean;
 }
 
 interface SubscriptionPage extends PageResult<VpnSubscription> {
@@ -84,6 +97,15 @@ export const getMySubscriptionLink = (id: string, signal: AbortSignal) =>
   request<BladeResponse<{ url: string }>>({
     url: `${base}/mine/link`,
     params: { id },
+    signal,
+    meta: { silentError: true },
+  });
+
+export const cancelMyPendingDowngrade = (id: string, signal?: AbortSignal) =>
+  request<BladeResponse<VpnSubscription>>({
+    url: `${base}/mine/cancel-downgrade`,
+    method: 'post',
+    data: { id },
     signal,
     meta: { silentError: true },
   });

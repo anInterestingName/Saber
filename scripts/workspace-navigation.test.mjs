@@ -491,6 +491,13 @@ test('FE-02: logo.vue 语义按钮回 /wel/index，sidebar/index.vue 固定首�
           },
         }),
     },
+    '@/store/siteConfig': {
+      useSiteConfigStore: () =>
+        vue.reactive({
+          siteName: '',
+          config: { logoUrl: '' },
+        }),
+    },
     '@/store/user': { useUserStore: () => logoUser },
     '@/utils/workspaceView': workspaceView,
   });

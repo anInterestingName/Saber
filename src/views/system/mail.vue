@@ -51,6 +51,24 @@
       </el-button>
     </template>
 
+    <template v-if="hasAnyAccess" #tabs>
+      <el-tabs :model-value="activeSection || undefined" @update:model-value="handleTabChange">
+        <el-tab-pane v-for="tab in tabItems" :key="tab.key" :name="tab.key">
+          <template #label>
+            <span class="mail-settings-tab-label">
+              <span>{{ tab.label }}</span>
+              <status-tag
+                v-if="tab.dirty"
+                tone="warning"
+                round
+                :label="t('system.mail.page.unsavedBadge')"
+              />
+            </span>
+          </template>
+        </el-tab-pane>
+      </el-tabs>
+    </template>
+
     <el-result
       v-if="!hasAnyAccess"
       icon="warning"
@@ -58,89 +76,80 @@
       :sub-title="t('system.mail.page.noPermissionDesc')"
     />
 
-    <div v-else class="mail-settings-shell">
-      <settings-rail
-        :groups="railGroups"
-        :active-key="activeSection"
-        :aria-label="t('system.mail.page.railAriaLabel')"
-        @select="handleSelectSection"
-      />
-
-      <main class="mail-settings-main">
-        <div
-          v-if="canView && overviewFailed && activeSection === 'channels'"
-          class="mail-settings-error-card"
+    <main v-else class="mail-settings-main">
+      <div
+        v-if="canView && overviewFailed && activeSection === 'channels'"
+        class="mail-settings-error-card"
+      >
+        <el-result
+          status="error"
+          :title="t('system.mail.page.loadFailed')"
+          :sub-title="t('common.loadFailedHint')"
         >
-          <el-result
-            status="error"
-            :title="t('system.mail.page.loadFailed')"
-            :sub-title="t('common.loadFailedHint')"
-          >
-            <template #extra>
-              <el-button type="primary" :loading="overviewLoading" @click="loadOverview">
-                {{ t('common.reload') }}
-              </el-button>
-            </template>
-          </el-result>
-        </div>
+          <template #extra>
+            <el-button type="primary" :loading="overviewLoading" @click="loadOverview">
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
+      </div>
 
-        <section
-          v-if="canView && visitedSections.channels"
-          v-show="activeSection === 'channels'"
-          class="mail-settings-panel"
-        >
-          <mail-channel-panel
-            ref="channelPanelRef"
-            :overview="overview"
-            :loading-overview="overviewLoading"
-            :can-edit="canEditChannel"
-            :can-test="canTest"
-            @dirty-change="value => handleDirtyChange('channels', value)"
-            @overview-updated="handleOverviewUpdated"
-            @refresh-overview="loadOverview"
-            @open-diagnostic="payload => openDiagnostic({ channel: payload.channel })"
-          />
-        </section>
+      <section
+        v-if="canView && visitedSections.channels"
+        v-show="activeSection === 'channels'"
+        class="mail-settings-panel"
+      >
+        <mail-channel-panel
+          ref="channelPanelRef"
+          :overview="overview"
+          :loading-overview="overviewLoading"
+          :can-edit="canEditChannel"
+          :can-test="canTest"
+          @dirty-change="value => handleDirtyChange('channels', value)"
+          @overview-updated="handleOverviewUpdated"
+          @refresh-overview="loadOverview"
+          @open-diagnostic="payload => openDiagnostic({ channel: payload.channel })"
+        />
+      </section>
 
-        <section
-          v-if="canView && visitedSections.brand"
-          v-show="activeSection === 'brand'"
-          class="mail-settings-panel"
-        >
-          <mail-brand-panel
-            ref="brandPanelRef"
-            :can-edit="canEditChannel"
-            @dirty-change="value => handleDirtyChange('brand', value)"
-            @saved="handleBrandSaved"
-          />
-        </section>
+      <section
+        v-if="canView && visitedSections.brand"
+        v-show="activeSection === 'brand'"
+        class="mail-settings-panel"
+      >
+        <mail-brand-panel
+          ref="brandPanelRef"
+          :can-edit="canEditChannel"
+          @dirty-change="value => handleDirtyChange('brand', value)"
+          @saved="handleBrandSaved"
+        />
+      </section>
 
-        <section
-          v-if="canView && visitedSections.templates"
-          v-show="activeSection === 'templates'"
-          class="mail-settings-panel"
-        >
-          <mail-template-panel
-            ref="templatePanelRef"
-            :can-edit="canEditTemplate"
-            :can-test="canTest"
-            :brand-profile="brandProfile"
-            :active-channel-id="activeChannelId"
-            @dirty-change="value => handleDirtyChange('templates', value)"
-            @saved="handleTemplateSaved"
-            @request-test-send="handleRequestTestSend"
-          />
-        </section>
+      <section
+        v-if="canView && visitedSections.templates"
+        v-show="activeSection === 'templates'"
+        class="mail-settings-panel"
+      >
+        <mail-template-panel
+          ref="templatePanelRef"
+          :can-edit="canEditTemplate"
+          :can-test="canTest"
+          :brand-profile="brandProfile"
+          :active-channel-id="activeChannelId"
+          @dirty-change="value => handleDirtyChange('templates', value)"
+          @saved="handleTemplateSaved"
+          @request-test-send="handleRequestTestSend"
+        />
+      </section>
 
-        <section
-          v-if="canViewLogs && visitedSections.logs"
-          v-show="activeSection === 'logs'"
-          class="mail-settings-panel"
-        >
-          <mail-delivery-log-panel ref="logPanelRef" :can-view="canViewLogs" />
-        </section>
-      </main>
-    </div>
+      <section
+        v-if="canViewLogs && visitedSections.logs"
+        v-show="activeSection === 'logs'"
+        class="mail-settings-panel"
+      >
+        <mail-delivery-log-panel ref="logPanelRef" :can-view="canViewLogs" />
+      </section>
+    </main>
 
     <mail-diagnostic-dialog
       v-if="canTest"
@@ -160,13 +169,11 @@
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
-import { Brush, Connection, Document, List, Refresh } from '@element-plus/icons-vue';
+import { Connection, Refresh } from '@element-plus/icons-vue';
 import PageContainer from '@/components/page-container/main.vue';
-import SettingsRail from '@/components/settings-rail/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useUserStore } from '@/store/user';
 import { confirmAction } from '@/utils/feedback';
-import type { SettingsRailGroup, SettingsRailItem } from '@/types/primitives';
 import {
   getMailBrandProfile,
   getMailOverview,
@@ -303,38 +310,29 @@ const hasUnsavedChanges = computed(() =>
   ALL_SECTIONS.some(section => isSectionDirty(section))
 );
 
-const railGroups = computed<SettingsRailGroup[]>(() => {
-  const items: SettingsRailItem[] = [];
-  if (canView.value) {
-    const channelBadge = overview.value
-      ? overview.value.effectiveSource === 'ENV_FALLBACK'
-        ? { text: t('system.mail.page.envFallbackBadge'), tone: 'info' as const }
-        : overview.value.ready
-          ? { text: t('system.mail.page.readyBadge'), tone: 'success' as const }
-          : { text: t('system.mail.page.unavailableBadge'), tone: 'warning' as const }
-      : undefined;
+interface MailTabItem {
+  key: MailSettingsSection;
+  label: string;
+  dirty: boolean;
+}
 
+const tabItems = computed<MailTabItem[]>(() => {
+  const items: MailTabItem[] = [];
+  if (canView.value) {
     items.push(
       {
         key: 'channels',
         label: t('system.mail.sections.channels.title'),
-        description: t('system.mail.sections.channels.description'),
-        icon: Connection,
         dirty: dirtySections.value.channels,
-        badge: channelBadge,
       },
       {
         key: 'brand',
         label: t('system.mail.sections.brand.title'),
-        description: t('system.mail.sections.brand.description'),
-        icon: Brush,
         dirty: dirtySections.value.brand,
       },
       {
         key: 'templates',
         label: t('system.mail.sections.templates.title'),
-        description: t('system.mail.sections.templates.description'),
-        icon: Document,
         dirty: dirtySections.value.templates,
       }
     );
@@ -343,20 +341,15 @@ const railGroups = computed<SettingsRailGroup[]>(() => {
     items.push({
       key: 'logs',
       label: t('system.mail.sections.logs.title'),
-      description: t('system.mail.sections.logs.description'),
-      icon: List,
       dirty: false,
     });
   }
-  if (items.length === 0) return [];
-  return [
-    {
-      id: 'mail-settings',
-      title: t('system.mail.page.title'),
-      items,
-    },
-  ];
+  return items;
 });
+
+const handleTabChange = (nextKey: string | number) => {
+  void handleSelectSection(String(nextKey));
+};
 
 const loadOverview = async () => {
   if (!canView.value) return;
@@ -555,15 +548,14 @@ onBeforeRouteLeave(async () => {
   gap: var(--saber-space-2);
 }
 
-.mail-settings-shell {
-  display: grid;
-  grid-template-columns: 260px minmax(0, 1fr);
-  gap: var(--saber-space-6);
-  align-items: start;
-  min-width: 0;
+.mail-settings-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
 }
 
 .mail-settings-main {
+  width: 100%;
   min-width: 0;
   display: grid;
   gap: var(--saber-space-5);
@@ -577,12 +569,5 @@ onBeforeRouteLeave(async () => {
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface);
-}
-
-@media (max-width: 1023px) {
-  .mail-settings-shell {
-    grid-template-columns: minmax(0, 1fr);
-    gap: var(--saber-space-4);
-  }
 }
 </style>

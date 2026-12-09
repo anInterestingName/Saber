@@ -11,6 +11,7 @@
   >
     <template v-if="detail" #status>
       <status-tag :type="statusMeta.tagType" :label="statusMeta.label" />
+      <status-tag v-if="vpnActionLabel" variant="category" :label="vpnActionLabel" />
       <status-tag
         :type="isRefundable ? 'success' : 'warning'"
         :label="t(isRefundable ? 'commerce.orders.refundableTag' : 'commerce.orders.nonRefundableTag')"
@@ -31,6 +32,7 @@
               :label="statusMeta.label"
             />
             <status-tag variant="category" :label="paymentMeta.label" />
+            <status-tag v-if="vpnActionLabel" variant="category" :label="vpnActionLabel" />
             <span class="order-status-banner__settled">{{ settlementLabel }}</span>
           </div>
           <p class="order-status-banner__hint">{{ refundMeta?.hint ?? statusMeta.hint }}</p>
@@ -165,6 +167,89 @@
           :value="paymentMeta.cashMethodLabel"
         />
       </detail-section>
+
+      <detail-section
+        v-if="detail.order.upgrade_credit"
+        :title="t('commerce.orders.upgradeCreditSectionTitle')"
+        variant="plain"
+        :columns="2"
+        :divided="true"
+      >
+        <field-value
+          :label="t('commerce.renewal.originalPointsLabel')"
+          :value="
+            formatBalanceMoney(
+              detail.order.upgrade_credit.original_points ?? detail.order.original_points
+            )
+          "
+          mono
+        />
+        <field-value
+          :label="t('commerce.renewal.creditPointsLabel')"
+          :value="
+            formatBalanceMoney(
+              detail.order.upgrade_credit.credit_points ?? detail.order.credit_points
+            )
+          "
+          mono
+        />
+        <field-value
+          :label="t('commerce.renewal.payablePointsLabel')"
+          :value="
+            formatBalanceMoney(
+              detail.order.upgrade_credit.payable_points ?? detail.order.total_points
+            )
+          "
+          mono
+        />
+        <field-value
+          :label="t('commerce.renewal.sourcePaidPointsLabel')"
+          :value="formatBalanceMoney(detail.order.upgrade_credit.source_paid_points)"
+          mono
+        />
+        <field-value
+          :label="t('commerce.renewal.timeRatioLabel')"
+          :value="formatBpsPercent(detail.order.upgrade_credit.time_ratio_bps)"
+          mono
+        />
+        <field-value
+          :label="t('commerce.renewal.trafficRatioLabel')"
+          :value="formatBpsPercent(detail.order.upgrade_credit.traffic_ratio_bps)"
+          mono
+        />
+        <field-value
+          v-if="detail.order.upgrade_credit.limiting_factor"
+          :label="t('commerce.renewal.limitingFactorLabel')"
+          :value="upgradeLimitingFactorText(detail.order.upgrade_credit.limiting_factor)"
+        />
+        <field-value
+          v-if="creditSourceOrderId"
+          :label="t('commerce.orders.creditSourceOrderIdLabel')"
+          :value="creditSourceOrderId"
+          mono
+          copyable
+        />
+        <field-value
+          v-if="creditSourceSubId"
+          :label="t('commerce.orders.creditSourceSubIdLabel')"
+          :value="creditSourceSubId"
+          mono
+          copyable
+        />
+      </detail-section>
+
+      <div v-if="detail.order.upgrade_credit_locked || cancelBlockedHintText" class="order-vpn-hints">
+        <inline-hint
+          v-if="detail.order.upgrade_credit_locked"
+          tone="info"
+          :text="t('commerce.orders.upgradeCreditLockedHint')"
+        />
+        <inline-hint
+          v-if="personal && cancelBlockedHintText && !detail.order.cancelable"
+          :tone="cancelBlockedHintTone"
+          :text="cancelBlockedHintText"
+        />
+      </div>
 
       <section v-if="detail.fulfillment" class="delivery-section">
         <div class="delivery-section__header">
@@ -482,7 +567,18 @@
     <template v-if="detail" #footer="{ close }">
       <div class="drawer-footer-bar">
         <div class="drawer-footer-bar__left">
-          <template v-if="!personal">
+          <template v-if="personal && canCancelVpnOrder">
+            <el-button
+              type="danger"
+              plain
+              :loading="cancellingVpn"
+              :disabled="detailLoading || cancellingVpn"
+              @click="handleCancelVpnOrder(detail.order)"
+            >
+              {{ cancelVpnActionLabel }}
+            </el-button>
+          </template>
+          <template v-else-if="!personal">
             <el-button :icon="CopyDocument" @click="copyTroubleshoot">
               {{ t('commerce.orders.copyTroubleshoot') }}
             </el-button>
@@ -526,26 +622,44 @@ import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { CircleCheck, CopyDocument, Document, Lock } from '@element-plus/icons-vue';
-import { getMyDelivery, getMyDownload, getOrder } from '@/api/commerce/selfService';
+import { BladeBusinessError } from '@/axios';
+import {
+  cancelMyVpnOrder,
+  getMyDelivery,
+  getMyDownload,
+  getOrder,
+  type Order,
+} from '@/api/commerce/selfService';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import DisplayLabel from '@/components/display-label/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useUserStore } from '@/store/user';
 import { entitlementItems } from '../entitlementPresentation';
 import { copyText } from '@/utils/clipboard';
-import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
+import {
+  confirmAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import {
   deliveryTypeMeta,
   formatBalanceMoney,
+  formatBpsPercent,
   formatDateTime,
   formatTroubleshootSummary,
   formatEpoch,
+  normalizeVpnCancelAction,
   orderFulfillmentMeta,
   orderPaymentMethodMeta,
   settlementRefundMeta,
+  upgradeLimitingFactorText,
+  vpnCancelBlockedReasonText,
+  vpnChangeActionLabel,
 } from '../selfServicePresentation';
 import {
   cardUsageProgressMeta,
@@ -580,6 +694,7 @@ const { t } = useI18n();
 const router = useRouter();
 const user = useUserStore();
 const downloading = ref(false);
+const cancellingVpn = ref(false);
 const effectiveCanViewRecharge = computed(
   () =>
     !props.personal &&
@@ -650,6 +765,47 @@ const showReconcileAction = computed(() => {
   const status = detail.value.order.fulfillment_status;
   return status === 'NOT_DELIVERED' || status === 'UNCERTAIN';
 });
+const vpnActionLabel = computed(() => vpnChangeActionLabel(detail.value?.order.vpn_change_action));
+const normalizedCancelAction = computed(() =>
+  normalizeVpnCancelAction(detail.value?.order.cancel_action)
+);
+const canCancelVpnOrder = computed(
+  () =>
+    props.personal &&
+    Boolean(detail.value?.order.cancelable) &&
+    Boolean(normalizedCancelAction.value)
+);
+const cancelVpnActionLabel = computed(() =>
+  normalizedCancelAction.value === 'CANCEL_DOWNGRADE'
+    ? t('commerce.orders.cancelVpnDowngrade')
+    : t('commerce.orders.cancelVpnRenewal')
+);
+const creditSourceOrderId = computed(() => {
+  const id =
+    detail.value?.order.upgrade_credit?.source_order_id ??
+    detail.value?.order.credit_source_order_id;
+  return id && id !== '0' ? id : '';
+});
+const creditSourceSubId = computed(() => {
+  const id = detail.value?.order.upgrade_credit?.source_subscription_id;
+  return id && id !== '0' ? id : '';
+});
+const cancelBlockedHintText = computed(() => {
+  const reason = detail.value?.order.cancel_blocked_reason;
+  if (!reason) return '';
+  if (reason.trim().toUpperCase() === 'UPGRADE_CREDIT_LOCKED' && detail.value?.order.upgrade_credit_locked) {
+    return '';
+  }
+  return vpnCancelBlockedReasonText(reason);
+});
+const cancelBlockedHintTone = computed<'warning' | 'info'>(() => {
+  const code = (detail.value?.order.cancel_blocked_reason ?? '').trim().toUpperCase();
+  return ['MUST_CANCEL_LATEST_FIRST', 'MUST_CANCEL_LATEST_RENEWAL_FIRST', 'CANCEL_DOWNGRADE_FIRST', 'CANCELLING'].includes(
+    code
+  )
+    ? 'warning'
+    : 'info';
+});
 
 const clearAll = () => {
   clearDetail();
@@ -702,6 +858,69 @@ const download = async (id: string) => {
 };
 
 const goTo = (path: string) => void router.push(path);
+
+const generateVpnCancelRequestId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const timePart = Date.now().toString(36);
+  const randPart = Math.random().toString(36).slice(2, 14);
+  return `cvpn_${timePart}_${randPart}`.padEnd(16, '0').slice(0, 64);
+};
+
+const handleCancelVpnOrder = async (order: Order) => {
+  if (!props.personal || cancellingVpn.value || !order?.id) return;
+  const action = normalizeVpnCancelAction(order.cancel_action);
+  if (!order.cancelable || !action) return;
+  const isDowngrade = action === 'CANCEL_DOWNGRADE';
+  const confirmed = await confirmAction({
+    title: isDowngrade
+      ? t('commerce.orders.cancelVpnDowngradeConfirmTitle')
+      : t('commerce.orders.cancelVpnRenewalConfirmTitle'),
+    message: isDowngrade
+      ? t('commerce.orders.cancelVpnDowngradeConfirmMessage', {
+          orderNo: order.order_no,
+          amount: formatBalanceMoney(order.total_points),
+        })
+      : t('commerce.orders.cancelVpnRenewalConfirmMessage', {
+          orderNo: order.order_no,
+          amount: formatBalanceMoney(order.total_points),
+        }),
+    type: 'warning',
+    confirmText: isDowngrade
+      ? t('commerce.orders.cancelVpnDowngrade')
+      : t('commerce.orders.cancelVpnRenewal'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed || !visible.value || props.orderId !== order.id) return;
+  cancellingVpn.value = true;
+  try {
+    const result = await cancelMyVpnOrder({
+      order_id: order.id,
+      request_id: generateVpnCancelRequestId(),
+    });
+    if (result.cancel_status === 'CANCELLING' || result.settlement_status === 'REFUND_PENDING') {
+      showInfoMessage(t('commerce.orders.cancelVpnPendingToast'));
+    } else {
+      showSuccessMessage(
+        t('commerce.orders.cancelVpnRefundedToast', {
+          amount: formatBalanceMoney(result.refund_points || order.total_points),
+        })
+      );
+    }
+    await loadDetail(order.id);
+    emit('refreshed');
+  } catch (error) {
+    showErrorMessage(
+      error instanceof BladeBusinessError ? error.message : t('commerce.orders.cancelVpnFailed')
+    );
+    await loadDetail(order.id);
+    emit('refreshed');
+  } finally {
+    cancellingVpn.value = false;
+  }
+};
 
 const goToReconciliation = () => {
   if (!detail.value?.account_id) return;
@@ -1198,5 +1417,11 @@ watch(
   display: flex;
   flex-wrap: wrap;
   gap: var(--saber-space-1);
+}
+
+.order-vpn-hints {
+  display: grid;
+  gap: var(--saber-space-2);
+  margin-top: var(--saber-space-3);
 }
 </style>

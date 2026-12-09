@@ -229,5 +229,20 @@ export default {
     oidcNotEnabled: 'OIDC is not enabled',
     oidcTxMissing: 'Login transaction does not exist or has expired',
     oidcClientMismatch: 'Client mismatch',
+    legalAgreePrefix: 'I have read and agree to the',
+    legalLoginNoticePrefix: 'By signing in, you agree to the',
+    legalAnd: 'and',
+    legalTermsDefaultTitle: 'Terms of Service',
+    legalPrivacyDefaultTitle: 'Privacy Policy',
+    legalCheckboxRequired:
+      'Please read and agree to the terms and privacy policy before continuing',
+    legalDialogVersion: 'Version {version}',
+    legalDialogClose: 'Close',
+    legalExternalOpenHint: 'Opens external legal document in a new tab',
+    supportContactLabel: 'Support',
+    forgotDisabledByTenant:
+      'Self-service password reset is not enabled for this tenant. Contact your administrator.',
+    forgotPasswordMinLengthRule:
+      'Use {min}–{max} characters with an English letter and a number, different from your email.',
   },
 };

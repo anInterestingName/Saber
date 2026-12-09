@@ -339,17 +339,20 @@ axios.interceptors.request.use(
       config.headers.set('Blade-Tenant-Id', session.tenantId);
     } else if (
       meta.isToken === false &&
-      config.method?.toLowerCase() === 'post' &&
-      [
-        '/blade-auth/email/code/send',
-        '/blade-auth/email/code/verify',
-        '/blade-auth/email/enrollment/send',
-        '/blade-auth/email/enrollment/verify',
-        '/blade-auth/password/reset/send',
-        '/blade-auth/password/reset/confirm',
-      ].some(path => config.url === `${apiBase}${path}`)
+      ((config.method?.toLowerCase() === 'post' &&
+        [
+          '/blade-auth/email/code/send',
+          '/blade-auth/email/code/verify',
+          '/blade-auth/email/enrollment/send',
+          '/blade-auth/email/enrollment/verify',
+          '/blade-auth/password/reset/send',
+          '/blade-auth/password/reset/confirm',
+        ].some(path => config.url === `${apiBase}${path}`)) ||
+        ((!config.method || config.method.toLowerCase() === 'get') &&
+          config.url === `${apiBase}/blade-auth/email/config` &&
+          Boolean(meta.anonymousTenantId?.trim())))
     ) {
-      // 匿名邮箱认证使用表单指定的租户上下文。
+      // 匿名邮箱认证及公开邮箱能力探测使用表单/调用方指定的租户上下文。
       const tenantId = meta.anonymousTenantId?.trim();
       if (!tenantId || tenantId.length > 12) throw new Error(t('errors.http.invalidTenantId'));
       config.headers.set('Blade-Tenant-Id', tenantId);

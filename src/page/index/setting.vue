@@ -169,6 +169,7 @@ import { Check, RefreshLeft, Setting } from '@element-plus/icons-vue';
 import { ElMessage } from 'element-plus';
 import DetailDrawer from '@/components/detail-drawer/main.vue';
 import { useCommonStore } from '@/store/common';
+import { useSiteConfigStore } from '@/store/siteConfig';
 import {
   applyTheme,
   normalizePrimaryColor,
@@ -196,6 +197,7 @@ withDefaults(
 
 const { t } = useI18n();
 const commonStore = useCommonStore();
+const siteConfigStore = useSiteConfigStore();
 const { setting } = storeToRefs(commonStore);
 const show = ref(false);
 
@@ -263,6 +265,7 @@ const updateSetting = (key: BooleanSettingKey, value: string | number | boolean)
 };
 
 const resetSetting = () => {
+  commonStore.applyTenantDefaultAppearance(siteConfigStore.appearance);
   commonStore.resetSetting();
   applyTheme(setting.value, { transition: true });
   ElMessage.success(t('layout.settingResetSuccess'));

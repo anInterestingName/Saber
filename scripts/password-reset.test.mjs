@@ -165,7 +165,7 @@ async function renderForgotTemplate(state) {
   vm.runInNewContext(code, { exports, require: () => vue });
   const app = vue.createSSRApp({ setup: () => state, render: exports.render });
   const passthrough = { setup: (_p, { slots }) => () => vue.h('div', slots.default?.()) };
-  for (const name of ['el-form', 'el-form-item', 'el-input', 'CaptchaImage']) {
+  for (const name of ['el-form', 'el-form-item', 'el-input', 'CaptchaImage', 'inline-hint']) {
     app.component(name, passthrough);
   }
   app.component('el-button', {
@@ -288,6 +288,10 @@ test('emailEnabled 为 false 时禁用重置流程，不拉取验证码且允许
     remaining: 0,
     validationError: '',
     emailAvailable: false,
+    isResetDisabledByPolicy: false,
+    serviceUnavailable: false,
+    passwordMinLength: 8,
+    passwordMaxLength: 64,
     submit() {},
     refreshCaptcha() {},
     editEmail() {},

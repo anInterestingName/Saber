@@ -828,7 +828,12 @@ const verify = async () => {
       await loadBinding();
     }
   } catch (error) {
-    if (isCurrent(version) && error instanceof Error) showLocalError(error);
+    if (isCurrent(version)) {
+      if (error instanceof BladeBusinessError && error.code === 48312) {
+        rememberLogin.value = false;
+      }
+      if (error instanceof Error) showLocalError(error);
+    }
   } finally {
     if (alive && version === revision) {
       if (!anonymous.value) form.value.password = '';

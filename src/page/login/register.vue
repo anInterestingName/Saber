@@ -145,6 +145,49 @@
         {{ t('login.registrationCodeAccepted') }}
       </p>
     </el-form-item>
+    <el-form-item
+      v-if="requireLegalCheckbox"
+      class="register-legal-item"
+      :error="legalConsentError"
+    >
+      <div class="register-legal-row">
+        <el-checkbox v-model="legalAgreed" @change="legalConsentError = ''">
+          <span>{{ t('login.legalAgreePrefix') }}</span>
+        </el-checkbox>
+        <button
+          type="button"
+          class="register-legal-link"
+          @click="emit('open-legal', 'terms')"
+        >
+          {{ termsTitle }}
+        </button>
+        <span>{{ t('login.legalAnd') }}</span>
+        <button
+          type="button"
+          class="register-legal-link"
+          @click="emit('open-legal', 'privacy')"
+        >
+          {{ privacyTitle }}
+        </button>
+      </div>
+    </el-form-item>
+    <p v-else-if="showLegalLinks" class="register-legal-links">
+      <button
+        type="button"
+        class="register-legal-link"
+        @click="emit('open-legal', 'terms')"
+      >
+        {{ termsTitle }}
+      </button>
+      <span aria-hidden="true">·</span>
+      <button
+        type="button"
+        class="register-legal-link"
+        @click="emit('open-legal', 'privacy')"
+      >
+        {{ privacyTitle }}
+      </button>
+    </p>
     <el-form-item>
       <el-button
         type="primary"
@@ -172,6 +215,7 @@
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
+import type { LegalSettingDoc } from '@/api/system/settingsCenter';
 import CaptchaImage from '@/components/captcha-image/main.vue';
 import {
   getCaptcha,
@@ -194,12 +238,14 @@ const normalizeTenantId = (tenantId?: string | null) => String(tenantId || '').t
 const props = defineProps<{
   config: RegisterConfig;
   emailEnabled?: boolean;
+  legal?: LegalSettingDoc;
 }>();
 
 const emit = defineEmits<{
   back: [];
   success: [result: RegisterResult];
   'submitting-change': [busy: boolean];
+  'open-legal': [kind: 'terms' | 'privacy'];
 }>();
 
 const { t } = useI18n();
@@ -211,6 +257,20 @@ const sending = ref(false);
 const emailUnavailable = ref(false);
 const emailServiceAvailable = computed(
   () => props.emailEnabled !== false && !emailUnavailable.value
+);
+const passwordMinLength = computed(() => Math.max(8, Number(props.config.passwordMinLength) || 8));
+const passwordMaxLength = computed(() => Math.max(passwordMinLength.value, Number(props.config.passwordMaxLength) || 64));
+const showLegalLinks = computed(() => props.legal?.showLinks === true);
+const requireLegalCheckbox = computed(
+  () => showLegalLinks.value && props.legal?.requireCheckboxOnRegister === true
+);
+const legalAgreed = ref(false);
+const legalConsentError = ref('');
+const termsTitle = computed(
+  () => props.legal?.terms?.title?.trim() || t('login.legalTermsDefaultTitle')
+);
+const privacyTitle = computed(
+  () => props.legal?.privacy?.title?.trim() || t('login.legalPrivacyDefaultTitle')
 );
 let alive = true;
 let identityVersion = 0;
@@ -252,8 +312,8 @@ const validateCaptcha = (value: string, callback: ValidationCallback) => {
 
 const validatePassword = (value: string, callback: ValidationCallback) => {
   const password = String(value || '');
-  const min = props.config.passwordMinLength || 8;
-  const max = props.config.passwordMaxLength || 64;
+  const min = passwordMinLength.value;
+  const max = passwordMaxLength.value;
   if (
     password.length < min ||
     password.length > max ||
@@ -427,6 +487,12 @@ const sendCode = async () => {
 
 const handleRegister = async () => {
   if (!emailServiceAvailable.value || submitting.value || sending.value) return;
+  if (requireLegalCheckbox.value && !legalAgreed.value) {
+    legalConsentError.value = t('login.legalCheckboxRequired');
+    ElMessage.error(legalConsentError.value);
+    return;
+  }
+  legalConsentError.value = '';
   submitting.value = true;
   emit('submitting-change', true);
   const version = identityVersion;
@@ -506,3 +572,32 @@ onBeforeUnmount(() => {
   clearSensitive();
 });
 </script>
+
+<style scoped>
+.register-legal-row,
+.register-legal-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-1);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.register-legal-links {
+  justify-content: center;
+  margin: 0 0 var(--saber-space-3);
+}
+
+.register-legal-link {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saber-accent-text);
+  font: inherit;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+</style>

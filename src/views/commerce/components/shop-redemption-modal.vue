@@ -329,7 +329,13 @@
                 <div class="checkout-price-hero__row">
                   <div class="checkout-price-hero__total saber-mono">
                     <span class="checkout-price-hero__num">{{ formatBalanceMoney(quoteTotal) }}</span>
-                    <span class="checkout-price-hero__unit">
+                    <span
+                      v-if="upgradeOriginalPriceText"
+                      class="checkout-price-hero__original"
+                    >
+                      {{ t('commerce.renewal.originalPriceLabel', { price: upgradeOriginalPriceText }) }}
+                    </span>
+                    <span v-else class="checkout-price-hero__unit">
                       {{ t('commerce.shop.unitPriceLabel') }}: {{ formatBalanceMoney(activeUnitPrice) }}
                     </span>
                   </div>
@@ -402,6 +408,22 @@
                 <p v-if="vpnQuoteLoading" class="vpn-preview-status" role="status">
                   {{ t('commerce.renewal.previewLoading') }}
                 </p>
+                <inline-hint
+                  v-else-if="isPendingRenewalsBlocked"
+                  tone="warning"
+                  :text="t('commerce.renewal.pendingRenewalsMustRefund')"
+                  :action-text="t('commerce.renewal.goToOrdersCancelRenewal')"
+                  @action="emit('view-orders')"
+                />
+                <inline-hint
+                  v-else-if="isDowngradePendingBlocked"
+                  tone="warning"
+                  :text="downgradePendingHintText"
+                  :action-text="
+                    canViewSubscriptions ? t('commerce.renewal.goToSubscriptionsHandle') : undefined
+                  "
+                  @action="emit('view-subscriptions')"
+                />
                 <el-alert
                   v-else-if="vpnQuoteFailed || vpnQuote?.reason"
                   :title="vpnQuoteFailed ? t('commerce.renewal.previewFailed') : purchaseReasonText(vpnQuote)"
@@ -439,22 +461,120 @@
                       {{ formatEpoch(vpnQuote.renewed_expires_at ?? vpnQuote.expires_at) }}
                     </strong>
                   </div>
+                  <template v-else-if="vpnQuote.action === 'upgrade' && vpnQuote.upgrade_credit">
+                    <detail-section
+                      :title="t('commerce.renewal.upgradeCreditTitle')"
+                      :columns="2"
+                      variant="plain"
+                    >
+                      <field-value
+                        :label="t('commerce.renewal.originalPointsLabel')"
+                        :value="
+                          formatBalanceMoney(
+                            vpnQuote.upgrade_credit.original_points ?? vpnQuote.points_price
+                          )
+                        "
+                        mono
+                      />
+                      <field-value
+                        :label="t('commerce.renewal.sourcePaidPointsLabel')"
+                        :value="formatBalanceMoney(vpnQuote.upgrade_credit.source_paid_points)"
+                        mono
+                      />
+                      <field-value
+                        :label="t('commerce.renewal.timeRatioLabel')"
+                        :value="formatBpsPercent(vpnQuote.upgrade_credit.time_ratio_bps)"
+                        mono
+                      />
+                      <field-value
+                        :label="t('commerce.renewal.trafficRatioLabel')"
+                        :value="formatBpsPercent(vpnQuote.upgrade_credit.traffic_ratio_bps)"
+                        mono
+                      />
+                      <field-value
+                        :label="t('commerce.renewal.creditPointsLabel')"
+                        :value="formatBalanceMoney(vpnQuote.upgrade_credit.credit_points)"
+                        mono
+                      />
+                      <field-value
+                        :label="t('commerce.renewal.payablePointsLabel')"
+                        :value="
+                          formatBalanceMoney(
+                            vpnQuote.payable_points ??
+                              vpnQuote.upgrade_credit.payable_points ??
+                              vpnQuote.points_price
+                          )
+                        "
+                        mono
+                      />
+                      <field-value
+                        v-if="quoteExpiresAt > 0"
+                        :label="t('commerce.renewal.quoteCountdownLabel')"
+                        :value="
+                          quoteCountdown.expired
+                            ? t('commerce.renewal.quoteExpiredBadge')
+                            : quoteCountdown.formatted
+                        "
+                        mono
+                      />
+                    </detail-section>
+                    <inline-hint
+                      v-if="quoteCountdown.expired"
+                      tone="warning"
+                      :text="t('commerce.renewal.upgradeQuoteExpiredHint')"
+                      :action-text="t('commerce.renewal.refreshPreview')"
+                      :action-loading="vpnQuoteLoading"
+                      @action="emit('refresh-vpn')"
+                    />
+                    <div v-else-if="quoteExpiresAt > 0" class="vpn-preview-box__row">
+                      <span>{{ t('commerce.renewal.quoteLockHint') }}</span>
+                      <el-button
+                        link
+                        type="primary"
+                        size="small"
+                        :disabled="submitting || Boolean(pending)"
+                        @click="emit('refresh-vpn')"
+                      >
+                        {{ t('commerce.renewal.refreshPreview') }}
+                      </el-button>
+                    </div>
+                  </template>
+                  <template v-else-if="vpnQuote.action === 'downgrade'">
+                    <detail-section :columns="2" variant="plain">
+                      <field-value
+                        :label="t('commerce.renewal.downgradeEffectiveAt')"
+                        :value="formatEpoch(vpnQuote.downgrade_effective_at ?? vpnQuote.starts_at)"
+                        mono
+                      />
+                    </detail-section>
+                    <inline-hint
+                      tone="info"
+                      :text="t('commerce.renewal.downgradeEffectiveHint')"
+                    />
+                  </template>
                 </div>
               </template>
 
               <div v-if="canRedeem && selected" class="settlement-selector">
-                <div class="settlement-selector__label">
-                  {{ t('commerce.directPay.checkout.payMethodLabel') }}
-                </div>
-
-                <el-empty
-                  v-if="resolvedPolicy.orderedMethods.length === 0"
-                  :image-size="48"
-                  :description="t('commerce.shop.noPaymentMethodsAvailable')"
-                />
-
+                <template v-if="isZeroPayableUpgrade">
+                  <inline-hint
+                    tone="success"
+                    :text="t('commerce.renewal.zeroPayableUpgradeHint')"
+                  />
+                </template>
                 <template v-else>
-                  <div class="settlement-options" role="radiogroup">
+                  <div class="settlement-selector__label">
+                    {{ t('commerce.directPay.checkout.payMethodLabel') }}
+                  </div>
+
+                  <el-empty
+                    v-if="resolvedPolicy.orderedMethods.length === 0"
+                    :image-size="48"
+                    :description="t('commerce.shop.noPaymentMethodsAvailable')"
+                  />
+
+                  <template v-else>
+                    <div class="settlement-options" role="radiogroup">
                     <button
                       v-for="option in resolvedPolicy.orderedMethods"
                       :key="option.method"
@@ -553,9 +673,10 @@
                     {{ t('commerce.shop.comboDisabledHint') }}
                   </p>
 
-                  <p v-else-if="isDirectMethodSelected" class="settlement-direct-hint">
-                    {{ t('commerce.directPay.checkout.directPayHint') }}
-                  </p>
+                    <p v-else-if="isDirectMethodSelected" class="settlement-direct-hint">
+                      {{ t('commerce.directPay.checkout.directPayHint') }}
+                    </p>
+                  </template>
                 </template>
               </div>
 
@@ -705,11 +826,23 @@
                   </el-button>
                 </template>
 
+                <template v-else-if="isZeroPayableUpgrade">
+                  <el-button
+                    type="primary"
+                    class="checkout-actions__full"
+                    :disabled="!canConfirm || quoteCountdown.expired"
+                    :loading="submitting"
+                    @click="emit('confirm')"
+                  >
+                    {{ t('commerce.renewal.confirmZeroUpgrade') }}
+                  </el-button>
+                </template>
+
                 <template v-else-if="isDirectMethodSelected">
                   <el-button
                     type="primary"
                     class="checkout-actions__full"
-                    :disabled="!canConfirm || cashOutOfRange"
+                    :disabled="!canConfirm || cashOutOfRange || quoteCountdown.expired"
                     :loading="submitting"
                     @click="emit('confirm')"
                   >
@@ -725,7 +858,7 @@
                   <el-button
                     type="primary"
                     class="checkout-actions__full"
-                    :disabled="!canConfirm"
+                    :disabled="!canConfirm || quoteCountdown.expired"
                     :loading="submitting"
                     @click="emit('confirm')"
                   >
@@ -863,7 +996,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Check, Document, Download, Share } from '@element-plus/icons-vue';
 import type {
@@ -908,8 +1041,10 @@ import {
   deliveryTypeMeta,
   directPurchaseStateMeta,
   formatBalanceMoney,
+  formatBpsPercent,
   formatCardStockTag,
   formatEpoch,
+  formatQuoteCountdown,
   orderFulfillmentMeta,
   orderPaymentMethodMeta,
   parseBigIntSafe,
@@ -954,6 +1089,7 @@ const props = withDefaults(
     vpnQuoteFailed: boolean;
     pointsFeedback: string;
     redeemError: string;
+    redeemErrorCode?: number;
     changedQuote: string;
     pending: boolean;
     needsRecovery: boolean;
@@ -984,6 +1120,7 @@ const props = withDefaults(
   }>(),
   {
     canRecharge: false,
+    redeemErrorCode: 0,
     directPayOptions: null,
     balancePayEnabled: undefined,
     comboPayEnabled: undefined,
@@ -1036,6 +1173,65 @@ const { t } = useI18n();
 
 const activeTab = ref<'detail' | 'guide' | 'notice'>('detail');
 const fileDownloading = ref(false);
+const quoteNow = ref(Date.now());
+let quoteTimer: ReturnType<typeof setInterval> | undefined;
+
+const quoteExpiresAt = computed(
+  () => props.vpnQuote?.quote_expires_at ?? props.vpnQuote?.upgrade_credit?.quote_expires_at ?? 0
+);
+const quoteCountdown = computed(() =>
+  formatQuoteCountdown(quoteExpiresAt.value, quoteNow.value)
+);
+const isUpgradePurchase = computed(
+  () => props.isVpnPurchase && props.vpnQuote?.action === 'upgrade' && !props.vpnQuote?.reason
+);
+const isZeroPayableUpgrade = computed(
+  () =>
+    isUpgradePurchase.value &&
+    (props.vpnQuote?.payable_points ?? props.vpnQuote?.upgrade_credit?.payable_points) === '0'
+);
+const isPendingRenewalsBlocked = computed(
+  () => props.vpnQuote?.reason === 'pending_renewals_must_refund' || props.redeemErrorCode === 48241
+);
+const isDowngradePendingBlocked = computed(
+  () => props.vpnQuote?.reason === 'downgrade_pending' || props.redeemErrorCode === 48242
+);
+const downgradePendingHintText = computed(() => {
+  const effectiveAt =
+    props.vpnQuote?.pending_downgrade_starts_at ?? props.vpnQuote?.committed_until;
+  return effectiveAt
+    ? t('commerce.renewal.downgradePendingWithDate', { date: formatEpoch(effectiveAt) })
+    : t('commerce.renewal.downgradePending');
+});
+const upgradeOriginalPriceText = computed(() => {
+  if (!isUpgradePurchase.value) return '';
+  const credit = parseBigIntSafe(props.vpnQuote?.upgrade_credit?.credit_points) ?? 0n;
+  if (credit <= 0n) return '';
+  const orig = props.vpnQuote?.upgrade_credit?.original_points ?? props.vpnQuote?.points_price;
+  return orig ? formatBalanceMoney(orig) : '';
+});
+
+watch(
+  [() => props.modelValue, quoteExpiresAt] as const,
+  ([open, expiresAt]) => {
+    if (quoteTimer) {
+      clearInterval(quoteTimer);
+      quoteTimer = undefined;
+    }
+    if (!open || !expiresAt || typeof setInterval !== 'function') return;
+    quoteNow.value = Date.now();
+    quoteTimer = setInterval(() => {
+      quoteNow.value = Date.now();
+    }, 1000);
+  },
+  { immediate: true }
+);
+onScopeDispose(() => {
+  if (quoteTimer) {
+    clearInterval(quoteTimer);
+    quoteTimer = undefined;
+  }
+});
 
 const activeStep = computed<1 | 2 | 3>(() => {
   if (props.completedOrder) return 3;
@@ -1831,6 +2027,12 @@ defineExpose({
 .checkout-price-hero__unit {
   font-size: var(--saber-font-size-xs);
   color: var(--saber-text-secondary);
+}
+
+.checkout-price-hero__original {
+  font-size: var(--saber-font-size-xs);
+  color: var(--saber-text-tertiary);
+  text-decoration: line-through;
 }
 
 .checkout-price-hero__tags {

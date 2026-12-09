@@ -1,5 +1,7 @@
 import type { RouteLocationNormalized, RouteRecordRaw, Router } from 'vue-router';
 import type { MenuItem, MenuMeta } from '@/types/menu';
+import { pinia } from '@/store';
+import { useSiteConfigStore } from '@/store/siteConfig';
 import type { TagItem, useTagsStore } from '@/store/tags';
 import { viewModules, resolveMenuComponent } from './viewRegistry';
 
@@ -8,10 +10,12 @@ interface InstallOptions {
   tagsStore: ReturnType<typeof useTagsStore>;
   i18n: { global: { t: (key: string) => string; te: (key: string) => boolean } };
   keepAlive?: boolean;
+  getSiteName?: () => string;
 }
 
 export interface DynamicRouterManager {
   setTitle: (title?: string) => void;
+  refreshTitle: () => void;
   closeTag: (value?: string | TagItem) => void;
   generateTitle: (
     item: MenuItem | RouteLocationNormalized,
@@ -40,9 +44,23 @@ export const installDynamicRouter = (options: InstallOptions) => {
   };
   clearInstalledRoutes = clearRoutes;
 
+  let lastTitle: string | undefined;
+
+  const resolveDefaultTitle = () => {
+    const configured = options.getSiteName
+      ? options.getSiteName()
+      : useSiteConfigStore(pinia).siteName;
+    return configured?.trim() || i18n.global.t('title');
+  };
+
   const setTitle = (title?: string) => {
-    const defaultTitle = i18n.global.t('title');
+    lastTitle = title;
+    const defaultTitle = resolveDefaultTitle();
     document.title = title ? `${title} | ${defaultTitle}` : defaultTitle;
+  };
+
+  const refreshTitle = () => {
+    setTitle(lastTitle);
   };
 
   const closeTag = (value?: string | TagItem) => {
@@ -139,6 +157,7 @@ export const installDynamicRouter = (options: InstallOptions) => {
 
   router.$dynamicRouter = {
     setTitle,
+    refreshTitle,
     closeTag,
     generateTitle,
     formatRoutes,

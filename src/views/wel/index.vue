@@ -681,6 +681,8 @@ const subscriptionTones: Record<VpnSubscription['state'], StatusTone> = {
   limited: 'warning',
   expired: 'neutral',
   not_delivered: 'danger',
+  superseded: 'neutral',
+  cancelled: 'neutral',
 };
 
 const refreshing = ref(false);

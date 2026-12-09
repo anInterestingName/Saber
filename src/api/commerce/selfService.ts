@@ -144,12 +144,34 @@ export interface Reservation {
   expires_at: number;
 }
 
+export interface UpgradeCreditBreakdown {
+  source_order_id?: string;
+  source_subscription_id?: string;
+  source_paid_points?: string;
+  source_starts_at?: number;
+  source_expires_at?: number;
+  remaining_seconds?: number;
+  total_seconds?: number;
+  source_quota_bytes?: string;
+  source_used_bytes?: string;
+  remaining_bytes?: string;
+  time_ratio_bps?: number;
+  traffic_ratio_bps?: number;
+  limiting_factor?: string;
+  raw_credit_points?: string;
+  credit_points?: string;
+  original_points?: string;
+  payable_points?: string;
+  quoted_at?: number;
+  quote_expires_at?: number;
+}
+
 export interface VpnPurchasePreview {
   points_price: string;
   sale_revision: string;
   version_id?: string;
   version_title?: string;
-  action?: 'activate' | 'renew';
+  action?: 'activate' | 'renew' | 'upgrade' | 'downgrade';
   reason?: string;
   starts_at?: number;
   expires_at?: number;
@@ -159,7 +181,19 @@ export interface VpnPurchasePreview {
   duration_days?: number;
   quota_bytes?: string;
   confirmation?: string;
+  upgrade_credit?: UpgradeCreditBreakdown;
+  current_tier?: number;
+  target_tier?: number;
+  current_plan_name?: string;
+  downgrade_effective_at?: number;
+  pending_renewal_order_ids?: string[];
+  pending_downgrade_order_id?: string;
+  pending_downgrade_starts_at?: number;
+  payable_points?: string;
+  quote_expires_at?: number;
 }
+
+export type ShopPurchasePreview = VpnPurchasePreview;
 
 export type SettlementMethod = 'POINTS' | 'BALANCE' | 'DIRECT_PAY' | 'MIXED';
 
@@ -195,6 +229,28 @@ export interface Order {
   card_used_count?: number;
   refundable?: boolean;
   cover_url?: string;
+  original_points?: string;
+  credit_points?: string;
+  credit_source_order_id?: string;
+  vpn_change_action?: string;
+  upgrade_credit_locked?: boolean;
+  cancelable?: boolean;
+  cancel_action?: string;
+  cancel_blocked_reason?: string;
+  upgrade_credit?: UpgradeCreditBreakdown;
+}
+
+export interface CancelMyVPNOrderInput {
+  order_id: string;
+  request_id?: string;
+}
+
+export interface CancelMyVPNOrderResult {
+  order_id: string;
+  cancel_status: string;
+  settlement_status: string;
+  refund_points: string;
+  failure_code?: string;
 }
 
 export type OrderRecord = Order;
@@ -319,10 +375,25 @@ export const getShopProduct = (id: string) => read<ProductDetail>('/shop/product
 
 export const getBuyerShopPolicy = () => read<ShopPolicy>('/shop/policy', undefined, true);
 
-export const getVpnPurchasePreview = async (sku_id: string, signal?: AbortSignal) => {
+export interface VpnPurchasePreviewOptions {
+  signal?: AbortSignal;
+  previewOnly?: boolean;
+}
+
+export const getVpnPurchasePreview = async (
+  sku_id: string,
+  options?: AbortSignal | VpnPurchasePreviewOptions
+) => {
+  const resolved =
+    options && typeof AbortSignal !== 'undefined' && options instanceof AbortSignal
+      ? { signal: options }
+      : (options as VpnPurchasePreviewOptions | undefined);
   const response = await request.get<Result<VpnPurchasePreview>>('/blade-commerce/shop/preview', {
-    params: { sku_id },
-    signal,
+    params: {
+      sku_id,
+      ...(resolved?.previewOnly ? { preview_only: true } : {}),
+    },
+    signal: resolved?.signal,
     meta: { silentError: true },
   });
   return response.data.data;
@@ -392,5 +463,18 @@ export const redeem = async (payload: Redemption) => {
   const response = await request.post<Result<OrderDetail>>('/blade-commerce/shop/redeem', payload, {
     meta: { silentError: true },
   });
+  return response.data.data;
+};
+
+export const cancelMyVpnOrder = async (data: CancelMyVPNOrderInput, signal?: AbortSignal) => {
+  const response = await request.post<Result<CancelMyVPNOrderResult>>(
+    '/blade-commerce/me/orders/cancel-vpn',
+    data,
+    {
+      signal,
+      meta: { silentError: true },
+      ...(data.request_id ? { headers: { 'Idempotency-Key': data.request_id } } : {}),
+    }
+  );
   return response.data.data;
 };

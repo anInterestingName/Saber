@@ -567,12 +567,20 @@ export const formatEpoch = (value?: number) =>
     ? dayjs.unix(value).format('YYYY-MM-DD HH:mm:ss')
     : '—';
 
-export const purchaseActionText = (preview?: VpnPurchasePreview | null) =>
-  preview?.action === 'activate'
-    ? t('commerce.renewal.activate')
-    : preview?.action === 'renew'
-    ? t('commerce.renewal.renew')
-    : t('commerce.renewal.viewPlan');
+export const purchaseActionText = (preview?: VpnPurchasePreview | null) => {
+  switch (preview?.action) {
+    case 'activate':
+      return t('commerce.renewal.activate');
+    case 'renew':
+      return t('commerce.renewal.renew');
+    case 'upgrade':
+      return t('commerce.renewal.upgrade');
+    case 'downgrade':
+      return t('commerce.renewal.downgrade');
+    default:
+      return t('commerce.renewal.viewPlan');
+  }
+};
 
 export const purchaseReasonText = (preview?: VpnPurchasePreview | null) => {
   switch (preview?.reason) {
@@ -586,11 +594,100 @@ export const purchaseReasonText = (preview?: VpnPurchasePreview | null) => {
       return t('commerce.renewal.productUnknown');
     case 'reservation_pending':
       return t('commerce.renewal.reservationPending');
+    case 'schedule_limit':
+      return t('commerce.renewal.scheduleLimit');
+    case 'pending_renewals_must_refund':
+      return t('commerce.renewal.pendingRenewalsMustRefund');
+    case 'downgrade_pending':
+      return t('commerce.renewal.downgradePending');
     case 'subscription_pending':
     case 'account_pending':
       return t('commerce.renewal.purchasePending');
     default:
       return preview?.reason ? t('commerce.renewal.purchaseUnavailable') : '';
+  }
+};
+
+export const formatBpsPercent = (bps?: number | null): string => {
+  if (bps === null || bps === undefined || !Number.isFinite(bps)) return '—';
+  const clamped = Math.max(0, Math.min(10000, bps));
+  return `${(clamped / 100).toFixed(2)}%`;
+};
+
+export const upgradeLimitingFactorText = (factor?: string | null): string => {
+  switch ((factor ?? '').trim().toUpperCase()) {
+    case 'TIME':
+      return t('commerce.renewal.limitingFactor.TIME');
+    case 'TRAFFIC':
+      return t('commerce.renewal.limitingFactor.TRAFFIC');
+    case 'FREE_GRANT':
+      return t('commerce.renewal.limitingFactor.FREE_GRANT');
+    case 'EXHAUSTED':
+      return t('commerce.renewal.limitingFactor.EXHAUSTED');
+    default:
+      return factor || '—';
+  }
+};
+
+export const formatQuoteCountdown = (
+  expiresAtUnix?: number | null,
+  nowMs = Date.now()
+): { expired: boolean; remainingSeconds: number; formatted: string } => {
+  if (!expiresAtUnix || !Number.isFinite(expiresAtUnix) || expiresAtUnix <= 0) {
+    return { expired: false, remainingSeconds: 0, formatted: '' };
+  }
+  const diff = Math.max(0, Math.floor((expiresAtUnix * 1000 - nowMs) / 1000));
+  const minutes = Math.floor(diff / 60);
+  const seconds = diff % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  return {
+    expired: diff <= 0,
+    remainingSeconds: diff,
+    formatted: `${pad(minutes)}:${pad(seconds)}`,
+  };
+};
+
+export const vpnChangeActionLabel = (action?: string | null): string => {
+  switch ((action ?? '').trim().toLowerCase()) {
+    case 'activate':
+      return t('commerce.renewal.activate');
+    case 'renew':
+      return t('commerce.renewal.renew');
+    case 'upgrade':
+      return t('commerce.renewal.upgrade');
+    case 'downgrade':
+      return t('commerce.renewal.downgrade');
+    default:
+      return '';
+  }
+};
+
+export const normalizeVpnCancelAction = (
+  action?: string | null
+): 'CANCEL_RENEWAL' | 'CANCEL_DOWNGRADE' | '' => {
+  const normalized = (action ?? '').trim().toUpperCase();
+  if (normalized === 'CANCEL_RENEWAL') return 'CANCEL_RENEWAL';
+  if (normalized === 'CANCEL_DOWNGRADE') return 'CANCEL_DOWNGRADE';
+  return '';
+};
+
+export const vpnCancelBlockedReasonText = (reason?: string | null): string => {
+  switch ((reason ?? '').trim().toUpperCase()) {
+    case 'MUST_CANCEL_LATEST_FIRST':
+    case 'MUST_CANCEL_LATEST_RENEWAL_FIRST':
+      return t('commerce.orders.cancelBlocked.mustCancelLatestFirst');
+    case 'CANCEL_DOWNGRADE_FIRST':
+      return t('commerce.orders.cancelBlocked.cancelDowngradeFirst');
+    case 'UPGRADE_CREDIT_LOCKED':
+      return t('commerce.orders.cancelBlocked.upgradeCreditLocked');
+    case 'CANCEL_TOO_LATE':
+      return t('commerce.orders.cancelBlocked.cancelTooLate');
+    case 'CANCELLING':
+      return t('commerce.orders.cancelBlocked.cancelling');
+    case 'ALREADY_CANCELLED':
+      return t('commerce.orders.cancelBlocked.alreadyCancelled');
+    default:
+      return reason ? t('commerce.orders.cancelBlocked.generic') : '';
   }
 };
 
@@ -1147,6 +1244,7 @@ const KNOWN_FALLBACK_REASONS = new Set([
   'VPN_CONFLICT',
   'FILE_UNAVAILABLE',
   'ACCOUNT_FROZEN',
+  'QUOTE_EXPIRED',
 ]);
 
 export const directPurchaseFallbackReasonText = (reason?: string | null): string => {

@@ -6,6 +6,7 @@ export interface PlanTerms {
   name: string;
   durationDays: number;
   quotaBytes: string;
+  tier?: number;
 }
 
 export interface PlanVersion extends PlanTerms {
@@ -20,6 +21,7 @@ export interface VpnPlan {
   code: string;
   state: 'draft' | 'published' | 'retired';
   revision: string;
+  tier?: number;
   published?: PlanVersion;
   draft?: PlanVersion;
 }

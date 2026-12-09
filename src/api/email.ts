@@ -3,17 +3,33 @@ import type { BladeResponse } from '@/types/option';
 import type { TokenResult } from '@/types/auth';
 
 export const MAIL_UNAVAILABLE_CODE = 48401;
+export const PASSWORD_RESET_DISABLED_CODE = 48311;
+
+export interface EmailLoginConfig {
+  enabled: boolean;
+  passwordEmailRequired: boolean;
+  passwordResetEnabled?: boolean;
+}
 
 /** 仅当构建环境变量显式声明为 `'false'` 时强制禁用前端邮箱能力；未设置或为 `'true'` 时跟随后端实时探测。 */
 export const isEmailLoginAllowedByEnv = (value?: string) => value !== 'false';
 export const emailLoginEnabled = isEmailLoginAllowedByEnv(import.meta.env.VITE_EMAIL_LOGIN_ENABLED);
 export const isMailUnavailableError = (error?: object) =>
   error instanceof BladeBusinessError && error.code === MAIL_UNAVAILABLE_CODE;
-export const getEmailConfig = () =>
-  request<BladeResponse<{ enabled: boolean; passwordEmailRequired: boolean }>>({
+export const isPasswordResetDisabledError = (error?: object) =>
+  error instanceof BladeBusinessError && error.code === PASSWORD_RESET_DISABLED_CODE;
+export const getEmailConfig = (tenantId?: string) => {
+  const normalizedTenantId = tenantId?.trim();
+  return request<BladeResponse<EmailLoginConfig>>({
     url: '/blade-auth/email/config',
-    meta: { isToken: false, skipUnauthorized: true, silentError: true },
+    meta: {
+      isToken: false,
+      skipUnauthorized: true,
+      silentError: true,
+      ...(normalizedTenantId ? { anonymousTenantId: normalizedTenantId } : {}),
+    },
   });
+};
 export const getEmailBinding = () =>
   request<BladeResponse<{ email: string }>>({ url: '/blade-auth/email/binding' });
 

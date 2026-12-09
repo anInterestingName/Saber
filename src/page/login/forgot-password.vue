@@ -66,9 +66,15 @@
       </el-input>
     </el-form-item>
     <p v-if="!emailAvailable" class="auth-field-hint" role="status">
-      {{ t('login.forgotUnavailable') }}
+      {{ t(isResetDisabledByPolicy ? 'login.forgotDisabledByTenant' : 'login.forgotUnavailable') }}
     </p>
-    <p v-else-if="validationError" class="auth-field-error" role="alert">{{ t(validationError) }}</p>
+    <p v-else-if="validationError" class="auth-field-error" role="alert">
+      {{
+        validationError === 'login.forgotPasswordMinLengthRule'
+          ? t(validationError, { min: minPasswordLength, max: 64 })
+          : t(validationError)
+      }}
+    </p>
     <el-form-item>
       <el-button
         type="primary"
@@ -118,10 +124,22 @@ import { confirmPasswordReset, isMailUnavailableError, sendPasswordResetCode } f
 import { getCaptcha } from '@/api/user';
 import CaptchaImage from '@/components/captcha-image/main.vue';
 
-const props = defineProps<{ tenantId: string; initialEmail?: string; emailEnabled?: boolean }>();
+const props = defineProps<{
+  tenantId: string;
+  initialEmail?: string;
+  emailEnabled?: boolean;
+  passwordResetEnabled?: boolean;
+  passwordMinLength?: number;
+}>();
 const emit = defineEmits<{ back: []; success: [email: string] }>();
 const { t } = useI18n();
 const normalizeEmail = (value: string) => value.trim().toLowerCase();
+const getBusinessErrorCode = (error: object): number | undefined => {
+  if ('code' in error && typeof (error as { code?: number }).code === 'number') {
+    return (error as { code?: number }).code;
+  }
+  return undefined;
+};
 const email = ref(props.initialEmail || '');
 const captchaKey = ref('');
 const captchaCode = ref('');
@@ -133,7 +151,19 @@ const confirmPassword = ref('');
 const transaction = ref('');
 const validationError = ref('');
 const serviceUnavailable = ref(false);
-const emailAvailable = computed(() => props.emailEnabled !== false && !serviceUnavailable.value);
+const resetPolicyDisabled = ref(false);
+const isResetDisabledByPolicy = computed(
+  () => props.passwordResetEnabled === false || resetPolicyDisabled.value
+);
+const minPasswordLength = computed(() =>
+  Math.max(8, Math.min(32, Number(props.passwordMinLength) || 8))
+);
+const emailAvailable = computed(
+  () =>
+    props.emailEnabled !== false &&
+    !isResetDisabledByPolicy.value &&
+    !serviceUnavailable.value
+);
 const busy = ref(false);
 const resending = ref(false);
 const lastSentEmail = ref('');
@@ -244,7 +274,10 @@ async function sendCode() {
     deadline.value = now.value + cooldown * 1000;
     clearCaptcha();
   } catch (error) {
-    if (alive && typeof error === 'object' && error !== null && isMailUnavailableError(error)) {
+    if (alive && typeof error === 'object' && error !== null && getBusinessErrorCode(error) === 48311) {
+      resetPolicyDisabled.value = true;
+      clearSensitive();
+    } else if (alive && typeof error === 'object' && error !== null && isMailUnavailableError(error)) {
       serviceUnavailable.value = true;
       clearSensitive();
     } else if (alive && error instanceof Error) {
@@ -264,9 +297,16 @@ async function confirmReset() {
   }
   const password = newPassword.value;
   const length = new TextEncoder().encode(password).length;
-  if (length < 8 || length > 64 || !/[a-z]/i.test(password) || !/[0-9]/.test(password) ||
-    password.trim().toLowerCase() === email.value) {
-    validationError.value = 'login.forgotPasswordRule';
+  const minLength = minPasswordLength.value;
+  if (
+    length < minLength ||
+    length > 64 ||
+    !/[a-z]/i.test(password) ||
+    !/[0-9]/.test(password) ||
+    password.trim().toLowerCase() === email.value
+  ) {
+    validationError.value =
+      minLength > 8 ? 'login.forgotPasswordMinLengthRule' : 'login.forgotPasswordRule';
     return;
   }
   if (password !== confirmPassword.value) {
@@ -288,7 +328,10 @@ async function confirmReset() {
       emit('success', email.value);
     }
   } catch (error) {
-    if (alive && typeof error === 'object' && error !== null && isMailUnavailableError(error)) {
+    if (alive && typeof error === 'object' && error !== null && getBusinessErrorCode(error) === 48311) {
+      resetPolicyDisabled.value = true;
+      clearSensitive();
+    } else if (alive && typeof error === 'object' && error !== null && isMailUnavailableError(error)) {
       serviceUnavailable.value = true;
       clearSensitive();
     } else if (alive && error instanceof Error) {

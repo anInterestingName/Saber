@@ -1,11 +1,21 @@
 <template>
   <page-container
     class="param-management-page"
-    layout="workspace"
-    :title="t('system.param.title')"
-    :description="t('system.param.description')"
+    layout="content"
+    :title="t('system.param.advancedTitle')"
+    :description="t('system.param.advancedDescription')"
     :show-breadcrumb="false"
   >
+    <template #status>
+      <el-tag type="info" effect="plain" class="saber-mono">
+        {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
+      </el-tag>
+    </template>
+    <template v-if="canList && canAdd" #actions>
+      <el-button type="primary" :icon="Plus" @click="openAdd">
+        {{ t('common.add') }}
+      </el-button>
+    </template>
     <el-result
       v-if="!canList"
       icon="warning"
@@ -13,6 +23,11 @@
       :sub-title="t('system.param.noPermissionSubTitle')"
     />
     <template v-else>
+      <inline-hint
+        class="param-management-hint"
+        tone="info"
+        :text="t('system.param.managedSettingsHint')"
+      />
       <search-panel
         :model="searchForm"
         :loading="loading"
@@ -46,11 +61,6 @@
         @clear-selection="clearTableSelection"
         @retry="refresh"
       >
-        <template v-if="canAdd" #actions>
-          <el-button type="primary" :icon="Plus" @click="openAdd">
-            {{ t('common.add') }}
-          </el-button>
-        </template>
         <template #tools>
           <el-tooltip :content="t('common.refresh')" placement="top">
             <el-button
@@ -109,7 +119,12 @@
           row-key="id"
           @selection-change="handleSelectionChange"
         >
-          <el-table-column type="selection" fixed="left" width="48" />
+          <el-table-column
+            type="selection"
+            fixed="left"
+            width="48"
+            :selectable="(row: ParamEntity) => !isProtectedParamKey(row.paramKey)"
+          />
           <el-table-column type="index" label="#" fixed="left" width="60" align="center" />
           <el-table-column
             prop="paramName"
@@ -140,6 +155,10 @@
                 :show-view="canView"
                 :show-edit="canEdit"
                 :show-delete="canDelete"
+                :edit-disabled="isProtectedParamKey(row.paramKey)"
+                :edit-disabled-reason="t('system.param.protectedKeyReason')"
+                :delete-disabled="isProtectedParamKey(row.paramKey)"
+                :delete-disabled-reason="t('system.param.protectedKeyReason')"
                 :disabled="deleting"
                 @view="openView(row as ParamEntity)"
                 @edit="openEdit(row as ParamEntity)"
@@ -172,7 +191,7 @@
         :loading="detailLoading"
         :failed="detailFailed"
         :dirty="dirty"
-        :can-edit="canEdit"
+        :can-edit="canEdit && !isProtectedParamKey(detailRow?.paramKey)"
         destroy-on-close
         @edit="handleViewEdit"
         @confirm="handleSubmit"
@@ -236,6 +255,7 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
@@ -243,6 +263,7 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { add, getFreshRecord, getList, remove, update, type ParamRecord } from '@/api/system/param';
+import { useUserStore } from '@/store/user';
 import { confirmAction, showSuccessMessage, showWarningMessage } from '@/utils/feedback';
 import type { CrudMode } from '@/types/crud';
 import type { PaginationChange } from '@/types/list';
@@ -264,7 +285,14 @@ const createInitialForm = (): ParamForm => ({
   paramValue: '',
 });
 
+const isProtectedParamKey = (raw?: string): boolean => {
+  const key = (raw ?? '').trim().toLowerCase();
+  return key.startsWith('settings.') || key === 'account.registeruser';
+};
+
 const { t } = useI18n();
+const userStore = useUserStore();
+const tenantLabel = computed(() => userStore.tenantId || userStore.userInfo?.tenantId || '—');
 const searchForm = ref<ParamQuery>(createInitialQuery());
 const form = ref<ParamForm>(createInitialForm());
 const mode = ref<CrudMode>('add');
@@ -291,7 +319,19 @@ const formRules = computed<FormRules>(() => ({
   paramName: [
     { required: true, message: t('system.param.paramNamePlaceholder'), trigger: 'blur' },
   ],
-  paramKey: [{ required: true, message: t('system.param.paramKeyPlaceholder'), trigger: 'blur' }],
+  paramKey: [
+    { required: true, message: t('system.param.paramKeyPlaceholder'), trigger: 'blur' },
+    {
+      validator: (_rule, value: string, callback) => {
+        if (isProtectedParamKey(value)) {
+          callback(new Error(t('system.param.protectedKeyCreateForbidden')));
+          return;
+        }
+        callback();
+      },
+      trigger: ['blur', 'change'],
+    },
+  ],
   paramValue: [
     { required: true, message: t('system.param.paramValuePlaceholder'), trigger: 'blur' },
   ],
@@ -382,11 +422,12 @@ const openView = (row: ParamEntity) => {
   if (canView.value) prepareDialog('view', row);
 };
 const openEdit = (row: ParamEntity) => {
+  if (isProtectedParamKey(row.paramKey)) return;
   if (canEdit.value && !deleting.value) prepareDialog('edit', row);
 };
 
 const handleViewEdit = async () => {
-  if (!canEdit.value || !detailRow.value) return;
+  if (!canEdit.value || !detailRow.value || isProtectedParamKey(detailRow.value.paramKey)) return;
   await loadDetail(detailRow.value);
   if (detailFailed.value || !dialogVisible.value) return;
   mode.value = 'edit';
@@ -498,6 +539,10 @@ watch(canList, allowed => {
 <style scoped lang="scss">
 .param-management-page {
   min-width: 0;
+}
+
+.param-management-hint {
+  margin-bottom: var(--saber-space-3);
 }
 
 .param-selection-bar {

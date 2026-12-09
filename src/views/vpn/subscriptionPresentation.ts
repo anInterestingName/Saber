@@ -69,3 +69,33 @@ export const subscriptionFailureText = (code?: string) => {
   }
   return t('vpn.subscription.failures.unknown');
 };
+
+export const hasOrderBackedDowngrade = (row?: { orderId?: string } | null): boolean =>
+  Boolean(row?.orderId && row.orderId !== '0');
+
+export const subscriptionTierLabel = (tier?: number | null): string =>
+  tier && tier > 0 ? t('vpn.subscription.tierBadge', { tier }) : '';
+
+export const subscriptionChangeTypeLabel = (changeType?: string | null): string => {
+  const key = (changeType ?? '').trim().toLowerCase();
+  if (key && te(`vpn.subscription.changeTypes.${key}`)) {
+    return t(`vpn.subscription.changeTypes.${key}`);
+  }
+  return '';
+};
+
+export const subscriptionCancelOutcome = (result?: {
+  cancel_status?: string;
+  settlement_status?: string;
+}): { tone: 'success' | 'info'; message: string } => {
+  if (result?.cancel_status === 'CANCELLING' || result?.settlement_status === 'REFUND_PENDING') {
+    return {
+      tone: 'info',
+      message: t('vpn.subscription.cancelDowngradeProcessing'),
+    };
+  }
+  return {
+    tone: 'success',
+    message: t('vpn.subscription.cancelDowngradeSuccessRefunded'),
+  };
+};

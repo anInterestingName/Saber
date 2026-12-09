@@ -53,7 +53,14 @@ const render = async (file, state) => {
       () =>
         vue.h('button', { disabled: props.disabled }, slots.default?.()),
   });
-  for (const name of ['user-login', 'email-code-form', 'register-form', 'forgot-password'])
+  for (const name of [
+    'user-login',
+    'email-code-form',
+    'register-form',
+    'forgot-password',
+    'legal-doc-dialog',
+    'inline-hint',
+  ])
     app.component(name, container);
   return renderToString(app);
 };
@@ -98,6 +105,10 @@ const renderPasswordLogin = async props => {
   app.provide(ID_INJECTION_KEY, { prefix: 0, current: 0 });
   for (const component of [ElForm, ElFormItem, ElInput, ElButton]) {
     app.component(component.name, component);
+  }
+  const iconStub = { setup: (_p, { slots }) => () => vue.h('span', slots.default?.()) };
+  for (const name of ['el-icon', 'User', 'Lock']) {
+    app.component(name, iconStub);
   }
   return renderToString(app);
 };
@@ -176,6 +187,7 @@ test('注册关闭时登录页保留禁用注册入口和原因', async () => {
     mode: 'login',
     copy: { login: { title: 'login.welcome', hint: 'login.welcomeHint' } },
     emailEnabled: true,
+    passwordResetEnabled: true,
     passwordEmailRequired: true,
     emailConfigLoading: false,
     emailConfigFailed: false,
@@ -186,7 +198,19 @@ test('注册关闭时登录页保留禁用注册入口和原因', async () => {
     registerConfigLoading: false,
     registerConfigFailed: false,
     registerConfig: { enabled: false },
+    legal: {
+      showLinks: false,
+      requireCheckboxOnRegister: false,
+      showLoginImplicitNotice: false,
+      terms: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+      privacy: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+    },
+    activeLegalDoc: null,
+    legalDialogVisible: false,
+    activeLegalFallbackTitle: '',
+    openLegalDoc() {},
     handleRegisterSuccess() {},
+    handleResetSuccess() {},
     handleEnrollmentRequired() {},
     handleEnrolled() {},
   });
@@ -348,6 +372,7 @@ test('邮件能力关闭时忘记密码与注册入口均禁用并展示非错�
     mode: 'login',
     copy: { login: { title: 'login.welcome', hint: 'login.welcomeHint' } },
     emailEnabled: false,
+    passwordResetEnabled: true,
     emailConfigFailed: false,
     loginPrefill: undefined,
     emailConfigLoading: false,
@@ -355,6 +380,17 @@ test('邮件能力关闭时忘记密码与注册入口均禁用并展示非错�
     registerConfigLoading: false,
     registerConfigFailed: false,
     registerConfig: { enabled: true },
+    legal: {
+      showLinks: false,
+      requireCheckboxOnRegister: false,
+      showLoginImplicitNotice: false,
+      terms: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+      privacy: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+    },
+    activeLegalDoc: null,
+    legalDialogVisible: false,
+    activeLegalFallbackTitle: '',
+    openLegalDoc() {},
   });
   assert.match(html, /<button disabled[^>]*>login.forgotPassword<\/button>/);
   assert.match(html, /<button disabled[^>]*>login.register<\/button>/);
@@ -370,6 +406,7 @@ test('邮件能力与注册均开启时忘记密码与注册入口可用且不�
     mode: 'login',
     copy: { login: { title: 'login.welcome', hint: 'login.welcomeHint' } },
     emailEnabled: true,
+    passwordResetEnabled: true,
     emailConfigFailed: false,
     loginPrefill: undefined,
     emailConfigLoading: false,
@@ -377,6 +414,17 @@ test('邮件能力与注册均开启时忘记密码与注册入口可用且不�
     registerConfigLoading: false,
     registerConfigFailed: false,
     registerConfig: { enabled: true },
+    legal: {
+      showLinks: false,
+      requireCheckboxOnRegister: false,
+      showLoginImplicitNotice: false,
+      terms: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+      privacy: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+    },
+    activeLegalDoc: null,
+    legalDialogVisible: false,
+    activeLegalFallbackTitle: '',
+    openLegalDoc() {},
   });
   assert.match(html, /<button\b(?![^>]*\bdisabled\b)[^>]*>login\.forgotPassword<\/button>/);
   assert.match(html, /<button\b(?![^>]*\bdisabled\b)[^>]*>login\.register<\/button>/);
@@ -390,6 +438,7 @@ test('邮件能力探测失败时展示非弹窗状态提示并保持入口禁�
     mode: 'login',
     copy: { login: { title: 'login.welcome', hint: 'login.welcomeHint' } },
     emailEnabled: false,
+    passwordResetEnabled: true,
     emailConfigFailed: true,
     loginPrefill: undefined,
     emailConfigLoading: false,
@@ -397,6 +446,17 @@ test('邮件能力探测失败时展示非弹窗状态提示并保持入口禁�
     registerConfigLoading: false,
     registerConfigFailed: false,
     registerConfig: { enabled: true },
+    legal: {
+      showLinks: false,
+      requireCheckboxOnRegister: false,
+      showLoginImplicitNotice: false,
+      terms: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+      privacy: { mode: 'markdown', title: '', version: '', url: '', content: '' },
+    },
+    activeLegalDoc: null,
+    legalDialogVisible: false,
+    activeLegalFallbackTitle: '',
+    openLegalDoc() {},
   });
   assert.match(html, /<button disabled[^>]*>login.forgotPassword<\/button>/);
   assert.match(html, /<button disabled[^>]*>login.register<\/button>/);
@@ -517,6 +577,8 @@ const renderRegisterTemplate = async state => {
     'el-form',
     'el-form-item',
     'el-icon',
+    'el-checkbox',
+    'inline-hint',
     'OfficeBuilding',
     'Message',
     'User',
@@ -571,6 +633,14 @@ test('register.vue 在 emailEnabled 为 false 时跳过图形验证码、拦截�
     cooldown: 0,
     captchaLoading: false,
     emailServiceAvailable: false,
+    passwordMinLength: 8,
+    passwordMaxLength: 64,
+    showLegalLinks: false,
+    requireLegalCheckbox: false,
+    legalAgreed: false,
+    legalConsentError: '',
+    termsTitle: '',
+    privacyTitle: '',
     registerRules: {},
     registerForm: {
       tenantId: '100001',

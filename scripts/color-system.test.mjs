@@ -194,6 +194,7 @@ const loadStoreAndWebsite = (globals = {}) => {
       '@/lang': { setI18nLanguage() {} },
       '@/lang/locale': locale,
       '@/utils/store': store,
+      '@/utils/session': { getAuthSession: () => null },
       '@/utils/theme': theme,
       '@/utils/util': { SIDEBAR_MOBILE_BREAKPOINT: 992 },
     },

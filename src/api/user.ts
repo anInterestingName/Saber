@@ -118,7 +118,7 @@ export const getRegisterConfig = (tenantId?: string) =>
     url: '/blade-auth/register/config',
     method: 'get',
     params: tenantId?.trim() ? { tenantId: tenantId.trim() } : undefined,
-    meta: { isToken: false, skipUnauthorized: true },
+    meta: { isToken: false, skipUnauthorized: true, silentError: true },
   });
 
 export const registerUser = (data: RegisterPayload) =>

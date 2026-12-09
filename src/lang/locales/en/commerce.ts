@@ -1424,7 +1424,7 @@ export default {
       deliveryServiceDesc: 'Auto-Provision · Linked service entitlement',
       deliveryFileDesc: 'File Download · Private attachment grant',
       deliveryLockedHint: 'Delivery type cannot be changed after creation',
-      pointsPricePlaceholder: 'Enter positive price in CNY (up to 2 decimals, e.g. 19.80)',
+      pointsPricePlaceholder: 'e.g. 19.80',
       advancedOptionsToggle: 'Advanced Options (Product Code & Sort)',
       advancedDrawerSectionTitle: 'Additional Display & Delivery Options (Optional)',
       advancedSettingsHint:
@@ -2411,10 +2411,38 @@ export default {
       undownloadedYet: 'Not downloaded',
       coverSnapshotAlt: '{product} order cover snapshot',
       coverSnapshotBadge: 'Cover Snapshot',
+      upgradeCreditSectionTitle: 'Upgrade Credit Audit',
+      creditSourceOrderIdLabel: 'Credit Source Order',
+      creditSourceSubIdLabel: 'Credit Source Subscription',
+      upgradeCreditLockedHint:
+        'This order has been locked as credit for a subsequent upgrade (read-only) and cannot be cancelled or refunded.',
+      cancelVpnRenewal: 'Cancel Pending Renewal',
+      cancelVpnDowngrade: 'Cancel Downgrade',
+      cancelVpnRenewalConfirmTitle: 'Cancel Pending Renewal',
+      cancelVpnRenewalConfirmMessage:
+        'Cancel the pending renewal for order {orderNo} and refund {amount} to your balance?',
+      cancelVpnDowngradeConfirmTitle: 'Cancel Scheduled Downgrade',
+      cancelVpnDowngradeConfirmMessage:
+        'Cancel the scheduled downgrade for order {orderNo} and refund {amount} to your balance?',
+      cancelVpnRefundedToast: 'Cancelled and refunded {amount} to your balance',
+      cancelVpnPendingToast:
+        'Cancellation accepted; refund is processing. Refresh shortly to check status.',
+      cancelVpnFailed: 'Failed to cancel order; please refresh and retry',
+      cancelBlocked: {
+        mustCancelLatestFirst: 'Cancel newer pending renewal orders first (LIFO)',
+        cancelDowngradeFirst: 'Cancel the scheduled downgrade first',
+        upgradeCreditLocked: 'Order credit is locked by an upgrade and cannot be cancelled',
+        cancelTooLate: 'Period has already started or passed cancellation window',
+        cancelling: 'Cancellation and refund in progress',
+        alreadyCancelled: 'Already cancelled',
+        generic: 'Cancellation is unavailable for this order',
+      },
     },
     renewal: {
       activate: 'Activate plan',
       renew: 'Renew',
+      upgrade: 'Upgrade',
+      downgrade: 'Downgrade Next Cycle',
       viewPlan: 'View plan',
       planConflict: 'You can switch plans after all purchased periods end',
       planChangeScheduled: 'A plan change is already scheduled. Purchases are paused for now.',
@@ -2423,6 +2451,43 @@ export default {
       productUnknown: 'The product linked to your current subscription is awaiting verification.',
       reservationPending:
         'A renewal is already scheduled. You can purchase again after it is verified or starts.',
+      scheduleLimit: 'Renewal exceeds maximum supported duration',
+      pendingRenewalsMustRefund:
+        'You have pending renewal order(s). Please cancel them in "My Orders" (latest first) before upgrading.',
+      goToOrdersCancelRenewal: 'Go to My Orders to Cancel',
+      downgradePending:
+        'A scheduled downgrade is already pending. Please handle it in "My Subscriptions" first.',
+      downgradePendingWithDate:
+        'A scheduled downgrade is pending (effective {date}). Cancel or wait for it in "My Subscriptions" first.',
+      goToSubscriptionsHandle: 'Go to My Subscriptions',
+      originalPriceLabel: 'Original {price}',
+      upgradeCreditTitle: 'Upgrade Credit Breakdown',
+      originalPointsLabel: 'Original Price',
+      sourcePaidPointsLabel: 'Source Paid Amount',
+      timeRatioLabel: 'Time Remaining',
+      trafficRatioLabel: 'Traffic Remaining',
+      creditPointsLabel: 'Upgrade Credit',
+      payablePointsLabel: 'Net Payable',
+      quoteCountdownLabel: 'Quote Lock',
+      quoteExpiredBadge: 'Quote Expired',
+      upgradeQuoteExpired: 'Upgrade quote expired; refreshed to the latest quote',
+      upgradeQuoteExpiredHint:
+        'The 5-minute quote lock has expired. Refresh the preview for an updated quote before confirming.',
+      quoteLockHint: 'Quote locked for 5 minutes',
+      refreshPreview: 'Refresh Preview',
+      limitingFactorLabel: 'Credit Basis',
+      limitingFactor: {
+        TIME: 'Time Remaining',
+        TRAFFIC: 'Traffic Remaining',
+        FREE_GRANT: 'Free Grant (No Credit)',
+        EXHAUSTED: 'Allowance Exhausted',
+      },
+      zeroPayableUpgradeHint:
+        'Your remaining credit covers the full upgrade cost. No extra payment is needed; confirm to switch immediately.',
+      confirmZeroUpgrade: 'Confirm Upgrade (¥0.00)',
+      downgradeEffectiveAt: 'Effective Next Cycle',
+      downgradeEffectiveHint:
+        'Takes effect after the current period ends. You can cancel for a refund before it takes effect.',
       changeAfter: 'All purchased periods end at {date}',
       purchasePending:
         'A subscription or account change is awaiting verification. Refresh to check again.',
@@ -2639,6 +2704,7 @@ export default {
         VPN_CONFLICT: 'VPN sales paused or subscription conflict',
         FILE_UNAVAILABLE: 'Digital file resource unavailable',
         ACCOUNT_FROZEN: 'Account frozen; will be processed once unfrozen',
+        QUOTE_EXPIRED: 'Upgrade quote lock expired; paid amount credited to your balance',
         UNKNOWN: 'Order could not be fulfilled automatically',
       },
       checkout: {

@@ -1,71 +1,73 @@
 <template>
   <div class="product-workbench">
     <!-- 顶部粘性工作台动作栏 -->
-    <header class="workbench-topbar">
-      <div class="workbench-topbar__left">
-        <el-button plain :icon="ArrowLeft" :disabled="saving" @click="handleRequestBack">
-          {{ t('commerce.product.workbenchBackToList') }}
-        </el-button>
-        <span class="workbench-topbar__divider" aria-hidden="true" />
-        <h2 class="workbench-topbar__title" :title="liveHeaderTitle">
-          {{ liveHeaderTitle }}
-        </h2>
-        <status-tag
-          :type="currentStatus === 2 ? 'success' : currentStatus === 3 ? 'warning' : 'neutral'"
-          :label="statusLabel"
-        />
-        <status-tag
-          variant="category"
-          :label="
-            multiSkuEnabled
-              ? t('commerce.product.workbenchMultiModeBadge', { count: draft.skus.length })
-              : t('commerce.product.workbenchSingleModeBadge')
-          "
-        />
-        <status-tag
-          v-if="isFormReadOnly"
-          tone="neutral"
-          :label="t('commerce.settings.readOnlyBadge')"
-        />
-        <status-tag
-          v-if="editorDirty"
-          tone="warning"
-          :label="t('commerce.product.workbenchUnsavedBadge')"
-        />
-      </div>
+    <div class="workbench-topbar-shell">
+      <header class="workbench-topbar">
+        <div class="workbench-topbar__left">
+          <el-button plain :icon="ArrowLeft" :disabled="saving" @click="handleRequestBack">
+            {{ t('commerce.product.workbenchBackToList') }}
+          </el-button>
+          <span class="workbench-topbar__divider" aria-hidden="true" />
+          <h2 class="workbench-topbar__title" :title="liveHeaderTitle">
+            {{ liveHeaderTitle }}
+          </h2>
+          <status-tag
+            :type="currentStatus === 2 ? 'success' : currentStatus === 3 ? 'warning' : 'neutral'"
+            :label="statusLabel"
+          />
+          <status-tag
+            variant="category"
+            :label="
+              multiSkuEnabled
+                ? t('commerce.product.workbenchMultiModeBadge', { count: draft.skus.length })
+                : t('commerce.product.workbenchSingleModeBadge')
+            "
+          />
+          <status-tag
+            v-if="isFormReadOnly"
+            tone="neutral"
+            :label="t('commerce.settings.readOnlyBadge')"
+          />
+          <status-tag
+            v-if="editorDirty"
+            tone="warning"
+            :label="t('commerce.product.workbenchUnsavedBadge')"
+          />
+        </div>
 
-      <div class="workbench-topbar__actions">
-        <el-button
-          plain
-          :icon="View"
-          :disabled="loading || loadFailed"
-          @click="openPreviewModal"
-        >
-          {{ t('commerce.product.workbenchPreviewModalBtn') }}
-        </el-button>
-        <el-button
-          v-if="canEdit && (currentStatus === 1 || canPublish)"
-          :disabled="saving || conflict || loading || loadFailed || anyCoverUploading"
-          :loading="saving && saveMode === 'draft'"
-          @click="submitOneStop(false)"
-        >
-          {{ t('commerce.product.saveDraftBtn') }}
-        </el-button>
-        <el-button
-          v-if="canEdit && canPublish"
-          type="primary"
-          :disabled="saving || conflict || loading || loadFailed || anyCoverUploading"
-          :loading="saving && saveMode === 'publish'"
-          @click="submitOneStop(true)"
-        >
-          {{
-            isEdit && currentStatus === 2
-              ? t('commerce.product.saveAndKeepPublishedBtn')
-              : t('commerce.product.saveAndPublishBtn')
-          }}
-        </el-button>
-      </div>
-    </header>
+        <div class="workbench-topbar__actions">
+          <el-button
+            plain
+            :icon="View"
+            :disabled="loading || loadFailed"
+            @click="openPreviewModal"
+          >
+            {{ t('commerce.product.workbenchPreviewModalBtn') }}
+          </el-button>
+          <el-button
+            v-if="canEdit && (currentStatus === 1 || canPublish)"
+            :disabled="saving || conflict || loading || loadFailed || anyCoverUploading"
+            :loading="saving && saveMode === 'draft'"
+            @click="submitOneStop(false)"
+          >
+            {{ t('commerce.product.saveDraftBtn') }}
+          </el-button>
+          <el-button
+            v-if="canEdit && canPublish"
+            type="primary"
+            :disabled="saving || conflict || loading || loadFailed || anyCoverUploading"
+            :loading="saving && saveMode === 'publish'"
+            @click="submitOneStop(true)"
+          >
+            {{
+              isEdit && currentStatus === 2
+                ? t('commerce.product.saveAndKeepPublishedBtn')
+                : t('commerce.product.saveAndPublishBtn')
+            }}
+          </el-button>
+        </div>
+      </header>
+    </div>
 
     <div v-if="conflict" class="workbench-conflict-bar">
       <inline-hint
@@ -2097,10 +2099,17 @@ defineExpose({
   min-width: 0;
 }
 
-.workbench-topbar {
+.workbench-topbar-shell {
   position: sticky;
   top: 0;
   z-index: 12;
+  margin: calc(var(--saber-space-3) * -1) calc(var(--saber-space-2) * -1)
+    calc(var(--saber-space-2) * -1);
+  padding: var(--saber-space-3) var(--saber-space-2) var(--saber-space-2);
+  background: var(--saber-canvas);
+}
+
+.workbench-topbar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -2185,7 +2194,7 @@ defineExpose({
 
 .workbench-aside {
   position: sticky;
-  top: calc(var(--saber-space-9) + var(--saber-space-6));
+  top: calc(var(--saber-space-9) + var(--saber-space-8));
   display: grid;
   gap: var(--saber-space-4);
   min-width: 0;

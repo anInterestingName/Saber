@@ -8947,3 +8947,55 @@ test('REQ-2026-049 (FE-05/FE-06)：货架双模式与微缩图切图、方案 A 
   assert.match(ordersListSource, /<product-cover-thumb/);
   assert.match(ordersListSource, /cover_url/);
 });
+
+test('工作台粘性顶栏防穿帮与 SKU 矩阵列宽及文档流校验回归保护', () => {
+  const commonScss = read('src/styles/common.scss');
+  assert.match(commonScss, /#saber-view\s*\{[\s\S]*?padding:\s*0;/);
+  assert.match(
+    commonScss,
+    /\.saber-view__content\s*\{[\s\S]*?padding:\s*var\(--saber-page-gutter-x\);/
+  );
+  assert.match(
+    commonScss,
+    /\.saber-view__content--fixed\s*\{[\s\S]*?max-width:\s*calc\(var\(--saber-content-max-width\)\s*\+\s*var\(--saber-page-gutter-x\)\s*\*\s*2\);/
+  );
+
+  const workbenchSource = read('src/views/commerce/components/product-editor-workbench.vue');
+  assert.match(
+    workbenchSource,
+    /<div class="workbench-topbar-shell">\s*<header class="workbench-topbar">/
+  );
+  assert.match(
+    workbenchSource,
+    /\.workbench-topbar-shell\s*\{[\s\S]*?position:\s*sticky;\s*top:\s*0;[\s\S]*?background:\s*var\(--saber-canvas\);/
+  );
+  assert.match(
+    workbenchSource,
+    /\.workbench-aside\s*\{[\s\S]*?top:\s*calc\(var\(--saber-space-9\)\s*\+\s*var\(--saber-space-8\)\);/
+  );
+
+  const skuListSource = read('src/views/commerce/components/product-sku-editor-list.vue');
+  assert.doesNotMatch(
+    skuListSource,
+    /grid-template-columns:\s*96px\s+minmax\(140px,\s*1\.7fr\)\s+108px\s+108px\s+auto;/
+  );
+  assert.match(
+    skuListSource,
+    /class="sku-matrix"\s*:class="\{\s*'sku-matrix--with-remove':\s*hasRemoveAction\s*\}"/
+  );
+  assert.match(
+    skuListSource,
+    /\.sku-matrix__head\s*\{[\s\S]*?grid-template-columns:\s*120px\s+minmax\(156px,\s*1\.4fr\)\s+minmax\(156px,\s*0\.95fr\)\s+minmax\(104px,\s*0\.6fr\)\s+104px;/
+  );
+  assert.match(
+    skuListSource,
+    /\.sku-matrix--with-remove\s+\.sku-matrix__head,\s*\.sku-matrix--with-remove\s+\.sku-matrix__row\s*\{[\s\S]*?grid-template-columns:\s*120px\s+minmax\(156px,\s*1\.4fr\)\s+minmax\(156px,\s*0\.95fr\)\s+minmax\(104px,\s*0\.6fr\)\s+140px;/
+  );
+  assert.match(skuListSource, /\.sku-matrix__row\s*\{[\s\S]*?align-items:\s*start;/);
+  assert.equal((skuListSource.match(/#error="\{\s*error\s*\}"/g) ?? []).length, 3);
+  assert.equal((skuListSource.match(/class="sku-matrix__field-error"/g) ?? []).length, 3);
+
+  const enLocale = loadLocaleObject('src/lang/locales/en/commerce.ts');
+  assert.equal(t('commerce.product.pointsPricePlaceholder'), '例如 19.80');
+  assert.equal(enLocale.commerce.product.pointsPricePlaceholder, 'e.g. 19.80');
+});

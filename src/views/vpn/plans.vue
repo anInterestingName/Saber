@@ -88,6 +88,18 @@
               </template>
             </el-table-column>
 
+            <el-table-column :label="t('vpn.plan.tierCol')" min-width="110">
+              <template #default="{ row }">
+                <status-tag
+                  v-if="planTierValue(row as VpnPlan) > 0"
+                  variant="category"
+                  :label="t('vpn.plan.tierValue', { tier: planTierValue(row as VpnPlan) })"
+                  class="saber-mono"
+                />
+                <span v-else class="plan-note">{{ t('vpn.plan.tierUnranked') }}</span>
+              </template>
+            </el-table-column>
+
             <el-table-column :label="t('vpn.plan.publishedVersionCol')" min-width="210">
               <template #default="{ row }">
                 <div v-if="row.published" class="plan-spec-cell">
@@ -198,6 +210,15 @@
                     quota: formatBytes(item.version.quotaBytes),
                   })
                 }}</span>
+                <status-tag
+                  variant="category"
+                  :label="
+                    (item.version.tier ?? 0) > 0
+                      ? t('vpn.plan.tierValue', { tier: item.version.tier })
+                      : t('vpn.plan.tierUnranked')
+                  "
+                  class="saber-mono"
+                />
                 <el-tag
                   v-if="item.key === 'draft' && quotaDiffText"
                   size="small"
@@ -283,6 +304,17 @@
             <el-table-column :label="t('vpn.plan.trafficCol')" min-width="115">
               <template #default="{ row }">
                 <span class="saber-mono">{{ formatBytes(row.quotaBytes) }}</span>
+              </template>
+            </el-table-column>
+            <el-table-column :label="t('vpn.plan.tierCol')" min-width="105">
+              <template #default="{ row }">
+                <span class="saber-mono">
+                  {{
+                    (row.tier ?? 0) > 0
+                      ? t('vpn.plan.tierValue', { tier: row.tier })
+                      : t('vpn.plan.tierUnranked')
+                  }}
+                </span>
               </template>
             </el-table-column>
             <el-table-column :label="t('vpn.plan.versionIdCol')" min-width="200">
@@ -395,6 +427,12 @@
         <el-form-item :label="t('vpn.plan.trafficLabel')" prop="quotaBytes">
           <vpn-quota-input v-if="editorOpen" v-model="fields.quotaBytes" />
         </el-form-item>
+        <el-form-item :label="t('vpn.plan.tierLabel')" prop="tier">
+          <div class="plan-tier-field">
+            <el-input-number v-model="fields.tier" :min="0" :max="1000000" :precision="0" :step="1" />
+            <inline-hint tone="neutral" :text="t('vpn.plan.tierHint')" />
+          </div>
+        </el-form-item>
       </el-form>
       <template v-if="editorConflict" #footer-extra>
         <inline-hint
@@ -468,6 +506,8 @@ const stateTones: Record<VpnPlan['state'], StatusTone> = {
   retired: 'warning',
 };
 const versionLabel = (version?: PlanVersion) => (version ? `V${version.number}` : '—');
+const planTierValue = (plan?: VpnPlan) =>
+  plan?.published?.tier ?? plan?.draft?.tier ?? plan?.tier ?? 0;
 const user = useUserStore();
 const canView = computed(() => user.permission['vpn:plan:view'] === true);
 const canCreate = computed(() => user.permission['vpn:plan:create'] === true);
@@ -686,7 +726,11 @@ const quotaDiffText = computed(() => {
       to: formatBytes(dr.quotaBytes),
     });
   }
-  if (pub.durationDays !== dr.durationDays || pub.name !== dr.name) {
+  if (
+    pub.durationDays !== dr.durationDays ||
+    pub.name !== dr.name ||
+    (pub.tier ?? 0) !== (dr.tier ?? 0)
+  ) {
     return t('vpn.plan.specDiffHint');
   }
   return '';
@@ -700,6 +744,13 @@ const planDisplayItems = (terms: PlanTerms) => [
     value: t('vpn.plan.daysValue', { days: terms.durationDays }),
   },
   { label: t('vpn.plan.trafficLabel'), value: formatBytes(terms.quotaBytes) },
+  {
+    label: t('vpn.plan.tierLabel'),
+    value:
+      (terms.tier ?? 0) > 0
+        ? t('vpn.plan.tierValue', { tier: terms.tier })
+        : t('vpn.plan.tierUnranked'),
+  },
 ];
 const detailID = ref('');
 const editorOpen = ref(false);
@@ -713,13 +764,14 @@ const editorTitle = computed(() => {
   return t('vpn.plan.editDraftTitle', { version: versionLabel(editing.value.draft) });
 });
 const form = ref<FormInstance>();
-const fields = reactive({ code: '', name: '', durationDays: 30, quotaBytes: '' });
+const fields = reactive({ code: '', name: '', durationDays: 30, quotaBytes: '', tier: 0 });
 const { dirty: editorFormDirty, markClean: markEditorClean } = useFormDirty(
   () => ({
     code: fields.code,
     name: fields.name,
     durationDays: fields.durationDays,
     quotaBytes: fields.quotaBytes,
+    tier: fields.tier,
   }),
   { enabled: () => editorOpen.value }
 );
@@ -749,6 +801,14 @@ const rules = computed<FormRules<typeof fields>>(() => ({
           /^[1-9][0-9]{0,18}$/.test(value) && (value.length < 19 || value <= '9223372036854775807');
         callback(valid ? undefined : new Error(t('vpn.plan.rules.quotaPositive')));
       },
+    },
+  ],
+  tier: [
+    {
+      type: 'integer',
+      min: 0,
+      max: 1000000,
+      message: t('vpn.plan.rules.tierRange'),
     },
   ],
 }));
@@ -789,6 +849,7 @@ const openEditor = (plan?: VpnPlan) => {
     name: version?.name ?? '',
     durationDays: version?.durationDays ?? 30,
     quotaBytes: version?.quotaBytes ?? '',
+    tier: version?.tier ?? plan?.tier ?? 0,
   });
   markEditorClean();
   editorOpen.value = true;
@@ -824,6 +885,7 @@ const reloadEditor = async () => {
       name: latestVersion?.name ?? '',
       durationDays: latestVersion?.durationDays ?? 30,
       quotaBytes: latestVersion?.quotaBytes ?? '',
+      tier: latestVersion?.tier ?? plan.tier ?? 0,
     });
   } catch (error) {
     if (startedIn === session && editorOpen.value && editing.value === previous)
@@ -873,8 +935,8 @@ const saveEditor = async () => {
   if (!(plan ? canEdit.value : canCreate.value)) return;
   const valid = await form.value.validate().catch(() => false);
   if (!valid || startedIn !== session || !editorOpen.value || editing.value !== plan) return;
-  const { code, name, durationDays, quotaBytes } = fields;
-  const terms: PlanTerms = { name, durationDays, quotaBytes };
+  const { code, name, durationDays, quotaBytes, tier } = fields;
+  const terms: PlanTerms = { name, durationDays, quotaBytes, tier: tier ?? 0 };
   const saved = await write(
     async signal =>
       (plan
@@ -1053,5 +1115,11 @@ onScopeDispose(() => {
 .plan-card-preview {
   max-width: 360px;
   margin-block: var(--saber-space-3);
+}
+
+.plan-tier-field {
+  display: grid;
+  gap: var(--saber-space-2);
+  width: 100%;
 }
 </style>

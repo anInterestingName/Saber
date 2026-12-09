@@ -14,6 +14,43 @@
     <el-result v-if="!canView" icon="warning" :title="t('vpn.subscription.viewDenied')" />
 
     <div v-else class="subscription-shell">
+      <section v-if="summary?.pendingDowngrade" class="pending-downgrade-card">
+        <div class="pending-downgrade-card__body">
+          <div class="pending-downgrade-card__head">
+            <status-tag tone="info" :label="t('vpn.subscription.pendingDowngradeTag')" />
+            <strong class="pending-downgrade-card__title">
+              {{ planLabel(summary.pendingDowngrade) }}
+            </strong>
+            <status-tag
+              v-if="subscriptionTierLabel(summary.pendingDowngrade.planTier)"
+              variant="category"
+              :label="subscriptionTierLabel(summary.pendingDowngrade.planTier)"
+              class="saber-mono"
+            />
+          </div>
+          <p class="pending-downgrade-card__meta saber-mono">
+            {{
+              t('vpn.subscription.pendingDowngradeEffective', {
+                date: dateText(summary.pendingDowngrade.startsAt),
+              })
+            }}
+          </p>
+          <p class="pending-downgrade-card__hint">
+            {{ t('vpn.subscription.pendingDowngradeHint') }}
+          </p>
+        </div>
+        <div class="pending-downgrade-card__actions">
+          <el-button
+            plain
+            :loading="cancellingDowngrade"
+            :disabled="loading || cancellingDowngrade"
+            @click="handleCancelPendingDowngrade(summary.pendingDowngrade)"
+          >
+            {{ t('vpn.subscription.cancelDowngradeButton') }}
+          </el-button>
+        </div>
+      </section>
+
       <section v-if="loading && !featured && !rows.length" class="subscription-hero">
         <el-skeleton :rows="4" animated />
       </section>
@@ -30,6 +67,12 @@
                 }}
               </span>
               <status-tag variant="category" :label="versionLabel(featured)" class="saber-mono" />
+              <status-tag
+                v-if="subscriptionTierLabel(featured.planTier)"
+                variant="category"
+                :label="subscriptionTierLabel(featured.planTier)"
+                class="saber-mono"
+              />
               <status-tag
                 :tone="tones[featured.state]"
                 :label="t(`vpn.subscription.states.${featured.state}`)"
@@ -149,6 +192,12 @@
               : t('vpn.subscription.resetPending')"
             mono
           />
+          <field-value
+            v-if="(summary?.pendingRenewalCount ?? 0) > 0"
+            :label="t('vpn.subscription.pendingRenewalCountLabel')"
+            :value="t('vpn.subscription.pendingRenewalCountValue', { count: summary?.pendingRenewalCount ?? 0 })"
+            mono
+          />
         </detail-section>
 
         <footer class="subscription-hero__clients">
@@ -212,6 +261,17 @@
               <div class="subscription-history__title-row">
                 <strong>{{ planLabel(row) }}</strong>
                 <status-tag variant="category" :label="versionLabel(row)" class="saber-mono" />
+                <status-tag
+                  v-if="subscriptionTierLabel(row.planTier)"
+                  variant="category"
+                  :label="subscriptionTierLabel(row.planTier)"
+                  class="saber-mono"
+                />
+                <status-tag
+                  v-if="subscriptionChangeTypeLabel(row.changeType)"
+                  variant="category"
+                  :label="subscriptionChangeTypeLabel(row.changeType)"
+                />
                 <status-tag
                   :tone="tones[row.state]"
                   :label="t(`vpn.subscription.states.${row.state}`)"
@@ -390,7 +450,9 @@ import { computed, nextTick, onDeactivated, onScopeDispose, ref, watch } from 'v
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { BladeBusinessError } from '@/axios';
+import { cancelMyVpnOrder } from '@/api/commerce/selfService';
 import {
+  cancelMyPendingDowngrade,
   getMySubscriptionLink,
   listMySubscriptions,
   type SubscriptionSummary,
@@ -408,7 +470,12 @@ import { usePagedList } from '@/composables/usePagedList';
 import { useUserStore } from '@/store/user';
 import type { StatusTone } from '@/types/primitives';
 import { copyText } from '@/utils/clipboard';
-import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
+import {
+  confirmAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import { useCommerceAction } from '@/views/commerce/adminSupport';
 import {
   dateText,
@@ -420,8 +487,12 @@ import {
 import VpnTrafficMeter from './components/vpn-traffic-meter.vue';
 import {
   buildClientImportUrls,
+  hasOrderBackedDowngrade,
   maskSubscriptionLink,
+  subscriptionCancelOutcome,
+  subscriptionChangeTypeLabel,
   subscriptionFailureText,
+  subscriptionTierLabel,
 } from './subscriptionPresentation';
 
 const { t } = useI18n();
@@ -444,9 +515,14 @@ const tones: Record<VpnSubscription['state'], StatusTone> = {
   limited: 'warning',
   expired: 'neutral',
   not_delivered: 'danger',
+  superseded: 'neutral',
+  cancelled: 'neutral',
 };
 const isCurrent = (row: VpnSubscription) =>
-  row.state !== 'expired' && row.state !== 'not_delivered';
+  row.state !== 'expired' &&
+  row.state !== 'not_delivered' &&
+  row.state !== 'superseded' &&
+  row.state !== 'cancelled';
 const isActivePeriod = (row: VpnSubscription) =>
   row.state === 'active' || row.state === 'disabled' || row.state === 'limited';
 const planLabel = (row: VpnSubscription) => row.planName || t('vpn.subscription.defaultPlanName');
@@ -695,6 +771,78 @@ const showFailure = (row: VpnSubscription) => {
     showErrorMessage(`${planLabel(row)}: ${subscriptionFailureText(row.failureCode)}`);
   }
 };
+const cancellingDowngrade = ref(false);
+let cancelSession = 0;
+let cancelController: AbortController | undefined;
+
+const generateCancelRequestId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const timePart = Date.now().toString(36);
+  const randPart = Math.random().toString(36).slice(2, 14);
+  return `cvpn_${timePart}_${randPart}`.padEnd(16, '0').slice(0, 64);
+};
+
+const handleCancelPendingDowngrade = async (pending: VpnSubscription) => {
+  if (!canView.value || cancellingDowngrade.value || !pending?.id) return;
+  const startedIn = cancelSession;
+  const hasOrder = hasOrderBackedDowngrade(pending);
+  const confirmed = await confirmAction({
+    title: t('vpn.subscription.cancelDowngradeConfirmTitle'),
+    message: hasOrder
+      ? t('vpn.subscription.cancelDowngradeRefundConfirmMessage', {
+          plan: planLabel(pending),
+          date: dateText(pending.startsAt),
+        })
+      : t('vpn.subscription.cancelDowngradeConfirmMessage', {
+          plan: planLabel(pending),
+          date: dateText(pending.startsAt),
+        }),
+    type: 'warning',
+    confirmText: t('vpn.subscription.cancelDowngradeConfirmBtn'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed || startedIn !== cancelSession || !canView.value) return;
+  cancelController?.abort();
+  const controller = new AbortController();
+  cancelController = controller;
+  cancellingDowngrade.value = true;
+  try {
+    if (hasOrder && pending.orderId) {
+      const result = await cancelMyVpnOrder(
+        { order_id: pending.orderId, request_id: generateCancelRequestId() },
+        controller.signal
+      );
+      if (startedIn !== cancelSession) return;
+      const outcome = subscriptionCancelOutcome(result);
+      if (outcome.tone === 'info') {
+        showInfoMessage(outcome.message);
+      } else {
+        showSuccessMessage(outcome.message);
+      }
+    } else {
+      await cancelMyPendingDowngrade(pending.id, controller.signal);
+      if (startedIn !== cancelSession) return;
+      showSuccessMessage(t('vpn.subscription.cancelDowngradeSuccess'));
+    }
+    refreshFeatured = true;
+    await subscriptions.refresh();
+  } catch (error) {
+    if (controller.signal.aborted || startedIn !== cancelSession) return;
+    showErrorMessage(
+      error instanceof BladeBusinessError
+        ? error.message
+        : t('vpn.subscription.cancelDowngradeFailed')
+    );
+  } finally {
+    if (cancelController === controller) {
+      cancelController = undefined;
+      cancellingDowngrade.value = false;
+    }
+  }
+};
 const clearOverlays = () => {
   clearLink();
 };
@@ -706,6 +854,10 @@ watch(
     () => user.userInfo?.roleId,
   ],
   () => {
+    cancelSession += 1;
+    cancelController?.abort();
+    cancelController = undefined;
+    cancellingDowngrade.value = false;
     clearOverlays();
     featured.value = undefined;
     summary.value = undefined;
@@ -718,6 +870,9 @@ watch(
 watch(canLink, clearLink, { flush: 'sync' });
 onDeactivated(clearOverlays);
 onScopeDispose(() => {
+  cancelSession += 1;
+  cancelController?.abort();
+  cancelController = undefined;
   clearOverlays();
   listing?.abort();
 });
@@ -728,6 +883,55 @@ onScopeDispose(() => {
   display: grid;
   min-height: 8rem;
   gap: var(--saber-space-5);
+}
+
+.pending-downgrade-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-4);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-left: 3px solid var(--saber-status-info-dot);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface-muted);
+}
+
+.pending-downgrade-card__body {
+  display: grid;
+  gap: var(--saber-space-1);
+  min-width: 0;
+  flex: 1 1 240px;
+}
+
+.pending-downgrade-card__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
+.pending-downgrade-card__title {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+}
+
+.pending-downgrade-card__meta {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.pending-downgrade-card__hint {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+}
+
+.pending-downgrade-card__actions {
+  flex: 0 0 auto;
 }
 
 .subscription-hero {

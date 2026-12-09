@@ -43,6 +43,14 @@ const routes: RouteRecordRaw[] = [
       },
     ],
   },
+  // 兼容已下线的 /vpn/settings 菜单路径，旧书签统一跳转至全站功能开关页
+  {
+    path: '/vpn/settings',
+    redirect: '/settings/features',
+    meta: {
+      isTab: false,
+    },
+  },
 ];
 
 export default routes;

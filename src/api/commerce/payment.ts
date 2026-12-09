@@ -281,6 +281,10 @@ export interface DirectPurchase {
   expires_at: string;
   created_at: string;
   updated_at: string;
+  original_points?: string;
+  credit_points?: string;
+  vpn_change_action?: string;
+  quote_expires_at?: string;
 }
 
 export interface DirectPurchaseCheckout {

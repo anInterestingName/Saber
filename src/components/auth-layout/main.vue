@@ -57,28 +57,36 @@
 
     <div class="auth-stage">
       <div class="auth-float-card">
-        <section class="auth-visual" :aria-label="t('login.brandWorkspace')">
+        <section class="auth-visual" :aria-label="brandTitle">
           <img class="auth-visual__image" :src="gildedDunesUrl" alt="" aria-hidden="true" />
           <div class="auth-visual__scrim" aria-hidden="true" />
 
           <div class="auth-visual__header">
             <div class="auth-brand">
               <div class="auth-brand__badge">
-                <brand-mark class="auth-brand__mark" />
+                <img
+                  v-if="customLogoUrl && !logoLoadFailed"
+                  class="auth-brand__logo"
+                  :src="customLogoUrl"
+                  :alt="brandTitle"
+                  @error="logoLoadFailed = true"
+                />
+                <brand-mark v-else class="auth-brand__mark" />
               </div>
               <div class="auth-brand__text">
-                <strong>{{ t('login.brandShortName') }}</strong>
-                <span class="auth-brand__eyebrow">STARATLAS</span>
+                <strong>{{ brandTitle }}</strong>
+                <span v-if="!hasCustomSiteName" class="auth-brand__eyebrow">STARATLAS</span>
               </div>
             </div>
           </div>
 
           <div class="auth-visual__body">
             <div class="auth-visual__copy">
-              <h2>
+              <h2 v-if="customHeadline">{{ customHeadline }}</h2>
+              <h2 v-else>
                 {{ t('login.brandHeadlineTop') }}<br />{{ t('login.brandHeadlineBottom') }}
               </h2>
-              <p>{{ t('login.brandDescription') }}</p>
+              <p>{{ displaySubtitle }}</p>
             </div>
             <ul class="auth-pills">
               <li v-for="capability in capabilities" :key="capability">
@@ -103,7 +111,26 @@
             <span>{{ t('login.workspaceAccess') }}</span>
           </span>
           <span aria-hidden="true">·</span>
-          <span>{{ t('login.brandWorkspace') }} © {{ currentYear }}</span>
+          <span>{{ displayCopyright }}</span>
+          <template v-if="icpNumber">
+            <span aria-hidden="true">·</span>
+            <a
+              v-if="safeIcpUrl"
+              class="auth-footer__link"
+              :href="safeIcpUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {{ icpNumber }}
+            </a>
+            <span v-else>{{ icpNumber }}</span>
+          </template>
+          <template v-if="safeSupportEmail">
+            <span aria-hidden="true">·</span>
+            <a class="auth-footer__link" :href="`mailto:${safeSupportEmail}`">
+              {{ t('login.supportContactLabel') }}: {{ safeSupportEmail }}
+            </a>
+          </template>
         </div>
       </footer>
     </div>
@@ -111,13 +138,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Check, CircleCheck, Moon, Sunny } from '@element-plus/icons-vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import BrandMark from '@/components/brand-mark/main.vue';
 import topLang from '@/page/index/top/top-lang.vue';
 import { useCommonStore } from '@/store/common';
+import { isSafeHttpUrl, useSiteConfigStore } from '@/store/siteConfig';
 import {
   applyTheme,
   normalizePrimaryColor,
@@ -128,10 +156,43 @@ import {
 } from '@/utils/theme';
 import type { ThemeMode } from '@/types/setting';
 
+const SIMPLE_EMAIL_PATTERN = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+
 const commonStore = useCommonStore();
+const siteConfigStore = useSiteConfigStore();
 const { setting } = storeToRefs(commonStore);
+const { config: siteConfig } = storeToRefs(siteConfigStore);
 const { t } = useI18n();
 const currentYear = new Date().getFullYear();
+const logoLoadFailed = ref(false);
+
+const hasCustomSiteName = computed(() => Boolean(siteConfig.value.siteName));
+const brandTitle = computed(() => siteConfig.value.siteName || t('login.brandShortName'));
+const customLogoUrl = computed(() =>
+  isSafeHttpUrl(siteConfig.value.logoUrl) ? siteConfig.value.logoUrl : ''
+);
+const customHeadline = computed(() => siteConfig.value.loginHeadline);
+const displaySubtitle = computed(
+  () => siteConfig.value.loginSubtitle || t('login.brandDescription')
+);
+const displayCopyright = computed(
+  () =>
+    siteConfig.value.copyright ||
+    `${siteConfig.value.siteName || t('login.brandWorkspace')} © ${currentYear}`
+);
+const icpNumber = computed(() => siteConfig.value.icpNumber);
+const safeIcpUrl = computed(() =>
+  isSafeHttpUrl(siteConfig.value.icpUrl) ? siteConfig.value.icpUrl : ''
+);
+const safeSupportEmail = computed(() => {
+  const email = siteConfig.value.supportEmail.trim();
+  return SIMPLE_EMAIL_PATTERN.test(email) ? email : '';
+});
+
+watch(customLogoUrl, () => {
+  logoLoadFailed.value = false;
+});
+
 const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
 const normalizedColorPrimary = computed(() => normalizePrimaryColor(setting.value.colorPrimary));
 const isPrimaryColorActive = (item: PrimaryColorOption) =>
@@ -155,5 +216,28 @@ const toggleTheme = () => {
 
 onMounted(() => {
   applyTheme(setting.value);
+  void siteConfigStore.loadPublicSiteConfig();
 });
 </script>
+
+<style scoped lang="scss">
+.auth-brand__logo {
+  display: block;
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  border-radius: var(--saber-radius-xs);
+}
+
+.auth-footer__link {
+  color: inherit;
+  text-decoration: none;
+  transition: color var(--saber-motion-fast);
+
+  &:hover,
+  &:focus-visible {
+    color: var(--saber-accent-text);
+    text-decoration: underline;
+  }
+}
+</style>

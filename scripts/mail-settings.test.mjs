@@ -567,8 +567,8 @@ test('src/api/system/mail.ts 全部 15 个接口路径、方法、CAMEL_CASE 载
 });
 
 test('邮件配置中心双语词条（route.mailSettings、errors.48401..48413、system.mail.*）均可通过 vue-i18n 无错编译', () => {
-  assert.equal(zhLocale.route.mailSettings, '邮件设置');
-  assert.equal(enLocale.route.mailSettings, 'Mail Settings');
+  assert.equal(zhLocale.route.mailSettings, '邮件服务');
+  assert.equal(enLocale.route.mailSettings, 'Mail Service');
 
   const i18n = createI18n({
     legacy: false,

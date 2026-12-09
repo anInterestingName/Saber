@@ -215,5 +215,18 @@ export default {
     oidcNotEnabled: 'OIDC 未启用',
     oidcTxMissing: '登录事务不存在或已过期',
     oidcClientMismatch: '客户端不匹配',
+    legalAgreePrefix: '我已阅读并同意',
+    legalLoginNoticePrefix: '登录即表示同意',
+    legalAnd: '和',
+    legalTermsDefaultTitle: '服务协议',
+    legalPrivacyDefaultTitle: '隐私政策',
+    legalCheckboxRequired: '请先阅读并勾选同意相关服务条款与隐私政策',
+    legalDialogVersion: '版本 {version}',
+    legalDialogClose: '我知道了',
+    legalExternalOpenHint: '将在新标签页打开外部协议页面',
+    supportContactLabel: '技术支持',
+    forgotDisabledByTenant: '当前租户暂未开放自主找回密码，请联系管理员。',
+    forgotPasswordMinLengthRule:
+      '密码需为 {min}–{max} 位，包含英文字母和数字，并且与邮箱不同。',
   },
 };

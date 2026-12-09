@@ -194,6 +194,15 @@ export default {
       notFound: 'Parameter was deleted or key changed. Please refresh the list.',
       staleRecord:
         'Parameter has changed. Keep your input, reopen the record to verify, and save again.',
+      advancedTitle: 'Advanced Parameters',
+      advancedDescription:
+        'Manage low-frequency operational parameters. Adjust managed feature toggles in System Settings.',
+      managedSettingsHint:
+        'Managed feature toggles and tenant configurations are consolidated under System Settings (Security & Auth, Feature Toggles, General Settings). Use Advanced Parameters only for low-frequency operational key-value entries; keys prefixed with settings.* are system-protected.',
+      protectedKeyReason:
+        'Managed in System Settings; protected from editing or deletion here',
+      protectedKeyCreateForbidden:
+        'settings.* and account.registerUser are managed in System Settings and cannot be modified here',
     },
     post: {
       title: 'Position Management',
@@ -495,6 +504,7 @@ export default {
           'You have unsaved changes in this section. Switching sections will discard them. Continue?',
         stayOnPage: 'Keep Editing',
         discardAndLeave: 'Discard Changes',
+        unsavedBadge: 'Unsaved',
       },
       sections: {
         channels: {
@@ -975,6 +985,223 @@ export default {
         emptyDesc:
           'Masked records will appear here after diagnostic test sends or transactional deliveries occur.',
       },
+    },
+  },
+  settings: {
+    common: {
+      tenantBadge: 'Tenant {tenant}',
+      readOnlyBadge: 'Read-only',
+      refresh: 'Refresh',
+      save: 'Save Changes',
+      saving: 'Saving…',
+      reset: 'Reset Changes',
+      reloadLatest: 'Load Latest',
+      saveSuccess: 'Settings saved',
+      saveFailed: 'Failed to save settings. Check your inputs and try again.',
+      loadFailed: 'Failed to load settings. Please try again.',
+      noPermissionTitle: 'No Permission to Access Settings',
+      noPermissionDesc:
+        'Your account lacks permission to view this settings page. Contact an administrator to request access.',
+      readOnlyHint: 'Your account has view-only access. Form fields are locked in read-only mode.',
+      dirtyBarTitle: 'You have unsaved changes',
+      dirtyBarHint: 'Changes take effect for the current tenant immediately after saving',
+      conflictHint:
+        'Settings were updated by another administrator. Your local draft is preserved; load the latest version before saving.',
+      unsavedTitle: 'Discard Unsaved Changes',
+      unsavedMessage: 'You have unsaved changes on this page. Discard them and leave?',
+      stayOnPage: 'Keep Editing',
+      discardAndLeave: 'Discard Changes',
+      versionLabel: 'Version v{version}',
+      sourceDefault: 'System Default',
+      sourceTenant: 'Tenant Config',
+      updatedAt: 'Updated At',
+      updatedBy: 'Updated By',
+    },
+    general: {
+      title: 'General Settings',
+      description:
+        'Configure tenant branding, default appearance and layout for new visitors, and footer filing details.',
+      brandSectionTitle: 'Site Branding & Sign-In Copy',
+      brandSectionDesc:
+        'Applied to the console top bar, browser page title, and sign-in/registration pages.',
+      siteName: 'Site Name',
+      siteNamePlaceholder: 'e.g. Staratlas Console',
+      loginHeadline: 'Sign-In Headline',
+      loginHeadlinePlaceholder: 'e.g. Unified workspace for your team',
+      loginSubtitle: 'Sign-In Subtitle',
+      loginSubtitlePlaceholder: 'Briefly describe this site or workspace',
+      logoUrl: 'Logo URL',
+      logoUrlPlaceholder: 'Optional http:// or https:// image URL',
+      logoUrlHint:
+        'Only http:// and https:// URLs are allowed. Leave empty to use the default brand mark.',
+      supportEmail: 'Support Email',
+      supportEmailPlaceholder: "e.g. support{'@'}example.com",
+      appearanceSectionTitle: 'Default Appearance & Layout',
+      appearanceSectionDesc:
+        'Define the default theme, navigation layout, and UI preferences for new visitors and users without personal overrides.',
+      appearancePrecedenceHint:
+        'Applies only as the default for new visitors and users without personal overrides; it never overwrites individual preferences saved in the appearance drawer.',
+      theme: 'Default Theme',
+      colorPrimary: 'Default Accent Color',
+      sidebarTheme: 'Sidebar Tone',
+      sidebarThemeAuto: 'Follow Theme',
+      sidebarThemeDark: 'Dark Sidebar',
+      layout: 'Default Navigation Layout',
+      layoutSide: 'Side Navigation',
+      layoutTop: 'Top Navigation',
+      layoutMix: 'Mixed Navigation',
+      contentWidth: 'Content Width',
+      displayOptions: 'Default UI Options',
+      showTabs: 'Show Navigation Tabs',
+      showCollapse: 'Show Sidebar Collapse Toggle',
+      showSearch: 'Show Global Menu Search',
+      footerSectionTitle: 'Footer Copyright & Filing',
+      footerSectionDesc:
+        'Displayed in the footer of sign-in and guest pages for compliance and support.',
+      copyright: 'Copyright Notice',
+      copyrightPlaceholder: 'e.g. © 2026 Staratlas. All rights reserved.',
+      icpNumber: 'ICP / Filing Number',
+      icpNumberPlaceholder: 'Optional, e.g. ICP Filing No.',
+      icpUrl: 'Filing Verification URL',
+      icpUrlPlaceholder: 'Optional http:// or https:// verification link',
+      saveSuccess: 'General settings saved and site config refreshed',
+      validation: {
+        siteNameRequired: 'Please enter a site name',
+        siteNameMaxLength: 'Site name cannot exceed 40 characters',
+        loginHeadlineMaxLength: 'Sign-in headline cannot exceed 80 characters',
+        loginSubtitleMaxLength: 'Sign-in subtitle cannot exceed 160 characters',
+        supportEmailInvalid: 'Please enter a valid support email address',
+        httpUrlInvalid: 'URL must start with http:// or https://',
+        copyrightMaxLength: 'Copyright notice cannot exceed 120 characters',
+        icpNumberMaxLength: 'Filing number cannot exceed 64 characters',
+        controlCharForbidden: 'Line breaks and control characters are not allowed',
+      },
+    },
+    security: {
+      title: 'Security & Auth',
+      description:
+        'Manage tenant authentication entry toggles, brute-force lockout thresholds, and password strength baseline.',
+      deploymentBoundaryHint:
+        'Cryptographic keys, Hydra credentials, CORS allowlists, and deployment-level session gates remain managed by deployment configuration and are not exposed here.',
+      switchesSectionTitle: 'Authentication Entry Toggles',
+      switchesSectionDesc:
+        'Shares the same live source as the Authentication group in Feature Toggles; changes take effect immediately.',
+      policySectionTitle: 'Brute-Force Protection & Password Policy',
+      policySectionDesc:
+        'Applied dynamically per tenant to password lockout protection and new account password validation.',
+      maxLoginAttempts: 'Max Failed Login Attempts',
+      maxLoginAttemptsHint:
+        'Allowed range: {min}–{max} attempts (default {default}). Cannot be set to 0.',
+      maxLoginAttemptsUnit: 'attempts',
+      lockDurationMinutes: 'Temporary Lockout Duration',
+      lockDurationMinutesHint:
+        'Cooldown duration after lockout. Allowed range: {min}–{max} minutes (default {default}).',
+      lockDurationMinutesUnit: 'minutes',
+      passwordMinLength: 'Minimum Password Length',
+      passwordMinLengthHint:
+        'Applied to self-registration and password reset. Allowed range: {min}–{max} characters (default {default}).',
+      passwordMinLengthUnit: 'characters',
+      saveSuccess: 'Security & auth policy saved',
+      validation: {
+        maxLoginAttemptsRange: 'Max failed login attempts must be between {min} and {max}',
+        lockDurationMinutesRange: 'Lockout duration must be between {min} and {max} minutes',
+        passwordMinLengthRange: 'Minimum password length must be between {min} and {max}',
+      },
+    },
+    legal: {
+      title: 'Terms & Privacy',
+      description:
+        'Configure legal consent behavior on sign-in and registration pages, and maintain Terms of Service and Privacy Policy content or HTTPS links.',
+      policySectionTitle: 'Display & Consent Policy',
+      policySectionDesc:
+        'Control whether legal links, mandatory registration consent checkboxes, and sign-in notices appear on guest pages.',
+      showLinks: 'Show legal links on sign-in and registration pages',
+      showLinksHint: 'When disabled, legal links and consent prompts are hidden on guest auth pages.',
+      requireCheckboxOnRegister: 'Require explicit consent checkbox during registration',
+      requireCheckboxOnRegisterHint:
+        'When enabled, new users must check the consent box before submitting registration.',
+      showLoginImplicitNotice: 'Show implicit agreement notice below sign-in button',
+      showLoginImplicitNoticeHint:
+        'When enabled, displays a notice below the sign-in action stating that signing in constitutes agreement.',
+      docSectionTitle: 'Legal Documents',
+      docSectionDesc:
+        'Maintain Terms of Service and Privacy Policy independently. Hosted content uses safe Markdown rendering with scripts blocked.',
+      termsTab: 'Terms of Service',
+      privacyTab: 'Privacy Policy',
+      docTitle: 'Document Title',
+      docTitlePlaceholder: 'e.g. Terms of Service / Privacy Policy',
+      docVersion: 'Version',
+      docVersionPlaceholder: 'e.g. v1.0 or 2026-12',
+      hostingMode: 'Hosting Mode',
+      modeMarkdown: 'Hosted Safe Markdown',
+      modeUrl: 'External HTTPS Link',
+      externalUrl: 'External Document URL',
+      externalUrlPlaceholder: 'Enter a public https:// document URL',
+      externalUrlHint: 'Only https:// URLs are allowed; visitors open external links in a new safe tab.',
+      markdownContent: 'Document Body (Safe Markdown)',
+      markdownPlaceholder:
+        'Supports headings (# / ## / ###), bullet lists (-), ordered lists (1.), and paragraphs. Raw HTML tags are safely escaped as plain text.',
+      markdownSecurityHint:
+        'Content is rendered through a structured safe parser without raw HTML injection or script execution. Maximum 20,000 characters.',
+      previewButton: 'Preview Legal Dialog',
+      previewDialogSubtitle: 'Safe-rendered preview · Version: {version}',
+      previewDialogNoVersion: 'Safe-rendered preview',
+      previewEmpty: 'No document content provided yet',
+      openExternalLink: 'Open External Document',
+      saveSuccess: 'Legal settings saved and site config refreshed',
+      validation: {
+        titleRequired: 'Please enter a document title',
+        titleMaxLength: 'Document title cannot exceed 80 characters',
+        versionMaxLength: 'Version cannot exceed 32 characters',
+        httpsUrlRequired: 'Please enter a valid https:// URL in external link mode',
+        contentRequired: 'Please enter document content in Markdown mode',
+        contentMaxLength: 'Document content cannot exceed 20,000 characters',
+        dangerousContent:
+          'Document content contains unsafe scripts, inline handlers, or restricted tags',
+      },
+    },
+    features: {
+      title: 'Feature Toggles',
+      description:
+        'Centrally enable or disable runtime feature switches across Auth, Commerce, and VPN modules based on role permissions.',
+      filterAll: 'All',
+      domains: {
+        auth: 'Authentication',
+        authDesc:
+          'Control tenant authentication entry points including self-registration, password reset, and persistent login.',
+        commerce: 'Commerce & Payment',
+        commerceDesc:
+          'Shares a single source of truth with Payment Platform and Commerce Settings for sales, recharge, direct pay, and promo switches.',
+        vpn: 'VPN Service',
+        vpnDesc:
+          'Control operator grants, commerce auto-provisioning, native subscription links, and manual VPN account operations.',
+      },
+      highRiskBadge: 'High Risk',
+      infoButtonAria: 'View technical details for {name}',
+      infoPopoverTitle: 'Setting Metadata',
+      keyLabel: 'Setting Key',
+      sourceLabel: 'Source',
+      versionLabel: 'Version',
+      updatedAtLabel: 'Updated At',
+      updatedByLabel: 'Updated By',
+      cacheWindowLabel: 'Cache Window',
+      cacheWindowValue: '≤ {seconds}s',
+      toggleSuccessEnabled: 'Enabled "{name}"',
+      toggleSuccessDisabled: 'Disabled "{name}"',
+      toggleFailed: 'Failed to update toggle state. Please try again.',
+      highRiskCloseTitle: 'Confirm Disabling High-Risk Feature',
+      highRiskCloseMessage:
+        'Disabling "{name}" immediately affects active tenant workflows: {impact}. Continue?',
+      highRiskCloseDefaultImpact:
+        'Related entry points and backend write endpoints will immediately reject new requests',
+      highRiskCloseConfirm: 'Confirm Disable',
+      conflictHint:
+        'This toggle was modified by another administrator (version conflict). Fetch the latest authoritative value before retrying.',
+      fetchAuthoritative: 'Fetch Latest Value',
+      authoritativeReloaded: 'Loaded latest authoritative value',
+      emptyTitle: 'No Feature Toggles Available',
+      emptyDesc:
+        'No feature toggles match the current filter, or your account has no view permissions for any module switches.',
     },
   },
 };

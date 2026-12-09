@@ -103,6 +103,7 @@ export const getAccountUsage = (id: string, signal: AbortSignal) =>
     meta: { silentError: true },
   });
 
+/** @deprecated 存量认领前端入口已隐藏，权限已在 000034 迁移中收回，仅保留历史兼容导出 */
 export const previewAccount = (data: AccountTarget, signal: AbortSignal) =>
   request<BladeResponse<AccountPreview>>({
     url: `${base}/preview`,
@@ -113,6 +114,7 @@ export const previewAccount = (data: AccountTarget, signal: AbortSignal) =>
     meta: { silentError: true },
   });
 
+/** @deprecated 存量认领前端入口已隐藏，权限已在 000034 迁移中收回，仅保留历史兼容导出 */
 export const bindAccount = (
   data: AccountTarget & { previewVersion: string },
   signal: AbortSignal

@@ -20,11 +20,11 @@
 
 | 年份 | 下一个编号 | 最后分配日期 | 维护人 |
 | --- | --- | --- | --- |
-| `2026` | `REQ-2026-055` | 2026-12-07 | Antigravity |
+| `2026` | `REQ-2026-057` | 2026-12-09 | Antigravity |
 
 > 分配需求编号后，立即将“下一个编号”加一。例如分配 `REQ-2026-002` 后，本表更新为 `REQ-2026-003`。
 
-`REQ-2026-014` 已在 `codex/req-2026-014-ai-model-configuration-frontend` 分支分配给模型配置管理，本分支保留该编号，不复用。`REQ-2026-015` 用于 go-blade 首批接入（工单01–06），`REQ-2026-016` 用于第二批接入（工单07–12），`REQ-2026-017`用于本次工单13–23。`REQ-2026-046`、`REQ-2026-047`、`REQ-2026-048`、`REQ-2026-049`、`REQ-2026-050`、`REQ-2026-051`、`REQ-2026-052`、`REQ-2026-053` 与 `REQ-2026-054` 已顺序登记并分配。
+`REQ-2026-014` 已在 `codex/req-2026-014-ai-model-configuration-frontend` 分支分配给模型配置管理，本分支保留该编号，不复用。`REQ-2026-015` 用于 go-blade 首批接入（工单01–06），`REQ-2026-016` 用于第二批接入（工单07–12），`REQ-2026-017`用于本次工单13–23。`REQ-2026-046`、`REQ-2026-047`、`REQ-2026-048`、`REQ-2026-049`、`REQ-2026-050`、`REQ-2026-051`、`REQ-2026-052`、`REQ-2026-053`、`REQ-2026-054` 与 `REQ-2026-055` 已顺序登记并分配。
 
 ## 需求索引
 
@@ -84,6 +84,8 @@
 | [REQ-2026-052](requirements/REQ-2026-052-color-system-upgrade.md) | 色彩管理体系重构、单轨语义色收口与现代 SaaS 视觉主题升级 | Saber 主题 Token（`styles/theme`）、色彩引擎（`utils/theme`）、外观设置入口（`setting`/`auth-layout`/`user-info`/`search`）、首屏加载与第三方样式适配 | 1.0 | 开发中 | Saber 5.x / 色彩体系升级（Wave 1–3：`FE-01`~`FE-06` 已完成前端开发与自动化门禁，待后端联调验收） | [需求 1.0（已实现，待联调验收）](requirements/REQ-2026-052-color-system-upgrade.md) | 不涉及 | [设计 1.0（已实现，待联调验收）](design/DESIGN-REQ-2026-052-color-system-upgrade.md)；[测试 1.0（自动化门禁全绿，8 项手工用例因未启动后端等受限阻塞待联调）](test/TEST-REQ-2026-052-color-system-upgrade.md) | Antigravity | 2026-12-07 |
 | [REQ-2026-053](requirements/REQ-2026-053-color-governance-and-component-standardization.md) | 全组件色彩体系统一、弹层反馈标准化与色彩管理治理闭环 | Saber 语义角色与状态层（`styles/theme`）、运行时取色桥接（`utils/theme`）、弹窗/提示/浮层体系（`element-bridge`/`feedback`）、高频表单数据控件、业务残留文本清零、静态门禁（`UI020`–`UI023`）与色彩规范资产 | 1.0 | 开发中 | Saber 5.x / 色彩体系二期（承接 `REQ-2026-052`，Wave 1–3：`FE-01`~`FE-07` 已实现且工程自动化门禁全绿，待真机目视确认） | [需求 1.0（已实现，自动化门禁通过，待真机目视确认）](requirements/REQ-2026-053-color-governance-and-component-standardization.md) | 不涉及 | [设计 1.0（FE-01~FE-07 已实现，待真机目视确认）](design/DESIGN-REQ-2026-053-color-governance-and-component-standardization.md)；[测试 1.0（自动化门禁全绿，2 通过 / 10 待真机目视）](test/TEST-REQ-2026-053-color-governance-and-component-standardization.md)；[规范指南](guide/color-system-guidelines.md) | Antigravity | 2026-12-07 |
 | [REQ-2026-054](requirements/REQ-2026-054-semantic-visual-hierarchy-and-denoising.md) | 界面标签、说明与状态视觉降噪体系升级（方案 A · 极简圆点与四档提示阶梯） | Saber 语义 Token 柔化（`styles/theme`）、核心展示原语（`StatusTag` / `StatusTabs` / `InlineHint` / `SettingsRail`）、买家与运营样板页、全仓状态与提示拉齐（`wel` / `top-inbox` / `catalog` / `promo-codes` / `system/menu` 等）及自动化门禁 | 1.0 | 已完成（待真机目视复核） | Saber 5.x / 色彩体系三期（承接 `REQ-2026-052` / `REQ-2026-053`，Wave 1–3：`FE-01`~`FE-08` 已全部实现并通过工程自动化门禁，待真机目视复核） | [需求 1.0（已实现，自动化门禁通过，待真机目视复核）](requirements/REQ-2026-054-semantic-visual-hierarchy-and-denoising.md) | 不涉及 | [设计 1.0（FE-01~FE-08 已实现，待真机目视复核）](design/DESIGN-REQ-2026-054-semantic-visual-hierarchy-and-denoising.md)；[测试 1.0（自动化门禁全绿 303/303，2 通过 / 8 待真机目视）](test/TEST-REQ-2026-054-semantic-visual-hierarchy-and-denoising.md)；[规范指南](guide/color-system-guidelines.md) | Antigravity | 2026-12-07 |
+| [REQ-2026-055](requirements/REQ-2026-055-system-settings-center.md) | 统一系统设置中心、菜单重构与租户运行时配置升级 | System、Auth、Gateway、VPN、Commerce、Saber | 0.1 | 开发中 | 单期全量交付（双仓 12 工单 `BE-01`~`BE-06`、`FE-01`~`FE-06` 实施、7 页全局布局统一与二次审计收敛完成；本轮变更域单测、Saber 321/321 与构建通过，待联调环境手工验收 `TC-001`–`TC-014`） | [需求 0.1（已实现待联调验收）](requirements/REQ-2026-055-system-settings-center.md) | [数据库 0.1（000033 PG 18 实库已验）](database/DB-REQ-2026-055-system-settings-center.md) | [设计 0.1（布局统一与缺陷收敛对齐）](design/DESIGN-REQ-2026-055-system-settings-center.md)；[测试 0.3（Saber 321/321 与变更域后端验证通过，14 项手工用例 `TC-001`–`TC-014` 待执行）](test/TEST-REQ-2026-055-system-settings-center.md) | Antigravity | 2026-12-09 |
+| [REQ-2026-056](requirements/REQ-2026-056-vpn-plan-tier-and-lifecycle.md) | VPN 套餐等级、订阅全生命周期与存量认领隐藏 | VPN、Commerce、Gateway、Saber | 1.0 | 开发中 | 单期全端交付（M1–M4 与 P0/P1/P2 全量修复、双仓自动化门禁及真实 PG 18 实库集成验证全绿，待联调环境浏览器手工冒烟验收） | [需求 1.0（已实现，待手工验收）](requirements/REQ-2026-056-vpn-plan-tier-and-lifecycle.md) | 见 `go-blade` [000034 迁移](../../../../go-blade/deploy/sql/postgresql/migrations/000034_vpn_plan_tier_and_lifecycle.up.sql) 与 [发布手册](../../../../go-blade/docs/database/vpn-plan-tier-and-lifecycle-rollout.md) | 见 [发布与回滚手册](../../../../go-blade/docs/database/vpn-plan-tier-and-lifecycle-rollout.md)；[测试 1.0（双仓门禁与 PG 18 实库集成通过，7 项手工用例待执行）](test/TEST-REQ-2026-056-vpn-plan-tier-and-lifecycle.md) | Antigravity | 2026-12-09 |
 
 ## 状态说明
 

@@ -329,6 +329,18 @@
             {{ formatEpoch(row.renewed_expires_at) }}
           </div>
           <div
+            v-if="personal && row.vpn_change_action && vpnChangeActionLabel(row.vpn_change_action)"
+            class="fulfillment-subtext"
+          >
+            {{ vpnChangeActionLabel(row.vpn_change_action) }}
+          </div>
+          <div
+            v-if="personal && !row.cancelable && row.cancel_blocked_reason && (row.delivery_type === 'SERVICE' || row.vpn_change_action)"
+            class="fulfillment-subtext"
+          >
+            {{ vpnCancelBlockedReasonText(row.cancel_blocked_reason) }}
+          </div>
+          <div
             v-if="!personal && settlementRefundMeta(row.settlement_status)"
             class="fulfillment-subtext"
           >
@@ -454,12 +466,18 @@
             <div
               v-if="
                 settlementRefundMeta(row.settlement_status) ||
-                (row.delivery_type === 'CARD' && row.fulfillment_status === 'DELIVERED')
+                (row.delivery_type === 'CARD' && row.fulfillment_status === 'DELIVERED') ||
+                (!row.cancelable && row.cancel_blocked_reason && (row.delivery_type === 'SERVICE' || row.vpn_change_action))
               "
               class="personal-order-card__subtext"
             >
               <span v-if="settlementRefundMeta(row.settlement_status)">
                 {{ settlementRefundMeta(row.settlement_status)?.label }}
+              </span>
+              <span
+                v-if="!row.cancelable && row.cancel_blocked_reason && (row.delivery_type === 'SERVICE' || row.vpn_change_action)"
+              >
+                {{ vpnCancelBlockedReasonText(row.cancel_blocked_reason) }}
               </span>
               <span
                 v-if="row.delivery_type === 'CARD' && row.fulfillment_status === 'DELIVERED'"
@@ -529,6 +547,20 @@
                 @click="downloadOrderFile(row.id)"
               >
                 {{ t('commerce.orders.downloadFile') }}
+              </el-button>
+              <el-button
+                v-if="row.cancelable && normalizeVpnCancelAction(row.cancel_action)"
+                type="danger"
+                plain
+                size="small"
+                :loading="Boolean(cancellingOrderMap[row.id])"
+                @click="handleCancelVpnOrder(row)"
+              >
+                {{
+                  normalizeVpnCancelAction(row.cancel_action) === 'CANCEL_DOWNGRADE'
+                    ? t('commerce.orders.cancelVpnDowngrade')
+                    : t('commerce.orders.cancelVpnRenewal')
+                }}
               </el-button>
               <el-button
                 v-if="canBuyAgain(row)"
@@ -604,7 +636,9 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { CopyDocument, Filter, Search } from '@element-plus/icons-vue';
 import type { TableInstance } from 'element-plus';
+import { BladeBusinessError } from '@/axios';
 import {
+  cancelMyVpnOrder,
   getMyDelivery,
   getMyDownload,
   getOrderBuyerOptions,
@@ -624,18 +658,26 @@ import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { copyText } from '@/utils/clipboard';
-import { showErrorMessage, showSuccessMessage } from '@/utils/feedback';
+import {
+  confirmAction,
+  showErrorMessage,
+  showInfoMessage,
+  showSuccessMessage,
+} from '@/utils/feedback';
 import type { TranslationItem } from '@/utils/displayLabels';
 import { useCommerceAction } from '../adminSupport';
 import {
   deliveryTypeMeta,
   formatBalanceMoney,
   formatDateTime,
+  normalizeVpnCancelAction,
   orderFulfillmentMeta,
   orderPaymentMethodMeta,
   formatEpoch,
   settlementRefundMeta,
   toOrderStatusTabs,
+  vpnCancelBlockedReasonText,
+  vpnChangeActionLabel,
 } from '../selfServicePresentation';
 import StatusTabs from '@/components/status-tabs/main.vue';
 import { cardUsageProgressMeta } from '../cardUsagePresentation';
@@ -944,6 +986,70 @@ const hasPersonalPrimaryAction = (
     row.fulfillment_status === 'DELIVERED');
 
 const downloadingOrderMap = ref<Record<string, boolean>>({});
+const cancellingOrderMap = ref<Record<string, boolean>>({});
+
+const generateVpnCancelRequestId = (): string => {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  const timePart = Date.now().toString(36);
+  const randPart = Math.random().toString(36).slice(2, 14);
+  return `cvpn_${timePart}_${randPart}`.padEnd(16, '0').slice(0, 64);
+};
+
+const handleCancelVpnOrder = async (row: Order) => {
+  if (!props.personal || !row?.id || cancellingOrderMap.value[row.id]) return;
+  const action = normalizeVpnCancelAction(row.cancel_action);
+  if (!row.cancelable || !action) return;
+  const isDowngrade = action === 'CANCEL_DOWNGRADE';
+  const confirmed = await confirmAction({
+    title: isDowngrade
+      ? t('commerce.orders.cancelVpnDowngradeConfirmTitle')
+      : t('commerce.orders.cancelVpnRenewalConfirmTitle'),
+    message: isDowngrade
+      ? t('commerce.orders.cancelVpnDowngradeConfirmMessage', {
+          orderNo: row.order_no,
+          amount: formatBalanceMoney(row.total_points),
+        })
+      : t('commerce.orders.cancelVpnRenewalConfirmMessage', {
+          orderNo: row.order_no,
+          amount: formatBalanceMoney(row.total_points),
+        }),
+    type: 'warning',
+    confirmText: isDowngrade
+      ? t('commerce.orders.cancelVpnDowngrade')
+      : t('commerce.orders.cancelVpnRenewal'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed) return;
+  cancellingOrderMap.value = { ...cancellingOrderMap.value, [row.id]: true };
+  try {
+    const result = await cancelMyVpnOrder({
+      order_id: row.id,
+      request_id: generateVpnCancelRequestId(),
+    });
+    if (result.cancel_status === 'CANCELLING' || result.settlement_status === 'REFUND_PENDING') {
+      showInfoMessage(t('commerce.orders.cancelVpnPendingToast'));
+    } else {
+      showSuccessMessage(
+        t('commerce.orders.cancelVpnRefundedToast', {
+          amount: formatBalanceMoney(result.refund_points || row.total_points),
+        })
+      );
+    }
+    await load();
+  } catch (error) {
+    showErrorMessage(
+      error instanceof BladeBusinessError ? error.message : t('commerce.orders.cancelVpnFailed')
+    );
+    await load();
+  } finally {
+    const rest = { ...cancellingOrderMap.value };
+    delete rest[row.id];
+    cancellingOrderMap.value = rest;
+  }
+};
 const downloadOrderFile = async (orderId: string) => {
   if (!canDeliver.value || downloadingOrderMap.value[orderId]) return;
   downloadingOrderMap.value = { ...downloadingOrderMap.value, [orderId]: true };
@@ -1020,6 +1126,20 @@ const orderRowActions = (row: Order): RowActionItem[] => {
       loading: Boolean(downloadingOrderMap.value[row.id]),
     });
   }
+  if (props.personal && row.cancelable) {
+    const cancelAction = normalizeVpnCancelAction(row.cancel_action);
+    if (cancelAction) {
+      actions.push({
+        key: 'cancel-vpn',
+        label:
+          cancelAction === 'CANCEL_DOWNGRADE'
+            ? t('commerce.orders.cancelVpnDowngrade')
+            : t('commerce.orders.cancelVpnRenewal'),
+        danger: true,
+        loading: Boolean(cancellingOrderMap.value[row.id]),
+      });
+    }
+  }
   if (canBuyAgain(row)) {
     actions.push({
       key: 'buy-again',
@@ -1044,6 +1164,7 @@ const handleOrderRowAction = (key: string, row: Order) => {
   else if (key === 'subscriptions') goToSubscriptions();
   else if (key === 'download') void downloadOrderFile(row.id);
   else if (key === 'buy-again') buyAgain(row);
+  else if (key === 'cancel-vpn') void handleCancelVpnOrder(row);
   else if (key === 'detail') open(row.id);
   else if (key === 'view-recharge' && row.recharge_id) emit('view-recharge', row.recharge_id);
 };

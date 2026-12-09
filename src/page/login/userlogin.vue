@@ -196,6 +196,9 @@ const handleLogin = async () => {
     if (alive && isActive()) await router.replace(tagsStore.homeTag.path || website.firstPage.path);
   } catch (error) {
     if (alive && isActive() && !(error instanceof StaleSessionError)) {
+      if (error instanceof BladeBusinessError && error.code === 48312) {
+        rememberLogin.value = false;
+      }
       if (error instanceof Error && !(error instanceof BladeBusinessError))
         ElMessage.error(error.message);
     }

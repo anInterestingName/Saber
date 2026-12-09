@@ -1,10 +1,16 @@
 <template>
   <page-container
-    layout="workspace"
+    layout="content"
     :title="t('resource.oss.title')"
     :description="t('resource.oss.description')"
     :show-breadcrumb="false"
   >
+    <template #status>
+      <el-tag type="info" effect="plain" class="saber-mono">
+        {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
+      </el-tag>
+    </template>
+
     <template #actions>
       <el-button v-if="canSave" type="primary" :icon="Plus" @click="open('add')">
         {{ t('common.add') }}
@@ -275,6 +281,7 @@ import RowActions, { type RowActionItem } from '@/components/row-actions/main.vu
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
 import { useCrudPermission } from '@/composables/useCrudPermission';
+import { useUserStore } from '@/store/user';
 import type { CrudMode } from '@/types/crud';
 import {
   enableOss,
@@ -285,6 +292,8 @@ import {
 } from '@/api/resource/management';
 
 const { t } = useI18n();
+const userStore = useUserStore();
+const tenantLabel = computed(() => userStore.tenantId || userStore.userInfo?.tenantId || '—');
 const drivers = ['local', 's3', 'minio', 'memory'];
 const driverMap: Record<string, string> = { '1': 'minio', '2': 's3', '3': 'local', '4': 'memory' };
 const normalizeDriver = (value?: string) => (value ? driverMap[value] || value : 'local');

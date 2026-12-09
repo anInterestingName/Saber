@@ -2,7 +2,7 @@
   <div class="session-choice">
     <div class="session-choice__row">
       <el-checkbox
-        :model-value="modelValue"
+        :model-value="Boolean(config?.enabled && coordinated && modelValue)"
         :disabled="!config?.enabled || !coordinated || disabled"
         @update:model-value="value => emit('update:modelValue', value === true)"
       >
@@ -38,7 +38,7 @@ import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { QuestionFilled } from '@element-plus/icons-vue';
 import { getBrowserSessionConfig, type BrowserSessionConfig } from '@/api/session';
-defineProps<{ modelValue: boolean; disabled?: boolean }>();
+const props = defineProps<{ modelValue: boolean; disabled?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: boolean] }>();
 const { t } = useI18n();
 const coordinated = Boolean(navigator.locks);
@@ -47,6 +47,9 @@ const failed = ref(false);
 onMounted(async () => {
   try {
     config.value = (await getBrowserSessionConfig()).data.data;
+    if (!config.value?.enabled && props.modelValue) {
+      emit('update:modelValue', false);
+    }
   } catch {
     failed.value = true;
   }
