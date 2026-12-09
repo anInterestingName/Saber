@@ -539,7 +539,6 @@ const handlePrimaryAction = () => {
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
   line-height: var(--saber-line-height-tight);
-  backdrop-filter: blur(8px);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -556,7 +555,6 @@ const handlePrimaryAction = () => {
   border: 1px solid var(--saber-commerce-cover-badge-border);
   border-radius: var(--saber-radius-xs);
   background: var(--saber-commerce-cover-badge-bg);
-  backdrop-filter: blur(8px);
 }
 
 .shop-card__body {

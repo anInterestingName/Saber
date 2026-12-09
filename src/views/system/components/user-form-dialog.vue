@@ -217,6 +217,7 @@ interface UserFormDialogProps {
   mode: CrudMode;
   userId?: string;
   defaultDeptId?: string;
+  deptTree?: TreeNode[];
   canAdd: boolean;
   canEdit: boolean;
   canSelectRoles: boolean;
@@ -272,8 +273,11 @@ const detail = useRemoteDetail<FormData, { id?: string; mode: CrudMode }>(async 
     const user = (await getUser(id)).data.data;
     return { user, depts: [], posts: [], roles: [] };
   }
+  const deptsPromise = props.deptTree?.length
+    ? Promise.resolve({ data: { data: props.deptTree } })
+    : getDeptTree();
   const [depts, posts, roles, user] = await Promise.all([
-    getDeptTree(),
+    deptsPromise,
     getPostList(),
     props.canSelectRoles ? getRoleTree() : Promise.resolve(null),
     id ? getUser(id) : Promise.resolve(null),

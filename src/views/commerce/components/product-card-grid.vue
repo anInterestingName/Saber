@@ -344,7 +344,6 @@ const skuCoverCoverageOf = (row: Product): SkuCoverCoverageBadge | null => {
   color: var(--saber-commerce-cover-badge-ink);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
-  backdrop-filter: blur(8px);
 }
 
 .product-card__media-delivery {

@@ -146,7 +146,15 @@
 
       <p class="cashier-card__prompt">{{ t('commerce.recharge.scan') }}</p>
 
-      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+      <div v-if="expiresAt && !isExpired" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <countdown-text :expires-at="expiresAt" :active="!isExpired">
+          <template #default="{ formatted, expired }">
+            <span v-if="!expired">{{ t('commerce.recharge.remainingTime', { time: formatted }) }}</span>
+          </template>
+        </countdown-text>
+      </div>
+      <div v-else-if="formattedCountdown" class="cashier-card__countdown saber-mono">
         <el-icon><Clock /></el-icon>
         <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
       </div>
@@ -201,7 +209,15 @@
           </span>
         </template>
       </div>
-      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+      <div v-if="expiresAt && !isExpired" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <countdown-text :expires-at="expiresAt" :active="!isExpired">
+          <template #default="{ formatted, expired }">
+            <span v-if="!expired">{{ t('commerce.recharge.remainingTime', { time: formatted }) }}</span>
+          </template>
+        </countdown-text>
+      </div>
+      <div v-else-if="formattedCountdown" class="cashier-card__countdown saber-mono">
         <el-icon><Clock /></el-icon>
         <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
       </div>
@@ -379,7 +395,15 @@
 
       <p class="cashier-card__prompt">{{ t('commerce.recharge.scan') }}</p>
 
-      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+      <div v-if="expiresAt && !isExpired" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <countdown-text :expires-at="expiresAt" :active="!isExpired">
+          <template #default="{ formatted, expired }">
+            <span v-if="!expired">{{ t('commerce.recharge.remainingTime', { time: formatted }) }}</span>
+          </template>
+        </countdown-text>
+      </div>
+      <div v-else-if="formattedCountdown" class="cashier-card__countdown saber-mono">
         <el-icon><Clock /></el-icon>
         <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
       </div>
@@ -437,7 +461,15 @@
           }}
         </el-tag>
       </div>
-      <div v-if="formattedCountdown" class="cashier-card__countdown saber-mono">
+      <div v-if="expiresAt && !isExpired" class="cashier-card__countdown saber-mono">
+        <el-icon><Clock /></el-icon>
+        <countdown-text :expires-at="expiresAt" :active="!isExpired">
+          <template #default="{ formatted, expired }">
+            <span v-if="!expired">{{ t('commerce.recharge.remainingTime', { time: formatted }) }}</span>
+          </template>
+        </countdown-text>
+      </div>
+      <div v-else-if="formattedCountdown" class="cashier-card__countdown saber-mono">
         <el-icon><Clock /></el-icon>
         <span>{{ t('commerce.recharge.remainingTime', { time: formattedCountdown }) }}</span>
       </div>
@@ -754,6 +786,7 @@ import type {
   RechargeCheckout,
   RechargeOrder,
 } from '@/api/commerce/payment';
+import CountdownText from '@/components/countdown-text/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
@@ -786,6 +819,7 @@ const props = withDefaults(
     pollFailed: boolean;
     pollPaused: boolean;
     autoPolling: boolean;
+    expiresAt?: number | string | null;
     formattedCountdown?: string;
     refundProgress?: RefundProgressStep[] | null;
     canCancelRefund?: boolean;
@@ -804,6 +838,7 @@ const props = withDefaults(
     isCredited: false,
     qrValue: '',
     redirectUrl: '',
+    expiresAt: '',
     formattedCountdown: '',
     refundProgress: null,
     canCancelRefund: false,

@@ -74,6 +74,7 @@
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { Lock, User } from '@element-plus/icons-vue';
 import { ElForm, ElMessage, type FormRules } from 'element-plus';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -87,7 +88,6 @@ import { getRememberedLoginAccount } from '@/utils/rememberLogin';
 import { BladeBusinessError } from '@/axios';
 import { oidcEnabled } from '@/config/oidc';
 import { acceptLoginChallenge } from '@/api/oidc';
-import { beginOidcLogin, followOidcRedirect } from '@/utils/oidc';
 
 const props = withDefaults(
   defineProps<{
@@ -144,6 +144,7 @@ const startOidc = async () => {
   if (oidcStarting.value || submitting.value) return;
   oidcStarting.value = true;
   try {
+    const { beginOidcLogin } = await import('@/utils/oidc');
     await beginOidcLogin(form.value.tenantId);
   } catch {
     ElMessage.error(t('login.oidcStartFailed'));
@@ -177,6 +178,7 @@ const handleLogin = async () => {
     if (props.loginChallenge) {
       const response = await acceptLoginChallenge(props.loginChallenge, credentials);
       form.value.password = '';
+      const { followOidcRedirect } = await import('@/utils/oidc');
       if (alive && isActive()) followOidcRedirect(response.data.data.redirect_to);
       return;
     }

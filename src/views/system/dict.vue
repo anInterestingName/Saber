@@ -67,7 +67,7 @@
               :icon="Refresh"
               :loading="loading"
               :aria-label="t('common.refresh')"
-              @click="refresh"
+              @click="handleManualRefresh"
             />
           </el-tooltip>
         </template>
@@ -347,6 +347,7 @@ import {
   getDictTree,
   getFreshDict,
   getList,
+  invalidateDictRecordsCache,
   remove,
   update,
   type DictQuery,
@@ -456,7 +457,8 @@ const {
 });
 
 const detail = useRemoteDetail<DictRecord, { id: string; code?: string }>(async target => {
-  const record = await getFreshDict(target.id, target.code);
+  // 弹窗同时需要完整父级树，按 id 拉取全量并刷新参考缓存，由后续 parentState 直接复用
+  const record = await getFreshDict(target.id);
   if (!record) {
     detailErrorMessage.value = t('system.dict.notFound');
     throw new Error(detailErrorMessage.value);
@@ -574,6 +576,11 @@ const handleReset = () => {
   void reset();
 };
 
+const handleManualRefresh = () => {
+  invalidateDictRecordsCache();
+  void refresh();
+};
+
 const resetDialogState = () => {
   detail.clear();
   parentState.clear();
@@ -609,8 +616,12 @@ const loadDialogData = async (target?: { id: string; code?: string }) => {
     await parentState.load();
     return;
   }
-  const [, entity] = await Promise.all([parentState.load(), detail.load(target)]);
+  const entity = await detail.load(target);
   if (!dialogVisible.value) return;
+  if (entity) {
+    await parentState.load();
+    if (!dialogVisible.value) return;
+  }
   if (entity && !parentOptionsFailed.value) {
     applyDetailEntity(entity);
   } else {

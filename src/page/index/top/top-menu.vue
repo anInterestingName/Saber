@@ -39,8 +39,8 @@
             @click="selectGroup(group)"
           >
             <template #title>
-              <el-icon v-if="isElementMenuIcon(iconFor(group.source))" class="saber-menu-icon">
-                <component :is="iconFor(group.source)" />
+              <el-icon v-if="elementIconFor(group.source)" class="saber-menu-icon">
+                <component :is="elementIconFor(group.source)" />
               </el-icon>
               <i v-else class="saber-menu-icon" :class="iconFor(group.source)"></i>
               <span>{{ groupTitle(group) }}</span>
@@ -73,7 +73,8 @@ import { ElMessage, type ScrollbarInstance } from 'element-plus';
 import type { TopMenuGroupItem } from '@/api/system/menu';
 import type { MenuItem } from '@/types/menu';
 import { useNavHoverPill } from '@/composables/useNavHoverPill';
-import { isElementMenuIcon, resolveMenuIcon } from '@/router/menu';
+import { resolveMenuIcon } from '@/router/menu';
+import { resolveElementMenuIcon } from '@/router/menuIcons';
 import { useUserStore } from '@/store/user';
 import website from '@/config/website';
 
@@ -96,6 +97,7 @@ const { pillClasses, pillStyle, hidePill, bindScrollHide } = useNavHoverPill({
 });
 
 const iconFor = (source?: string) => resolveMenuIcon(source, 'Menu');
+const elementIconFor = (source?: string) => resolveElementMenuIcon(iconFor(source));
 
 const groupTitle = (group: TopMenuGroupItem) => {
   const code = group.code?.trim();

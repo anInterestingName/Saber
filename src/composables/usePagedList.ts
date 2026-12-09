@@ -1,8 +1,19 @@
-import { ref, type Ref } from 'vue';
+import { getCurrentScope, onScopeDispose, ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 import type { PageListOptions, PageState, PaginationChange } from '@/types/list';
 
+const isAbortError = (error: unknown, signal?: AbortSignal): boolean => {
+  if (signal?.aborted) return true;
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { name?: string; code?: string };
+  return (
+    candidate.name === 'AbortError' ||
+    candidate.name === 'CanceledError' ||
+    candidate.code === 'ERR_CANCELED'
+  );
+};
+
 export const usePagedList = <T, Q extends object, R>(options: PageListOptions<T, Q, R>) => {
-  const data = ref([]) as Ref<T[]>;
+  const data = shallowRef([]) as ShallowRef<T[]>;
   const query = ref(options.createInitialQuery()) as Ref<Q>;
   const page = ref<PageState>({
     currentPage: 1,
@@ -12,17 +23,34 @@ export const usePagedList = <T, Q extends object, R>(options: PageListOptions<T,
   const loading = ref(false);
   const failed = ref(false);
   let latestRequest = 0;
+  let activeController: AbortController | undefined;
+
+  const abort = () => {
+    latestRequest += 1;
+    activeController?.abort();
+    activeController = undefined;
+  };
+
+  if (getCurrentScope()) {
+    onScopeDispose(abort);
+  }
 
   const fetchPage = async (allowEmptyFallback: boolean) => {
+    activeController?.abort();
+    const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
+    activeController = controller;
     const request = ++latestRequest;
     failed.value = false;
     loading.value = true;
 
     try {
-      const response = await options.fetcher(page.value.currentPage, page.value.pageSize, {
-        ...query.value,
-      });
-      if (request !== latestRequest) return;
+      const response = await options.fetcher(
+        page.value.currentPage,
+        page.value.pageSize,
+        { ...query.value },
+        controller?.signal
+      );
+      if (request !== latestRequest || controller?.signal.aborted) return;
 
       const result = options.resolveResponse(response);
       if (
@@ -43,10 +71,15 @@ export const usePagedList = <T, Q extends object, R>(options: PageListOptions<T,
 
       data.value = result.records;
       page.value.total = result.total;
-    } catch {
-      // 普通请求错误已由 Axios 统一提示，列表只负责恢复局部状态。
-      if (request === latestRequest) failed.value = true;
+    } catch (error) {
+      // 取消请求或过期响应不计入失败态；普通请求错误已由 Axios 统一提示。
+      if (request === latestRequest && !isAbortError(error, controller?.signal)) {
+        failed.value = true;
+      }
     } finally {
+      if (activeController === controller) {
+        activeController = undefined;
+      }
       if (request === latestRequest) loading.value = false;
     }
   };
@@ -97,5 +130,6 @@ export const usePagedList = <T, Q extends object, R>(options: PageListOptions<T,
     changePage,
     changeSize,
     handlePageChange,
+    abort,
   };
 };

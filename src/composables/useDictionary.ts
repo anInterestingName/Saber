@@ -1,5 +1,6 @@
 import {
   computed,
+  getCurrentScope,
   onScopeDispose,
   ref,
   shallowRef,
@@ -41,7 +42,7 @@ type DisplayGroup = ReturnType<typeof projectGroup>;
 type DictionaryGroup = {
   display: (english: boolean, type: DictionaryValueType) => DisplayGroup;
 };
-type CacheEntry = { promise: Promise<DictionaryGroup>; expiresAt: number };
+type CacheEntry = { promise: Promise<DictionaryGroup>; group?: DictionaryGroup; expiresAt: number };
 
 const ttl = 5 * 60_000;
 const maxGroups = 64;
@@ -49,10 +50,21 @@ const cache = new Map<string, CacheEntry>();
 const pending = new Map<string, CacheEntry>();
 const emptyGroup = projectGroup([], false, 'original');
 const sessionScope = (session: ReturnType<typeof getAuthSession>) =>
-  session ? JSON.stringify([session.tenantId, session.generation]) : '';
+  session ? `${session.tenantId}\0${session.generation}` : '';
 const scope = shallowRef(sessionScope(getAuthSession()));
 const invalidated = shallowRef<{ codes?: readonly string[] }>();
-const cacheKey = (scope: string, code: string) => JSON.stringify([scope, code]);
+const cacheKey = (scopeValue: string, code: string) => `${scopeValue}\0${code}`;
+
+const getCachedDictionary = (code: string, currentScope: string): DictionaryGroup | undefined => {
+  const key = cacheKey(currentScope, code);
+  const cached = cache.get(key);
+  if (cached && cached.group && Date.now() < cached.expiresAt) {
+    cache.delete(key);
+    cache.set(key, cached);
+    return cached.group;
+  }
+  return undefined;
+};
 
 registerDictionaryCacheInvalidator(codes => {
   if (codes) {
@@ -106,6 +118,7 @@ const requestDictionary = (code: string, currentScope: string) => {
           },
         };
         if (pending.get(key) === entry) {
+          entry.group = group;
           entry.expiresAt = Date.now() + ttl;
           if (cache.size >= maxGroups) {
             const oldest = cache.keys().next();
@@ -134,6 +147,7 @@ export const useDictionary = (
   );
   const loading = ref(false);
   const failed = ref(false);
+  const loaded = computed(() => result.value !== undefined);
   let latestRequest = 0;
   const groupCode = computed(() => toValue(code)?.trim() ?? '');
 
@@ -141,10 +155,23 @@ export const useDictionary = (
     const currentCode = groupCode.value;
     const currentScope = scope.value;
     const request = ++latestRequest;
-    result.value = undefined;
     failed.value = false;
-    loading.value = Boolean(currentCode && currentScope);
-    if (!loading.value) return;
+    if (!currentCode || !currentScope) {
+      result.value = undefined;
+      loading.value = false;
+      return;
+    }
+
+    // 热命中直接同步回填 result 并保持 loading=false，避免表格 <dict-tag> 闪挂载 spinner。
+    const cachedGroup = getCachedDictionary(currentCode, currentScope);
+    if (cachedGroup) {
+      result.value = cachedGroup;
+      loading.value = false;
+      return;
+    }
+
+    result.value = undefined;
+    loading.value = true;
 
     const isCurrent = () =>
       request === latestRequest && scope.value === currentScope && groupCode.value === currentCode;
@@ -162,9 +189,11 @@ export const useDictionary = (
   watch(invalidated, change => {
     if (!change?.codes || change.codes.includes(groupCode.value)) void load();
   }, { flush: 'sync' });
-  onScopeDispose(() => {
-    latestRequest += 1;
-  });
+  if (getCurrentScope()) {
+    onScopeDispose(() => {
+      latestRequest += 1;
+    });
+  }
 
-  return { display, loading, failed, load };
+  return { display, loading, failed, loaded, load };
 };

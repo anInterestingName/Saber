@@ -72,13 +72,17 @@ export const useTagsStore = defineStore('tags', {
     },
   },
   actions: {
-    addTag(input: TagInput) {
+    addTag(input: TagInput, options: { persist?: boolean } = {}) {
+      const persist = options.persist !== false;
       const resolvedName = typeof input.name === 'function' ? input.name(input.query) : input.name;
       const tag: TagItem = {
         ...input,
         name: resolvedName === undefined ? undefined : String(resolvedName),
       };
       this.currentTag = tag;
+      if (!persist) {
+        return;
+      }
       setStore({ name: 'tag', content: tag });
       if (tag.path === '/commerce/settings') {
         const existingIndex = this.tagList.findIndex(item => item.path === '/commerce/settings');

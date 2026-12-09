@@ -191,6 +191,7 @@ test('WO-11 L6a: userStore.setUserInfo(null) 清理 sessionStorage 中的 userIn
       '@/axios': { BladeBusinessError: class extends Error {}, notifySessionExpired() {}, setSessionRefreshHandler() {} },
       '@/lang': { t: k => k },
       '@/utils/oidc': { clearOidcLogin() {}, prepareOidcLogout: async () => '' },
+      '@/utils/oidcStorage': { clearOidcLogin() {} },
       './common': { useCommonStore: () => ({ clearLock() {} }) },
       './tags': { useTagsStore: () => ({ resetTags() {} }) },
     },

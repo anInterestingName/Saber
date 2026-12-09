@@ -224,6 +224,7 @@
       </list-panel>
 
       <prompt-editor-dialog
+        v-if="editorMounted"
         v-model="editorVisible"
         :mode="editorMode"
         :prompt-id="editorPromptId"
@@ -234,9 +235,10 @@
         @saved="handleEditorSaved"
       />
 
-      <prompt-preview-drawer v-model="previewVisible" :snapshot="previewSnapshot" />
+      <prompt-preview-drawer v-if="previewMounted" v-model="previewVisible" :snapshot="previewSnapshot" />
 
       <prompt-version-drawer
+        v-if="versionMounted"
         v-model="versionVisible"
         :prompt-id="versionPromptId"
         :can-rollback="canRollback"
@@ -245,6 +247,7 @@
       />
 
       <prompt-action-dialog
+        v-if="actionMounted"
         v-model="actionVisible"
         :action="actionType"
         :detail="actionDetail"
@@ -290,7 +293,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, type Component } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref, watch, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { storeToRefs } from 'pinia';
 import {
@@ -312,10 +315,20 @@ import RowActions from '@/components/row-actions/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
-import PromptEditorDialog from './components/prompt-editor-dialog.vue';
-import PromptPreviewDrawer from './components/prompt-preview-drawer.vue';
-import PromptVersionDrawer from './components/prompt-version-drawer.vue';
-import PromptActionDialog, { type PromptAction } from './components/prompt-action-dialog.vue';
+import type { PromptAction } from './components/prompt-action-dialog.vue';
+
+const PromptEditorDialog = defineAsyncComponent(
+  () => import('./components/prompt-editor-dialog.vue')
+);
+const PromptPreviewDrawer = defineAsyncComponent(
+  () => import('./components/prompt-preview-drawer.vue')
+);
+const PromptVersionDrawer = defineAsyncComponent(
+  () => import('./components/prompt-version-drawer.vue')
+);
+const PromptActionDialog = defineAsyncComponent(
+  () => import('./components/prompt-action-dialog.vue')
+);
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
@@ -537,9 +550,15 @@ const handleReset = () => {
   void reset();
 };
 
+const editorMounted = ref(false);
+const previewMounted = ref(false);
+const versionMounted = ref(false);
+const actionMounted = ref(false);
+
 const openEditor = (mode: CrudMode, promptId?: string) => {
   editorMode.value = mode;
   editorPromptId.value = promptId;
+  editorMounted.value = true;
   editorVisible.value = true;
 };
 const openAdd = () => openEditor('add');
@@ -571,11 +590,13 @@ const openPreview = async (promptId: string) => {
     userTemplate: detail.userTemplate ?? '',
     variables: detail.variables.map(normalizePromptVariable),
   };
+  previewMounted.value = true;
   previewVisible.value = true;
 };
 
 const openVersions = (promptId: string) => {
   versionPromptId.value = promptId;
+  versionMounted.value = true;
   versionVisible.value = true;
 };
 
@@ -604,6 +625,7 @@ const openAction = async (
   actionType.value = action;
   actionDetail.value = detail;
   actionTargetVersion.value = targetVersion;
+  actionMounted.value = true;
   actionVisible.value = true;
 };
 

@@ -691,6 +691,9 @@ const notifyThemeApplied = () => {
   }
 };
 
+let lastAppliedThemeRoot: HTMLElement | undefined;
+let lastAppliedThemeFingerprint = '';
+
 export const applyTheme = (
   setting: Pick<AppSetting, 'theme' | 'colorPrimary'> &
     Partial<Pick<AppSetting, 'sidebarTheme' | 'layout'>>,
@@ -702,6 +705,21 @@ export const applyTheme = (
   const body = document.body;
   const palette = resolveThemePalette(setting.colorPrimary, setting.theme);
   const isDark = palette.mode === 'dark';
+  const sidebarTone =
+    !isDark && setting.sidebarTheme === 'dark' && setting.layout !== 'top' ? 'dark' : 'default';
+  const fingerprint = `${palette.mode}|${palette.fill}|${sidebarTone}`;
+  const hasPrePaintVars =
+    typeof root.style?.getPropertyValue === 'function' &&
+    (Boolean(root.style.getPropertyValue('--saber-canvas')) ||
+      Boolean(root.style.getPropertyValue('--saber-text-primary')));
+
+  if (
+    !hasPrePaintVars &&
+    lastAppliedThemeRoot === root &&
+    lastAppliedThemeFingerprint === fingerprint
+  ) {
+    return;
+  }
 
   const commit = () => {
     root.classList.toggle('dark', isDark);
@@ -713,7 +731,7 @@ export const applyTheme = (
     }
 
     if (root.dataset) {
-      if (!isDark && setting.sidebarTheme === 'dark' && setting.layout !== 'top') {
+      if (sidebarTone === 'dark') {
         root.dataset.sidebarTone = 'dark';
       } else {
         delete root.dataset.sidebarTone;
@@ -741,6 +759,8 @@ export const applyTheme = (
     // 清理首屏 Pre-Paint 脚本写入的临时内联变量，交还给样式表 :root / html.dark 实时响应切换
     root.style.removeProperty?.('--saber-canvas');
     root.style.removeProperty?.('--saber-text-primary');
+    lastAppliedThemeRoot = root;
+    lastAppliedThemeFingerprint = fingerprint;
     updateFavicon(palette.fill);
     notifyThemeApplied();
   };

@@ -108,6 +108,7 @@ const hooks = {
   onMounted() {},
   onUnmounted() {},
   onBeforeUnmount() {},
+  onActivated() {},
   onDeactivated() {},
 };
 const pagedList = evaluate(read('src/composables/usePagedList.ts'), { vue });
@@ -7781,6 +7782,7 @@ test('商品封面鉴权加载 useCommerceCoverUrl、product-cover-thumb 与 pro
       },
       '@/utils/session': {
         getAuthSession: () => currentSession,
+        subscribeAuthSession: () => () => {},
       },
       './selfServicePresentation': selfServicePresentation,
     },

@@ -212,6 +212,7 @@
 </template>
 
 <script setup lang="ts">
+import { Key, Lock, Message, OfficeBuilding, User } from '@element-plus/icons-vue';
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus';
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';

@@ -340,9 +340,10 @@ export interface Redemption {
   confirmation?: string;
 }
 
-const read = async <T>(path: string, params?: object, silentError = false) => {
+const read = async <T>(path: string, params?: object, silentError = false, signal?: AbortSignal) => {
   const response = await request.get<Result<T>>(`/blade-commerce${path}`, {
     params,
+    signal,
     meta: { silentError },
   });
   return response.data.data;
@@ -399,8 +400,8 @@ export const getVpnPurchasePreview = async (
   return response.data.data;
 };
 
-export const getMyAsset = (silentError = false) =>
-  read<Account>('/me/assets', undefined, silentError);
+export const getMyAsset = (silentError = false, signal?: AbortSignal) =>
+  read<Account>('/me/assets', undefined, silentError, signal);
 
 export const getMyEntries = (current: number, size: number, query?: EntryListQuery) =>
   read<PageResult<Entry>>('/me/entries', {
@@ -415,22 +416,28 @@ export const getOrders = (
   personal: boolean,
   current: number,
   size: number,
-  query: OrderListQuery
+  query: OrderListQuery,
+  signal?: AbortSignal
 ) => {
   const { buyer_id, buyer_keyword, fulfillment_status, settlement_method, ...sharedQuery } = query;
-  return read<OrderPageResult>(personal ? '/me/orders' : '/order/list', {
-    current,
-    size,
-    ...sharedQuery,
-    ...(fulfillment_status ? { fulfillment_status } : {}),
-    ...(settlement_method ? { settlement_method } : {}),
-    ...(personal
-      ? {}
-      : {
-          ...(buyer_id ? { buyer_id } : {}),
-          ...(buyer_keyword ? { buyer_keyword } : {}),
-        }),
-  });
+  return read<OrderPageResult>(
+    personal ? '/me/orders' : '/order/list',
+    {
+      current,
+      size,
+      ...sharedQuery,
+      ...(fulfillment_status ? { fulfillment_status } : {}),
+      ...(settlement_method ? { settlement_method } : {}),
+      ...(personal
+        ? {}
+        : {
+            ...(buyer_id ? { buyer_id } : {}),
+            ...(buyer_keyword ? { buyer_keyword } : {}),
+          }),
+    },
+    false,
+    signal
+  );
 };
 
 export const getOrder = (personal: boolean, id: string) =>

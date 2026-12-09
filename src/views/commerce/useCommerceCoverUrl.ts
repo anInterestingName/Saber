@@ -1,6 +1,6 @@
 import { onBeforeUnmount, ref, watch } from 'vue';
 import request from '@/axios';
-import { getAuthSession } from '@/utils/session';
+import { getAuthSession, subscribeAuthSession } from '@/utils/session';
 import { resolveSafeCoverUrl } from './selfServicePresentation';
 
 interface CoverCacheEntry {
@@ -9,15 +9,43 @@ interface CoverCacheEntry {
 }
 
 const IDLE_CACHE_LIMIT = 64;
+const MAX_CONCURRENT_COVER_FETCHES = 6;
 const ALLOWED_COVER_MIME = new Set(['image/png', 'image/jpeg', 'image/webp']);
 
 const cacheMap = new Map<string, CoverCacheEntry>();
 const inFlightMap = new Map<string, Promise<string>>();
+const activeInstances = new Set<() => void>();
+const fetchQueue: Array<() => void> = [];
+let activeFetchCount = 0;
 let activeSessionKey = '';
+let sessionSubscribed = false;
 
 const resolveSessionKey = () => {
   const session = getAuthSession();
   return session ? `${session.generation}:${session.tenantId}` : '';
+};
+
+const enqueueCoverFetch = <T>(runner: () => Promise<T>): Promise<T> => {
+  if (activeFetchCount < MAX_CONCURRENT_COVER_FETCHES) {
+    activeFetchCount += 1;
+    return runner().finally(() => {
+      activeFetchCount -= 1;
+      const next = fetchQueue.shift();
+      if (next) next();
+    });
+  }
+  return new Promise<T>((resolve, reject) => {
+    fetchQueue.push(() => {
+      activeFetchCount += 1;
+      runner()
+        .then(resolve, reject)
+        .finally(() => {
+          activeFetchCount -= 1;
+          const next = fetchQueue.shift();
+          if (next) next();
+        });
+    });
+  });
 };
 
 const evictIdleEntries = () => {
@@ -46,9 +74,25 @@ export const clearCommerceCoverCache = () => {
   cacheMap.clear();
   inFlightMap.clear();
   activeSessionKey = '';
+  for (const resetInstance of activeInstances) {
+    resetInstance();
+  }
+};
+
+const ensureSessionSubscription = () => {
+  if (sessionSubscribed || typeof subscribeAuthSession !== 'function') return;
+  sessionSubscribed = true;
+  subscribeAuthSession(() => {
+    const nextKey = resolveSessionKey();
+    if (nextKey !== activeSessionKey) {
+      clearCommerceCoverCache();
+      activeSessionKey = nextKey;
+    }
+  });
 };
 
 const syncSessionScope = () => {
+  ensureSessionSubscription();
   const nextKey = resolveSessionKey();
   if (nextKey !== activeSessionKey) {
     clearCommerceCoverCache();
@@ -76,39 +120,40 @@ const fetchAuthenticatedCover = (safeUrl: string, requestSession: string): Promi
   const existing = inFlightMap.get(safeUrl);
   if (existing) return existing;
 
-  const task = (async () => {
-    try {
-      const response = await request<Blob>({
-        url: safeUrl,
-        method: 'get',
-        responseType: 'blob',
-        meta: { silentError: true },
-      });
-      const blob = response?.data;
-      if (!(blob instanceof Blob) || blob.size <= 0) {
-        throw new Error('Empty cover response');
-      }
-      const mime = (blob.type || '').split(';')[0].trim().toLowerCase();
-      if (!ALLOWED_COVER_MIME.has(mime)) {
-        throw new Error('Unsupported cover mime type');
-      }
-      if (activeSessionKey !== requestSession) {
-        throw new Error('Session changed');
-      }
-      const existingEntry = cacheMap.get(safeUrl);
-      if (existingEntry) {
-        return existingEntry.objectUrl;
-      }
-      const objectUrl = URL.createObjectURL(blob);
-      cacheMap.set(safeUrl, { objectUrl, refs: 0 });
-      evictIdleEntries();
-      return objectUrl;
-    } finally {
-      if (inFlightMap.get(safeUrl) === task) {
-        inFlightMap.delete(safeUrl);
-      }
+  const task = enqueueCoverFetch(async () => {
+    if (activeSessionKey !== requestSession) {
+      throw new Error('Session changed');
     }
-  })();
+    const response = await request<Blob>({
+      url: safeUrl,
+      method: 'get',
+      responseType: 'blob',
+      meta: { silentError: true },
+    });
+    const blob = response?.data;
+    if (!(blob instanceof Blob) || blob.size <= 0) {
+      throw new Error('Empty cover response');
+    }
+    const mime = (blob.type || '').split(';')[0].trim().toLowerCase();
+    if (!ALLOWED_COVER_MIME.has(mime)) {
+      throw new Error('Unsupported cover mime type');
+    }
+    if (activeSessionKey !== requestSession) {
+      throw new Error('Session changed');
+    }
+    const existingEntry = cacheMap.get(safeUrl);
+    if (existingEntry) {
+      return existingEntry.objectUrl;
+    }
+    const objectUrl = URL.createObjectURL(blob);
+    cacheMap.set(safeUrl, { objectUrl, refs: 0 });
+    evictIdleEntries();
+    return objectUrl;
+  }).finally(() => {
+    if (inFlightMap.get(safeUrl) === task) {
+      inFlightMap.delete(safeUrl);
+    }
+  });
 
   inFlightMap.set(safeUrl, task);
   return task;
@@ -118,7 +163,7 @@ const fetchAuthenticatedCover = (safeUrl: string, requestSession: string): Promi
  * 解析并加载商品封面图片：
  * - 站内受保护路径（/blade-commerce/*、/blade-resource/*）通过 Axios 携带认证头拉取 Blob 并转为本地 Object URL；
  * - 外部 http(s) 地址直接透传，避免附加平台鉴权头；
- * - 同一会话内复用并发去重与引用计数 LRU 缓存，会话/租户切换时自动释放旧 Object URL。
+ * - 同一会话内复用并发去重（上限 6 并发）与引用计数 LRU 缓存，登出或租户切换时立即释放全部 Object URL。
  */
 export const useCommerceCoverUrl = (source: () => string | null | undefined) => {
   const resolvedSrc = ref('');
@@ -133,6 +178,14 @@ export const useCommerceCoverUrl = (source: () => string | null | undefined) => 
       heldUrl = '';
     }
   };
+
+  const resetOnCacheClear = () => {
+    loadSeq += 1;
+    heldUrl = '';
+    resolvedSrc.value = '';
+    failed.value = false;
+  };
+  activeInstances.add(resetOnCacheClear);
 
   watch(
     source,
@@ -198,6 +251,7 @@ export const useCommerceCoverUrl = (source: () => string | null | undefined) => 
   onBeforeUnmount(() => {
     disposed = true;
     loadSeq += 1;
+    activeInstances.delete(resetOnCacheClear);
     releaseActive();
   });
 

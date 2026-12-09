@@ -115,7 +115,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, ref, watch, type ComponentPublicInstance } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   onBeforeRouteLeave,
@@ -130,9 +130,12 @@ import PageContainer from '@/components/page-container/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { confirmAction } from '@/utils/feedback';
 import { useCommerceAction } from './adminSupport';
-import Category from './components/category.vue';
-import ProductEditorWorkbench from './components/product-editor-workbench.vue';
 import Product from './components/product.vue';
+
+const Category = defineAsyncComponent(() => import('./components/category.vue'));
+const ProductEditorWorkbench = defineAsyncComponent(
+  () => import('./components/product-editor-workbench.vue')
+);
 
 interface CatalogHeaderState {
   loading: boolean;
@@ -155,8 +158,8 @@ const canImport = useCommerceAction('inventory:import');
 const canBind = useCommerceAction('catalog:file');
 
 const productRef = ref<InstanceType<typeof Product>>();
-const categoryRef = ref<InstanceType<typeof Category>>();
-const workbenchRef = ref<InstanceType<typeof ProductEditorWorkbench>>();
+const categoryRef = ref<{ openCreate?: () => void; reload?: () => void }>();
+const workbenchRef = ref<ComponentPublicInstance>();
 const productHeaderState = ref<CatalogHeaderState>({ loading: false, busy: false });
 const categoryHeaderState = ref<CatalogHeaderState>({ loading: false, busy: false });
 const productStatusCounts = ref<ProductStatusCounts>();

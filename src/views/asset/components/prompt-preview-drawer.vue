@@ -315,7 +315,8 @@ watch(
       resetState();
       initializeFields();
     }
-  }
+  },
+  { immediate: true }
 );
 
 const setEnabled = (name: string, enabled: boolean) => {

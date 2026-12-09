@@ -1,5 +1,16 @@
-import { computed, ref, type Ref } from 'vue';
+import { computed, getCurrentScope, onScopeDispose, ref, shallowRef, type Ref, type ShallowRef } from 'vue';
 import type { TreeKey, TreeListOptions, TreeNode } from '@/types/tree';
+
+const isAbortError = (error: unknown, signal?: AbortSignal): boolean => {
+  if (signal?.aborted) return true;
+  if (!error || typeof error !== 'object') return false;
+  const candidate = error as { name?: string; code?: string };
+  return (
+    candidate.name === 'AbortError' ||
+    candidate.name === 'CanceledError' ||
+    candidate.code === 'ERR_CANCELED'
+  );
+};
 
 const collectTreeKeys = <T extends TreeNode>(
   rows: T[],
@@ -30,13 +41,24 @@ const collectExpandableKeys = <T extends TreeNode>(
 export const useTreeList = <T extends TreeNode, Q extends object, R>(
   options: TreeListOptions<T, Q, R>
 ) => {
-  const data = ref([]) as Ref<T[]>;
+  const data = shallowRef([]) as ShallowRef<T[]>;
   const query = ref(options.createInitialQuery()) as Ref<Q>;
   const loading = ref(false);
   const failed = ref(false);
   const expandedRowKeys = ref<TreeKey[]>([]);
   const getRowKey = options.getRowKey ?? ((row: T) => row.id);
   let latestRequest = 0;
+  let activeController: AbortController | undefined;
+
+  const abort = () => {
+    latestRequest += 1;
+    activeController?.abort();
+    activeController = undefined;
+  };
+
+  if (getCurrentScope()) {
+    onScopeDispose(abort);
+  }
 
   const isAllExpanded = computed(() => {
     const expandable = collectExpandableKeys(data.value, getRowKey);
@@ -46,22 +68,30 @@ export const useTreeList = <T extends TreeNode, Q extends object, R>(
   });
 
   const load = async (clearBeforeLoad = false) => {
+    activeController?.abort();
+    const controller = typeof AbortController === 'function' ? new AbortController() : undefined;
+    activeController = controller;
     const request = ++latestRequest;
     if (clearBeforeLoad) data.value = [];
     failed.value = false;
     loading.value = true;
 
     try {
-      const response = await options.fetcher({ ...query.value });
-      if (request !== latestRequest) return;
+      const response = await options.fetcher({ ...query.value }, controller?.signal);
+      if (request !== latestRequest || controller?.signal.aborted) return;
 
       const rows = options.resolveResponse(response);
       const availableKeys = collectTreeKeys(rows, getRowKey);
       data.value = rows;
       expandedRowKeys.value = expandedRowKeys.value.filter(key => availableKeys.has(key));
-    } catch {
-      if (request === latestRequest) failed.value = true;
+    } catch (error) {
+      if (request === latestRequest && !isAbortError(error, controller?.signal)) {
+        failed.value = true;
+      }
     } finally {
+      if (activeController === controller) {
+        activeController = undefined;
+      }
       if (request === latestRequest) loading.value = false;
     }
   };
@@ -114,5 +144,6 @@ export const useTreeList = <T extends TreeNode, Q extends object, R>(
     expandAll,
     collapseAll,
     toggleExpandAll,
+    abort,
   };
 };

@@ -58,7 +58,7 @@
               :icon="Refresh"
               :loading="loading"
               :aria-label="t('common.refresh')"
-              @click="refresh"
+              @click="handleManualRefresh"
             />
           </el-tooltip>
         </template>
@@ -294,6 +294,7 @@ import {
   getDeptTree,
   getFreshDept,
   getList,
+  invalidateDeptTreeCache,
   remove,
   update,
   type DeptQuery,
@@ -485,6 +486,11 @@ const handleReset = () => {
   void reset();
 };
 
+const handleManualRefresh = () => {
+  invalidateDeptTreeCache();
+  void refresh();
+};
+
 const resetDialogState = () => {
   detail.clear();
   parentState.clear();
@@ -519,8 +525,13 @@ const loadDialogData = async (targetId?: string) => {
     await parentState.load();
     return;
   }
-  const [, entity] = await Promise.all([parentState.load(), detail.load(targetId)]);
+  // getFreshDept 强制拉取一次最新树并刷新参考缓存，parentState 随后命中缓存避免重复请求
+  const entity = await detail.load(targetId);
   if (!dialogVisible.value) return;
+  if (entity) {
+    await parentState.load();
+    if (!dialogVisible.value) return;
+  }
   if (entity && !parentOptionsFailed.value) {
     applyDetailEntity(entity);
   } else {

@@ -1,3 +1,5 @@
+import { VPN_BACKEND_MATCH_ZH } from '../../vpnBackendMatch';
+
 export default {
   vpn: {
     panelDetail: '节点面板详情',
@@ -16,13 +18,7 @@ export default {
       filterEmpty: '没有符合筛选条件的记录',
       all: '全部',
     },
-    backendMatch: {
-      panelAccountMissing: '面板账户不存在',
-      panelConfigChanged: '面板配置已变化，请刷新后重试',
-      planChanged: '套餐已变化',
-      operatorGrantConfig: '运营发放配置',
-      noValidBinding: '无有效开通绑定',
-    },
+    backendMatch: VPN_BACKEND_MATCH_ZH,
     accountStatus: {
       active: '启用',
       disabled: '停用',

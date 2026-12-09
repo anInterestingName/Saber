@@ -1,13 +1,12 @@
 import dayjs from 'dayjs';
 import type { AccountSnapshot, VpnAccount } from '@/api/vpn/accounts';
-import { messages, t } from '@/lang';
+import { t, vpnBackendMatch, type VpnBackendMatchKey } from '@/lang';
 import type { StatusTone } from '@/types/primitives';
 import { copyWithToast } from '@/utils/clipboard';
 import { formatBytes } from '@/utils/formatBytes';
 
 export { formatBytes };
-
-export type VpnBackendMatchKey = keyof (typeof messages)['zh-cn']['vpn']['backendMatch'];
+export type { VpnBackendMatchKey };
 
 export const matchesVpnBackendMessage = (
   message: string | undefined,
@@ -15,7 +14,7 @@ export const matchesVpnBackendMessage = (
   mode: 'exact' | 'includes' = 'exact'
 ): boolean => {
   if (!message) return false;
-  const candidates = [messages['zh-cn'].vpn.backendMatch[key], messages.en.vpn.backendMatch[key]];
+  const candidates = [vpnBackendMatch['zh-cn'][key], vpnBackendMatch.en[key]];
   return candidates.some(candidate =>
     mode === 'includes' ? message.includes(candidate) : message === candidate
   );

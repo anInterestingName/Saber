@@ -370,7 +370,7 @@
     </div>
 
     <recharge-dialog
-      v-if="canRecharge"
+      v-if="canRecharge && rechargeMounted"
       v-model="rechargeOpen"
       :initial-id="activeRechargeId"
       :frozen="Boolean(account?.id && account.status !== 1)"
@@ -381,7 +381,7 @@
     />
 
     <recharge-refund-drawer
-      v-if="canRecharge"
+      v-if="canRecharge && refundDrawerMounted"
       ref="refundFormRef"
       v-model="refundDialogOpen"
       :order="refundTargetOrder"
@@ -395,7 +395,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  nextTick,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onUnmounted,
+  ref,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Refresh } from '@element-plus/icons-vue';
@@ -427,9 +437,14 @@ import {
 } from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { useCommerceAction } from './adminSupport';
-import RechargeDialog from './components/recharge-dialog.vue';
-import RechargeHistoryPanel from './components/recharge-history-panel.vue';
-import RechargeRefundDrawer from './components/recharge-refund-drawer.vue';
+
+const RechargeDialog = defineAsyncComponent(() => import('./components/recharge-dialog.vue'));
+const RechargeHistoryPanel = defineAsyncComponent(
+  () => import('./components/recharge-history-panel.vue')
+);
+const RechargeRefundDrawer = defineAsyncComponent(
+  () => import('./components/recharge-refund-drawer.vue')
+);
 import { hasPromoApplied } from './promoPresentation';
 import { buyerRechargeStatus } from './rechargePresentation';
 import {
@@ -461,6 +476,15 @@ const effectiveTab = computed<AssetsTab>(() =>
   canRecharge.value && activeTab.value === 'recharges' ? 'recharges' : 'ledger'
 );
 const rechargeOpen = ref(false);
+const rechargeMounted = ref(false);
+const refundDrawerMounted = ref(false);
+watch(
+  rechargeOpen,
+  open => {
+    if (open) rechargeMounted.value = true;
+  },
+  { immediate: true }
+);
 const activeRechargeId = ref<string | undefined>(undefined);
 const returnOrderId = computed(() => parseRechargeId(route.query.recharge_id));
 const syncRechargeQuery = (id: string) => {
@@ -587,8 +611,15 @@ const cancellingOrderId = ref('');
 const cancellingRefund = ref(false);
 const cancellingRefundId = ref('');
 const refundDialogOpen = ref(false);
+watch(
+  refundDialogOpen,
+  open => {
+    if (open) refundDrawerMounted.value = true;
+  },
+  { immediate: true }
+);
 const refundTargetOrder = ref<RechargeOrder>();
-const refundFormRef = ref<InstanceType<typeof RechargeRefundDrawer>>();
+const refundFormRef = ref<{ validate: () => Promise<boolean>; clearValidate: () => void }>();
 const refundSubmitting = ref(false);
 const refundError = ref('');
 const refundDraft = ref<ApplyMyRefundInput>({ recharge_id: '', request_id: '', reason: '' });
@@ -953,6 +984,10 @@ onMounted(() => {
   syncExpiryTimer(effectiveTab.value);
   void reload();
 });
+onActivated(() => {
+  syncExpiryTimer(effectiveTab.value);
+});
+onDeactivated(stopExpiryTimer);
 onUnmounted(stopExpiryTimer);
 </script>
 

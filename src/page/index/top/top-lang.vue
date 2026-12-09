@@ -45,7 +45,7 @@ withDefaults(
   }
 );
 
-const { locale, t } = useI18n();
+const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const commonStore = useCommonStore();
@@ -55,13 +55,11 @@ const languageLabel = computed(() =>
   language.value === 'en' ? t('layout.langEnLabel') : t('layout.langZhLabel')
 );
 
-const handleSetLanguage = (lang: AppLanguage) => {
-  locale.value = lang;
-  commonStore.setLanguage(lang);
-  void nextTick(() => {
-    const title = router.$dynamicRouter?.generateTitle(route, { label: 'name' });
-    router.$dynamicRouter?.setTitle(title);
-  });
+const handleSetLanguage = async (lang: AppLanguage) => {
+  await commonStore.setLanguage(lang);
+  await nextTick();
+  const title = router.$dynamicRouter?.generateTitle(route, { label: 'name' });
+  router.$dynamicRouter?.setTitle(title);
 };
 </script>
 

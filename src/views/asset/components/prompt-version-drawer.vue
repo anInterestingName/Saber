@@ -1093,7 +1093,8 @@ watch(
   ([value]) => {
     resetState();
     if (value) void loadContext();
-  }
+  },
+  { immediate: true }
 );
 
 watch(

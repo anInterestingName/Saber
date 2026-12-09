@@ -42,7 +42,7 @@ import {
   setSessionRefreshHandler,
 } from '@/axios';
 import { t } from '@/lang';
-import { clearOidcLogin, prepareOidcLogout } from '@/utils/oidc';
+import { clearOidcLogin } from '@/utils/oidcStorage';
 import { useCommonStore } from './common';
 import { useTagsStore } from './tags';
 
@@ -644,6 +644,7 @@ export const useUserStore = defineStore('user', {
         try {
           const response = await logout(initial.accessToken, '');
           if (!response.data.data?.revoked) throw new Error(t('errors.auth.tokenRevokeUnconfirmed'));
+          const { prepareOidcLogout } = await import('@/utils/oidc');
           const redirect = await prepareOidcLogout(initial.accessToken, initial.idToken || '');
           if (!isSessionCurrent(initial.generation)) throw new StaleSessionError();
           setLogoutIntent('confirmed');

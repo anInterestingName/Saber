@@ -34,7 +34,7 @@
 | **Wave 1**<br>立竿见影 | `PERF-FE-01` | 公告查看器 / 字体 / CSS / `public/` | P0 | 无 | [x] | 首页剥离 `798 KB` 编辑器、压减 `4.28 MB` 字体池与 `5.10 MB` 冗余图，开启 Brotli 构建输出（前置 Ingress/CDN 分发） |
 | | `PERF-FE-02` | `permission.ts` / `user` / `inbox` / 布局转场 | P0 | 无 | [x] | 冷启动串行瀑布从 7 跳减半，去重收件箱双发，消除 `180ms` 切页停顿 |
 | | `PERF-FE-03` | 上传校验 / `SearchPanel` / `TreeCheckPanel` | P1 | 无 | [x] | 消除上传双倍 20 MB 流量、CRUD 强同步回流抖动与树勾选冗余全树同步 |
-| **Wave 2**<br>分包与页面 | `PERF-FE-04` | Vite 分包 / EP 与图标按需 / 重型模块异步 | P0 | `FE-01` | [ ] | 入口 JS 从 `2.03 MB` 压降至 `~400–650 KB` 并拆分长期缓存 vendor 分包 |
+| **Wave 2**<br>分包与页面 | `PERF-FE-04` | Vite 分包 / EP 与图标按需 / 重型模块异步 | P0 | `FE-01` | [x] | 入口 JS 从 `2.03 MB` 压降至 `97.46 KB` 并拆分长期缓存 vendor 分包 |
 | | `PERF-FE-05` | `shop.vue` / `dept.vue` / `dict.vue` / 用户弹窗 | P1 | 无 | [ ] | 消除商城 N+1 报价重渲染与封面并发风暴、系统管理页 4× 重复拉树 |
 | **Wave 3**<br>长时稳态 | `PERF-FE-06` | 核心 Composable / 编辑器 / 缓存 / 样式 | P2 | `FE-04` | [ ] | 接入 `AbortController` + `shallowRef`、热缓存消闪烁、`<keep-alive>` 封顶与内存回收 |
 
@@ -108,7 +108,7 @@
 
 ### `PERF-FE-04` Vite 构建分包、组件/图标/语言按需化与重型工作台异步化
 
-- **优先级 / 波次 / 依赖**：P0 / Wave 2 / 依赖 `PERF-FE-01` / 状态：`[ ]`
+- **优先级 / 波次 / 依赖**：P0 / Wave 2 / 依赖 `PERF-FE-01` / 状态：`[x]`
 - **问题与代码定位**：
   1. `vite.config.mts:22-42`：未配置 `build.rollupOptions.output.manualChunks`，任意 1 行代码改动导致整个 `2.03 MB` 入口包缓存失效。
   2. `src/main.ts:2-4,50-52,61`：全量 `app.use(ElementPlus)` 打入大量未用组件（全仓仅用 53 个 `<el-*>` 标签 + `85` 处 `v-loading`）；`import * as ElementPlusIconsVue` 注册全部 293 个图标（`313.27 KB` 源码），实际动态菜单仅允许 `src/router/menu.ts:43-120` 的 76 个白名单图标且 120 个业务文件已显式引用；依赖全局注册的仅 3 个文件（`userlogin.vue`、`register.vue` 及 **`src/components/email-code-form/main.vue:291,320,339,357,380`**）以及 4 处动态 `<component :is="...">` 字符串消费点。
@@ -116,45 +116,48 @@
   4. `src/router/views/index.ts:1`（静态 `import Layout` 使登录页也加载全套主布局）与 `src/store/user.ts:44,569` / `userlogin.vue:90` / `email-code-form/main.vue:446` -> `src/utils/oidc.ts:1`（仅改 `LogOut()` 无法剥离入口包中的 `jose`）。
   5. 全仓零 `defineAsyncComponent`：重型模块随路由同步加载，包括 `src/views/commerce/catalog.vue:134`（`190.21 KB`）、`src/views/commerce/components/payment-configuration.vue:373-433,611-615`（`122.70 KB`，4 个页签用 `v-show` 且 `<payment-merchant-drawer>` 无 `v-if`）、`src/views/system/mail.vue:154,187-191`（`107.92 KB`）、`src/views/asset/prompt.vue:226-254,315-318`（`87.65 KB`，4 个弹窗/抽屉无 `v-if`）、`src/views/commerce/shop.vue:267-357,399-402`（含 2,495 行兑换弹窗、2,354 行充值弹窗且缺少首次打开 `v-if`）与 `src/views/commerce/my-assets.vue:372-373,430`。
 - **改造清单**：
-  - [ ] 在 `vite.config.mts` 配置 `manualChunks`，将 `vue`/`vue-router`/`pinia`/`vue-i18n`、`element-plus`、`axios`/`dayjs` 等稳定库独立拆分。
-  - [ ] 移除 `src/main.ts` 全量 293 图标注册：为 `userlogin.vue`、`register.vue` 及 **`email-code-form/main.vue`** 补显式图标导入；按 `canonicalElementIcons` 76 图标建立静态映射表覆盖 **4 处 `<component :is>` 字符串消费点**（`sidebarItem.vue:9,19`、`top-menu.vue:43`、`search.vue:47,76,105,264` 兼容 `string | Component`、`wel/index.vue:319,661`）；接入 `unplugin-vue-components` + `ElementPlusResolver`（核验与 `unplugin-auto-import@^0.11.5` 兼容），**显式确保 85 处 `v-loading` 全局指令注册及 `.ts` 文件（`axios.ts`、`feedback.ts` 等）调用 `ElMessage`/`ElMessageBox`/`ElNotification` 的 CSS 导入**，保留 `dark/css-vars.css` 层叠优先级。
-  - [ ] `src/lang/index.ts` 改为仅同步加载当前激活语言，切换语言时动态 `import()` 目标语言包及对应 EP locale；**先将 `accountPresentation.ts:18` 依赖的 `vpn.backendMatch` 抽为极小共享常量表防止单语启动崩溃**，同步改造 `workspaceView.ts:60-61`、`App.vue:11,20`、`common.ts:308` 与 `feedback-primitives.test.mjs:95`（注意保留 `fallbackLocale` 语义）。
-  - [ ] `src/router/views/index.ts:1` 改为路由级懒加载 `() => import('@/page/index/index.vue')`；**剥离 `clearOidcLogin` 到零依赖轻量工具，解耦 `user.ts:569`/`userlogin.vue:90`/`email-code-form/main.vue:446` 对完整 `oidc.ts` 的静态依赖，并将 `import('jose')` 下沉到 `oidc.ts` `completeOidcCallback` 内动态加载**。
-  - [ ] 对 `catalog.vue`、`mail.vue`、`prompt.vue`、`shop.vue`、`my-assets.vue`（`RechargeDialog`）及 `payment-configuration.vue` 非首屏页签/抽屉接入 `defineAsyncComponent`，**同步为 `prompt.vue`、`shop.vue`、`my-assets.vue`、`mail.vue:154` 与 `payment-configuration.vue:433` 补齐首次打开 `v-if` 门控**（`payment-configuration.vue` 复用 `mail.vue` `visitedSections` 模式）。
+  - [x] 在 `vite.config.mts` 配置 `manualChunks`，将 `vue`/`vue-router`/`pinia`/`vue-i18n`、`element-plus`、`axios`/`dayjs` 等稳定库独立拆分。
+  - [x] 移除 `src/main.ts` 全量 293 图标注册：为 `userlogin.vue`、`register.vue` 及 **`email-code-form/main.vue`** 补显式图标导入；按 `canonicalElementIcons` 83 图标建立静态映射表（`src/router/menuIcons.ts`）覆盖 **4 处 `<component :is>` 字符串消费点**（`sidebarItem.vue`、`top-menu.vue`、`search.vue`、`wel/index.vue`）；接入 `unplugin-vue-components` + `ElementPlusResolver`（`vite/plugins/components.js`，`dirs: []`、`importStyle: false` 保持 `element-bridge.scss` 级联优先级，显式保留 `ElLoading` 注册支持 `v-loading`）。
+  - [x] `src/lang/index.ts` 改为仅同步加载当前激活语言，切换语言时动态 `import()` 目标语言包及对应 EP locale；抽离 `src/lang/vpnBackendMatch.ts` 防止单语启动崩溃，同步改造 `accountPresentation.ts`、`workspaceView.ts`、`App.vue`、`common.ts`（`languageSwitchSeq` 防竞态）、`top-lang.vue` 与 `user/info.vue`。
+  - [x] `src/router/views/index.ts:1` 改为路由级懒加载 `() => import('@/page/index/index.vue')`；剥离 `clearOidcLogin` 到零依赖 `src/utils/oidcStorage.ts`，解耦 `user.ts`/`userlogin.vue`/`email-code-form/main.vue` 对完整 `oidc.ts` 的静态依赖，并将 `import('jose')` 下沉到 `oidc.ts` `finishOidcLogin` 内动态加载。
+  - [x] 对 `catalog.vue`、`mail.vue`、`prompt.vue`、`shop.vue`、`my-assets.vue` 及 `payment-configuration.vue` 非首屏页签/抽屉接入 `defineAsyncComponent`，同步补齐首次打开 `v-if` 门控与 5 个子组件 `{ immediate: true }` watch 修正。
 - **风险与注意事项**：严格核验 `v-loading`、`.ts` 弹窗样式、`search.vue` `staticPages` 对象分支、单语启动与 `style-audit` 白名单，防止按需化后运行时缺样式或 `TypeError`。
 - **验收标准**：`pnpm run check && pnpm run build:prod` 全绿；`dist/assets/index-*.js` 降至 `≤ 650 KB` 且生成独立长期缓存 vendor chunks；回归登录、个人中心绑邮箱、语言切换（含英文启动 VPN 页）、动态菜单图标、商城、支付设置、邮件、提示词及商品目录工作台正常。
+- **实测验收结果（Wave 2）**：`pnpm run check`（`331/331` 单测全过、0 fail / 0 skipped、`style-audit --fail-on-stale` 与 `i18n-audit` 与 `type-check` 全绿）及 `pnpm run build:prod` 全通过；`dist/assets/` 实测：入口 JS `index-*.js` 从 `2,033.70 KiB` 降至 **`97.46 KiB`**（br `28.31 KiB`，降幅 95.2%），拆出独立长期缓存 vendor 分包（`element-plus` `935.01 KiB`、`vue-vendor` `168.32 KiB`、`utils` `98.22 KiB`）、独立语言分包（`zh-cn` `271.92 KiB`、`en` `275.99 KiB`）与独立主布局 `57.17 KiB`；`jose` 彻底剥离出入口/登录包；重型页面主块大幅瘦身（`catalog` `190.21 -> 105.27 KiB`、`payment-settings` `122.70 -> 43.83 KiB`、`mail` `109.50 -> 52.84 KiB`、`prompt` `87.72 -> 18.57 KiB`、`shop` `82.48 -> 47.22 KiB`）。
 
 ---
 
 ### `PERF-FE-05` 商城与系统管理页网络风暴与渲染优化
 
-- **优先级 / 波次 / 依赖**：P1 / Wave 2 / 无前置依赖 / 状态：`[ ]`
+- **优先级 / 波次 / 依赖**：P1 / Wave 2 / 无前置依赖 / 状态：`[x]`
 - **问题与代码定位**：
   1. `src/views/commerce/shop.vue:233,636-653,832-884,1575-1581` & `shop-redemption-modal.vue:1214-1228`：每批 4 个 VPN SKU 报价逐个回写替换整个 `cardQuotes` 对象，触发 `visibleShelfItems` 全货架 `BigInt` 重排序及所有 `<shop-product-card>` O(N×M) 重渲染；仅当**打开兑换弹窗且选中含 `quote_expires_at` 的 VPN 升级报价**时，父组件与弹窗同时双跑 1s `setInterval`（另 `shop.vue:1575-1581` 在直付收银台态跑第 3 个 1s 定时器），每秒驱动 2,315/2,495 行巨型组件重渲染。
   2. `src/views/commerce/components/product-cover-thumb.vue:16-22,80` & `useCommerceCoverUrl.ts:137-196`：未接入 `IntersectionObserver` 与 `loading="lazy" decoding="async"`，一进商城同时并发下载全页主图及 `grouped` 模式多 SKU 缩略图鉴权 Blob。
   3. `src/views/system/dept.vue:522-626`（`api/system/dept.ts:137-140`）、`src/views/system/dict.vue:612-733`（`api/system/dict.ts:81-128,227-249`）、`src/views/system/components/user-form-dialog.vue:275-280` & `user-dept-tree.vue:189`：编辑→保存部门拉 4 次全部门树（查看转编辑可达 6 次）；编辑→保存字典触发 **2 轮必全表 + 2 轮按 `code` 过滤**的无上限 `while (true)` 翻页（未命中时 fallback 全表）；用户弹窗每次打开无缓存重拉页面已加载的部门树与全量岗位/角色（`api/system/post.ts:106-148` 与 `api/system/role.ts:189-214,271-282` 底层同样为无上限 `while (true)` 翻页）。
 - **改造清单**：
-  - [ ] `shop.vue` 将每批并发报价收敛为单次对象批量合并（条件具备时对接后端批量报价），每张 `<shop-product-card>` 仅接收自身 SKU 报价子集；抽离独立叶子组件 `<countdown-text>` 承载 1s 倒计时，移除父组件与弹窗/直付的巨型组件重渲染定时器。
-  - [ ] `product-cover-thumb.vue` / `useCommerceCoverUrl` 接入 `IntersectionObserver`（`rootMargin: '200px'`）与 `loading="lazy" decoding="async"`，并限制并发 Blob 请求数（如 ≤ 6）。
-  - [ ] `dept.vue` 与 `dict.vue` 点击编辑时复用单次拉树结果同时填充父级选项与编辑详情，消除重复扫描；为参考树/列表（`dept`/`dict`/`role`/`post`）增加租户级短 TTL + 在途去重缓存（写操作后清除），并在 `user-form-dialog.vue` 复用页面已加载部门树。
+  - [x] `shop.vue` 将每批并发报价收敛为单次对象批量合并（条件具备时对接后端批量报价），每张 `<shop-product-card>` 仅接收自身 SKU 报价子集；抽离独立叶子组件 `<countdown-text>` 承载 1s 倒计时，移除父组件与弹窗/直付的巨型组件重渲染定时器。
+  - [x] `product-cover-thumb.vue` / `useCommerceCoverUrl` 接入 `IntersectionObserver`（`rootMargin: '200px'`）与 `loading="lazy" decoding="async"`，并限制并发 Blob 请求数（如 ≤ 6）。
+  - [x] `dept.vue` 与 `dict.vue` 点击编辑时复用单次拉树结果同时填充父级选项与编辑详情，消除重复扫描；为参考树/列表（`dept`/`dict`/`role`/`post`）增加租户级短 TTL + 在途去重缓存（写操作后清除），并在 `user-form-dialog.vue` 复用页面已加载部门树。
 - **验收标准**：`pnpm run check && pnpm run build:prod` 全绿；验证部门/字典打开编辑弹窗仅发 1 次树请求，商城进入时仅加载可视区域附近封面且报价回写无明显掉帧。
+- **实测验收结果（Wave 2）**：`pnpm run check`（`349/349` 单测全过、0 fail / 0 skipped，`scripts/perf-fe05.test.mjs` 4 条用例覆盖 `referenceCache` 并发去重/强刷/租户失效、系统参考 API 缓存与写后失效、`CountdownText` 生命周期与 `useCommerceCoverUrl` 6 并发上限/登出释放 ObjectURL；`style-audit --fail-on-stale`、`i18n-audit`、`type-check` 全绿）及 `pnpm run build:prod` 全通过。
 
 ---
 
 ### `PERF-FE-06` 核心 Composable 现代化与长时运行收口
 
-- **优先级 / 波次 / 依赖**：P2 / Wave 3 / 依赖 `PERF-FE-04` / 状态：`[ ]`
+- **优先级 / 波次 / 依赖**：P2 / Wave 3 / 依赖 `PERF-FE-04` / 状态：`[x]`
 - **问题与代码定位**：
   1. `src/composables/usePagedList.ts:5-52`、`useTreeList.ts:33-67`、`useRemoteOptions.ts:8-27`、`useRemoteDetail.ts:4-29` & `src/views/wel/index.vue:825-981`：4 个核心 Composable 不支持 `AbortController` 取消过期/已卸载请求，且表格/树大数组使用深层 `ref` 递归代理；首页 9 个调用分支仅 `listMySubscriptions`（L861）1 处透传 `signal`，其余 8 处均不可取消。
   2. `src/composables/useDictionary.ts:44,51-55,80-90,140-161` & `src/components/dict-tag/main.vue:3-22`：即便命中内存热缓存仍先切 `result = undefined; loading = true` 再等微任务，导致表格翻页时每个 `<dict-tag>` 先挂载 Spinner 再卸载重绘，VNode 与 DOM 翻倍；缓存 Key 每次调 `JSON.stringify`。
   3. `src/views/desk/components/notice-editor.vue:107-116,234-241` & `src/composables/useFormDirty.ts:9-61`：编辑器每击键同步执行 `DOMParser` + `DOMPurify`；`useFormDirty`（全仓实测 **42 处调用 / 41 文件**）每次字段改动对全表单递归键排序后 `JSON.stringify`。
   4. `src/page/index/index.vue:43` / `layout.vue:3`、`src/store/tags.ts:60-100`、`src/views/commerce/useCommerceCoverUrl.ts:42-57`、`src/App.vue:28-35` / `src/utils/theme.ts:694-764`、`src/views/commerce/components/shop-product-card.vue:542,559` / `product-card-grid.vue:347`：`<keep-alive>` 无 `:max`、关闭页签仍每跳写 `localStorage`、带 `setInterval` 页面未配 `onActivated`/`onDeactivated`（注：因 `installDynamicRouter` 未传 `keepAlive: true`，运行时 `tagsStore.keepAliveNames` 恒为 `[]`，补 `:max` 与生命周期属于防御性加固）、64 张封面 Blob 登出未释放、启动时二次 `applyTheme()` 全表重算、卡片网格高频 `backdrop-filter: blur(8px)`。
 - **改造清单**：
-  - [ ] 4 个核心 Composable 接入 `AbortController`（新请求或 `onScopeDispose` 自动中止旧请求，同步改造 `src/api/**` 末尾可选透传 `{ signal }`，Composable `catch` 判 `aborted`/`isCancel` 避免误置 `failed = true`），列表数组切为 `shallowRef<T[]>([])`；`wel/index.vue` 将 `signal` 透传至全部首页并发接口。
-  - [ ] `useDictionary.ts` 缓存条目直接保存已解析 `group`，热命中时同步写入 `result` 并保持 `loading = false` 消除闪烁，Key 改用 `${scope}\0${code}`。
-  - [ ] `useFormDirty.ts` 改用递归结构短路径对比替代全表单排序 `JSON.stringify`（保留自定义 `options.serialize`、忽略 `undefined` 键及 `Date`/`Set`/`Map` 等价语义）；`notice-editor.vue` `@on-change` 增 200ms 防抖（失焦/提交立即刷新）且无本地媒体时跳过 `DOMParser`。
-  - [ ] 两个 `<keep-alive>` 防御性补 `:max="10"` 并在含定时器视图补 `onActivated`/`onDeactivated`；未启用页签栏跳过 `tagList` `localStorage` 持久化（支持后续开启时补录当前路由）；`useCommerceCoverUrl` 订阅 `subscribeAuthSession` 在登出/切租户时立即 `revokeObjectURL`；`applyTheme()` 缓存上次生效指纹幂等跳过（**指纹必须包含解析后的 `palette.mode` 兼容 `theme === 'system'` OS 浅/暗切换**）；商品卡网格移除 `backdrop-filter: blur(8px)`（同步复核角标对比度）。
+  - [x] 4 个核心 Composable 接入 `AbortController`（新请求或 `onScopeDispose` 自动中止旧请求，同步改造 `src/api/**` 末尾可选透传 `{ signal }`，Composable `catch` 判 `aborted`/`isCancel` 避免误置 `failed = true`），列表数组切为 `shallowRef<T[]>([])`；`wel/index.vue` 将 `signal` 透传至全部首页并发接口。
+  - [x] `useDictionary.ts` 缓存条目直接保存已解析 `group`，热命中时同步写入 `result` 并保持 `loading = false` 消除闪烁，Key 改用 `${scope}\0${code}`（同步适配 `dict-select/main.vue` 发射 `loadSuccess`）。
+  - [x] `useFormDirty.ts` 改用递归结构短路径对比替代全表单排序 `JSON.stringify`（保留自定义 `options.serialize`、忽略 `undefined` 键及 `Date`/`Set`/`Map` 等价语义）；`notice-editor.vue` `@on-change` 增 200ms 防抖（失焦/提交立即刷新）且无本地媒体时跳过 `DOMParser`（`noticeHtml.ts` 空内容早退）。
+  - [x] 两个 `<keep-alive>` 防御性补 `:max="10"` 并在含定时器视图补 `onActivated`/`onDeactivated`；未启用页签栏跳过 `tagList` `localStorage` 持久化；`useCommerceCoverUrl` 订阅 `subscribeAuthSession` 在登出/切租户时立即 `revokeObjectURL`；`applyTheme()` 缓存上次生效指纹幂等跳过（指纹包含解析后的 `palette.mode`、`palette.fill` 与 `sidebarTone` 兼容 `theme === 'system'` OS 浅/暗切换）；商品卡网格移除 `backdrop-filter: blur(8px)`（同步更新 `cover-tokens.scss` 语义底色与 `style-audit.config.mjs`）。
 - **验收标准**：`pnpm run check && pnpm run build:prod` 全绿；验证快速翻页/切换页签旧请求自动取消、表格翻页 `<dict-tag>` 无 Spinner 闪烁、登出后封面 Blob 立即释放、`theme='system'` 切换正常。
+- **实测验收结果（Wave 2-3 全量收口）**：`pnpm run check`（`355/355` 单测全过、0 fail / 0 skipped，`scripts/perf-fe06.test.mjs` 6 条用例覆盖 Composable AbortController/shallowRef/作用域中止、`useDictionary` 热命中零 loading 闪烁、`useFormDirty` 无 `JSON.stringify` 结构对比、`applyTheme` 幂等短路、`tags.ts` 未开页签跳过存储与 `:max="10"`/去 `backdrop-filter`；`type-check`、`style-audit --fail-on-stale` 与 `i18n-audit` 全绿、`avue` 0 引用）及 `pnpm run build:prod` 全通过，入口 `index-*.js` 实测 `97.90 KiB`（`br 28.49 KiB`，远低于 `≤ 650 KiB` 目标）。
 
 ---
 

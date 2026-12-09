@@ -270,6 +270,7 @@
               </div>
               <notice-editor
                 v-if="dialogVisible && (mode === 'add' || detailData)"
+                ref="noticeEditorRef"
                 :key="editorVersion"
                 v-model="form.content"
                 :disabled="detailLoading"
@@ -392,6 +393,7 @@ const editorVersion = ref(0);
 const contentCompatibilityRisk = ref(false);
 const formRef = ref<InstanceType<typeof ElForm>>();
 const tableRef = ref<TableInstance>();
+const noticeEditorRef = ref<{ flush?: () => void }>();
 
 const viewDrawerVisible = ref(false);
 const viewDetailId = ref<string>();
@@ -655,6 +657,7 @@ const handleSubmit = async () => {
   ) {
     return;
   }
+  noticeEditorRef.value?.flush?.();
   const valid = await formRef.value.validate().catch(() => false);
   if (!valid) return;
 

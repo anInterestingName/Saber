@@ -152,7 +152,7 @@
     </main>
 
     <mail-diagnostic-dialog
-      v-if="canTest"
+      v-if="canTest && diagnosticMounted"
       v-model="diagnosticState.visible"
       :channel="diagnosticState.channel"
       :channel-id="diagnosticState.channelId"
@@ -166,7 +166,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router';
 import { Connection, Refresh } from '@element-plus/icons-vue';
@@ -184,11 +184,16 @@ import {
   type MailOverview,
   type MailSceneCode,
 } from '@/api/system/mail';
-import MailBrandPanel from './components/mail-brand-panel.vue';
 import MailChannelPanel from './components/mail-channel-panel.vue';
-import MailDeliveryLogPanel from './components/mail-delivery-log-panel.vue';
-import MailDiagnosticDialog from './components/mail-diagnostic-dialog.vue';
-import MailTemplatePanel from './components/mail-template-panel.vue';
+
+const MailBrandPanel = defineAsyncComponent(() => import('./components/mail-brand-panel.vue'));
+const MailDeliveryLogPanel = defineAsyncComponent(
+  () => import('./components/mail-delivery-log-panel.vue')
+);
+const MailDiagnosticDialog = defineAsyncComponent(
+  () => import('./components/mail-diagnostic-dialog.vue')
+);
+const MailTemplatePanel = defineAsyncComponent(() => import('./components/mail-template-panel.vue'));
 
 type MailSettingsSection = 'channels' | 'brand' | 'templates' | 'logs';
 
@@ -200,6 +205,8 @@ interface DiagnosticDialogState {
   sceneCode: MailSceneCode;
   locale?: MailLocale;
 }
+
+const diagnosticMounted = ref(false);
 
 const ALL_SECTIONS: readonly MailSettingsSection[] = ['channels', 'brand', 'templates', 'logs'];
 
@@ -260,10 +267,16 @@ const dirtySections = ref<Record<MailSettingsSection, boolean>>({
   logs: false,
 });
 
+interface MailPanelInstance {
+  isDirty?: boolean;
+  refresh?: () => Promise<void> | void;
+  discardDraft?: () => void;
+}
+
 const channelPanelRef = ref<InstanceType<typeof MailChannelPanel>>();
-const brandPanelRef = ref<InstanceType<typeof MailBrandPanel>>();
-const templatePanelRef = ref<InstanceType<typeof MailTemplatePanel>>();
-const logPanelRef = ref<InstanceType<typeof MailDeliveryLogPanel>>();
+const brandPanelRef = ref<MailPanelInstance>();
+const templatePanelRef = ref<MailPanelInstance>();
+const logPanelRef = ref<{ refresh?: () => Promise<void> | void }>();
 
 const overview = ref<MailOverview | null>(null);
 const overviewLoading = ref(false);
@@ -464,6 +477,7 @@ const openDiagnostic = (options: {
   locale?: MailLocale;
 }) => {
   if (!canTest.value) return;
+  diagnosticMounted.value = true;
   diagnosticState.value = {
     visible: true,
     channel: options.channel ?? null,

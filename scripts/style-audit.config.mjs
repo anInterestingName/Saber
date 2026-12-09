@@ -231,7 +231,6 @@ export const exceptions = [
       'rgba(15, 23, 42, 0.42)',
       'rgba(22, 27, 34, 0.82)',
       'rgba(255, 255, 255, 0.12)',
-      'rgba(13, 16, 20, 0.78)',
       'rgba(255, 255, 255, 0.14)',
       'rgba(0, 0, 0, 0.62)',
       'rgba(var(--el-color-primary-rgb), 0.22)',

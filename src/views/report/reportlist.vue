@@ -207,7 +207,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, onActivated, onBeforeUnmount, onDeactivated, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Edit, Plus, Refresh, View } from '@element-plus/icons-vue';
 import { ElForm } from 'element-plus';
@@ -606,6 +606,14 @@ watch(
 );
 
 onMounted(() => void load());
+
+onActivated(() => {
+  if (designVisible.value && expiresAt.value) {
+    startCountdown();
+  }
+});
+
+onDeactivated(stopCountdown);
 
 onBeforeUnmount(() => {
   closeDesign();

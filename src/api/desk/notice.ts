@@ -35,12 +35,14 @@ export const getList = async (
   current: number,
   size: number,
   params: { title?: string; category?: number },
-  silentError = false
+  silentError = false,
+  signal?: AbortSignal
 ) => {
   const response = await request<BladeResponse<PageResult<NoticeDTO>>>({
     url: '/blade-desk/notice/list',
     method: 'get',
     params: { current, size, title: params.title, category: params.category },
+    signal,
     meta: { silentError },
   });
   return {

@@ -3,6 +3,7 @@ import { t } from '@/lang';
 import type { BladeResponse, DictionaryItem } from '@/types/option';
 import type { PageResult } from '@/types/list';
 import type { TreeNode } from '@/types/tree';
+import { createReferenceCache } from '@/utils/referenceCache';
 
 export interface DictRecord extends TreeNode {
   id: string;
@@ -78,13 +79,20 @@ const compareDictRecords = (a: DictRecord, b: DictRecord) => {
   return a.id.localeCompare(b.id);
 };
 
-export const fetchAllDictRecords = async (
+const dictRecordsCache = createReferenceCache<DictRecord[]>();
+
+export const invalidateDictRecordsCache = () => {
+  dictRecordsCache.invalidate();
+};
+
+const fetchAllDictRecordsRemote = async (
   query: {
     code?: string;
     dictValue?: string;
     parentId?: string;
     exactCode?: boolean;
     silentError?: boolean;
+    signal?: AbortSignal;
   } = {}
 ): Promise<DictRecord[]> => {
   const size = 200;
@@ -97,6 +105,7 @@ export const fetchAllDictRecords = async (
     const response = await request<BladeResponse<PageResult<DictDTO>>>({
       url: '/blade-system/dict/list',
       method: 'get',
+      signal: query.signal,
       meta: query.silentError ? { silentError: true } : undefined,
       params: {
         current,
@@ -125,6 +134,32 @@ export const fetchAllDictRecords = async (
   }
 
   return allRecords;
+};
+
+export const fetchAllDictRecords = async (
+  query: {
+    code?: string;
+    dictValue?: string;
+    parentId?: string;
+    exactCode?: boolean;
+    silentError?: boolean;
+    force?: boolean;
+    signal?: AbortSignal;
+  } = {}
+): Promise<DictRecord[]> => {
+  const isUnfiltered =
+    !query.code?.trim() &&
+    !query.dictValue?.trim() &&
+    !query.parentId?.trim() &&
+    !query.exactCode;
+  if (isUnfiltered) {
+    return dictRecordsCache.getOrLoad(
+      'dict:all',
+      () => fetchAllDictRecordsRemote({ silentError: query.silentError }),
+      { force: query.force, signal: query.signal }
+    );
+  }
+  return fetchAllDictRecordsRemote(query);
 };
 
 export const buildDictTree = (records: DictRecord[]): DictRecord[] => {
@@ -199,15 +234,15 @@ const filterDictTree = (
 };
 
 export function getList<T extends TreeNode = DictRecord>(
-  query?: DictQuery
+  query?: DictQuery & { force?: boolean; signal?: AbortSignal }
 ): Promise<{ data: BladeResponse<T[]> & { success: boolean } }>;
-export async function getList(query: DictQuery = {}) {
+export async function getList(query: DictQuery & { force?: boolean; signal?: AbortSignal } = {}) {
   const codeKeyword = query.code?.trim().toLowerCase() ?? '';
   const valueKeyword = query.dictValue?.trim().toLowerCase() ?? '';
   const remarkKeyword = query.remark?.trim().toLowerCase() ?? '';
 
   // 拉取全量字典后再构树过滤，确保子项命中时能保留其父级分类节点。
-  const records = await fetchAllDictRecords();
+  const records = await fetchAllDictRecords({ force: query.force, signal: query.signal });
   const fullTree = buildDictTree(records);
   const filteredTree = filterDictTree(fullTree, codeKeyword, valueKeyword, remarkKeyword);
 
@@ -221,11 +256,19 @@ export async function getList(query: DictQuery = {}) {
   };
 }
 
-export function getDictTree<T extends TreeNode = DictRecord>(): Promise<{
+export function getDictTree<T extends TreeNode = DictRecord>(config?: {
+  force?: boolean;
+  silentError?: boolean;
+  signal?: AbortSignal;
+}): Promise<{
   data: BladeResponse<T[]>;
 }>;
-export async function getDictTree() {
-  const records = await fetchAllDictRecords();
+export async function getDictTree(config?: {
+  force?: boolean;
+  silentError?: boolean;
+  signal?: AbortSignal;
+}) {
+  const records = await fetchAllDictRecords(config);
   const tree = buildDictTree(records);
   return {
     data: {
@@ -237,11 +280,11 @@ export async function getDictTree() {
 }
 
 export const getFreshDict = async (id: string, code?: string): Promise<DictRecord | null> => {
-  const records = await fetchAllDictRecords({ code });
+  const records = await fetchAllDictRecords({ code, force: true });
   const found = records.find(item => item.id === id);
   if (found) return { ...found };
   if (code) {
-    const allRecords = await fetchAllDictRecords();
+    const allRecords = await fetchAllDictRecords({ force: true });
     const fallback = allRecords.find(item => item.id === id);
     return fallback ? { ...fallback } : null;
   }
@@ -323,6 +366,7 @@ const submit = async (row: Partial<DictRecord>, previousCode?: string) => {
       remark: row.remark?.trim(),
     },
   });
+  dictRecordsCache.invalidate();
   clearDictionaryCache(code && (!row.id || previousCode) ? [previousCode || code, code] : undefined);
   return response;
 };
@@ -336,6 +380,7 @@ export const remove = async (ids: string) => {
     method: 'post',
     params: { ids },
   });
+  dictRecordsCache.invalidate();
   clearDictionaryCache();
   return response;
 };

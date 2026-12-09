@@ -105,6 +105,7 @@ const hooks = {
   onMounted() {},
   onUnmounted() {},
   onBeforeUnmount() {},
+  onActivated() {},
   onDeactivated() {},
 };
 

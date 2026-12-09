@@ -67,7 +67,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const resolvedPlaceholder = computed(() => props.placeholder || t('common.pleaseSelect'));
 
-const { display, loading, failed, load } = useDictionary(
+const { display, loading, failed, loaded, load } = useDictionary(
   () => props.code,
   () => props.valueType
 );
@@ -77,11 +77,15 @@ const handleChange = (value: DictionaryModelValue) => {
   emit('update:modelValue', value);
 };
 
-watch([loading, failed], ([isLoading, hasFailed], [wasLoading]) => {
-  if (!wasLoading || isLoading) return;
-  if (hasFailed) emit('loadError', props.code);
-  else emit('loadSuccess', props.code);
-});
+watch(
+  [() => props.code, loading, failed, loaded],
+  ([code, isLoading, hasFailed, isLoaded]) => {
+    if (isLoading || !code?.trim()) return;
+    if (hasFailed) emit('loadError', code);
+    else if (isLoaded) emit('loadSuccess', code);
+  },
+  { immediate: true }
+);
 
 defineExpose({ retry: load });
 </script>

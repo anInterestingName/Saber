@@ -1,4 +1,4 @@
-import { messages, t } from '@/lang';
+import { messages, t, workspaceHomeKeywords } from '@/lang';
 import type { PermissionMap } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
 
@@ -57,8 +57,10 @@ const HOME_SEARCH_KEYWORDS = [
   'home',
   'dashboard',
   'workspace',
-  messages?.['zh-cn']?.route?.dashboard,
-  messages?.['zh-cn']?.route?.workspace,
+  ...(workspaceHomeKeywords ?? [
+    messages?.['zh-cn']?.route?.dashboard,
+    messages?.['zh-cn']?.route?.workspace,
+  ]),
 ]
   .filter(Boolean)
   .join(' ');

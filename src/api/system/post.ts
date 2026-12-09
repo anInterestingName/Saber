@@ -2,6 +2,7 @@ import request from '@/axios';
 import { t } from '@/lang';
 import type { BladeResponse } from '@/types/option';
 import type { PageResult } from '@/types/list';
+import { createReferenceCache, type ReferenceCacheLoadOptions } from '@/utils/referenceCache';
 
 export interface PostRecord {
   id: string;
@@ -131,18 +132,28 @@ const fetchAllPosts = async (params: PostQuery = {}): Promise<PostRecord[]> => {
   return allRecords;
 };
 
+const postListCache = createReferenceCache<PostRecord[]>();
+
 export function getPostList<T = PostRecord>(
-  _tenantId?: string
+  _tenantId?: string,
+  config?: ReferenceCacheLoadOptions
 ): Promise<{ data: BladeResponse<T[]> & { success: boolean } }>;
-export async function getPostList(_tenantId?: string) {
-  const allRecords = await fetchAllPosts();
-  allRecords.sort(comparePostRecords);
+export async function getPostList(_tenantId?: string, config?: ReferenceCacheLoadOptions) {
+  const records = await postListCache.getOrLoad(
+    _tenantId?.trim() || 'post:all',
+    async () => {
+      const allRecords = await fetchAllPosts();
+      allRecords.sort(comparePostRecords);
+      return allRecords;
+    },
+    config
+  );
   return {
     data: {
       code: 200,
       success: true,
       msg: '',
-      data: allRecords,
+      data: records.map(item => ({ ...item })),
     },
   };
 }
@@ -178,15 +189,18 @@ export async function getDetail(id: string, postCode?: string) {
   };
 }
 
-export const remove = (ids: string) =>
-  request<BladeResponse<{ affected: number }>>({
+export const remove = async (ids: string) => {
+  const response = await request<BladeResponse<{ affected: number }>>({
     url: '/blade-system/post/remove',
     method: 'post',
     params: { ids },
   });
+  postListCache.invalidate();
+  return response;
+};
 
-const submit = (row: Partial<PostRecord>) =>
-  request<BladeResponse<{ id: string }>>({
+const submit = async (row: Partial<PostRecord>) => {
+  const response = await request<BladeResponse<{ id: string }>>({
     url: '/blade-system/post/submit',
     method: 'post',
     data: {
@@ -199,6 +213,9 @@ const submit = (row: Partial<PostRecord>) =>
       status: Number(row.status ?? 1),
     },
   });
+  postListCache.invalidate();
+  return response;
+};
 
 export const add = submit;
 export const update = submit;

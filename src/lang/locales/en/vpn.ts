@@ -1,3 +1,5 @@
+import { VPN_BACKEND_MATCH_EN } from '../../vpnBackendMatch';
+
 export default {
   vpn: {
     panelDetail: 'Node Panel Details',
@@ -16,13 +18,7 @@ export default {
       filterEmpty: 'No matching records',
       all: 'All',
     },
-    backendMatch: {
-      panelAccountMissing: 'Panel account does not exist',
-      panelConfigChanged: 'Panel configuration has changed, please refresh and retry',
-      planChanged: 'Plan has changed',
-      operatorGrantConfig: 'Operator grant configuration',
-      noValidBinding: 'No valid provisioning binding',
-    },
+    backendMatch: VPN_BACKEND_MATCH_EN,
     accountStatus: {
       active: 'Active',
       disabled: 'Disabled',

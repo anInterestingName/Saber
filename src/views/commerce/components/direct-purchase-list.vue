@@ -501,7 +501,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onMounted, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { Close } from '@element-plus/icons-vue';
@@ -1288,6 +1288,16 @@ watch(
 
 onMounted(() => {
   void refreshAll();
+});
+
+onActivated(() => {
+  if (cashierOpen.value) {
+    startCashierTimers();
+  }
+});
+
+onDeactivated(() => {
+  stopTimers();
 });
 
 onUnmounted(() => {

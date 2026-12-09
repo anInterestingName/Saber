@@ -80,7 +80,8 @@ export const listMyInbox = async (
   current: number,
   size: number,
   query: MyInboxQuery = {},
-  silentError = false
+  silentError = false,
+  signal?: AbortSignal
 ) =>
   (
     await request.get<{ data: MyInboxPage }>(`${base}/list`, {
@@ -90,6 +91,7 @@ export const listMyInbox = async (
         ...(query.action_status ? { action_status: query.action_status } : {}),
         ...(query.unread_only !== undefined ? { unread_only: query.unread_only } : {}),
       },
+      signal,
       meta: { silentError },
     })
   ).data.data;

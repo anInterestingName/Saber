@@ -5,8 +5,8 @@
       :index="itemPath(item)"
       @click="open(item)"
     >
-      <el-icon v-if="isElementMenuIcon(item.source)" class="saber-menu-icon">
-        <component :is="item.source" />
+      <el-icon v-if="resolveElementMenuIcon(item.source)" class="saber-menu-icon">
+        <component :is="resolveElementMenuIcon(item.source)" />
       </el-icon>
       <i v-else class="saber-menu-icon" :class="item.source"></i>
       <template #title>
@@ -15,8 +15,8 @@
     </el-menu-item>
     <el-sub-menu v-else :index="itemPath(item)">
       <template #title>
-        <el-icon v-if="isElementMenuIcon(item.source)" class="saber-menu-icon">
-          <component :is="item.source" />
+        <el-icon v-if="resolveElementMenuIcon(item.source)" class="saber-menu-icon">
+          <component :is="resolveElementMenuIcon(item.source)" />
         </el-icon>
         <i v-else class="saber-menu-icon" :class="item.source"></i>
         <span>{{ getTitle(item) }}</span>
@@ -31,7 +31,7 @@ import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { storeToRefs } from 'pinia';
 import website from '@/config/website';
-import { isElementMenuIcon } from '@/router/menu';
+import { resolveElementMenuIcon } from '@/router/menuIcons';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';

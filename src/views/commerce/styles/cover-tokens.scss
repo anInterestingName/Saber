@@ -24,7 +24,7 @@
   --saber-commerce-cover-file-border: var(--saber-status-warning-border);
   --saber-commerce-cover-icon-plate-bg: rgba(255, 255, 255, 0.86);
   --saber-commerce-cover-icon-plate-border: rgba(15, 23, 42, 0.08);
-  --saber-commerce-cover-badge-bg: rgba(255, 255, 255, 0.86);
+  --saber-commerce-cover-badge-bg: color-mix(in srgb, var(--saber-surface) 94%, transparent);
   --saber-commerce-cover-badge-border: rgba(15, 23, 42, 0.1);
   --saber-commerce-cover-badge-ink: var(--saber-text-primary);
   --saber-commerce-cover-scrim: linear-gradient(
@@ -55,7 +55,7 @@
   );
   --saber-commerce-cover-icon-plate-bg: rgba(22, 27, 34, 0.82);
   --saber-commerce-cover-icon-plate-border: rgba(255, 255, 255, 0.12);
-  --saber-commerce-cover-badge-bg: rgba(13, 16, 20, 0.78);
+  --saber-commerce-cover-badge-bg: color-mix(in srgb, var(--saber-surface) 94%, transparent);
   --saber-commerce-cover-badge-border: rgba(255, 255, 255, 0.14);
   --saber-commerce-cover-scrim: linear-gradient(
     180deg,

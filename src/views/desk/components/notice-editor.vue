@@ -28,6 +28,7 @@
           mode="default"
           @on-created="handleCreated"
           @on-change="handleChange"
+          @on-blur="flushPendingChange"
         />
       </template>
     </div>
@@ -105,6 +106,9 @@ const rememberMedia = (preview: string, stable: string) => {
 };
 let mediaVersion = 0;
 const restoreMedia = (html: string) => {
+  if (!html || mediaSources.size === 0 || !/<(?:img|video|source)\b/i.test(html)) {
+    return html;
+  }
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   parsed.body.querySelectorAll('img,video,source').forEach(node => {
     for (const attr of ['src', 'poster']) {
@@ -231,7 +235,10 @@ const handleCreated = (editor: IDomEditor) => {
   emit('ready');
 };
 
-const handleChange = (editor: IDomEditor) => {
+let changeTimer: ReturnType<typeof setTimeout> | undefined;
+let pendingChangeEditor: IDomEditor | undefined;
+
+const commitChange = (editor: IDomEditor) => {
   if (settingExternalValue.value || disposed) return;
   const nextValue = sanitizeNoticeHtml(restoreMedia(editor.getHtml()));
   if (nextValue === props.modelValue) return;
@@ -239,6 +246,32 @@ const handleChange = (editor: IDomEditor) => {
   lastEmittedValue.value = nextValue;
   emit('update:modelValue', nextValue);
 };
+
+const flushPendingChange = () => {
+  if (changeTimer !== undefined) {
+    clearTimeout(changeTimer);
+    changeTimer = undefined;
+  }
+  const target = pendingChangeEditor;
+  pendingChangeEditor = undefined;
+  if (target) commitChange(target);
+};
+
+const handleChange = (editor: IDomEditor) => {
+  if (settingExternalValue.value || disposed) return;
+  pendingChangeEditor = editor;
+  if (changeTimer !== undefined) {
+    clearTimeout(changeTimer);
+  }
+  changeTimer = setTimeout(() => {
+    changeTimer = undefined;
+    const target = pendingChangeEditor;
+    pendingChangeEditor = undefined;
+    if (target) commitChange(target);
+  }, 200);
+};
+
+defineExpose({ flush: flushPendingChange });
 
 const reportEditorError = (error: unknown) => {
   const normalized =
@@ -325,6 +358,11 @@ watch(
 );
 
 onBeforeUnmount(() => {
+  if (changeTimer !== undefined) {
+    clearTimeout(changeTimer);
+    changeTimer = undefined;
+  }
+  pendingChangeEditor = undefined;
   if (activeUploadCount.value > 0) emit('uploading', false);
   disposed = true;
   mediaVersion++;

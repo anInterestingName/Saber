@@ -273,6 +273,8 @@ const getStoredLanguage = (): AppLanguage => {
   return normalizeLanguage(getStoredString('language', 'zh-cn'));
 };
 
+let languageSwitchSeq = 0;
+
 export const useCommonStore = defineStore('common', {
   state: () => {
     const userOverrides = loadInitialUserOverrides();
@@ -301,11 +303,13 @@ export const useCommonStore = defineStore('common', {
     hasUserOverrides: state => Object.keys(state.userOverrides).length > 0,
   },
   actions: {
-    setLanguage(language: AppLanguage) {
+    async setLanguage(language: AppLanguage) {
+      const seq = ++languageSwitchSeq;
       const normalized = normalizeLanguage(language);
+      await setI18nLanguage(normalized);
+      if (seq !== languageSwitchSeq) return;
       this.language = normalized;
       setStore({ name: 'language', content: normalized });
-      setI18nLanguage(normalized);
       applyDocumentLanguage(normalized);
     },
     toggleCollapse() {

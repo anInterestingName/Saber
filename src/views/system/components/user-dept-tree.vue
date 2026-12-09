@@ -33,7 +33,7 @@
                 :icon="Refresh"
                 :loading="loading"
                 :aria-label="t('common.refresh')"
-                @click="loadDepartments"
+                @click="() => loadDepartments(true)"
               />
             </el-tooltip>
             <el-tooltip :content="t('system.user.collapseDeptTree')" placement="top">
@@ -65,7 +65,7 @@
             :sub-title="t('common.loadFailedHint')"
           >
             <template #extra>
-              <el-button type="primary" :loading="loading" @click="loadDepartments">
+              <el-button type="primary" :loading="loading" @click="() => loadDepartments(true)">
                 {{ t('common.reload') }}
               </el-button>
             </template>
@@ -122,7 +122,7 @@
           type="primary"
           link
           :loading="loading"
-          @click="loadDepartments"
+          @click="() => loadDepartments(true)"
         >
           {{ t('common.reload') }}
         </el-button>
@@ -152,6 +152,7 @@ const emit = defineEmits<{
   'update:modelValue': [value: string | undefined];
   'update:collapsed': [value: boolean];
   select: [deptId: string | undefined, deptName: string | undefined];
+  loaded: [tree: DeptRecord[]];
 }>();
 
 const { t } = useI18n();
@@ -193,14 +194,15 @@ const findDeptName = (nodes: DeptRecord[], targetId?: string): string | undefine
 const selectedDeptName = computed(() => findDeptName(deptTree.value, props.modelValue));
 
 /** 加载左侧部门筛选树，失败仅阻断面板自身而不影响右侧用户列表。 */
-const loadDepartments = async () => {
+const loadDepartments = async (force = false) => {
   const version = ++requestVersion;
   loading.value = true;
   failed.value = false;
   try {
-    const response = await getDeptTree(undefined, { silentError: true });
+    const response = await getDeptTree(undefined, { silentError: true, force });
     if (version !== requestVersion) return;
     deptTree.value = response.data.data;
+    emit('loaded', response.data.data);
     await nextTick();
     treeRef.value?.setCurrentKey(props.modelValue || undefined);
     if (filterText.value.trim()) {

@@ -108,6 +108,7 @@ const makeRegistration = api => {
         },
         'vue-i18n': { useI18n: () => ({ t: key => key }) },
         '@/config/website': { default: { defaultTenantId: '100001' } },
+        '@element-plus/icons-vue': { Key: {}, Lock: {}, Message: {}, OfficeBuilding: {}, User: {} },
         '@/components/captcha-image/main.vue': {},
         '@/api/user': {
           getCaptcha: async () => ({ data: { data: { captcha_key: 'key', image: 'image' } } }),
@@ -243,6 +244,7 @@ test('普通登录失败及修正账号保留密码，切换租户与卸载清�
         'vue-i18n': { useI18n: () => ({ t: key => key }) },
         'vue-router': { useRouter: () => ({ replace: async () => {} }) },
         '@/config/website': { default: { defaultTenantId: '100001' } },
+        '@element-plus/icons-vue': { Lock: {}, User: {} },
         '@/api/user': {
           getCaptcha: async () => ({ data: { data: { captcha_key: 'new', image: 'image' } } }),
         },

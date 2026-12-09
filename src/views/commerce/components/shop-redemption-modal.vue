@@ -308,6 +308,7 @@
                 :poll-failed="directPollFailed"
                 :poll-paused="directPollPaused"
                 :auto-polling="directAutoPolling"
+                :expires-at="directExpiresAt || directCheckout.intent.expires_at"
                 :formatted-countdown="directFormattedCountdown"
                 :can-cancel-order="canCancelDirectPurchase(directCheckout.intent)"
                 :cancelling-order="directCancelling"
@@ -510,16 +511,18 @@
                       <field-value
                         v-if="quoteExpiresAt > 0"
                         :label="t('commerce.renewal.quoteCountdownLabel')"
-                        :value="
-                          quoteCountdown.expired
-                            ? t('commerce.renewal.quoteExpiredBadge')
-                            : quoteCountdown.formatted
-                        "
                         mono
-                      />
+                      >
+                        <countdown-text
+                          :expires-at="quoteExpiresAt"
+                          :active="modelValue"
+                          :expired-text="t('commerce.renewal.quoteExpiredBadge')"
+                          @expired="quoteExpired = true"
+                        />
+                      </field-value>
                     </detail-section>
                     <inline-hint
-                      v-if="quoteCountdown.expired"
+                      v-if="quoteExpired"
                       tone="warning"
                       :text="t('commerce.renewal.upgradeQuoteExpiredHint')"
                       :action-text="t('commerce.renewal.refreshPreview')"
@@ -830,7 +833,7 @@
                   <el-button
                     type="primary"
                     class="checkout-actions__full"
-                    :disabled="!canConfirm || quoteCountdown.expired"
+                    :disabled="!canConfirm || quoteExpired"
                     :loading="submitting"
                     @click="emit('confirm')"
                   >
@@ -842,7 +845,7 @@
                   <el-button
                     type="primary"
                     class="checkout-actions__full"
-                    :disabled="!canConfirm || cashOutOfRange || quoteCountdown.expired"
+                    :disabled="!canConfirm || cashOutOfRange || quoteExpired"
                     :loading="submitting"
                     @click="emit('confirm')"
                   >
@@ -858,7 +861,7 @@
                   <el-button
                     type="primary"
                     class="checkout-actions__full"
-                    :disabled="!canConfirm || quoteCountdown.expired"
+                    :disabled="!canConfirm || quoteExpired"
                     :loading="submitting"
                     @click="emit('confirm')"
                   >
@@ -996,7 +999,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Check, Document, Download, Share } from '@element-plus/icons-vue';
 import type {
@@ -1019,6 +1022,7 @@ import {
   type VpnPurchasePreview,
 } from '@/api/commerce/selfService';
 import AppDialog from '@/components/app-dialog/main.vue';
+import CountdownText from '@/components/countdown-text/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
@@ -1044,7 +1048,6 @@ import {
   formatBpsPercent,
   formatCardStockTag,
   formatEpoch,
-  formatQuoteCountdown,
   orderFulfillmentMeta,
   orderPaymentMethodMeta,
   parseBigIntSafe,
@@ -1114,6 +1117,7 @@ const props = withDefaults(
     directPollFailed?: boolean;
     directPollPaused?: boolean;
     directAutoPolling?: boolean;
+    directExpiresAt?: string;
     directFormattedCountdown?: string;
     directCancelling?: boolean;
     directPendingRecovery?: boolean;
@@ -1139,6 +1143,7 @@ const props = withDefaults(
     directPollFailed: false,
     directPollPaused: false,
     directAutoPolling: false,
+    directExpiresAt: '',
     directFormattedCountdown: '',
     directCancelling: false,
     directPendingRecovery: false,
@@ -1173,14 +1178,17 @@ const { t } = useI18n();
 
 const activeTab = ref<'detail' | 'guide' | 'notice'>('detail');
 const fileDownloading = ref(false);
-const quoteNow = ref(Date.now());
-let quoteTimer: ReturnType<typeof setInterval> | undefined;
+const quoteExpired = ref(false);
 
 const quoteExpiresAt = computed(
   () => props.vpnQuote?.quote_expires_at ?? props.vpnQuote?.upgrade_credit?.quote_expires_at ?? 0
 );
-const quoteCountdown = computed(() =>
-  formatQuoteCountdown(quoteExpiresAt.value, quoteNow.value)
+watch(
+  [() => props.modelValue, quoteExpiresAt] as const,
+  ([open, expiresAt]) => {
+    quoteExpired.value = Boolean(open && expiresAt > 0 && Date.now() >= expiresAt * 1000);
+  },
+  { immediate: true }
 );
 const isUpgradePurchase = computed(
   () => props.isVpnPurchase && props.vpnQuote?.action === 'upgrade' && !props.vpnQuote?.reason
@@ -1209,28 +1217,6 @@ const upgradeOriginalPriceText = computed(() => {
   if (credit <= 0n) return '';
   const orig = props.vpnQuote?.upgrade_credit?.original_points ?? props.vpnQuote?.points_price;
   return orig ? formatBalanceMoney(orig) : '';
-});
-
-watch(
-  [() => props.modelValue, quoteExpiresAt] as const,
-  ([open, expiresAt]) => {
-    if (quoteTimer) {
-      clearInterval(quoteTimer);
-      quoteTimer = undefined;
-    }
-    if (!open || !expiresAt || typeof setInterval !== 'function') return;
-    quoteNow.value = Date.now();
-    quoteTimer = setInterval(() => {
-      quoteNow.value = Date.now();
-    }, 1000);
-  },
-  { immediate: true }
-);
-onScopeDispose(() => {
-  if (quoteTimer) {
-    clearInterval(quoteTimer);
-    quoteTimer = undefined;
-  }
 });
 
 const activeStep = computed<1 | 2 | 3>(() => {

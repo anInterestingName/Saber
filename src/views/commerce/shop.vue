@@ -230,7 +230,7 @@
           :display-title="item.displayTitle"
           :category-name="categoryNames.get(item.product.category_id) ?? ''"
           :quote="item.sku ? cardQuotes[item.sku.id] : null"
-          :quotes="cardQuotes"
+          :quotes="item.mode === 'grouped' && item.product.delivery_type === 'SERVICE' ? cardQuotesByItemKey[item.key] : undefined"
           :balance="balance"
           :can-redeem="canRedeem"
           :action-disabled="Boolean(pending) || Boolean(directPending) || submitting"
@@ -265,6 +265,7 @@
     </div>
 
     <shop-redemption-modal
+      v-if="redemptionModalMounted"
       v-model="visible"
       :detail="detail"
       :detail-loading="detailLoading"
@@ -315,6 +316,7 @@
       :direct-poll-failed="directPollFailed"
       :direct-poll-paused="directPollPaused"
       :direct-auto-polling="directAutoPolling"
+      :direct-expires-at="directCheckout?.intent.expires_at ?? ''"
       :direct-formatted-countdown="directFormattedCountdown"
       :direct-cancelling="directCancelling"
       :direct-pending-recovery="directNeedsRecovery"
@@ -340,6 +342,7 @@
     />
 
     <card-use-dialog
+      v-if="cardDialogMounted"
       v-model="cardDialogVisible"
       mode="post-order"
       :order="completedResult"
@@ -349,7 +352,7 @@
     />
 
     <recharge-dialog
-      v-if="canRecharge"
+      v-if="canRecharge && rechargeMounted"
       v-model="rechargeOpen"
       :frozen="Boolean(balance?.id && balance.status !== 1)"
       :available-points="balance?.available ?? '0'"
@@ -359,7 +362,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onScopeDispose, ref, watch } from 'vue';
+import {
+  computed,
+  defineAsyncComponent,
+  onActivated,
+  onDeactivated,
+  onMounted,
+  onScopeDispose,
+  ref,
+  watch,
+} from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { Refresh, Search } from '@element-plus/icons-vue';
@@ -396,10 +408,13 @@ import {
 } from '@/api/commerce/selfService';
 import PageContainer from '@/components/page-container/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
-import CardUseDialog from './components/card-use-dialog.vue';
-import RechargeDialog from './components/recharge-dialog.vue';
 import ShopProductCard from './components/shop-product-card.vue';
-import ShopRedemptionModal from './components/shop-redemption-modal.vue';
+
+const CardUseDialog = defineAsyncComponent(() => import('./components/card-use-dialog.vue'));
+const RechargeDialog = defineAsyncComponent(() => import('./components/recharge-dialog.vue'));
+const ShopRedemptionModal = defineAsyncComponent(
+  () => import('./components/shop-redemption-modal.vue')
+);
 import { formatVpnAllowance } from './entitlementPresentation';
 import { rechargeRedirect } from './rechargePresentation';
 import {
@@ -535,19 +550,27 @@ const directPollPaused = ref(false);
 const directPollFailureCount = ref(0);
 const directAutoPollCount = ref(0);
 const directDetailLoading = ref(false);
-const directNow = ref(Date.now());
+const directExpired = ref(false);
 let directPollTimer = 0;
-let directCountdownTimer = 0;
+let directExpiryTimer = 0;
 let directPollSequence = 0;
 let directOptionsSequence = 0;
 const redeemError = ref('');
 const redeemErrorCode = ref(0);
 const submitting = ref(false);
-const vpnQuoteNow = ref(Date.now());
-let vpnQuoteTimer = 0;
+const vpnQuoteExpired = ref(false);
+let vpnQuoteExpiryTimer = 0;
 const completedResult = ref<OrderDetail | null>(null);
 const inModalCompletedOrder = ref<OrderDetail | null>(null);
 const cardDialogVisible = ref(false);
+const cardDialogMounted = ref(false);
+watch(
+  cardDialogVisible,
+  open => {
+    if (open) cardDialogMounted.value = true;
+  },
+  { immediate: true }
+);
 const completedOrder = computed(() => completedResult.value?.order.order_no);
 const completedServiceOrder = computed(() => completedResult.value?.item.delivery_type === 'SERVICE');
 const completedCardOrder = computed(() => completedResult.value?.item.delivery_type === 'CARD');
@@ -562,6 +585,14 @@ const changedQuote = ref('');
 const selected = ref<Sku | null>(null);
 const quantity = ref(1);
 const visible = ref(false);
+const redemptionModalMounted = ref(false);
+watch(
+  visible,
+  open => {
+    if (open) redemptionModalMounted.value = true;
+  },
+  { immediate: true }
+);
 let lastNotifiedOrderNo = '';
 watch(
   [completedOrder, visible],
@@ -607,6 +638,14 @@ watch(
   }
 );
 const rechargeOpen = ref(false);
+const rechargeMounted = ref(false);
+watch(
+  rechargeOpen,
+  open => {
+    if (open) rechargeMounted.value = true;
+  },
+  { immediate: true }
+);
 const productId = ref('');
 
 const {
@@ -630,7 +669,7 @@ const isUpgradeQuoteExpired = computed(() => {
     isVpnPurchase.value &&
       vpnQuote.value?.action === 'upgrade' &&
       expiresAt > 0 &&
-      vpnQuoteNow.value >= expiresAt * 1000
+      (vpnQuoteExpired.value || Date.now() >= expiresAt * 1000)
   );
 });
 watch(
@@ -639,15 +678,24 @@ watch(
     vpnQuote.value?.quote_expires_at ?? vpnQuote.value?.upgrade_credit?.quote_expires_at ?? 0,
   ] as const,
   ([openModal, expiresAt]) => {
-    if (vpnQuoteTimer) {
-      window.clearInterval(vpnQuoteTimer);
-      vpnQuoteTimer = 0;
+    if (vpnQuoteExpiryTimer) {
+      window.clearTimeout(vpnQuoteExpiryTimer);
+      vpnQuoteExpiryTimer = 0;
     }
-    if (!openModal || !expiresAt || typeof window === 'undefined') return;
-    vpnQuoteNow.value = Date.now();
-    vpnQuoteTimer = window.setInterval(() => {
-      vpnQuoteNow.value = Date.now();
-    }, 1000);
+    if (!openModal || !expiresAt || typeof window === 'undefined') {
+      vpnQuoteExpired.value = false;
+      return;
+    }
+    const remainingMs = expiresAt * 1000 - Date.now();
+    if (remainingMs <= 0) {
+      vpnQuoteExpired.value = true;
+      return;
+    }
+    vpnQuoteExpired.value = false;
+    vpnQuoteExpiryTimer = window.setTimeout(() => {
+      vpnQuoteExpired.value = true;
+      vpnQuoteExpiryTimer = 0;
+    }, Math.min(remainingMs + 50, 2_147_483_647));
   },
   { immediate: true }
 );
@@ -712,9 +760,9 @@ const stopDirectTimers = () => {
     window.clearInterval(directPollTimer);
     directPollTimer = 0;
   }
-  if (directCountdownTimer) {
-    window.clearInterval(directCountdownTimer);
-    directCountdownTimer = 0;
+  if (directExpiryTimer) {
+    window.clearTimeout(directExpiryTimer);
+    directExpiryTimer = 0;
   }
 };
 
@@ -794,6 +842,42 @@ const isCardSkuSelectable = (product: Product, sku: Sku): boolean => {
 };
 
 const cardQuotes = ref<Record<string, VpnPurchasePreview>>({});
+const cardQuotesMemo = new Map<string, { quotes: Record<string, VpnPurchasePreview>; refs: VpnPurchasePreview[] }>();
+const cardQuotesByItemKey = computed<Record<string, Record<string, VpnPurchasePreview>>>(() => {
+  const result: Record<string, Record<string, VpnPurchasePreview>> = {};
+  const allQuotes = cardQuotes.value;
+  const activeKeys = new Set<string>();
+  for (const item of shelfItems.value) {
+    if (item.mode !== 'grouped' || item.product.delivery_type !== 'SERVICE') continue;
+    const vpnSkus = item.skus.filter(sku => sku.vpn_purchase_preview);
+    if (!vpnSkus.length) continue;
+    activeKeys.add(item.key);
+    const nextRefs: VpnPurchasePreview[] = [];
+    const subset: Record<string, VpnPurchasePreview> = {};
+    for (const sku of vpnSkus) {
+      const quote = allQuotes[sku.id];
+      if (quote) {
+        subset[sku.id] = quote;
+        nextRefs.push(quote);
+      }
+    }
+    const prev = cardQuotesMemo.get(item.key);
+    if (
+      prev &&
+      prev.refs.length === nextRefs.length &&
+      prev.refs.every((itemQuote, idx) => itemQuote === nextRefs[idx])
+    ) {
+      result[item.key] = prev.quotes;
+    } else {
+      cardQuotesMemo.set(item.key, { quotes: subset, refs: nextRefs });
+      result[item.key] = subset;
+    }
+  }
+  for (const key of cardQuotesMemo.keys()) {
+    if (!activeKeys.has(key)) cardQuotesMemo.delete(key);
+  }
+  return result;
+});
 const cardPrice = (sku: Sku) => cardQuotes.value[sku.id]?.points_price ?? sku.points_price;
 
 const shelfDisplayMode = computed(() =>
@@ -838,18 +922,18 @@ const visibleShelfItems = computed(() =>
   )
 );
 
-const fetchCardSkuPreview = async (sku: Sku, signal?: AbortSignal) => {
+const fetchCardSkuPreview = async (
+  sku: Sku,
+  signal?: AbortSignal
+): Promise<{ skuId: string; preview: VpnPurchasePreview } | null> => {
   if (!canRedeem.value || !storageKey.value || !sku.vpn_purchase_preview || !sku.redeemable) {
-    return;
+    return null;
   }
-  const keyAtStart = storageKey.value;
   try {
     const preview = await getVpnPurchasePreview(sku.id, { signal, previewOnly: true });
-    if (!signal?.aborted && storageKey.value === keyAtStart) {
-      cardQuotes.value = { ...cardQuotes.value, [sku.id]: preview };
-    }
+    return { skuId: sku.id, preview };
   } catch {
-    return;
+    return null;
   }
 };
 
@@ -877,9 +961,21 @@ watch([activeVpnCardSkus, canRedeem, storageKey], async ([candidates, allowed, k
   const controller = new AbortController();
   onCleanup(() => controller.abort());
   for (let index = 0; index < missing.length && !controller.signal.aborted; index += 4) {
-    await Promise.allSettled(
+    const settled = await Promise.allSettled(
       missing.slice(index, index + 4).map(sku => fetchCardSkuPreview(sku, controller.signal))
     );
+    if (controller.signal.aborted || storageKey.value !== key) return;
+    const batchUpdates: Record<string, VpnPurchasePreview> = {};
+    let hasUpdates = false;
+    for (const outcome of settled) {
+      if (outcome.status === 'fulfilled' && outcome.value) {
+        batchUpdates[outcome.value.skuId] = outcome.value.preview;
+        hasUpdates = true;
+      }
+    }
+    if (hasUpdates) {
+      cardQuotes.value = { ...cardQuotes.value, ...batchUpdates };
+    }
   }
 });
 
@@ -983,9 +1079,9 @@ watch(
 );
 onScopeDispose(() => {
   window.clearTimeout(keywordTimer);
-  if (vpnQuoteTimer) {
-    window.clearInterval(vpnQuoteTimer);
-    vpnQuoteTimer = 0;
+  if (vpnQuoteExpiryTimer) {
+    window.clearTimeout(vpnQuoteExpiryTimer);
+    vpnQuoteExpiryTimer = 0;
   }
   stopDirectTimers();
 });
@@ -1545,19 +1641,17 @@ const directQrUnavailable = computed(
 );
 const isDirectIntentExpired = (intent?: DirectPurchase | null): boolean => {
   if (!intent || intent.intent_state !== 'UNPAID' || !intent.expires_at) return false;
+  if (directExpired.value) return true;
   const expiresMs = Date.parse(intent.expires_at);
-  return Number.isFinite(expiresMs) && directNow.value >= expiresMs;
+  return Number.isFinite(expiresMs) && Date.now() >= expiresMs;
 };
 const directIsExpired = computed(() => isDirectIntentExpired(directCheckout.value?.intent));
-const directRemainingSeconds = computed(() => {
-  const intent = directCheckout.value?.intent;
-  if (!intent || intent.intent_state !== 'UNPAID' || !intent.expires_at) return 0;
-  const expiresMs = Date.parse(intent.expires_at);
-  if (!Number.isFinite(expiresMs)) return 0;
-  return Math.max(0, Math.floor((expiresMs - directNow.value) / 1000));
-});
 const directFormattedCountdown = computed(() => {
-  const total = directRemainingSeconds.value;
+  const intent = directCheckout.value?.intent;
+  if (!intent || intent.intent_state !== 'UNPAID' || !intent.expires_at) return '';
+  const expiresMs = Date.parse(intent.expires_at);
+  if (!Number.isFinite(expiresMs)) return '';
+  const total = Math.max(0, Math.floor((expiresMs - Date.now()) / 1000));
   if (total <= 0) return '';
   const hours = Math.floor(total / 3600);
   const minutes = Math.floor((total % 3600) / 60);
@@ -1574,13 +1668,22 @@ const directAutoPolling = computed(() => shouldAutoPollDirect(directCheckout.val
 
 const startDirectTimers = () => {
   stopDirectTimers();
-  directNow.value = Date.now();
+  const intent = directCheckout.value?.intent;
+  const expiresMs = intent?.expires_at ? Date.parse(intent.expires_at) : 0;
+  const remainingMs = Number.isFinite(expiresMs) && expiresMs > 0 ? expiresMs - Date.now() : 0;
+  directExpired.value = Boolean(intent?.intent_state === 'UNPAID' && expiresMs > 0 && remainingMs <= 0);
   if (typeof window === 'undefined') return;
-  directCountdownTimer = window.setInterval(() => {
-    directNow.value = Date.now();
-  }, 1000);
+  if (intent?.intent_state === 'UNPAID' && remainingMs > 0) {
+    directExpiryTimer = window.setTimeout(() => {
+      directExpired.value = true;
+      if (directPollTimer) {
+        window.clearInterval(directPollTimer);
+        directPollTimer = 0;
+      }
+      directExpiryTimer = 0;
+    }, Math.min(remainingMs + 50, 2_147_483_647));
+  }
   directPollTimer = window.setInterval(() => {
-    directNow.value = Date.now();
     const isHidden = typeof document !== 'undefined' && document.hidden;
     if (!visible.value || isHidden || !directCheckout.value) return;
     if (
@@ -2037,6 +2140,16 @@ watch(
     }
   }
 );
+
+onDeactivated(() => {
+  stopDirectTimers();
+});
+
+onActivated(() => {
+  if (visible.value && directCheckout.value && shouldAutoPollDirect(directCheckout.value)) {
+    startDirectTimers();
+  }
+});
 
 onMounted(async () => {
   await reload();

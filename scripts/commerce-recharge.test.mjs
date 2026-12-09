@@ -1042,6 +1042,7 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
       unmountedHooks.push(fn);
     },
     onBeforeUnmount() {},
+    onActivated() {},
     onDeactivated() {},
   };
   let session = { generation: 'gen-1' };

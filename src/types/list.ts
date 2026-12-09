@@ -18,7 +18,7 @@ export interface PaginationChange {
 }
 
 export interface PageListOptions<T, Q extends object, R> {
-  fetcher: (current: number, size: number, query: Q) => Promise<R>;
+  fetcher: (current: number, size: number, query: Q, signal?: AbortSignal) => Promise<R>;
   resolveResponse: (response: R) => PageResult<T>;
   createInitialQuery: () => Q;
   initialPageSize?: number;

@@ -493,7 +493,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch } from 'vue';
+import { computed, onScopeDispose, ref, watch, type Component } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
@@ -519,6 +519,7 @@ import { listMySubscriptions, type VpnSubscription } from '@/api/vpn/subscriptio
 import PageContainer from '@/components/page-container/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { isElementMenuIcon } from '@/router/menu';
+import { resolveElementMenuIcon } from '@/router/menuIcons';
 import { useInboxStore } from '@/store/inbox';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
@@ -547,7 +548,7 @@ interface QuickLinkEntry {
   path: string;
   query?: Record<string, string>;
   title: string;
-  elIcon?: string;
+  elIcon?: Component;
   iconClass?: string;
 }
 
@@ -658,7 +659,7 @@ const quickLinksAll = computed<QuickLinkEntry[]>(() => {
           path: node.path,
           query: node.query,
           title,
-          elIcon: isElementMenuIcon(iconName) ? iconName : undefined,
+          elIcon: resolveElementMenuIcon(iconName),
           iconClass: !isElementMenuIcon(iconName) && iconName ? iconName : undefined,
         });
       } else if (node.children?.length) {
@@ -837,7 +838,7 @@ const loadWorkspace = async () => {
     assetLoading.value = true;
     assetFailed.value = false;
     tasks.push(
-      getMyAsset(true)
+      getMyAsset(true, signal)
         .then(data => {
           if (!isStale()) assetAccount.value = data;
         })
@@ -886,7 +887,7 @@ const loadWorkspace = async () => {
   if (!isAdminView.value && canViewOrders.value) {
     ordersLoading.value = true;
     tasks.push(
-      getOrders(true, 1, 5, { order_no: '', from_time: '', to_time: '' })
+      getOrders(true, 1, 5, { order_no: '', from_time: '', to_time: '' }, signal)
         .then(res => {
           if (!isStale()) recentOrders.value = res.records ?? [];
         })
@@ -906,7 +907,7 @@ const loadWorkspace = async () => {
     refundReviewLoading.value = true;
     refundReviewFailed.value = false;
     tasks.push(
-      listRefundReviews(1, 1, {}, true)
+      listRefundReviews(1, 1, {}, true, signal)
         .then(res => {
           if (isStale()) return;
           pendingRefundCount.value = Number(res.pending_count ?? 0) || 0;
@@ -930,7 +931,7 @@ const loadWorkspace = async () => {
     discrepancyLoading.value = true;
     discrepancyFailed.value = false;
     tasks.push(
-      getPaymentDiscrepancies(1, 1, { merchant_id: '', state: 'OPEN' }, true)
+      getPaymentDiscrepancies(1, 1, { merchant_id: '', state: 'OPEN' }, true, signal)
         .then(res => {
           if (isStale()) return;
           openDiscrepancyCount.value = Number(res.total ?? 0) || 0;
@@ -951,8 +952,8 @@ const loadWorkspace = async () => {
   inboxLoading.value = true;
   tasks.push(
     Promise.allSettled([
-      listMyInbox(1, 5, { action_status: 'OPEN' }, true),
-      listMyInbox(1, 5, {}, true),
+      listMyInbox(1, 5, { action_status: 'OPEN' }, true, signal),
+      listMyInbox(1, 5, {}, true, signal),
     ])
       .then(([openRes, allRes]) => {
         if (isStale()) return;
@@ -976,7 +977,7 @@ const loadWorkspace = async () => {
   );
 
   tasks.push(
-    getNoticeList(1, 5, {}, true)
+    getNoticeList(1, 5, {}, true, signal)
       .then(res => {
         if (!isStale()) notices.value = res.data.data.records ?? [];
       })

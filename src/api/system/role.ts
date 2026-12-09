@@ -4,6 +4,7 @@ import type { PageResult } from '@/types/list';
 import type { BackendMenuNode } from '@/types/menu';
 import type { BladeResponse } from '@/types/option';
 import type { TreeKey, TreeNode } from '@/types/tree';
+import { createReferenceCache, type ReferenceCacheLoadOptions } from '@/utils/referenceCache';
 
 export type DataScopeType = 1 | 2 | 3 | 4 | 5;
 
@@ -268,9 +269,20 @@ export const buildRoleTree = (records: RoleRecord[]): RoleRecord[] => {
   return roots;
 };
 
-export const getRoleTree = async <T extends TreeNode = RoleRecord>(_tenantId?: string) => {
-  const records = await fetchAllRoles();
-  const tree = buildRoleTree(records);
+const roleTreeCache = createReferenceCache<RoleRecord[]>();
+
+export const getRoleTree = async <T extends TreeNode = RoleRecord>(
+  _tenantId?: string,
+  config?: ReferenceCacheLoadOptions
+) => {
+  const tree = await roleTreeCache.getOrLoad(
+    _tenantId?.trim() || 'role:tree',
+    async () => {
+      const records = await fetchAllRoles();
+      return buildRoleTree(records);
+    },
+    config
+  );
   return {
     data: {
       code: 200,
@@ -302,8 +314,8 @@ export const getDetail = async (id: string) => {
   };
 };
 
-const submit = (row: Partial<RoleRecord>) =>
-  request<BladeResponse<{ id: string }>>({
+const submit = async (row: Partial<RoleRecord>) => {
+  const response = await request<BladeResponse<{ id: string }>>({
     url: '/blade-system/role/submit',
     method: 'post',
     data: {
@@ -314,16 +326,22 @@ const submit = (row: Partial<RoleRecord>) =>
       sort: Number(row.sort ?? 0),
     },
   });
+  roleTreeCache.invalidate();
+  return response;
+};
 
 export const add = submit;
 export const update = submit;
 
-export const remove = (ids: string) =>
-  request<BladeResponse<{ affected: number }>>({
+export const remove = async (ids: string) => {
+  const response = await request<BladeResponse<{ affected: number }>>({
     url: '/blade-system/role/remove',
     method: 'post',
     params: { ids },
   });
+  roleTreeCache.invalidate();
+  return response;
+};
 
 export const buildMenuGrantTree = (rows: BackendMenuNode[] = []): MenuGrantTreeNode[] => {
   const nodeMap = new Map<string, MenuGrantTreeNode>();
@@ -461,7 +479,7 @@ export const grantRoleMenus = (roleIds: TreeKey[], menuIds: TreeKey[]) => {
   });
 };
 
-export const grantRoleDataScope = (
+export const grantRoleDataScope = async (
   roleId: string,
   dataScopeType: number,
   deptIds: TreeKey[] = []
@@ -478,7 +496,7 @@ export const grantRoleDataScope = (
   if (normalizedType === 2 && normalizedDeptIds.length === 0) {
     throw new Error(t('errors.api.dataScopeCustomDeptRequired'));
   }
-  return request<BladeResponse<null>>({
+  const response = await request<BladeResponse<null>>({
     url: '/blade-system/role/grant-datascope',
     method: 'post',
     data: {
@@ -487,4 +505,6 @@ export const grantRoleDataScope = (
       dept_ids: normalizedDeptIds,
     },
   });
+  roleTreeCache.invalidate();
+  return response;
 };

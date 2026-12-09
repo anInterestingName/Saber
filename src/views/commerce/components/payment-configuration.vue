@@ -371,6 +371,7 @@
       <!-- 四域工作区内容（使用 v-show 保活子面板草稿并汇总脏状态） -->
       <div ref="workspaceRef" class="payment-configuration__workspace" role="tabpanel">
         <payment-provider-hub
+          v-if="visitedTabs.providers"
           v-show="currentTab === 'providers'"
           :settings="settings"
           :can-edit="canEdit"
@@ -388,6 +389,7 @@
         />
 
         <payment-routing-panel
+          v-if="visitedTabs.routing"
           v-show="currentTab === 'routing'"
           :settings="settings"
           :can-edit="canEdit"
@@ -402,6 +404,7 @@
         />
 
         <payment-pricing-panel
+          v-if="visitedTabs.pricing"
           v-show="currentTab === 'pricing'"
           :settings="settings"
           :can-edit="canEdit"
@@ -417,6 +420,7 @@
         />
 
         <payment-webhooks-panel
+          v-if="visitedTabs.webhooks"
           v-show="currentTab === 'webhooks'"
           :settings="settings"
           :can-edit="canEdit"
@@ -431,6 +435,7 @@
 
     <!-- 侧滑商户参数与凭据轮换抽屉 -->
     <payment-merchant-drawer
+      v-if="merchantDrawerMounted"
       v-model="merchantDrawerOpen"
       :merchant="editingMerchant"
       :initial-channel="createChannel"
@@ -567,7 +572,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import {
   ArrowRight,
@@ -607,12 +612,13 @@ import { getAuthSession, isSessionCurrent } from '@/utils/session';
 import { versionConflict } from '../adminSupport';
 import type { PaymentTabKey } from '../settingsNavigation';
 import PaymentBrandIcon from './payment-brand-icon.vue';
-import PaymentBuyerPreview from './payment-buyer-preview.vue';
-import PaymentMerchantDrawer from './payment-merchant-drawer.vue';
-import PaymentPricingPanel from './payment-pricing-panel.vue';
 import PaymentProviderHub from './payment-provider-hub.vue';
-import PaymentRoutingPanel from './payment-routing-panel.vue';
-import PaymentWebhooksPanel from './payment-webhooks-panel.vue';
+
+const PaymentBuyerPreview = defineAsyncComponent(() => import('./payment-buyer-preview.vue'));
+const PaymentMerchantDrawer = defineAsyncComponent(() => import('./payment-merchant-drawer.vue'));
+const PaymentPricingPanel = defineAsyncComponent(() => import('./payment-pricing-panel.vue'));
+const PaymentRoutingPanel = defineAsyncComponent(() => import('./payment-routing-panel.vue'));
+const PaymentWebhooksPanel = defineAsyncComponent(() => import('./payment-webhooks-panel.vue'));
 
 export interface PaymentHeaderState {
   hasSettings: boolean;
@@ -696,6 +702,21 @@ const selectTab = (nextTab: PaymentTabKey) => {
   emit('update:activeTab', nextTab);
 };
 
+const visitedTabs = ref<Record<PaymentTabKey, boolean>>({
+  providers: false,
+  routing: false,
+  pricing: false,
+  webhooks: false,
+});
+
+watch(
+  currentTab,
+  tab => {
+    visitedTabs.value[tab] = true;
+  },
+  { immediate: true }
+);
+
 const workspaceRef = ref<HTMLElement>();
 const loading = ref(false);
 const loadError = ref(false);
@@ -712,6 +733,14 @@ const webhooksDirty = ref(false);
 
 // 商户抽屉状态
 const merchantDrawerOpen = ref(false);
+const merchantDrawerMounted = ref(false);
+watch(
+  merchantDrawerOpen,
+  open => {
+    if (open) merchantDrawerMounted.value = true;
+  },
+  { immediate: true }
+);
 const editingMerchant = ref<PaymentMerchant | null>(null);
 const createChannel = ref<PaymentChannel>('ALIPAY');
 

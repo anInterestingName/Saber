@@ -1,8 +1,9 @@
-import { createLocalJWKSet, jwtVerify, type JSONWebKeySet } from 'jose';
+import type { JSONWebKeySet } from 'jose';
 import { getOidcConfig } from '@/config/oidc';
 import { oidcProtocolRequest } from '@/api/oidc';
 import { t } from '@/lang';
 import { getAuthSession } from '@/utils/session';
+import { OIDC_LOGOUT_KEY, OIDC_TRANSACTION_KEY, clearOidcLogin } from '@/utils/oidcStorage';
 import type { TokenResult } from '@/types/auth';
 
 interface Discovery {
@@ -28,11 +29,10 @@ interface TokenResponse {
   token_type: string;
   expires_in: number;
 }
-const transactionKey = 'saber-oidc-transaction-v1';
-const logoutKey = 'saber-oidc-logout-v1';
+const transactionKey = OIDC_TRANSACTION_KEY;
+const logoutKey = OIDC_LOGOUT_KEY;
 
-/** 主动退出或改用其他登录方式时，旧授权回调不得恢复会话。 */
-export const clearOidcLogin = () => sessionStorage.removeItem(transactionKey);
+export { clearOidcLogin };
 
 /** 登录/授权交互沿用发起事务选择的租户，过期或身份变更后不再展示凭据表单。 */
 export const getOidcLoginTenant = () => {
@@ -163,6 +163,7 @@ export const finishOidcLogin = async (callbackUrl: string) => {
     !(token.expires_in > 0)
   )
     throw new Error(t('errors.auth.oidcTokenInvalid'));
+  const { createLocalJWKSet, jwtVerify } = await import('jose');
   const keys = createLocalJWKSet(await oidcProtocolRequest<JSONWebKeySet>(metadata.jwks_uri));
   const { payload: identity } = await jwtVerify(token.id_token, keys, {
     issuer: config.issuer,

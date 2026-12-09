@@ -434,7 +434,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { ElForm, ElInput, ElMessage, type FormRules } from 'element-plus';
-import { ArrowLeft, ArrowRight, CircleCheck } from '@element-plus/icons-vue';
+import { ArrowLeft, ArrowRight, CircleCheck, Key, Lock, Message, OfficeBuilding } from '@element-plus/icons-vue';
 import { isAxiosError } from 'axios';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -443,7 +443,6 @@ import { getCaptcha } from '@/api/user';
 import { getEmailBinding, sendEmailCode, verifyEmailCode, removeEmailBinding } from '@/api/email';
 import { oidcEnabled } from '@/config/oidc';
 import { acceptLoginChallenge } from '@/api/oidc';
-import { beginOidcLogin, followOidcRedirect } from '@/utils/oidc';
 import { BladeBusinessError } from '@/axios';
 import { StaleSessionError } from '@/utils/session';
 import { useUserStore } from '@/store/user';
@@ -784,7 +783,8 @@ const verify = async () => {
       });
       if (isCurrent(version)) {
         form.value.password = '';
-        followOidcRedirect(response.data.data.redirect_to);
+        const { followOidcRedirect } = await import('@/utils/oidc');
+        if (isCurrent(version)) followOidcRedirect(response.data.data.redirect_to);
       }
     } else if (props.purpose === 'login') {
       bindAccountChoice();
@@ -936,6 +936,7 @@ const startOidc = async () => {
   if (busy.value) return;
   operation.value = 'verify';
   try {
+    const { beginOidcLogin } = await import('@/utils/oidc');
     await beginOidcLogin(form.value.tenantId);
   } catch {
     ElMessage.error(t('login.oidcStartFailed'));

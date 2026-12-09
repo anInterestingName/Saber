@@ -420,7 +420,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
+import { computed, nextTick, onActivated, onDeactivated, onUnmounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Tickets, Wallet } from '@element-plus/icons-vue';
 import type { TagProps } from 'element-plus';
@@ -2156,6 +2156,16 @@ watch(tab, value => {
   ) {
     schedulePromoRecalc(0);
   }
+});
+
+onActivated(() => {
+  if (visible.value) startPollingTimer();
+  if (needsCountdown.value) startCountdownTimer();
+});
+
+onDeactivated(() => {
+  stopPollingTimer();
+  stopCountdownTimer();
 });
 
 onUnmounted(() => {

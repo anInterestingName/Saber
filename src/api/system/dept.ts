@@ -2,6 +2,7 @@ import request from '@/axios';
 import { t } from '@/lang';
 import type { BladeResponse } from '@/types/option';
 import type { TreeNode } from '@/types/tree';
+import { createReferenceCache } from '@/utils/referenceCache';
 
 export interface DeptRecord extends TreeNode {
   id: string;
@@ -83,21 +84,72 @@ const filterDeptTree = (
   return result;
 };
 
+interface DeptTreeCachePayload {
+  metaResponse: {
+    data: Omit<BladeResponse<DeptDTO[]>, 'data'>;
+    [key: string]: unknown;
+  };
+  rawTree: DeptRecord[];
+}
+
+const deptTreeCache = createReferenceCache<DeptTreeCachePayload>();
+
+export const invalidateDeptTreeCache = () => {
+  deptTreeCache.invalidate();
+};
+
+export interface DeptTreeRequestConfig {
+  silentError?: boolean;
+  force?: boolean;
+  signal?: AbortSignal;
+}
+
 export function getDeptTree<T extends TreeNode = DeptRecord>(
   params?: DeptQuery | string,
-  config?: { silentError?: boolean }
+  config?: DeptTreeRequestConfig
 ): Promise<{ data: BladeResponse<T[]> }>;
 export async function getDeptTree(
   params?: DeptQuery | string,
-  config?: { silentError?: boolean }
+  config?: DeptTreeRequestConfig
 ) {
   const query: DeptQuery = typeof params === 'object' && params !== null ? params : {};
   const deptNameKeyword = query.deptName?.trim().toLowerCase() ?? '';
   const fullNameKeyword = query.fullName?.trim().toLowerCase() ?? '';
 
+  if (!deptNameKeyword && !fullNameKeyword) {
+    const cached = await deptTreeCache.getOrLoad(
+      'dept:tree',
+      async () => {
+        const response = await request<BladeResponse<DeptDTO[]>>({
+          url: '/blade-system/dept/tree',
+          method: 'get',
+          ...(config?.silentError ? { meta: { silentError: true } } : {}),
+        });
+        const rawTree = Array.isArray(response.data.data) ? response.data.data.map(fromDTO) : [];
+        const { data: _rawData, ...restData } = response.data;
+        const { data: _respData, ...restResponse } = response;
+        return {
+          metaResponse: { ...restResponse, data: restData },
+          rawTree,
+        };
+      },
+      { force: config?.force, signal: config?.signal }
+    );
+
+    const filteredTree = filterDeptTree(cached.rawTree, '', '');
+    return {
+      ...cached.metaResponse,
+      data: {
+        ...cached.metaResponse.data,
+        data: filteredTree,
+      },
+    };
+  }
+
   const response = await request<BladeResponse<DeptDTO[]>>({
     url: '/blade-system/dept/tree',
     method: 'get',
+    signal: config?.signal,
     params: {
       dept_name: query.deptName?.trim() || undefined,
     },
@@ -135,7 +187,7 @@ const findDeptInTree = (nodes: DeptRecord[], id: string): DeptRecord | null => {
 
 /** 后端无独立部门详情接口，拉取完整最新部门树并按字符串 ID 精确定位。 */
 export const getFreshDept = async (id: string): Promise<DeptRecord | null> => {
-  const response = await getDeptTree();
+  const response = await getDeptTree(undefined, { force: true });
   return findDeptInTree(response.data.data, id);
 };
 
@@ -154,8 +206,8 @@ export async function getDept(id: string) {
   };
 }
 
-const submit = (row: Partial<DeptRecord>) =>
-  request<BladeResponse<{ id: string }>>({
+const submit = async (row: Partial<DeptRecord>) => {
+  const response = await request<BladeResponse<{ id: string }>>({
     url: '/blade-system/dept/submit',
     method: 'post',
     data: {
@@ -167,13 +219,19 @@ const submit = (row: Partial<DeptRecord>) =>
       remark: row.remark?.trim(),
     },
   });
+  deptTreeCache.invalidate();
+  return response;
+};
 
 export const add = submit;
 export const update = submit;
 
-export const remove = (ids: string) =>
-  request<BladeResponse<{ affected: number }>>({
+export const remove = async (ids: string) => {
+  const response = await request<BladeResponse<{ affected: number }>>({
     url: '/blade-system/dept/remove',
     method: 'post',
     params: { ids },
   });
+  deptTreeCache.invalidate();
+  return response;
+};

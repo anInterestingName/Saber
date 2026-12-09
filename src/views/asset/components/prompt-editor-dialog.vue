@@ -824,7 +824,8 @@ watch(
   () => props.modelValue,
   value => {
     if (value) prepareDialog();
-  }
+  },
+  { immediate: true }
 );
 
 const buildDraftPayload = (): PromptDraftPayload => ({

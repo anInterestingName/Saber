@@ -168,7 +168,8 @@ const merchantIdRules = computed(() => [
   },
 ]);
 const { data, page, loading, failed, load, search, changePage, changeSize } = usePagedList({
-  fetcher: getPaymentDiscrepancies,
+  fetcher: (current, size, query, signal) =>
+    getPaymentDiscrepancies(current, size, query, false, signal),
   createInitialQuery: blank,
   resolveResponse: response => ({ records: response.records, total: Number(response.total) }),
 });

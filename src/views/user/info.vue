@@ -1127,7 +1127,7 @@ const setSidebarTheme = (enabled: string | number | boolean) => {
 };
 
 const setLanguage = (lang: AppLanguage) => {
-  commonStore.setLanguage(lang);
+  void commonStore.setLanguage(lang);
 };
 
 const handleSignOut = async () => {

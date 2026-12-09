@@ -38,6 +38,50 @@ export default ({ mode, command }: ConfigEnv): UserConfig => {
         },
       },
     },
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks(id) {
+            const normalized = id.replace(/\\/g, '/');
+            if (!normalized.includes('/node_modules/')) return undefined;
+            if (normalized.includes('/node_modules/element-plus/es/locale/')) return undefined;
+            if (normalized.includes('/node_modules/jose/') || normalized.includes('/node_modules/@wangeditor/')) {
+              return undefined;
+            }
+            if (
+              normalized.includes('/node_modules/vue/') ||
+              normalized.includes('/node_modules/@vue/') ||
+              normalized.includes('/node_modules/vue-router/') ||
+              normalized.includes('/node_modules/pinia/') ||
+              normalized.includes('/node_modules/vue-i18n/') ||
+              normalized.includes('/node_modules/@intlify/')
+            ) {
+              return 'vue-vendor';
+            }
+            if (
+              normalized.includes('/node_modules/element-plus/') ||
+              normalized.includes('/node_modules/@element-plus/') ||
+              normalized.includes('/node_modules/@popperjs/') ||
+              normalized.includes('/node_modules/async-validator/') ||
+              normalized.includes('/node_modules/lodash-unified/') ||
+              normalized.includes('/node_modules/@ctrl/tinycolor/')
+            ) {
+              return 'element-plus';
+            }
+            if (
+              normalized.includes('/node_modules/axios/') ||
+              normalized.includes('/node_modules/dayjs/') ||
+              normalized.includes('/node_modules/dompurify/') ||
+              normalized.includes('/node_modules/js-cookie/') ||
+              normalized.includes('/node_modules/nprogress/')
+            ) {
+              return 'utils';
+            }
+            return undefined;
+          },
+        },
+      },
+    },
     plugins: createVitePlugins(env, command === 'build'),
   });
 };

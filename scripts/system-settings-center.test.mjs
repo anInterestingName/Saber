@@ -1168,6 +1168,7 @@ test('AC-002/AC-003/AC-007/AC-010: 登录页联动 register/password_reset 开�
           'vue-i18n': { useI18n: () => ({ t: k => k }) },
           'vue-router': { useRouter: () => ({ replace: async () => {} }) },
           '@/config/website': { default: defaultWebsite },
+          '@element-plus/icons-vue': { Lock: {}, User: {} },
           '@/components/browser-session-choice/main.vue': { default: {} },
           '@/composables/useRememberLoginPreference': {
             useRememberLoginPreference: () => ({
@@ -1253,6 +1254,7 @@ test('AC-004/AC-007/AC-010: register.vue 强制勾选条款拦截未同意提交
             'element-plus': { ElMessage: { error: m => errors.push(m), success() {} } },
             'vue-i18n': { useI18n: () => ({ t: (k, p) => (p ? `${k}:${JSON.stringify(p)}` : k) }) },
             '@/config/website': { default: defaultWebsite },
+            '@element-plus/icons-vue': { Key: {}, Lock: {}, Message: {}, OfficeBuilding: {}, User: {} },
             '@/components/captcha-image/main.vue': { default: {} },
             '@/api/user': {
               getCaptcha: async () => ({ data: { data: { captcha_key: 'k1', image: 'img' } } }),

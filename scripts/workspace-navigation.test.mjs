@@ -130,6 +130,7 @@ const mountSfcSetup = (file, modules = {}, options = {}) => {
     onMounted: cb => mountedHooks.push(cb),
     onBeforeUnmount: cb => beforeUnmountHooks.push(cb),
     onUnmounted: cb => beforeUnmountHooks.push(cb),
+    onActivated: () => {},
     onDeactivated: () => {},
   };
 
@@ -445,6 +446,7 @@ test('FE-01: permission.ts / tags.vue / user-actions.vue / search.vue 首页/工
       User: { name: 'User' },
     },
     '@/router/menu': { isElementMenuIcon: () => false },
+    '@/router/menuIcons': { resolveElementMenuIcon: () => undefined },
     '@/store/common': { useCommonStore: () => vue.reactive({ isSearch: false, setting: { theme: 'light' }, setSearch() {}, setSetting() {} }) },
     '@/store/user': { useUserStore: () => searchUser },
     '@/utils/store': { getStore: () => [], setStore() {} },
@@ -598,6 +600,7 @@ test('FE-02: top-menu.vue 仅在 hasGroups 时渲染并在分组动态变化时�
       }),
     },
     '@/router/menu': { isElementMenuIcon: () => false, resolveMenuIcon: () => 'Menu' },
+    '@/router/menuIcons': { resolveElementMenuIcon: () => undefined },
     '@/store/user': { useUserStore: () => topUser },
     '@/config/website': { default: { firstPage: { path: '/wel/index' } } },
   });
@@ -764,6 +767,7 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
         '@/components/page-container/main.vue': { default: {} },
         '@/components/status-tag/main.vue': { default: {} },
         '@/router/menu': { isElementMenuIcon: () => false },
+        '@/router/menuIcons': { resolveElementMenuIcon: () => undefined },
         '@/store/inbox': { useInboxStore: () => inboxStoreStub },
         '@/store/user': { useUserStore: () => userState },
         '@/utils/inboxRoute': inboxRoute,

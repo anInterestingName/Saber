@@ -1,6 +1,6 @@
 <template>
   <router-view #="{ Component }">
-    <keep-alive :include="keepAliveNames">
+    <keep-alive :include="keepAliveNames" :max="10">
       <component :is="Component" />
     </keep-alive>
   </router-view>

@@ -1,6 +1,5 @@
 import { createApp } from 'vue';
-import * as ElementPlusIconsVue from '@element-plus/icons-vue';
-import ElementPlus from 'element-plus';
+import { ElLoading } from 'element-plus';
 import 'element-plus/dist/index.css';
 import 'element-plus/theme-chalk/dark/css-vars.css';
 import '@/styles/fonts.scss';
@@ -21,39 +20,40 @@ import pageContainer from 'components/page-container/main.vue';
 import App from './App.vue';
 import 'styles/common.scss';
 
-const commonStore = useCommonStore(pinia);
-const siteConfigStore = useSiteConfigStore(pinia);
-const i18n = createAppI18n(commonStore.language);
-const router = createAppRouter(pinia, i18n);
-const userStore = useUserStore(pinia);
+const bootstrap = async () => {
+  const commonStore = useCommonStore(pinia);
+  const siteConfigStore = useSiteConfigStore(pinia);
+  const i18n = await createAppI18n(commonStore.language);
+  const router = createAppRouter(pinia, i18n);
+  const userStore = useUserStore(pinia);
 
-commonStore.applyTenantDefaultAppearance(siteConfigStore.appearance);
+  commonStore.applyTenantDefaultAppearance(siteConfigStore.appearance);
 
-setUnauthorizedHandler(async () => {
-  await userStore.FedLogOut();
-  if (router.currentRoute.value.path !== '/login') {
-    await router.replace('/login');
-  }
-});
-setupPermissionGuards(router, pinia);
-applyDocumentLanguage(commonStore.language);
-applyTheme(commonStore.setting);
-watchSystemTheme(() => {
-  if (commonStore.setting.theme === 'system') applyTheme(commonStore.setting);
-});
-void siteConfigStore.loadPublicSiteConfig();
+  setUnauthorizedHandler(async () => {
+    await userStore.FedLogOut();
+    if (router.currentRoute.value.path !== '/login') {
+      await router.replace('/login');
+    }
+  });
+  setupPermissionGuards(router, pinia);
+  applyDocumentLanguage(commonStore.language);
+  applyTheme(commonStore.setting);
+  watchSystemTheme(() => {
+    if (commonStore.setting.theme === 'system') applyTheme(commonStore.setting);
+  });
+  void siteConfigStore.loadPublicSiteConfig();
 
-const app = createApp(App);
-for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
-  app.component(key, component);
-}
-app.component('pageContainer', pageContainer);
-app.config.globalProperties.$dayjs = dayjs;
-app.config.globalProperties.website = website;
-app.config.globalProperties.getScreen = getScreen;
-app.use(pinia);
-app.use(createErrorPlugin(pinia));
-app.use(i18n);
-app.use(router);
-app.use(ElementPlus);
-app.mount('#app');
+  const app = createApp(App);
+  app.component('pageContainer', pageContainer);
+  app.config.globalProperties.$dayjs = dayjs;
+  app.config.globalProperties.website = website;
+  app.config.globalProperties.getScreen = getScreen;
+  app.use(pinia);
+  app.use(createErrorPlugin(pinia));
+  app.use(i18n);
+  app.use(router);
+  app.use(ElLoading);
+  app.mount('#app');
+};
+
+void bootstrap();

@@ -40,7 +40,7 @@
           <div class="saber-view__content" :class="`saber-view__content--${setting.contentWidth}`">
             <router-view #="{ Component }">
               <transition name="saber-page-fade">
-                <keep-alive :include="tagsKeep">
+                <keep-alive :include="tagsKeep" :max="10">
                   <component :is="Component" />
                 </keep-alive>
               </transition>

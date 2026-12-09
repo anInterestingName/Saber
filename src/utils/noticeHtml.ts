@@ -117,7 +117,7 @@ DOMPurify.addHook('afterSanitizeAttributes', node => {
 });
 
 export const sanitizeNoticeHtml = (html?: string): string => {
-  if (!html) return '';
+  if (!html || !html.trim()) return '';
   return DOMPurify.sanitize(html, {
     ALLOWED_TAGS,
     ALLOWED_ATTR,

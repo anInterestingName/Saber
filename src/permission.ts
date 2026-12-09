@@ -119,18 +119,21 @@ export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
         | { name?: string; __name?: string }
         | undefined;
       const componentName = matchedComp?.name || matchedComp?.__name;
-      tagsStore.addTag({
-        name: Array.isArray(name) ? name.join(',') : name == null ? undefined : String(name),
-        componentName:
-          componentName && !componentName.includes('/') && !componentName.includes('?')
-            ? componentName
-            : undefined,
-        path: to.path,
-        fullPath: to.fullPath,
-        params: to.params,
-        query: to.query,
-        meta: to.meta as MenuMeta,
-      });
+      tagsStore.addTag(
+        {
+          name: Array.isArray(name) ? name.join(',') : name == null ? undefined : String(name),
+          componentName:
+            componentName && !componentName.includes('/') && !componentName.includes('?')
+              ? componentName
+              : undefined,
+          path: to.path,
+          fullPath: to.fullPath,
+          params: to.params,
+          query: to.query,
+          meta: to.meta as MenuMeta,
+        },
+        { persist: commonStore.setting?.tag }
+      );
     }
     const isAdminView = isAdminWorkspace({
       isAdmin: userStore.isAdmin,

@@ -1,5 +1,6 @@
 <template>
   <div
+    ref="rootRef"
     class="product-cover-thumb"
     :class="[
       `product-cover-thumb--${size}`,
@@ -17,6 +18,8 @@
       v-if="resolvedSrc && !loadFailed && !fetchFailed"
       :src="resolvedSrc"
       :alt="alt"
+      loading="lazy"
+      decoding="async"
       class="product-cover-thumb__img"
       @error="loadFailed = true"
     />
@@ -43,7 +46,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Connection, Document, Ticket } from '@element-plus/icons-vue';
 import { useCommerceCoverUrl } from '../useCommerceCoverUrl';
@@ -76,8 +79,36 @@ const props = withDefaults(
 );
 
 const { t } = useI18n();
+const rootRef = ref<HTMLElement>();
+const isVisible = ref(typeof IntersectionObserver === 'undefined');
 const loadFailed = ref(false);
-const { resolvedSrc, failed: fetchFailed } = useCommerceCoverUrl(() => props.coverUrl);
+const { resolvedSrc, failed: fetchFailed } = useCommerceCoverUrl(() =>
+  isVisible.value ? props.coverUrl : ''
+);
+let observer: IntersectionObserver | null = null;
+
+onMounted(() => {
+  if (isVisible.value || !rootRef.value || typeof IntersectionObserver === 'undefined') {
+    isVisible.value = true;
+    return;
+  }
+  observer = new IntersectionObserver(
+    entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        isVisible.value = true;
+        observer?.disconnect();
+        observer = null;
+      }
+    },
+    { rootMargin: '200px' }
+  );
+  observer.observe(rootRef.value);
+});
+
+onBeforeUnmount(() => {
+  observer?.disconnect();
+  observer = null;
+});
 
 watch(resolvedSrc, () => {
   loadFailed.value = false;

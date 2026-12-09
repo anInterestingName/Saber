@@ -7,7 +7,7 @@ export interface TreeNode {
 }
 
 export interface TreeListOptions<T extends TreeNode, Q extends object, R> {
-  fetcher: (query: Q) => Promise<R>;
+  fetcher: (query: Q, signal?: AbortSignal) => Promise<R>;
   resolveResponse: (response: R) => T[];
   createInitialQuery: () => Q;
   getRowKey?: (row: T) => TreeKey;

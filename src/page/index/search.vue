@@ -153,6 +153,7 @@ import {
   User,
 } from '@element-plus/icons-vue';
 import { isElementMenuIcon } from '@/router/menu';
+import { resolveElementMenuIcon } from '@/router/menuIcons';
 import { useCommonStore } from '@/store/common';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
@@ -174,7 +175,7 @@ interface CommandEntry {
   rawName: string;
   parentPath?: string;
   subtitle: string;
-  elIcon?: string | Component;
+  elIcon?: Component;
   iconClass?: string;
   run: () => void;
 }
@@ -261,7 +262,7 @@ const flattenedMenu = computed<CommandEntry[]>(() => {
           rawName: node.name || '',
           parentPath: ancestors.length ? ancestors.join(' / ') : undefined,
           subtitle: node.path,
-          elIcon: isElementMenuIcon(iconName) ? iconName : undefined,
+          elIcon: resolveElementMenuIcon(iconName),
           iconClass: !isElementMenuIcon(iconName) && iconName ? iconName : undefined,
           run: () => {
             void router.push({ path: node.path!, query: node.query });

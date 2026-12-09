@@ -154,6 +154,12 @@ test('dictionary option API enables exact lookup and still filters an old gatewa
   const requests = [];
   const { getDictionary } = evaluateTs('src/api/system/dict.ts', {
     '@/lang': { t: key => key },
+    '@/utils/referenceCache': {
+      createReferenceCache: () => ({
+        getOrLoad: (_key, loader) => loader(),
+        invalidate: () => {},
+      }),
+    },
     '@/axios': { default: async request => {
       requests.push(request);
       const row = { code: 'notice', parent_id: '1', dict_key: '01', dict_value: '通知', sort: 1 };

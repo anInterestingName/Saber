@@ -42,6 +42,7 @@
         v-model="selectedDeptId"
         v-model:collapsed="deptCollapsed"
         @select="handleDeptSelect"
+        @loaded="loadedDeptTree = $event"
       />
 
       <div class="user-workbench__main">
@@ -242,6 +243,7 @@
       :mode="dialogMode"
       :user-id="activeUserId"
       :default-dept-id="selectedDeptId"
+      :dept-tree="loadedDeptTree"
       :can-add="canAdd"
       :can-edit="canEdit"
       :can-select-roles="canSelectRoles"
@@ -307,6 +309,7 @@ import {
   type UserQuery,
   type UserRecord,
 } from '@/api/system/user';
+import type { DeptRecord } from '@/api/system/dept';
 import { useUserStore } from '@/store/user';
 import { hasActionPermission } from '@/utils/permission';
 import { downloadBlob } from '@/utils/download';
@@ -407,6 +410,7 @@ const busy = computed(() => deleting.value || resetting.value || unlocking.value
 const dialogVisible = ref(false);
 const dialogMode = ref<CrudMode>('add');
 const activeUserId = ref<string | undefined>();
+const loadedDeptTree = ref<DeptRecord[]>([]);
 
 const openForm = (id?: string, nextMode: CrudMode = 'add') => {
   if (

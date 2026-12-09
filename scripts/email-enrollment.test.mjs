@@ -87,6 +87,15 @@ const makeForm = (response, options = {}, overrides = {}, localStorage = memoryS
     '@/config/website': {
       default: { tenantMode: true, defaultTenantId: '000000', firstPage: { path: '/' } },
     },
+    '@element-plus/icons-vue': {
+      ArrowLeft: {},
+      ArrowRight: {},
+      CircleCheck: {},
+      Key: {},
+      Lock: {},
+      Message: {},
+      OfficeBuilding: {},
+    },
     '@/api/user': {
       getCaptcha: async () => ({ data: { data: { captcha_key: 'next-image', image: 'image' } } }),
     },
@@ -373,6 +382,7 @@ test('邮箱验证码首次输错后，保留当前密码和事务并允许正�
       },
       '@/axios': { setSessionRefreshHandler() {} },
       '@/utils/oidc': { clearOidcLogin() {} },
+      '@/utils/oidcStorage': { clearOidcLogin() {} },
       './common': { useCommonStore: () => ({ clearLock() {} }) },
       './tags': { useTagsStore: () => ({ resetTags() {} }) },
     },

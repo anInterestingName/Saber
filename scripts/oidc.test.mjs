@@ -28,6 +28,9 @@ const sources = {
 };
 registerHooks({
   resolve(specifier, context, next) {
+    if (specifier === '@/utils/oidcStorage') {
+      return { url: new URL('../src/utils/oidcStorage.ts', import.meta.url).href, shortCircuit: true };
+    }
     if (sources[specifier]) return { url: `oidc-test:${specifier}`, shortCircuit: true };
     return next(specifier, context);
   },

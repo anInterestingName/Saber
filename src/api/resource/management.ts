@@ -55,10 +55,11 @@ export const getOssList = (
   current: number,
   size: number,
   params: { oss_code?: string; category?: string },
-  config?: { silentError?: boolean }
+  config?: { silentError?: boolean; signal?: AbortSignal }
 ) =>
   request<BladeResponse<PageResult<OssConfig>>>({
     url: '/blade-resource/oss/list',
+    signal: config?.signal,
     meta: config?.silentError ? { silentError: true } : undefined,
     params: { current, size, ...params },
   });

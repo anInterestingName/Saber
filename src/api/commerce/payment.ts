@@ -629,11 +629,13 @@ export const listRefundReviews = async (
   current: number,
   size: number,
   query: RefundReviewQuery = {},
-  silentError = false
+  silentError = false,
+  signal?: AbortSignal
 ) =>
   (
     await request.get<{ data: RefundReviewPage }>(`${base}/refund/review/list`, {
       params: { current, size, ...query },
+      signal,
       ...(silentError ? quiet : {}),
     })
   ).data.data;
@@ -661,11 +663,13 @@ export const getPaymentDiscrepancies = async (
   current: number,
   size: number,
   query: PaymentDiscrepancyQuery,
-  silentError = false
+  silentError = false,
+  signal?: AbortSignal
 ) =>
   (
     await request.get<{ data: RechargePage<PaymentDiscrepancy> }>(`${base}/reconciliation/list`, {
       params: { current, size, ...query },
+      signal,
       ...(silentError ? quiet : {}),
     })
   ).data.data;

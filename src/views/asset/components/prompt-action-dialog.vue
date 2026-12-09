@@ -308,7 +308,8 @@ watch(
       markClean();
       void nextTick(() => formRef.value?.clearValidate());
     }
-  }
+  },
+  { immediate: true }
 );
 
 const confirmAction = async () => {

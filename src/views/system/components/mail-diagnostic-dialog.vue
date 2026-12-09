@@ -422,7 +422,8 @@ watch(
   ],
   ([open]) => {
     if (open) resetState();
-  }
+  },
+  { immediate: true }
 );
 
 watch(

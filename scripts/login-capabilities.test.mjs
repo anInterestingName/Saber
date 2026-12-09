@@ -79,6 +79,7 @@ const renderPasswordLogin = async props => {
     'vue-i18n': { useI18n: () => ({ t }) },
     'vue-router': { useRouter: () => ({}) },
     '@/config/website': { default: { defaultTenantId: '000000' } },
+    '@element-plus/icons-vue': { Lock: {}, User: {} },
     '@/components/browser-session-choice/main.vue': {
       default: {
         props: ['disabled', 'modelValue'],
@@ -493,6 +494,7 @@ const makeRegisterFixture = ({ emailEnabled, sendRegistrationCode, registerUser 
     },
     'vue-i18n': { useI18n: () => ({ t }) },
     '@/config/website': { default: { tenantMode: false, loginTenantVisible: false } },
+    '@element-plus/icons-vue': { Key: {}, Lock: {}, Message: {}, OfficeBuilding: {}, User: {} },
     '@/components/captcha-image/main.vue': {},
     '@/api/user': {
       getCaptcha: async () => {

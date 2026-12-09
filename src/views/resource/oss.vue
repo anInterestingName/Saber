@@ -328,7 +328,7 @@ const {
   refresh,
   handlePageChange,
 } = usePagedList({
-  fetcher: getOssList,
+  fetcher: (current, size, params, signal) => getOssList(current, size, params, { signal }),
   resolveResponse: res => res.data.data,
   createInitialQuery: () => ({ oss_code: '', category: '' }),
 });
