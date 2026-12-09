@@ -5,12 +5,12 @@
 | 项目 | 内容 |
 | --- | --- |
 | 设计编号 | `DESIGN-REQ-2026-055` |
-| 文档版本 | `0.1` |
+| 文档版本 | `0.2` |
 | 关联需求 | [REQ-2026-055](../requirements/REQ-2026-055-system-settings-center.md) |
 | 数据库设计 | [DB-REQ-2026-055](../database/DB-REQ-2026-055-system-settings-center.md) |
 | 测试文档 | [TEST-REQ-2026-055](../test/TEST-REQ-2026-055-system-settings-center.md) |
 | 工程规格与工单 | [spec.md](../../../go-blade/.scratch/system-settings-center/spec.md) · [plan.md](../../../go-blade/.scratch/system-settings-center/plan.md) |
-| 文档状态 | 已实施（布局统一与缺陷收敛完成） |
+| 文档状态 | 已实施（零空白视觉统一与系统设置菜单图标升级完成） |
 | 最后更新 | `2026-12-09` |
 
 ---
@@ -120,12 +120,14 @@ Gateway (contract_gen + custom_handler) ──► System (SettingsService) ◄�
    - `setting` 计算合并顺序：`createSetting(website.setting, siteConfig.appearance, userOverrides)`；
    - 首次读取历史版本全量 `setting` 时自动与 `website.setting` 比对或平稳迁移为 `userOverrides`（若本地无旧 `layout` 自定义则不锁死租户默认布局）；
    - `resetSetting()` 清空 `userOverrides` 并重新应用 `siteConfig.appearance`（若未拉到则回落 `website.setting`）。
-4. **7 个二级设置页面与统一视觉体系（均使用 `<page-container layout="content">` 并跟随全局流式/`1280px` 定宽，在 `style-audit.config.mjs` 登记为 `content`）**：
-   - `src/views/settings/general.vue`：站点品牌（单行控制字符校验）、默认外观与布局可视化卡片（复用 `setting.vue` 的布局缩略图语义）、页脚备案、统一主卡片 + 卡片内嵌灰底脏态保存条与 `48309` 冲突重载；
-   - `src/views/settings/security.vue`：内嵌复用的 `feature-switch-list`（仅渲染 `auth` 域开关）+ 3 列响应式防爆破与密码长度数值表单、统一卡片与 `48309` 冲突恢复、组合权限准确状态展示；
-   - `src/views/settings/legal.vue`：展示/勾选策略开关 + 服务协议/隐私政策分段编辑（受控 Markdown / 必选 `https://` 外链，切换模式自动清理对端残留字段）、安全预览弹窗、统一主卡片 + 卡片内嵌灰底保存条与 `403`/会话守卫；
-   - `src/views/settings/features.vue` + `src/views/settings/components/feature-switch-list.vue`：按域筛选与分组、无页内侧栏、每行「名称 + 一行说明 + `ⓘ` 详情气泡/折叠 + 即时 `<el-switch>`」、高危关闭二次确认、行内 `48302` 冲突「拉取权威最新值」恢复；
-   - 迁入 3 页视觉统一：`src/views/system/mail.vue` 移除页内 `260px` `<settings-rail>` 改为 `<page-container #tabs>` 顶部页签（消除双层侧栏）；`src/views/resource/oss.vue` 与 `src/views/system/param.vue` 统一升级为 `layout="content"` 并在页头 `#status` 补齐租户标识、`#actions` 统一右上角新增入口，`param.vue` 对 `settings.*` 与 `account.registerUser` 增加前端只读/禁用拦截；
+4. **7 个二级设置页面、零空白统一视觉体系与系统设置菜单图标规整（均使用 `<page-container layout="content">` 并跟随全局流式/`1280px` 定宽，在 `style-audit.config.mjs` 登记为 `content`）**：
+   - **全页统一骨架**：7 页统一采用 `card-header` 顶部白卡 + 零空白布局 + `<page-container #tabs>` 下划线页签 + 页头 `#status` 状态徽标与 `#actions` `[刷新]`；
+   - `src/views/settings/general.vue`：3 张全宽 `card-header` 白卡，第一卡采用左侧表单 + 右侧 `340px` 实时访客登录页预览，第二卡将 3 项界面显示默认值开关改为 3 列水平栅格，第三卡 3 列页脚备案表单，底部合并为单一吸底保存条并保持 `48309` 冲突重载；
+   - `src/views/settings/security.vue`：内嵌复用的 `feature-switch-list`（`:columns="3"`，3 列水平认证开关）+ 下方 `card-header` 白卡承载 3 列 `.policy-field-card` 防爆破与密码长度数值策略（部署边界说明融入卡头），保持 `48309` 冲突恢复与组合权限准确状态；
+   - `src/views/settings/legal.vue`：移除内嵌分段器，统一使用 `<page-container #tabs>` 3 页签（展示与勾选策略 / 服务条款 / 隐私政策）并附带逐页签「未保存」徽标；`card-header` 承载 `[预览条款弹窗]` 与 3 列元数据顶部栏，切换模式自动清理对端残留字段、安全预览弹窗、`403`/会话守卫与多页签提交前全文档校验；
+   - `src/views/settings/features.vue` + `src/views/settings/components/feature-switch-list.vue`：域筛选迁移至 `<page-container #tabs>`（附带右置紧凑关键词搜索框），内部白卡统一 `card-header` 头部 + 2 列开关矩阵（`< 960px` 收敛为 1 列、单项自成行时跨满整行），`auth` 组在未搜索且 3 项开关时通过 `#group-extra` 补齐第 4 格「安全认证参数」卡片（链接 `/settings/security`），消除 2×2 留白；保留 `ⓘ` 详情气泡/折叠、高危关闭二次确认与行内 `48302` 冲突「拉取权威最新值」恢复；
+   - 迁入 3 页视觉统一：`src/views/system/mail.vue` 统一页头标题为「邮件服务 / Mail Service」，`src/views/system/components/mail-brand-panel.vue` 增加右侧 `340px` 实时收件箱预览；`src/views/resource/oss.vue` 与 `src/views/system/param.vue` 补齐 `#status` 活跃/托管状态点、`#actions` `[刷新]` 按钮与 `<list-panel :title>`，移除 `#tools` 重复圆形刷新按钮，并将 `param.vue` 外挂 `<inline-hint>` 收纳进 `PageContainer :description`，对 `settings.*` 与 `account.registerUser` 增加前端只读/禁用拦截；
+   - **系统设置菜单图标归一化（`src/router/menu.ts`）**：向 `canonicalElementIcons` 补齐 `Brush`、`Open`、`SwitchButton`、`TurnOff`、`MagicStick`、`EditPen`、`Finished`，修复数据库 `Brush`/`SwitchButton` 回退 `icon-caidan` 的问题；导出 `resolveNormalizedMenuIcon(path, rawIcon)`，在不改动已执行数据库迁移及保留管理员显式自定义合法图标的前提下，为 8 项系统设置菜单输出统一协调的 Element Plus 图标：`Setting`（系统设置）、`Brush`（通用设置）、`Lock`（安全认证）、`DocumentChecked`（登录条款）、`Open`（功能开关，升级原 `SwitchButton`）、`Message`（邮件服务）、`Cloudy`（对象存储，升级重复 `Setting`）、`Operation`（高级参数，升级重复 `Setting`）；
    - `src/router/views/index.ts`：增加 `/vpn/settings` -> `/settings/features` 兼容重定向，移除冗余菜单入口。
 5. **访客端与壳层联动**：
    - `src/page/index/logo.vue` 与 `document.title` 消费动态 `siteName`；

@@ -1,6 +1,7 @@
 <template>
   <div class="user-dept-tree">
     <aside
+      v-if="!isCompactViewport"
       class="user-dept-tree__desktop"
       :class="{ 'is-collapsed': collapsed }"
       :aria-label="t('system.user.deptPanelTitle')"
@@ -99,7 +100,7 @@
       </section>
     </aside>
 
-    <div class="user-dept-tree__mobile">
+    <div v-else class="user-dept-tree__mobile">
       <div class="user-dept-tree__mobile-control">
         <span class="user-dept-tree__mobile-label">{{ t('system.user.deptFilterLabel') }}</span>
         <el-tree-select
@@ -131,7 +132,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Expand, Fold, Refresh, Search } from '@element-plus/icons-vue';
 import type { ElTree } from 'element-plus';
@@ -159,7 +160,18 @@ const deptTree = ref<DeptRecord[]>([]);
 const loading = ref(false);
 const failed = ref(false);
 const filterText = ref('');
+const COMPACT_VIEWPORT_QUERY = '(max-width: 1023px)';
+const mediaQueryList =
+  typeof window !== 'undefined' && typeof window.matchMedia === 'function'
+    ? window.matchMedia(COMPACT_VIEWPORT_QUERY)
+    : undefined;
+const isCompactViewport = ref(Boolean(mediaQueryList?.matches));
+let filterTimer: ReturnType<typeof setTimeout> | undefined;
 let requestVersion = 0;
+
+const handleViewportMatchChange = (event?: MediaQueryListEvent) => {
+  isCompactViewport.value = event ? event.matches : Boolean(mediaQueryList?.matches);
+};
 
 const treeProps = {
   label: 'title',
@@ -216,7 +228,24 @@ const filterDeptNode = (value: string, data: DeptRecord) => {
 };
 
 watch(filterText, value => {
-  treeRef.value?.filter(value);
+  if (filterTimer !== undefined) {
+    clearTimeout(filterTimer);
+    filterTimer = undefined;
+  }
+  filterTimer = setTimeout(() => {
+    filterTimer = undefined;
+    treeRef.value?.filter(value);
+  }, 180);
+});
+
+watch(isCompactViewport, compact => {
+  if (compact) return;
+  void nextTick(() => {
+    treeRef.value?.setCurrentKey(props.modelValue || undefined);
+    if (filterText.value.trim()) {
+      treeRef.value?.filter(filterText.value);
+    }
+  });
 });
 
 watch(
@@ -248,7 +277,17 @@ const toggleCollapsed = () => {
 };
 
 onMounted(() => {
+  mediaQueryList?.addEventListener?.('change', handleViewportMatchChange);
+  handleViewportMatchChange();
   void loadDepartments();
+});
+
+onBeforeUnmount(() => {
+  mediaQueryList?.removeEventListener?.('change', handleViewportMatchChange);
+  if (filterTimer !== undefined) {
+    clearTimeout(filterTimer);
+    filterTimer = undefined;
+  }
 });
 
 defineExpose({
@@ -365,7 +404,7 @@ defineExpose({
 }
 
 .user-dept-tree__mobile {
-  display: none;
+  display: block;
 }
 
 .user-dept-tree__mobile-control {
@@ -389,15 +428,5 @@ defineExpose({
 .user-dept-tree__mobile-select {
   flex: 1 1 220px;
   min-width: 0;
-}
-
-@media (max-width: 1023px) {
-  .user-dept-tree__desktop {
-    display: none;
-  }
-
-  .user-dept-tree__mobile {
-    display: block;
-  }
 }
 </style>

@@ -2,7 +2,6 @@ import request from '@/axios';
 import { baseUrl } from '@/config/env';
 import { t } from '@/lang';
 import type { BladeResponse } from '@/types/option';
-import { getAuthSession } from '@/utils/session';
 export interface BladeFile {
   link: string;
   name: string;
@@ -39,7 +38,6 @@ export const resolveResourceLink = async (link: string) => {
   return withBase(response.data.data.url);
 };
 export const uploadFile = async (file: File): Promise<BladeFile> => {
-  const generation = getAuthSession()?.generation;
   if (!file.size || file.size > 20 * 1024 * 1024)
     throw new Error(t('errors.api.fileSizeRange'));
   const data = new FormData();
@@ -53,17 +51,6 @@ export const uploadFile = async (file: File): Promise<BladeFile> => {
   if (!result?.name) throw new Error(t('errors.api.resourceUrlMissing'));
   const link = resourceLink(result.name);
   const previewLink = await resolveResourceLink(link);
-  // 读取实际文件确认链接可用，避免只凭返回地址宣告上传成功；外部对象请求不携带登录凭据。
-  const readable = await request<Blob>({
-    url: previewLink,
-    method: 'get',
-    responseType: 'blob',
-    withCredentials: false,
-    sessionGeneration: generation,
-    meta: { isToken: false, skipRefresh: true },
-  });
-  if (!(readable.data instanceof Blob) || readable.data.size !== file.size)
-    throw new Error(t('errors.api.fileVerifyFailed'));
   return {
     link,
     previewLink,

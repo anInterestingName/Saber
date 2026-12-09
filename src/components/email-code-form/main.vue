@@ -984,7 +984,7 @@ onBeforeUnmount(() => {
 });
 </script>
 
-<style scoped>
+<style scoped lang="scss">
 .email-code-form {
   width: 100%;
   min-width: 0;
@@ -1107,6 +1107,32 @@ onBeforeUnmount(() => {
 .login-form .email-send {
   min-height: 48px;
   border-radius: var(--saber-radius-control);
+}
+.auth-field-hint {
+  margin: var(--saber-space-2) 0 0;
+  color: var(--auth-muted, var(--saber-text-secondary));
+  font-size: var(--saber-font-size-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.login-form > .auth-field-hint {
+  margin: 0 0 var(--saber-space-4);
+}
+.auth-send-hint {
+  margin-top: var(--saber-space-3);
+}
+.auth-bind-form :deep(.el-form-item) {
+  margin-bottom: var(--saber-space-4);
+}
+.auth-bind-form .auth-bind-code {
+  width: 100%;
+
+  :deep(.el-input-group > :last-child) {
+    width: 132px;
+    padding: 0;
+    overflow: hidden;
+    background: var(--saber-surface-muted);
+  }
 }
 @media screen and (max-width: 400px) {
   .email-code-row {

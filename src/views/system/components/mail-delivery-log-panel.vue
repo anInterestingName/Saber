@@ -14,7 +14,7 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="8" :lg="6">
-          <el-form-item :label="t('system.mail.logs.sceneFilter')">
+          <el-form-item :label="t('system.mail.logs.sceneFilter')" prop="sceneCode">
             <el-select
               v-model="searchForm.sceneCode"
               clearable
@@ -31,7 +31,7 @@
         </el-col>
 
         <el-col :xs="24" :sm="12" :md="8" :lg="6">
-          <el-form-item :label="t('system.mail.logs.statusFilter')">
+          <el-form-item :label="t('system.mail.logs.statusFilter')" prop="sendStatus">
             <el-select
               v-model="searchForm.sendStatus"
               clearable
@@ -44,7 +44,7 @@
         </el-col>
 
         <el-col :xs="24" :sm="12" :md="8" :lg="6">
-          <el-form-item :label="t('system.mail.logs.recipientKeyword')">
+          <el-form-item :label="t('system.mail.logs.recipientKeyword')" prop="recipientKeyword">
             <el-input
               v-model.trim="searchForm.recipientKeyword"
               clearable
@@ -55,7 +55,7 @@
         </el-col>
 
         <el-col :xs="24" :sm="24" :md="12" :lg="8">
-          <el-form-item :label="t('system.mail.logs.dateRange')">
+          <el-form-item :label="t('system.mail.logs.dateRange')" prop="dateRange">
             <el-date-picker
               v-model="searchForm.dateRange"
               class="mail-logs-panel__date-range"

@@ -12,6 +12,16 @@
           {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
         </el-tag>
         <status-tag
+          v-if="canViewAuthSwitches && switchSummary.loaded"
+          tone="success"
+          :label="
+            t('settings.security.switchesSummaryBadge', {
+              enabled: switchSummary.enabledCount,
+              total: switchSummary.totalCount,
+            })
+          "
+        />
+        <status-tag
           v-if="isEntirePageReadOnly"
           tone="neutral"
           :label="t('settings.common.readOnlyBadge')"
@@ -38,48 +48,70 @@
     />
 
     <div v-else class="settings-security-body">
-      <!-- 部署边界说明：密钥、Hydra 凭据等不进入管理 UI -->
-      <inline-hint tone="info" :text="t('settings.security.deploymentBoundaryHint')" />
-
       <inline-hint
         v-if="isEntirePageReadOnly && loaded"
         tone="neutral"
         :text="t('settings.common.readOnlyHint')"
       />
 
-      <!-- 区块 1：认证入口开关（复用 feature-switch-list，与功能开关页同源） -->
+      <!-- 区块 1：认证入口开关（复用 feature-switch-list，3 列横向满格，与功能开关页同源） -->
       <section v-if="canViewAuthSwitches" class="settings-security-card">
-        <div class="settings-security-card__body">
-          <form-section
-            :description="t('settings.security.switchesSectionDesc')"
-            :columns="1"
-            :divided="false"
-          >
-            <template #title>
-              <div class="settings-security-section-title-row">
-                <h2 class="settings-security-card__title">
-                  {{ t('settings.security.switchesSectionTitle') }}
-                </h2>
-                <status-tag
-                  v-if="switchSummary.readOnly && !isEntirePageReadOnly"
-                  tone="neutral"
-                  :label="t('settings.common.readOnlyBadge')"
-                />
-              </div>
-            </template>
+        <header class="settings-security-card__header">
+          <div class="settings-security-card__heading">
+            <div class="settings-security-section-title-row">
+              <h2 class="settings-security-card__title">
+                {{ t('settings.security.switchesSectionTitle') }}
+              </h2>
+              <status-tag
+                v-if="switchSummary.readOnly && !isEntirePageReadOnly"
+                tone="neutral"
+                :label="t('settings.common.readOnlyBadge')"
+              />
+            </div>
+            <p class="settings-security-card__desc">
+              {{ t('settings.security.switchesSectionDesc') }}
+            </p>
+          </div>
+          <span v-if="switchSummary.loaded" class="settings-security-card__count saber-mono">
+            {{
+              t('settings.features.groupEnabledCount', {
+                enabled: switchSummary.enabledCount,
+                total: switchSummary.totalCount,
+              })
+            }}
+          </span>
+        </header>
 
-            <feature-switch-list
-              ref="switchesRef"
-              domain-filter="auth"
-              embedded
-              @update:summary="handleSwitchSummary"
-            />
-          </form-section>
-        </div>
+        <feature-switch-list
+          ref="switchesRef"
+          domain-filter="auth"
+          embedded
+          :columns="3"
+          @update:summary="handleSwitchSummary"
+        />
       </section>
 
       <!-- 区块 2：防爆破与密码长度数值策略 -->
       <section class="settings-security-card">
+        <header class="settings-security-card__header">
+          <div class="settings-security-card__heading">
+            <div class="settings-security-section-title-row">
+              <h2 class="settings-security-card__title">
+                {{ t('settings.security.policySectionTitle') }}
+              </h2>
+              <status-tag
+                v-if="!canEditSecurity && !isEntirePageReadOnly"
+                tone="neutral"
+                :label="t('settings.common.readOnlyBadge')"
+              />
+            </div>
+            <p class="settings-security-card__desc">
+              {{ t('settings.security.policySectionDesc') }}
+              {{ t('settings.security.deploymentBoundaryHint') }}
+            </p>
+          </div>
+        </header>
+
         <div v-if="loading && !record" class="settings-security-card__body">
           <el-skeleton :rows="5" animated />
         </div>
@@ -104,114 +136,103 @@
               autocomplete="off"
               :disabled="formDisabled"
             >
-              <form-section
-                :description="t('settings.security.policySectionDesc')"
-                :columns="3"
-                :divided="false"
-              >
-                <template #title>
-                  <div class="settings-security-section-title-row">
-                    <h2 class="settings-security-card__title">
-                      {{ t('settings.security.policySectionTitle') }}
-                    </h2>
-                    <status-tag
-                      v-if="!canEditSecurity && !isEntirePageReadOnly"
-                      tone="neutral"
-                      :label="t('settings.common.readOnlyBadge')"
-                    />
-                  </div>
-                </template>
-
-                <el-form-item
-                  :label="t('settings.security.maxLoginAttempts')"
-                  prop="maxLoginAttempts"
-                >
-                  <div class="policy-field">
-                    <div class="policy-field__control">
-                      <el-input-number
-                        v-model="form.maxLoginAttempts"
-                        class="policy-field__input saber-mono"
-                        :min="0"
-                        :step="1"
-                        :precision="0"
-                        controls-position="right"
-                      />
-                      <span class="policy-field__unit">
-                        {{ t('settings.security.maxLoginAttemptsUnit') }}
-                      </span>
+              <div class="policy-field-grid">
+                <div class="policy-field-card">
+                  <el-form-item
+                    :label="t('settings.security.maxLoginAttempts')"
+                    prop="maxLoginAttempts"
+                  >
+                    <div class="policy-field">
+                      <div class="policy-field__control">
+                        <el-input-number
+                          v-model="form.maxLoginAttempts"
+                          class="policy-field__input saber-mono"
+                          :min="0"
+                          :step="1"
+                          :precision="0"
+                          controls-position="right"
+                        />
+                        <span class="policy-field__unit">
+                          {{ t('settings.security.maxLoginAttemptsUnit') }}
+                        </span>
+                      </div>
+                      <p class="policy-field__hint">
+                        {{
+                          t('settings.security.maxLoginAttemptsHint', {
+                            min: AUTH_SECURITY_BOUNDS.maxLoginAttempts.min,
+                            max: AUTH_SECURITY_BOUNDS.maxLoginAttempts.max,
+                            default: AUTH_SECURITY_BOUNDS.maxLoginAttempts.default,
+                          })
+                        }}
+                      </p>
                     </div>
-                    <p class="policy-field__hint">
-                      {{
-                        t('settings.security.maxLoginAttemptsHint', {
-                          min: AUTH_SECURITY_BOUNDS.maxLoginAttempts.min,
-                          max: AUTH_SECURITY_BOUNDS.maxLoginAttempts.max,
-                          default: AUTH_SECURITY_BOUNDS.maxLoginAttempts.default,
-                        })
-                      }}
-                    </p>
-                  </div>
-                </el-form-item>
+                  </el-form-item>
+                </div>
 
-                <el-form-item
-                  :label="t('settings.security.lockDurationMinutes')"
-                  prop="lockDurationMinutes"
-                >
-                  <div class="policy-field">
-                    <div class="policy-field__control">
-                      <el-input-number
-                        v-model="form.lockDurationMinutes"
-                        class="policy-field__input saber-mono"
-                        :min="0"
-                        :step="1"
-                        :precision="0"
-                        controls-position="right"
-                      />
-                      <span class="policy-field__unit">
-                        {{ t('settings.security.lockDurationMinutesUnit') }}
-                      </span>
+                <div class="policy-field-card">
+                  <el-form-item
+                    :label="t('settings.security.lockDurationMinutes')"
+                    prop="lockDurationMinutes"
+                  >
+                    <div class="policy-field">
+                      <div class="policy-field__control">
+                        <el-input-number
+                          v-model="form.lockDurationMinutes"
+                          class="policy-field__input saber-mono"
+                          :min="0"
+                          :step="1"
+                          :precision="0"
+                          controls-position="right"
+                        />
+                        <span class="policy-field__unit">
+                          {{ t('settings.security.lockDurationMinutesUnit') }}
+                        </span>
+                      </div>
+                      <p class="policy-field__hint">
+                        {{
+                          t('settings.security.lockDurationMinutesHint', {
+                            min: AUTH_SECURITY_BOUNDS.lockDurationMinutes.min,
+                            max: AUTH_SECURITY_BOUNDS.lockDurationMinutes.max,
+                            default: AUTH_SECURITY_BOUNDS.lockDurationMinutes.default,
+                          })
+                        }}
+                      </p>
                     </div>
-                    <p class="policy-field__hint">
-                      {{
-                        t('settings.security.lockDurationMinutesHint', {
-                          min: AUTH_SECURITY_BOUNDS.lockDurationMinutes.min,
-                          max: AUTH_SECURITY_BOUNDS.lockDurationMinutes.max,
-                          default: AUTH_SECURITY_BOUNDS.lockDurationMinutes.default,
-                        })
-                      }}
-                    </p>
-                  </div>
-                </el-form-item>
+                  </el-form-item>
+                </div>
 
-                <el-form-item
-                  :label="t('settings.security.passwordMinLength')"
-                  prop="passwordMinLength"
-                >
-                  <div class="policy-field">
-                    <div class="policy-field__control">
-                      <el-input-number
-                        v-model="form.passwordMinLength"
-                        class="policy-field__input saber-mono"
-                        :min="0"
-                        :step="1"
-                        :precision="0"
-                        controls-position="right"
-                      />
-                      <span class="policy-field__unit">
-                        {{ t('settings.security.passwordMinLengthUnit') }}
-                      </span>
+                <div class="policy-field-card">
+                  <el-form-item
+                    :label="t('settings.security.passwordMinLength')"
+                    prop="passwordMinLength"
+                  >
+                    <div class="policy-field">
+                      <div class="policy-field__control">
+                        <el-input-number
+                          v-model="form.passwordMinLength"
+                          class="policy-field__input saber-mono"
+                          :min="0"
+                          :step="1"
+                          :precision="0"
+                          controls-position="right"
+                        />
+                        <span class="policy-field__unit">
+                          {{ t('settings.security.passwordMinLengthUnit') }}
+                        </span>
+                      </div>
+                      <p class="policy-field__hint">
+                        {{
+                          t('settings.security.passwordMinLengthHint', {
+                            min: AUTH_SECURITY_BOUNDS.passwordMinLength.min,
+                            max: AUTH_SECURITY_BOUNDS.passwordMinLength.max,
+                            default: AUTH_SECURITY_BOUNDS.passwordMinLength.default,
+                          })
+                        }}
+                      </p>
                     </div>
-                    <p class="policy-field__hint">
-                      {{
-                        t('settings.security.passwordMinLengthHint', {
-                          min: AUTH_SECURITY_BOUNDS.passwordMinLength.min,
-                          max: AUTH_SECURITY_BOUNDS.passwordMinLength.max,
-                          default: AUTH_SECURITY_BOUNDS.passwordMinLength.default,
-                        })
-                      }}
-                    </p>
-                  </div>
-                </el-form-item>
-              </form-section>
+                  </el-form-item>
+                </div>
+              </div>
             </el-form>
           </div>
 
@@ -283,7 +304,6 @@ import {
   type SettingDocRecord,
   type SettingReadMode,
 } from '@/api/system/settingsCenter';
-import FormSection from '@/components/form-section/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
@@ -365,6 +385,7 @@ const switchSummary = ref<FeatureSwitchListSummary>({
   loadError: '',
   availableDomains: [],
   activeDomain: 'all',
+  domainCounts: {},
 });
 
 const formRef = ref<FormInstance>();
@@ -796,6 +817,24 @@ defineExpose({
   overflow: hidden;
 }
 
+.settings-security-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4) var(--saber-space-6);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.settings-security-card__heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
 .settings-security-section-title-row {
   display: inline-flex;
   align-items: center;
@@ -811,8 +850,41 @@ defineExpose({
   line-height: var(--saber-line-height-tight);
 }
 
+.settings-security-card__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.settings-security-card__count {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-tight);
+}
+
 .settings-security-card__body {
   padding: var(--saber-space-6);
+}
+
+.policy-field-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--saber-space-5);
+  min-width: 0;
+}
+
+.policy-field-card {
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface-muted);
 }
 
 .policy-field {
@@ -887,7 +959,15 @@ defineExpose({
   gap: var(--saber-space-2);
 }
 
+@media (max-width: 960px) {
+  .policy-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--saber-space-4);
+  }
+}
+
 @media (max-width: 767px) {
+  .settings-security-card__header,
   .settings-security-card__body {
     padding: var(--saber-space-4);
   }

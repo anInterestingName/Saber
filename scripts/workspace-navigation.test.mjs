@@ -683,6 +683,11 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
       fetchSummary: async silent => {
         apiCalls.push({ api: 'fetchSummary', silent });
       },
+      syncSummaryCounts: counts => {
+        apiCalls.push({ api: 'syncSummaryCounts', counts });
+        if (counts.unread_count !== undefined) inboxStoreStub.unreadCount = Number(counts.unread_count);
+        if (counts.open_action_count !== undefined) inboxStoreStub.openCount = Number(counts.open_action_count);
+      },
       markRead: async id => {
         apiCalls.push({ api: 'markRead', id });
       },
@@ -738,6 +743,9 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
         '@/api/desk/inbox': {
           listMyInbox: async (current, size, query, silent) => {
             apiCalls.push({ api: 'listMyInbox', current, size, query, silent });
+            if (!query?.action_status) {
+              return { records: [], unread_count: 7, open_action_count: 2 };
+            }
             return { records: [] };
           },
         },
@@ -804,7 +812,11 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
     assert.equal(mounted.state.canViewOrders.value, false);
     assert.equal(mounted.state.canViewSubscriptions.value, false);
     assert.equal(mounted.state.canManageNotices.value, false);
-    assert.equal(apiCalls.some(c => ['getMyAsset', 'listMySubscriptions', 'getOrders', 'listRefundReviews', 'getPaymentDiscrepancies'].includes(c.api)), false);
+    assert.equal(apiCalls.some(c => ['getMyAsset', 'listMySubscriptions', 'getOrders', 'listRefundReviews', 'getPaymentDiscrepancies', 'fetchSummary'].includes(c.api)), false);
+    assert.deepEqual(
+      JSON.parse(JSON.stringify(apiCalls.find(c => c.api === 'syncSummaryCounts')?.counts)),
+      { unread_count: 7, open_action_count: 2 }
+    );
 
     // 复用 inboxRoute 且屏蔽无权限路径
     assert.equal(
@@ -937,13 +949,13 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
   }
 });
 
-test('FE-03: notice-reader-drawer.vue 复用 DetailDrawer + useRemoteDetail + getNotice + sanitizeNoticeHtml + NoticeEditor(disabled)', async () => {
+test('FE-03: notice-reader-drawer.vue 复用 DetailDrawer + useRemoteDetail + getNotice + sanitizeNoticeHtml + NoticeViewer', async () => {
   const drawerSrc = read('src/views/wel/components/notice-reader-drawer.vue');
   const drawerTpl = parse(drawerSrc, { filename: 'src/views/wel/components/notice-reader-drawer.vue' }).descriptor.template?.content ?? '';
 
   assert.equal(drawerTpl.includes('<detail-drawer'), true);
-  assert.equal(drawerTpl.includes('<notice-editor'), true);
-  assert.equal(drawerTpl.includes('disabled'), true);
+  assert.equal(drawerTpl.includes('<notice-viewer'), true);
+  assert.equal(drawerTpl.includes('<notice-editor'), false);
   assert.equal(drawerTpl.includes('<el-empty'), true);
   assert.equal(drawerTpl.includes('<el-drawer'), false);
   assert.equal(drawerTpl.includes('<el-alert'), false);

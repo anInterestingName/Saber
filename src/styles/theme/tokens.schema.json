@@ -644,7 +644,7 @@
       "fontFamily": {
         "sans": {
           "$type": "fontFamily",
-          "$value": "'Inter Variable', 'Inter', 'Noto Sans SC Variable', 'Noto Sans SC', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'MiSans', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif",
+          "$value": "'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC', 'MiSans', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif",
           "$description": "界面无衬线字体族",
           "$extensions": {
             "saber": {
@@ -655,7 +655,7 @@
         },
         "mono": {
           "$type": "fontFamily",
-          "$value": "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans SC Variable', 'PingFang SC', monospace",
+          "$value": "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'PingFang SC', monospace",
           "$description": "等宽代码与数据字体族",
           "$extensions": {
             "saber": {

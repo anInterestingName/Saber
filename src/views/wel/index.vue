@@ -951,14 +951,23 @@ const loadWorkspace = async () => {
   inboxLoading.value = true;
   tasks.push(
     Promise.allSettled([
-      inboxStore.fetchSummary(true),
       listMyInbox(1, 5, { action_status: 'OPEN' }, true),
       listMyInbox(1, 5, {}, true),
     ])
-      .then(([, openRes, allRes]) => {
+      .then(([openRes, allRes]) => {
         if (isStale()) return;
         const openRecords = openRes.status === 'fulfilled' ? openRes.value.records ?? [] : [];
         const allRecords = allRes.status === 'fulfilled' ? allRes.value.records ?? [] : [];
+        if (
+          allRes.status === 'fulfilled' &&
+          allRes.value &&
+          (allRes.value.unread_count !== undefined || allRes.value.open_action_count !== undefined)
+        ) {
+          inboxStore.syncSummaryCounts?.({
+            unread_count: allRes.value.unread_count,
+            open_action_count: allRes.value.open_action_count,
+          });
+        }
         inboxItems.value = mergeInboxPreview(openRecords, allRecords);
       })
       .finally(() => {

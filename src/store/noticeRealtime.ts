@@ -99,7 +99,7 @@ export const useNoticeRealtimeStore = defineStore('noticeRealtime', () => {
           if (frame.event === 'resync') {
             ++revision.value;
             ++noticeRevision.value;
-            void useInboxStore().fetchSummary(true);
+            void useInboxStore().fetchSummary(true, { force: true });
             return;
           }
           if (frame.id && seen.has(frame.id)) return;

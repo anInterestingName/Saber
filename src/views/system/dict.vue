@@ -13,7 +13,7 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.dict.code')">
+          <el-form-item :label="t('system.dict.code')" prop="code">
             <el-input
               v-model="searchForm.code"
               clearable
@@ -22,7 +22,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.dict.nameSearch')">
+          <el-form-item :label="t('system.dict.nameSearch')" prop="dictValue">
             <el-input
               v-model="searchForm.dictValue"
               clearable
@@ -31,7 +31,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.dict.remark')">
+          <el-form-item :label="t('system.dict.remark')" prop="remark">
             <el-input
               v-model="searchForm.remark"
               clearable

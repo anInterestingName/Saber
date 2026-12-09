@@ -112,9 +112,19 @@ const measuredHiddenActiveCount = ref(0);
 const resolvedHiddenActiveCount = computed(
   () => props.hiddenActiveCount ?? measuredHiddenActiveCount.value
 );
+interface CollapsedFieldEntry {
+  el: HTMLElement;
+  propPaths: string[][];
+}
+
+type FieldScalar = string | number | boolean | null | undefined;
+type FieldValue = FieldScalar | FieldValue[] | object;
+
 let resizeObserver: ResizeObserver | undefined;
 let mutationObserver: MutationObserver | undefined;
 let animationFrameId: number | undefined;
+let lastObservedWidth: number | null = null;
+let collapsedFieldEntries: CollapsedFieldEntry[] = [];
 let unmounted = false;
 
 const parsePx = (value: string) => {
@@ -125,6 +135,63 @@ const parsePx = (value: string) => {
 const isFieldVisible = (field: HTMLElement) => {
   const style = window.getComputedStyle(field);
   return style.display !== 'none' && style.visibility !== 'hidden';
+};
+
+const normalizePropPath = (prop: string | string[]): string[] =>
+  Array.isArray(prop)
+    ? prop.flatMap(segment => String(segment).split('.')).filter(Boolean)
+    : String(prop).split('.').filter(Boolean);
+
+const readModelByPath = (model: object, path: string[]): FieldValue => {
+  let cursor: FieldValue = model;
+  for (const key of path) {
+    if (cursor === null || typeof cursor !== 'object') return undefined;
+    cursor = Reflect.get(cursor, key) as FieldValue;
+  }
+  return cursor;
+};
+
+const isModelValueActive = (value: FieldValue): boolean => {
+  if (value === null || value === undefined) return false;
+  if (typeof value === 'string') return value.trim().length > 0;
+  if (typeof value === 'number') return Number.isFinite(value);
+  if (typeof value === 'boolean') return value;
+  if (value instanceof Date || Object.prototype.toString.call(value) === '[object Date]') {
+    return !Number.isNaN((value as Date).getTime());
+  }
+  if (Array.isArray(value)) return value.some(item => isModelValueActive(item));
+  return false;
+};
+
+const resolveCollapsedFieldEntry = (field: HTMLElement): CollapsedFieldEntry => {
+  const propPaths: string[][] = [];
+  const formFields = formRef.value?.fields;
+  if (Array.isArray(formFields) && typeof field.contains === 'function') {
+    for (const formItem of formFields) {
+      if (formItem.$el && field.contains(formItem.$el) && formItem.prop) {
+        const path = normalizePropPath(formItem.prop);
+        if (path.length > 0) propPaths.push(path);
+      }
+    }
+  }
+  if (propPaths.length === 0 && typeof field.getAttribute === 'function') {
+    const attrProp = field.getAttribute('data-prop') || field.getAttribute('data-search-prop');
+    if (attrProp) {
+      const path = normalizePropPath(attrProp);
+      if (path.length > 0) propPaths.push(path);
+    }
+  }
+  if (propPaths.length === 0 && typeof field.querySelectorAll === 'function') {
+    const nested = field.querySelectorAll<HTMLElement>('[data-prop], [data-search-prop]');
+    for (const node of nested) {
+      const attrProp = node.getAttribute('data-prop') || node.getAttribute('data-search-prop');
+      if (attrProp) {
+        const path = normalizePropPath(attrProp);
+        if (path.length > 0) propPaths.push(path);
+      }
+    }
+  }
+  return { el: field, propPaths };
 };
 
 const measureActionsWidths = (actions: HTMLElement) => {
@@ -190,26 +257,48 @@ const isCollapsedFieldActive = (field: HTMLElement) => {
 };
 
 const updateHiddenActiveCount = () => {
-  if (!canExpand.value || expanded.value) {
+  if (props.hiddenActiveCount !== undefined || !canExpand.value || expanded.value) {
     measuredHiddenActiveCount.value = 0;
     return;
   }
-  const { fields } = getLayoutElements();
-  const visibleFields = fields.filter(isFieldVisible);
-  const collapsedFields = visibleFields.slice(collapsedFieldCount.value);
-  measuredHiddenActiveCount.value = collapsedFields.filter(isCollapsedFieldActive).length;
+  let count = 0;
+  for (const entry of collapsedFieldEntries) {
+    if (entry.propPaths.length > 0) {
+      if (entry.propPaths.some(path => isModelValueActive(readModelByPath(props.model, path)))) {
+        count += 1;
+      }
+    } else if (isCollapsedFieldActive(entry.el)) {
+      count += 1;
+    }
+  }
+  measuredHiddenActiveCount.value = count;
+};
+
+const commitCollapsedFields = (fields: HTMLElement[], collapsedFields: HTMLElement[]) => {
+  const collapsedSet = new Set(collapsedFields);
+  for (const field of fields) {
+    const shouldCollapse = collapsedSet.has(field);
+    if (field.hasAttribute('data-search-panel-collapsed') !== shouldCollapse) {
+      field.toggleAttribute('data-search-panel-collapsed', shouldCollapse);
+    }
+  }
+  collapsedFieldEntries =
+    canExpand.value && !expanded.value ? collapsedFields.map(resolveCollapsedFieldEntry) : [];
+  updateHiddenActiveCount();
 };
 
 const applyFieldVisibility = () => {
   const { fields } = getLayoutElements();
-  fields.forEach(field => field.removeAttribute('data-search-panel-collapsed'));
-
+  // DOM 读阶段：先移除折叠属性再一次性收集可见字段，避免读写交替回流。
+  for (const field of fields) {
+    if (field.hasAttribute('data-search-panel-collapsed')) {
+      field.removeAttribute('data-search-panel-collapsed');
+    }
+  }
   const visibleFields = fields.filter(isFieldVisible);
-  visibleFields.forEach((field, index) => {
-    const collapsed = canExpand.value && !expanded.value && index >= collapsedFieldCount.value;
-    field.toggleAttribute('data-search-panel-collapsed', collapsed);
-  });
-  updateHiddenActiveCount();
+  const collapsedFields =
+    canExpand.value && !expanded.value ? visibleFields.slice(collapsedFieldCount.value) : [];
+  commitCollapsedFields(fields, collapsedFields);
 };
 
 const measureCapacity = () => {
@@ -218,52 +307,72 @@ const measureCapacity = () => {
     canExpand.value = false;
     followFields.value = false;
     collapsedFieldCount.value = 0;
+    collapsedFieldEntries = [];
+    measuredHiddenActiveCount.value = 0;
     return;
   }
 
   const rowWidth = row.getBoundingClientRect().width;
   if (rowWidth <= 0) return;
 
-  fields.forEach(field => field.removeAttribute('data-search-panel-collapsed'));
-  const visibleFields = fields.filter(isFieldVisible);
-  if (visibleFields.length === 0) {
+  if (lastObservedWidth === null) {
+    const contentWidth = contentRef.value?.getBoundingClientRect?.().width;
+    lastObservedWidth = Math.round(
+      typeof contentWidth === 'number' && contentWidth > 0 ? contentWidth : rowWidth
+    );
+  }
+
+  for (const field of fields) {
+    if (field.hasAttribute('data-search-panel-collapsed')) {
+      field.removeAttribute('data-search-panel-collapsed');
+    }
+  }
+
+  // DOM 读阶段：一次性读取动作区宽度及所有可见筛选项宽度，后续计算全在 JS 中完成。
+  const { baseWidth, expandableWidth } = measureActionsWidths(actions);
+  const visibleFieldMetrics: Array<{ field: HTMLElement; width: number }> = [];
+  let totalFieldsWidth = 0;
+  for (const field of fields) {
+    if (!isFieldVisible(field)) continue;
+    const width = field.getBoundingClientRect().width;
+    visibleFieldMetrics.push({ field, width });
+    totalFieldsWidth += width;
+  }
+
+  if (visibleFieldMetrics.length === 0) {
     canExpand.value = false;
     followFields.value = false;
     collapsedFieldCount.value = 0;
+    collapsedFieldEntries = [];
+    measuredHiddenActiveCount.value = 0;
     return;
   }
 
   const prevCanExpand = canExpand.value;
-  const { baseWidth, expandableWidth } = measureActionsWidths(actions);
-  const totalFieldsWidth = visibleFields.reduce(
-    (sum, field) => sum + field.getBoundingClientRect().width,
-    0
-  );
   const allFitWithoutToggle =
-    visibleFields.length <= 1 || totalFieldsWidth + baseWidth <= rowWidth + 1;
+    visibleFieldMetrics.length <= 1 || totalFieldsWidth + baseWidth <= rowWidth + 1;
 
   if (allFitWithoutToggle) {
-    collapsedFieldCount.value = visibleFields.length;
+    collapsedFieldCount.value = visibleFieldMetrics.length;
     canExpand.value = false;
     expanded.value = false;
     followFields.value =
-      visibleFields.length <= 2 && totalFieldsWidth + baseWidth <= rowWidth + 1;
+      visibleFieldMetrics.length <= 2 && totalFieldsWidth + baseWidth <= rowWidth + 1;
   } else {
     const availableWidth =
       expandableWidth >= rowWidth - 1 ? rowWidth : rowWidth - expandableWidth;
     let usedWidth = 0;
     let visibleCount = 0;
 
-    for (const field of visibleFields) {
-      const fieldWidth = field.getBoundingClientRect().width;
-      if (visibleCount > 0 && usedWidth + fieldWidth > availableWidth + 1) break;
+    for (const metric of visibleFieldMetrics) {
+      if (visibleCount > 0 && usedWidth + metric.width > availableWidth + 1) break;
 
-      usedWidth += fieldWidth;
+      usedWidth += metric.width;
       visibleCount += 1;
     }
 
     collapsedFieldCount.value = Math.max(visibleCount, 1);
-    canExpand.value = collapsedFieldCount.value < visibleFields.length;
+    canExpand.value = collapsedFieldCount.value < visibleFieldMetrics.length;
     followFields.value = false;
     if (!canExpand.value) expanded.value = false;
   }
@@ -272,7 +381,12 @@ const measureCapacity = () => {
     void nextTick(scheduleMeasure);
   }
 
-  applyFieldVisibility();
+  // DOM 写阶段：统一写入折叠属性与被折叠字段缓存。
+  const collapsedFields =
+    canExpand.value && !expanded.value
+      ? visibleFieldMetrics.slice(collapsedFieldCount.value).map(metric => metric.field)
+      : [];
+  commitCollapsedFields(fields, collapsedFields);
 };
 
 const scheduleMeasure = () => {
@@ -298,31 +412,40 @@ onMounted(() => {
     scheduleMeasure();
 
     if (contentRef.value) {
-      resizeObserver = new ResizeObserver(scheduleMeasure);
+      resizeObserver = new ResizeObserver(entries => {
+        const entry = entries?.[0];
+        if (!entry) {
+          scheduleMeasure();
+          return;
+        }
+        const width = Math.round(entry.contentRect.width);
+        if (lastObservedWidth !== null && width === lastObservedWidth) return;
+        lastObservedWidth = width;
+        scheduleMeasure();
+      });
       resizeObserver.observe(contentRef.value);
     }
 
     const { row } = getLayoutElements();
     if (row) {
       mutationObserver = new MutationObserver(mutations => {
-        const shouldMeasure = mutations.some(
-          mutation =>
-            mutation.type === 'childList' ||
-            (mutation.target instanceof HTMLElement &&
-              mutation.target.parentElement === row &&
-              !mutation.target.hasAttribute('data-search-panel-actions'))
-        );
+        const shouldMeasure = mutations.some(mutation => {
+          if (mutation.type !== 'childList') return false;
+          const changedNodes = [
+            ...Array.from(mutation.addedNodes ?? []),
+            ...Array.from(mutation.removedNodes ?? []),
+          ];
+          if (changedNodes.length === 0) return true;
+          return changedNodes.some(
+            node => !(node instanceof HTMLElement && node.hasAttribute('data-search-panel-actions'))
+          );
+        });
         if (shouldMeasure) scheduleMeasure();
       });
       mutationObserver.observe(row, {
         childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ['class', 'style'],
       });
     }
-
-    window.addEventListener('resize', scheduleMeasure);
   });
 });
 
@@ -334,15 +457,30 @@ watch(
 
 watch(
   () => props.model,
-  () => void nextTick(updateHiddenActiveCount),
+  () => {
+    if (props.hiddenActiveCount !== undefined || !canExpand.value || expanded.value) return;
+    void nextTick(updateHiddenActiveCount);
+  },
   { deep: true }
+);
+
+watch(
+  () => props.hiddenActiveCount,
+  value => {
+    if (value !== undefined) {
+      measuredHiddenActiveCount.value = 0;
+    } else if (canExpand.value && !expanded.value) {
+      void nextTick(updateHiddenActiveCount);
+    }
+  }
 );
 
 onBeforeUnmount(() => {
   unmounted = true;
+  lastObservedWidth = null;
+  collapsedFieldEntries = [];
   resizeObserver?.disconnect();
   mutationObserver?.disconnect();
-  window.removeEventListener('resize', scheduleMeasure);
   if (animationFrameId !== undefined) {
     cancelAnimationFrame(animationFrameId);
     animationFrameId = undefined;

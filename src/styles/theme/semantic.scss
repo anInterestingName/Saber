@@ -1,13 +1,11 @@
 // 全局语义 Token（排版、层叠表面、文字层级、状态色、图表色板与可选深色侧栏）
 :root {
   color-scheme: light;
-  --saber-font-sans: 'Inter Variable', 'Inter', 'Noto Sans SC Variable', 'Noto Sans SC',
-    -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB', 'HarmonyOS Sans SC',
-    'MiSans', 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei',
-    'Helvetica Neue', Arial, sans-serif;
+  --saber-font-sans: 'Inter Variable', 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC',
+    'Hiragino Sans GB', 'HarmonyOS Sans SC', 'MiSans', 'Segoe UI Variable', 'Segoe UI',
+    'Microsoft YaHei UI', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
   --saber-font-mono: 'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, SFMono-Regular,
-    'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'Noto Sans SC Variable', 'PingFang SC',
-    monospace;
+    'SF Mono', Menlo, Monaco, Consolas, 'Liberation Mono', 'PingFang SC', monospace;
   --saber-tracking-tight: -0.015em;
   --saber-tracking-display: -0.02em;
   --saber-font-size-xs: 12px;

@@ -54,6 +54,8 @@ export default {
       endpoint: 'Endpoint',
       statusActive: 'Active',
       statusPending: 'Inactive',
+      activeStatusBadge: '{count} Active',
+      inactiveStatusBadge: 'None Active',
       entityName: 'Storage Config',
       basicInfo: 'Configuration Details',
       viewSubtitle: 'View object storage driver, bucket, and endpoint details',

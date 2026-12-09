@@ -15,7 +15,7 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('monitor.serviceId')">
+          <el-form-item :label="t('monitor.serviceId')" prop="serviceId">
             <el-input
               v-model="searchForm.serviceId"
               clearable
@@ -24,7 +24,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('monitor.serverHost')">
+          <el-form-item :label="t('monitor.serverHost')" prop="serverHost">
             <el-input
               v-model="searchForm.serverHost"
               clearable
@@ -33,7 +33,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('monitor.logLevel')">
+          <el-form-item :label="t('monitor.logLevel')" prop="logLevel">
             <el-select
               v-model="searchForm.logLevel"
               clearable
@@ -46,7 +46,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('monitor.logId')">
+          <el-form-item :label="t('monitor.logId')" prop="logId">
             <el-input
               v-model="searchForm.logId"
               clearable
@@ -55,7 +55,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('monitor.requestUri')">
+          <el-form-item :label="t('monitor.requestUri')" prop="requestUri">
             <el-input
               v-model="searchForm.requestUri"
               clearable
@@ -64,7 +64,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="24" :md="12" :lg="8">
-          <el-form-item :label="t('monitor.timeRange')">
+          <el-form-item :label="t('monitor.timeRange')" prop="dateRange">
             <el-date-picker
               v-model="searchForm.dateRange"
               class="usual-log-date-range"

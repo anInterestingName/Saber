@@ -2,13 +2,13 @@
   <el-result v-if="!canRead" icon="warning" :title="t('monitor.noLogPermission')" />
   <template v-else>
     <search-panel
-      :model="searchForm"
+      :model="searchPanelModel"
       :loading="loading"
       @search="handleSearch"
       @reset="resetQuery"
     >
       <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-form-item :label="t('monitor.service')">
+        <el-form-item :label="t('monitor.service')" prop="serviceName">
           <el-input
             v-model="searchForm.serviceName"
             clearable
@@ -17,12 +17,12 @@
         </el-form-item>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-form-item :label="t('monitor.account')">
+        <el-form-item :label="t('monitor.account')" prop="account">
           <el-input v-model="searchForm.account" clearable />
         </el-form-item>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-form-item :label="t('monitor.method')">
+        <el-form-item :label="t('monitor.method')" prop="method">
           <el-select
             v-model="searchForm.method"
             clearable
@@ -33,12 +33,12 @@
         </el-form-item>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-form-item :label="t('monitor.requestPath')">
+        <el-form-item :label="t('monitor.requestPath')" prop="path">
           <el-input v-model="searchForm.path" clearable />
         </el-form-item>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-form-item :label="t('monitor.statusCode')">
+        <el-form-item :label="t('monitor.statusCode')" prop="statusCode">
           <el-select
             v-model="statusCodeInput"
             clearable
@@ -57,12 +57,12 @@
         </el-form-item>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8" :lg="6">
-        <el-form-item :label="t('monitor.traceId')">
+        <el-form-item :label="t('monitor.traceId')" prop="traceId">
           <el-input v-model="searchForm.traceId" clearable />
         </el-form-item>
       </el-col>
       <el-col v-if="kind === 'error'" :xs="24" :sm="12" :md="8" :lg="6">
-        <el-form-item :label="t('monitor.errorType')">
+        <el-form-item :label="t('monitor.errorType')" prop="errorType">
           <el-input
             v-model="searchForm.errorType"
             clearable
@@ -71,7 +71,7 @@
         </el-form-item>
       </el-col>
       <el-col :xs="24" :sm="24" :md="12" :lg="8">
-        <el-form-item :label="t('monitor.timeRange')">
+        <el-form-item :label="t('monitor.timeRange')" prop="dateRange">
           <el-date-picker
             v-model="searchForm.dateRange"
             class="system-log-date-range"
@@ -405,6 +405,10 @@ const createInitialSearchForm = (): SystemLogSearchForm => ({
 });
 const searchForm = ref<SystemLogSearchForm>(createInitialSearchForm());
 const statusCodeInput = ref<string>();
+const searchPanelModel = computed(() => ({
+  ...searchForm.value,
+  statusCode: statusCodeInput.value,
+}));
 const wrapStack = ref(true);
 
 const {

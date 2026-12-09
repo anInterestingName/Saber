@@ -52,6 +52,8 @@ export default {
       endpoint: '服务地址 (Endpoint)',
       statusActive: '当前启用',
       statusPending: '待启用',
+      activeStatusBadge: '已启用 {count} 项',
+      inactiveStatusBadge: '暂未启用',
       entityName: '存储配置',
       basicInfo: '配置详情',
       viewSubtitle: '查看对象存储驱动、桶及服务地址详情',

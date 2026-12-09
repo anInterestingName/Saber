@@ -1,6 +1,4 @@
 import { validateNull } from './validate';
-import sha256 from 'crypto-js/sha256';
-import Base64 from 'crypto-js/enc-base64';
 
 /**
  * 取值兜底：布尔值原样返回，其余值为空时回退到默认值（缺省 false）。
@@ -69,23 +67,6 @@ export const deepClone = data => {
  */
 export const toggleGrayMode = status => {
   document.body.classList.toggle('grayMode', status);
-};
-/**
- * 加密处理
- */
-export const encryption = params => {
-  let { data = {}, type, param, key } = params;
-  let result = JSON.parse(JSON.stringify(data));
-  if (type === 'Base64') {
-    param.forEach(ele => {
-      result[ele] = Base64.stringify(result[ele]);
-    });
-  } else if (type === 'Aes') {
-    param.forEach(ele => {
-      result[ele] = sha256(result[ele], key);
-    });
-  }
-  return result;
 };
 
 /**

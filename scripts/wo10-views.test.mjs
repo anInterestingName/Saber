@@ -293,7 +293,7 @@ test('WO-10 M22: noticeRealtime 拆分 noticeRevision，notice.vue 不因重连�
       showSuccessMessage() {},
       showWarningMessage() {},
     },
-    '@/views/desk/components/notice-editor.vue': { default: {} },
+    '@/views/desk/components/notice-viewer.vue': { default: {} },
     '@/composables/useCrudPermission': {
       useCrudPermission: () => ({
         add: vue.ref(true),

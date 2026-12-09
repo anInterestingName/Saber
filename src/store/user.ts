@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { getUserInfo, loginByUsername, logout } from '@/api/user';
 import {
+  clearBrowserSessionConfigCache,
   getBrowserSessionConfig,
   loginBrowserSession,
   refreshBrowserSession,
@@ -10,7 +11,7 @@ import {
 import { finishPendingLogout, withBrowserSessionLock } from '@/utils/browserSession';
 import { verifyEmailCode } from '@/api/email';
 import { getRoutes, getTopMenu, type TopMenuGroupItem } from '@/api/system/menu';
-import { resolveResourceLink } from '@/api/resource/file';
+import { resourceKey, resolveResourceLink } from '@/api/resource/file';
 import { normalizeBackendRoutes } from '@/router/menu';
 import { clearDynamicRoutes } from '@/router/dynamic-router';
 import type { MenuItem } from '@/types/menu';
@@ -83,6 +84,20 @@ let refreshGeneration = '';
 let menuTask: Promise<MenuItem[]> | null = null;
 let menuTaskGroupId = '';
 let menuRequestSeq = 0;
+let topMenuTask: Promise<TopMenuGroupItem[]> | null = null;
+let topMenuTaskGeneration = '';
+let topMenuRequestSeq = 0;
+let userInfoRequestSeq = 0;
+let userInfoAvatarSeq = 0;
+
+const isPrivateResource = (link: string): boolean => {
+  try {
+    return Boolean(resourceKey?.(link));
+  } catch {
+    return false;
+  }
+};
+let permissionsFromUserInfo = false;
 let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 let sessionSubscribed = false;
 let loginAttempt = 0;
@@ -113,6 +128,7 @@ export const useUserStore = defineStore('user', {
       menuAll: [] as MenuItem[],
       topMenuGroups: [] as TopMenuGroupItem[],
       activeTopMenuId: '',
+      topMenuLoaded: false,
       menusLoaded: false,
       token: session?.accessToken || '',
       refreshToken: session?.refreshToken || '',
@@ -221,23 +237,34 @@ export const useUserStore = defineStore('user', {
       }
       this.applySession(getAuthSession());
     },
-    clearViewState() {
+    resetAuthBootstrapState() {
       this.userInfo = null;
       this.permission = {};
       this.roles = [];
       this.menu = [];
       this.menuAll = [];
-      this.topMenuGroups = [];
-      this.activeTopMenuId = '';
       this.menusLoaded = false;
+      this.topMenuLoaded = false;
+      permissionsFromUserInfo = false;
       menuTask = null;
       menuTaskGroupId = '';
+      topMenuTask = null;
+      topMenuTaskGeneration = '';
       ++menuRequestSeq;
-      clearDynamicRoutes();
+      ++topMenuRequestSeq;
+      ++userInfoRequestSeq;
+      ++userInfoAvatarSeq;
       ['userInfo', 'permission', 'menu', 'menuAll'].forEach(name => {
         removeStore({ name });
         removeStore({ name, type: 'session' });
       });
+    },
+    clearViewState() {
+      this.resetAuthBootstrapState();
+      this.topMenuGroups = [];
+      this.activeTopMenuId = '';
+      this.topMenuLoaded = false;
+      clearDynamicRoutes();
       useTagsStore().resetTags();
       useCommonStore().clearLock();
     },
@@ -478,28 +505,26 @@ export const useUserStore = defineStore('user', {
       this.ensureSessionHooks();
       const session = getAuthSession();
       if (!session) throw new StaleSessionError();
+      const requestSeq = ++userInfoRequestSeq;
+      const avatarSeq = ++userInfoAvatarSeq;
       const response = await getUserInfo();
-      if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
+      if (requestSeq !== userInfoRequestSeq || !isSessionCurrent(session.generation)) {
+        throw new StaleSessionError();
+      }
       const { user, roles, permissions } = response.data.data;
       if (!user || user.tenant_id !== session.tenantId || user.status !== 1) {
         throw new Error(t('errors.auth.userOrTenantInvalid'));
       }
-      let resolvedAvatar = user.avatar || '';
-      if (resolvedAvatar) {
-        try {
-          resolvedAvatar = await resolveResourceLink(resolvedAvatar);
-        } catch {
-          resolvedAvatar = user.avatar || '';
-        }
-      }
-      if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
+      const rawAvatar = user.avatar || '';
+      const isPrivateAvatar = Boolean(rawAvatar && isPrivateResource(rawAvatar));
+      const generation = session.generation;
       this.setRoles(roles || []);
       this.setUserInfo({
         userId: user.id,
         userName: user.name,
         tenantId: user.tenant_id,
         account: user.account,
-        avatar: resolvedAvatar,
+        avatar: isPrivateAvatar ? '' : rawAvatar,
         realName: user.real_name,
         email: user.email,
         phone: user.phone,
@@ -509,6 +534,31 @@ export const useUserStore = defineStore('user', {
         authority: this.roles.join(','),
       });
       this.setPermission(permissionMap(permissions));
+      permissionsFromUserInfo = true;
+      if (isPrivateAvatar) {
+        void resolveResourceLink(rawAvatar)
+          .then(resolved => {
+            if (
+              !resolved ||
+              resolved === rawAvatar ||
+              requestSeq !== userInfoRequestSeq ||
+              avatarSeq !== userInfoAvatarSeq ||
+              !isSessionCurrent(generation) ||
+              this.sessionGeneration !== generation ||
+              !this.userInfo ||
+              this.userInfo.userId !== user.id
+            ) {
+              return;
+            }
+            this.setUserInfo({
+              ...this.userInfo,
+              avatar: resolved,
+            });
+          })
+          .catch(() => {
+            // 头像预签名解析失败静默降级，保留空字符串以展示占位图标，不阻断登录流程。
+          });
+      }
       return response.data.data;
     },
     async RefreshToken(): Promise<AuthSession> {
@@ -581,6 +631,7 @@ export const useUserStore = defineStore('user', {
       clearAuthSession(broadcast);
     },
     async LogOut() {
+      clearBrowserSessionConfigCache?.();
       const initial = getAuthSession();
       if (!initial) {
         setLogoutIntent('pending');
@@ -620,25 +671,49 @@ export const useUserStore = defineStore('user', {
     async FedLogOut() {
       this.clearSession();
     },
-    async GetTopMenu() {
+    async GetTopMenu(options?: { force?: boolean }) {
       this.ensureSessionHooks();
       const session = getAuthSession();
       if (!session) throw new StaleSessionError();
+      if (!options?.force && this.topMenuLoaded) return this.topMenuGroups;
+      if (!options?.force && topMenuTask && topMenuTaskGeneration === session.generation) {
+        return topMenuTask;
+      }
+      const seq = ++topMenuRequestSeq;
+      const task = (async () => {
+        try {
+          const response = await getTopMenu();
+          if (seq !== topMenuRequestSeq || !isSessionCurrent(session.generation)) {
+            throw new StaleSessionError();
+          }
+          this.topMenuGroups = Array.isArray(response.data.data) ? response.data.data : [];
+          this.topMenuLoaded = true;
+        } catch (error) {
+          if (error instanceof StaleSessionError) throw error;
+          if (seq !== topMenuRequestSeq || !isSessionCurrent(session.generation)) {
+            throw new StaleSessionError();
+          }
+          this.topMenuGroups = [];
+          this.topMenuLoaded = false;
+        }
+        if (
+          this.activeTopMenuId &&
+          !this.topMenuGroups.some(group => group.id === this.activeTopMenuId)
+        ) {
+          this.activeTopMenuId = '';
+        }
+        return this.topMenuGroups;
+      })();
+      topMenuTask = task;
+      topMenuTaskGeneration = session.generation;
       try {
-        const response = await getTopMenu();
-        if (!isSessionCurrent(session.generation)) throw new StaleSessionError();
-        this.topMenuGroups = Array.isArray(response.data.data) ? response.data.data : [];
-      } catch (error) {
-        if (error instanceof StaleSessionError) throw error;
-        this.topMenuGroups = [];
+        return await task;
+      } finally {
+        if (topMenuTask === task) {
+          topMenuTask = null;
+          topMenuTaskGeneration = '';
+        }
       }
-      if (
-        this.activeTopMenuId &&
-        !this.topMenuGroups.some(group => group.id === this.activeTopMenuId)
-      ) {
-        this.activeTopMenuId = '';
-      }
-      return this.topMenuGroups;
     },
     async GetMenu(topMenuId?: string | number, options?: { force?: boolean }) {
       this.ensureSessionHooks();
@@ -661,7 +736,10 @@ export const useUserStore = defineStore('user', {
         if (seq === menuRequestSeq && isSessionCurrent(session.generation)) {
           this.activeTopMenuId = targetGroupId;
           this.setMenu(menu);
-          this.setPermission(permissionMap(data.buttons));
+          // GetUserInfo 与 GetMenu 并行拉取时，避免后者以旧/空按钮列表覆写权威权限映射。
+          if (Array.isArray(data.buttons) && (!permissionsFromUserInfo || options?.force)) {
+            this.setPermission(permissionMap(data.buttons));
+          }
           this.menusLoaded = true;
         }
         return this.menu;

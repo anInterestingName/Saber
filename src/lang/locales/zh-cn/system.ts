@@ -191,6 +191,7 @@ export default {
       protectedKeyReason: '该配置已收敛至「系统设置」，受系统保护不可在此修改或删除',
       protectedKeyCreateForbidden:
         'settings.* 与 account.registerUser 已收敛至「系统设置」，请前往对应设置页维护',
+      protectedStatusBadge: '受管键已隔离',
     },
     post: {
       title: '岗位管理',
@@ -455,7 +456,7 @@ export default {
     },
     mail: {
       page: {
-        title: '邮件设置',
+        title: '邮件服务',
         description:
           '统一管理多租户发信通道、连通性诊断、品牌外观、场景格式模板与脱敏投递记录。',
         railAriaLabel: '邮件设置导航',
@@ -747,6 +748,10 @@ export default {
         resetForm: '还原修改',
         saveSuccess: '邮件品牌外观已保存',
         conflictPrompt: '品牌外观配置已被其他管理员修改，请重新加载最新配置后再保存。',
+        livePreviewTitle: '收件箱效果 · 实时预览',
+        livePreviewSubject: '【{brand}】您的安全验证码：849210',
+        livePreviewBody: '请在 5 分钟内完成邮箱验证，如非本人操作请忽略本邮件。',
+        livePreviewDefaultFooter: '此邮件由系统自动发送，请勿直接回复。',
         validation: {
           brandNameRequired: '请输入品牌名称',
           primaryColorInvalid: '主题色必须为 6 位十六进制色值（格式 #RRGGBB）',
@@ -937,6 +942,8 @@ export default {
       sourceTenant: '租户配置',
       updatedAt: '最近更新',
       updatedBy: '最近操作人',
+      unsavedBadge: '未保存',
+      syncedBadge: '配置已同步',
     },
     general: {
       title: '通用设置',
@@ -992,6 +999,12 @@ export default {
         icpNumberMaxLength: '备案号不能超过 64 个字符',
         controlCharForbidden: '不能包含换行或控制字符',
       },
+      previewHeader: '访客登录页 · 实时预览',
+      previewSampleAccount: "admin{'@'}example.com",
+      previewSubmitLabel: '登 录',
+      previewDefaultSite: '未命名站点',
+      previewDefaultHeadline: '欢迎登录控制台',
+      previewDefaultSubtitle: '请使用您的租户账号登录工作台',
     },
     security: {
       title: '安全认证',
@@ -1013,6 +1026,7 @@ export default {
         '适用于自助注册与密码重置的新密码校验，允许范围 {min}–{max} 位（默认 {default} 位）。',
       passwordMinLengthUnit: '位',
       saveSuccess: '安全认证策略已保存',
+      switchesSummaryBadge: '入口开关 {enabled} / {total} 开启',
       validation: {
         maxLoginAttemptsRange: '连续输错锁定次数须在 {min} 至 {max} 次之间',
         lockDurationMinutesRange: '账号临时锁定时长须在 {min} 至 {max} 分钟之间',
@@ -1032,6 +1046,9 @@ export default {
       showLoginImplicitNoticeHint: '开启后，在登录提交区域下方展示“登录即表示同意服务协议与隐私政策”。',
       docSectionTitle: '协议文档维护',
       docSectionDesc: '分别维护服务协议与隐私政策；站内正文使用受控安全 Markdown 渲染，严禁原始脚本执行。',
+      statusEnabledBadge: '条款已展示',
+      statusHiddenBadge: '已隐藏',
+      policyTab: '展示与勾选策略',
       termsTab: '服务协议',
       privacyTab: '隐私政策',
       docTitle: '文档标题',
@@ -1100,6 +1117,15 @@ export default {
       authoritativeReloaded: '已拉取最新权威状态',
       emptyTitle: '暂无可管理的功能开关',
       emptyDesc: '当前账号未分配任何业务域开关查看权限，或当前筛选下暂无开关项。',
+      enabledSummaryBadge: '已开启 {enabled} / {total}',
+      searchPlaceholder: '筛选开关名称或 Key...',
+      clearFilter: '清空筛选',
+      groupEnabledCount: '已开启 {enabled} / {total}',
+      authCompanionTitle: '防爆破与密码长度策略',
+      authCompanionBadge: '关联策略',
+      authCompanionDesc:
+        '登录连续失败锁定阈值、锁定时长与新账号密码最小长度请在「安全认证」页配置，以上开关与该页实时同源。',
+      authCompanionAction: '前往安全认证',
     },
   },
 };

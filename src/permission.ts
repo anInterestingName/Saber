@@ -50,8 +50,15 @@ export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
     if (meta.isAuth === false && to.path !== '/login') return true;
 
     try {
-      if (!userStore.hasUserInfo) await userStore.GetUserInfo();
-      if (!userStore.menusLoaded) await userStore.GetMenu();
+      const pendingTasks: Array<Promise<unknown>> = [];
+      if (!userStore.hasUserInfo) pendingTasks.push(userStore.GetUserInfo());
+      if (!userStore.menusLoaded) pendingTasks.push(userStore.GetMenu());
+      if (pendingTasks.length > 0) {
+        if (commonStore.isMixed && !userStore.topMenuLoaded && !userStore.topMenuGroups?.length) {
+          void userStore.GetTopMenu?.()?.catch(() => undefined);
+        }
+        await Promise.all(pendingTasks);
+      }
       if (!router.$dynamicRouter.isMenuInstalled(userStore.menuAll)) {
         router.$dynamicRouter.formatRoutes(userStore.menuAll, true);
         if (to.path !== '/login') {
@@ -60,6 +67,17 @@ export const setupPermissionGuards = (router: Router, pinia: Pinia) => {
       }
     } catch {
       clearDynamicRoutes();
+      if (typeof userStore.resetAuthBootstrapState === 'function') {
+        userStore.resetAuthBootstrapState();
+      } else {
+        userStore.userInfo = null;
+        userStore.menu = [];
+        userStore.menuAll = [];
+        userStore.menusLoaded = false;
+        userStore.topMenuLoaded = false;
+        userStore.permission = {};
+        userStore.roles = [];
+      }
       // 401 会话清理由统一HTTP层执行；网络/服务故障保留令牌以便恢复后重试。
       return { path: getToken() ? '/500' : '/login', replace: true };
     }

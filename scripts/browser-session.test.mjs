@@ -194,7 +194,10 @@ const makeStore = (overrides = {}, coordinated = true, envOverrides = {}) => {
         },
         getTopMenu: async () => ({ data: { data: [] } }),
       },
-      '@/api/resource/file': { resolveResourceLink: async value => value },
+      '@/api/resource/file': {
+        resourceKey: link => (String(link).includes('/blade-resource/attach/content') ? 'k' : null),
+        resolveResourceLink: async value => value,
+      },
       '@/router/menu': {
         normalizeBackendRoutes: overrides.normalizeBackendRoutes || (routes => routes),
       },
@@ -1050,4 +1053,829 @@ test('WO-BS: noticeRealtime 在隐藏或离线时暂停并中止连接，恢复�
   assert.equal(winListeners.get('online')?.size ?? 0, 0);
   assert.equal(winListeners.get('offline')?.size ?? 0, 0);
   store.$dispose();
+});
+
+test('PERF-FE-02: getBrowserSessionConfig 缓存+在途去重，GetUserInfo 后台解析头像，permission 并行回滚与 inbox 去重/TTL', async () => {
+  // 1. session.ts 缓存与在途去重 + clearBrowserSessionConfigCache
+  let configCalls = 0;
+  let resolveConfig;
+  const sessionApi = evaluate(
+    'src/api/session.ts',
+    {
+      '@/axios': {
+        default: () => {
+          configCalls += 1;
+          return new Promise(resolve => {
+            resolveConfig = resolve;
+          });
+        },
+      },
+    }
+  );
+  const c1 = sessionApi.getBrowserSessionConfig();
+  const c2 = sessionApi.getBrowserSessionConfig();
+  assert.equal(configCalls, 1);
+  resolveConfig({ data: { data: { enabled: true, rememberedDays: 30, ordinarySeconds: 3600, accessSeconds: 900 } } });
+  const [r1, r2] = await Promise.all([c1, c2]);
+  assert.equal(r1.data.data.enabled, true);
+  assert.equal(r2.data.data.enabled, true);
+  await sessionApi.getBrowserSessionConfig();
+  assert.equal(configCalls, 1);
+  sessionApi.clearBrowserSessionConfigCache();
+  const c3 = sessionApi.getBrowserSessionConfig();
+  assert.equal(configCalls, 2);
+  resolveConfig({ data: { data: { enabled: false, rememberedDays: 30, ordinarySeconds: 3600, accessSeconds: 900 } } });
+  assert.equal((await c3).data.data.enabled, false);
+
+  // 2. GetUserInfo 不阻塞等待头像预签名，后台完成后仅当 generation 未变时回写
+  let resolveAvatar;
+  const avatarPromise = new Promise(resolve => {
+    resolveAvatar = resolve;
+  });
+  const state = makeStore({
+    getRoutes: async () => ({ data: { data: { routes: [], buttons: ['old_btn'] } } }),
+  });
+  const gen1 = state.session.beginSessionGeneration();
+  state.session.saveAuthSession(state.session.createBrowserSession(browserResult(1), gen1));
+
+  let fakeTimerId = 1;
+  const userWithAvatar = evaluate(
+    'src/store/user.ts',
+    {
+      pinia: { defineStore },
+      '@/lang': mockLang,
+      '@/api/session': {
+        clearBrowserSessionConfigCache: () => sessionApi.clearBrowserSessionConfigCache(),
+        getBrowserSessionConfig: async () => ({ data: { data: { enabled: false } } }),
+      },
+      '@/utils/browserSession': { withBrowserSessionLock: async fn => fn(), finishPendingLogout: async () => {} },
+      '@/utils/session': state.session,
+      '@/api/user': {
+        getUserInfo: async () => ({
+          data: {
+            data: {
+              user: { id: 'u1', tenant_id: '100001', status: 1, avatar: '/blade-resource/attach/content?key=k1' },
+              roles: ['user'],
+              permissions: ['perm:read'],
+            },
+          },
+        }),
+      },
+      '@/api/email': {},
+      '@/api/system/menu': {
+        getRoutes: async () => ({ data: { data: { routes: [{ id: '1', path: '/wel', name: 'Wel' }], buttons: [] } } }),
+        getTopMenu: async () => ({ data: { data: [] } }),
+      },
+      '@/api/resource/file': {
+        resourceKey: link => (String(link).includes('/blade-resource/attach/content') ? 'k1' : null),
+        resolveResourceLink: async () => avatarPromise,
+      },
+      '@/router/menu': { normalizeBackendRoutes: routes => routes },
+      '@/router/dynamic-router': { clearDynamicRoutes() {} },
+      '@/config/website': { default: { key: 'test' } },
+      '@/utils/store': { setStore() {}, removeStore() {} },
+      '@/axios': {
+        BladeBusinessError: state.BusinessError,
+        isSessionAuthRejection: () => false,
+        notifySessionExpired: async () => {},
+        setSessionRefreshHandler() {},
+      },
+      '@/utils/oidc': { clearOidcLogin() {} },
+      './common': { useCommonStore: () => ({ clearLock() {} }) },
+      './tags': { useTagsStore: () => ({ resetTags() {} }) },
+    },
+    {
+      document: { visibilityState: 'visible', addEventListener() {} },
+      navigator: { onLine: true },
+      setTimeout: () => fakeTimerId++,
+      clearTimeout: () => {},
+      window: { location: { reload() {} }, addEventListener() {} },
+    }
+  ).useUserStore(createPinia());
+
+  await Promise.all([userWithAvatar.GetUserInfo(), userWithAvatar.GetMenu()]);
+  // GetUserInfo 立即返回且私有头像先写空串（零 401），不被 avatarPromise 阻塞，且不被 GetMenu 空 buttons 覆盖权限
+  assert.equal(userWithAvatar.userInfo.avatar, '');
+  assert.deepEqual(JSON.parse(JSON.stringify(userWithAvatar.permission)), { 'perm:read': true });
+
+  resolveAvatar('https://cdn.example.com/avatar.png');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(userWithAvatar.userInfo.avatar, 'https://cdn.example.com/avatar.png');
+  userWithAvatar.$dispose();
+
+  // 3. permission.ts 并行执行且在部分失败时回滚 userInfo / menuAll / menusLoaded
+  let beforeEachGuard;
+  const partialStore = vue.reactive({
+    hasUserInfo: false,
+    menusLoaded: false,
+    userInfo: null,
+    menu: [],
+    menuAll: [],
+    permission: {},
+    roles: [],
+    topMenuGroups: [],
+    EnsureSession: async () => {},
+    GetUserInfo: async () => {
+      throw new Error('userinfo down');
+    },
+    GetMenu: async () => {
+      partialStore.menu = [{ path: '/a' }];
+      partialStore.menuAll = [{ path: '/a' }];
+      partialStore.menusLoaded = true;
+      return partialStore.menu;
+    },
+    GetTopMenu: async () => [],
+  });
+  const { setupPermissionGuards } = evaluate('src/permission.ts', {
+    nprogress: { default: { configure() {}, start() {}, done() {} } },
+    'nprogress/nprogress.css': {},
+    '@/store/common': { useCommonStore: () => ({ isMixed: true, isLock: false, setMenuVisible() {}, setSearch() {} }) },
+    '@/store/tags': { useTagsStore: () => ({ addTag() {} }) },
+    '@/store/user': { useUserStore: () => partialStore },
+    '@/utils/auth': { getToken: () => 'tok' },
+    '@/router/dynamic-router': { clearDynamicRoutes() {} },
+    '@/lang': mockLang,
+    '@/utils/workspaceView': { isAdminWorkspace: () => false, isWorkspaceHomePath: () => false, resolveWorkspaceHomeTitle: () => 'Home' },
+    '@/views/commerce/settingsNavigation': { isLegacyPaymentSection: () => false, paymentSectionToTab: () => '' },
+  });
+  setupPermissionGuards(
+    {
+      $dynamicRouter: { isMenuInstalled: () => false, formatRoutes() {} },
+      beforeEach: fn => {
+        beforeEachGuard = fn;
+      },
+      afterEach() {},
+      onError() {},
+    },
+    {}
+  );
+  const navResult = await beforeEachGuard({ path: '/wel/index', query: {}, hash: '', meta: {}, matched: [] });
+  assert.equal(navResult.path, '/500');
+  assert.equal(partialStore.menusLoaded, false);
+  assert.deepEqual(JSON.parse(JSON.stringify(partialStore.menuAll)), []);
+  assert.equal(partialStore.userInfo, null);
+
+  // 4. inbox.ts fetchSummary 在途去重 + 5s TTL + syncSummaryCounts
+  let summaryHits = 0;
+  let resolveSummary;
+  let activeSession = { generation: 'g1', tenantId: '100001' };
+  const inboxMod = evaluate('src/store/inbox.ts', {
+    vue,
+    pinia: { defineStore },
+    '@/api/desk/inbox': {
+      getMyInboxSummary: async () => {
+        summaryHits += 1;
+        return new Promise(resolve => {
+          resolveSummary = resolve;
+        });
+      },
+      getNotificationPreferences: async () => ({ records: [] }),
+      listMyInbox: async () => ({ records: [], total: 0, current: 1, size: 20, unread_count: 0, open_action_count: 0 }),
+      markInboxRead: async () => ({ unread_count: 0, open_action_count: 0 }),
+      saveNotificationPreference: async () => ({ preference: {} }),
+    },
+    '@/utils/session': {
+      getAuthSession: () => activeSession,
+      isSessionCurrent: gen => activeSession?.generation === gen,
+      subscribeAuthSession: () => () => {},
+    },
+  });
+  const inboxStore = inboxMod.useInboxStore(createPinia());
+  const s1 = inboxStore.fetchSummary(true);
+  const s2 = inboxStore.fetchSummary(true);
+  assert.equal(summaryHits, 1);
+  resolveSummary({ unread_count: 3, open_action_count: 1 });
+  await Promise.all([s1, s2]);
+  assert.equal(inboxStore.unreadCount, 3);
+  assert.equal(inboxStore.openCount, 1);
+
+  // 5s TTL 命中不重发
+  await inboxStore.fetchSummary(true);
+  assert.equal(summaryHits, 1);
+
+  // syncSummaryCounts 同步计数并刷新 TTL
+  inboxStore.syncSummaryCounts({ unread_count: 9, open_action_count: 4 });
+  assert.equal(inboxStore.unreadCount, 9);
+  assert.equal(inboxStore.openCount, 4);
+  await inboxStore.fetchSummary(true);
+  assert.equal(summaryHits, 1);
+
+  // resetState 清空 TTL
+  inboxStore.resetState();
+  const s3 = inboxStore.fetchSummary(true);
+  assert.equal(summaryHits, 2);
+  resolveSummary({ unread_count: 0, open_action_count: 0 });
+  await s3;
+  inboxStore.$dispose();
+  state.user.$dispose();
+});
+
+test('PERF-FE-02: EnsureSession -> LoginByUsername 仅触发 1 次 session/config，LogOut 与 60s TTL 后再刷新', async () => {
+  let configHits = 0;
+  let now = 1_700_000_000_000;
+  class MockDate extends Date {
+    static now() {
+      return now;
+    }
+  }
+  const { session } = makeSession();
+  const realSessionApi = evaluate(
+    'src/api/session.ts',
+    {
+      '@/axios': {
+        default: async req => {
+          if (req.url === '/blade-auth/session/config') {
+            configHits += 1;
+            return {
+              data: {
+                data: { enabled: true, rememberedDays: 30, ordinarySeconds: 3600, accessSeconds: 900 },
+              },
+            };
+          }
+          if (req.url === '/blade-auth/session/csrf') {
+            return { data: { data: { csrfToken: 'csrf-1' } } };
+          }
+          if (req.url === '/blade-auth/session/refresh') {
+            throw new BusinessError(401, 'no session');
+          }
+          if (req.url === '/blade-auth/session/login') {
+            return { data: { data: browserResult(1) } };
+          }
+          if (req.url === '/blade-auth/session/logout') {
+            return { data: { data: { revoked: true } } };
+          }
+          throw new Error(`Unexpected url ${req.url}`);
+        },
+      },
+    },
+    { Date: MockDate }
+  );
+  class BusinessError extends Error {
+    constructor(code, message) {
+      super(message);
+      this.code = code;
+    }
+  }
+  let queue = Promise.resolve();
+  const lock = op => {
+    const next = queue.then(op);
+    queue = next.catch(() => {});
+    return next;
+  };
+  let timerId = 1;
+  const store = evaluate(
+    'src/store/user.ts',
+    {
+      pinia: { defineStore },
+      '@/lang': mockLang,
+      '@/api/session': realSessionApi,
+      '@/utils/browserSession': {
+        withBrowserSessionLock: lock,
+        finishPendingLogout: async () => {
+          if (session.logoutIntent() !== 'pending') return;
+          await realSessionApi.logoutBrowserSession();
+          session.setLogoutIntent('confirmed');
+        },
+      },
+      '@/utils/session': session,
+      '@/api/user': {
+        getUserInfo: async () => ({
+          data: {
+            data: {
+              user: { id: 'u1', tenant_id: '100001', status: 1, avatar: 'https://cdn.example.com/pub.png' },
+              roles: ['user'],
+              permissions: [],
+            },
+          },
+        }),
+      },
+      '@/api/email': {},
+      '@/api/system/menu': {
+        getRoutes: async () => ({ data: { data: { routes: [], buttons: [] } } }),
+        getTopMenu: async () => ({ data: { data: [] } }),
+      },
+      '@/api/resource/file': {
+        resourceKey: () => null,
+        resolveResourceLink: async () => {
+          throw new Error('非私有头像不应调用 resolveResourceLink');
+        },
+      },
+      '@/router/menu': { normalizeBackendRoutes: routes => routes },
+      '@/router/dynamic-router': { clearDynamicRoutes() {} },
+      '@/config/website': { default: { key: 'test' } },
+      '@/utils/store': { setStore() {}, removeStore() {} },
+      '@/axios': {
+        BladeBusinessError: BusinessError,
+        isSessionAuthRejection: error => error instanceof BusinessError && error.code === 401,
+        notifySessionExpired: async () => {},
+        setSessionRefreshHandler() {},
+      },
+      '@/utils/oidc': { clearOidcLogin() {} },
+      './common': { useCommonStore: () => ({ clearLock() {} }) },
+      './tags': { useTagsStore: () => ({ resetTags() {} }) },
+    },
+    {
+      Date: MockDate,
+      document: { visibilityState: 'visible', addEventListener() {} },
+      navigator: { locks: {}, onLine: true },
+      setTimeout: () => timerId++,
+      clearTimeout: () => {},
+      window: { location: { reload() {} }, addEventListener() {} },
+    }
+  ).useUserStore(createPinia());
+
+  await store.EnsureSession();
+  await store.LoginByUsername({ tenantId: '100001', username: 'alice', password: 'secret' });
+  assert.equal(configHits, 1, 'EnsureSession + LoginByUsername 合计仅请求 1 次 session/config');
+  assert.equal(store.userInfo.avatar, 'https://cdn.example.com/pub.png');
+
+  // 超过 60s TTL 后再拉取才重发
+  now += 61_000;
+  await realSessionApi.getBrowserSessionConfig();
+  assert.equal(configHits, 2);
+
+  // 显式 LogOut 清理配置缓存
+  await store.LogOut();
+  await realSessionApi.getBrowserSessionConfig();
+  assert.equal(configHits, 3);
+  store.$dispose();
+});
+
+test('PERF-FE-02: mix 模式 permission 预取与 top-menu.vue 挂载仅触发 1 次 /top-menu；并发 GetMenu 失败回滚后晚到 GetUserInfo 不倒写', async () => {
+  let topMenuHits = 0;
+  let resolveTopMenu;
+  let rejectRoutes;
+  let resolveUserInfo;
+  const { session } = makeSession();
+  const gen = session.beginSessionGeneration();
+  session.saveAuthSession(session.createBrowserSession(browserResult(1), gen));
+
+  let timerId = 1;
+  const userStore = evaluate(
+    'src/store/user.ts',
+    {
+      pinia: { defineStore },
+      '@/lang': mockLang,
+      '@/api/session': {
+        clearBrowserSessionConfigCache() {},
+        getBrowserSessionConfig: async () => ({ data: { data: { enabled: false } } }),
+      },
+      '@/utils/browserSession': { withBrowserSessionLock: async fn => fn(), finishPendingLogout: async () => {} },
+      '@/utils/session': session,
+      '@/api/user': {
+        getUserInfo: () =>
+          new Promise(resolve => {
+            resolveUserInfo = resolve;
+          }),
+      },
+      '@/api/email': {},
+      '@/api/system/menu': {
+        getRoutes: () =>
+          new Promise((_resolve, reject) => {
+            rejectRoutes = reject;
+          }),
+        getTopMenu: () => {
+          topMenuHits += 1;
+          return new Promise(resolve => {
+            resolveTopMenu = resolve;
+          });
+        },
+      },
+      '@/api/resource/file': {
+        resourceKey: () => null,
+        resolveResourceLink: async v => v,
+      },
+      '@/router/menu': { normalizeBackendRoutes: routes => routes },
+      '@/router/dynamic-router': { clearDynamicRoutes() {} },
+      '@/config/website': { default: { key: 'test' } },
+      '@/utils/store': { setStore() {}, removeStore() {} },
+      '@/axios': {
+        BladeBusinessError: class extends Error {},
+        isSessionAuthRejection: () => false,
+        notifySessionExpired: async () => {},
+        setSessionRefreshHandler() {},
+      },
+      '@/utils/oidc': { clearOidcLogin() {} },
+      './common': { useCommonStore: () => ({ clearLock() {} }) },
+      './tags': { useTagsStore: () => ({ resetTags() {} }) },
+    },
+    {
+      document: { visibilityState: 'visible', addEventListener() {} },
+      navigator: { onLine: true },
+      setTimeout: () => timerId++,
+      clearTimeout: () => {},
+      window: { location: { reload() {} }, addEventListener() {} },
+    }
+  ).useUserStore(createPinia());
+
+  let beforeEachGuard;
+  const { setupPermissionGuards } = evaluate('src/permission.ts', {
+    nprogress: { default: { configure() {}, start() {}, done() {} } },
+    'nprogress/nprogress.css': {},
+    '@/store/common': { useCommonStore: () => ({ isMixed: true, isLock: false, setMenuVisible() {}, setSearch() {} }) },
+    '@/store/tags': { useTagsStore: () => ({ addTag() {} }) },
+    '@/store/user': { useUserStore: () => userStore },
+    '@/utils/auth': { getToken: () => 'tok' },
+    '@/router/dynamic-router': { clearDynamicRoutes() {} },
+    '@/lang': mockLang,
+    '@/utils/workspaceView': { isAdminWorkspace: () => false, isWorkspaceHomePath: () => false, resolveWorkspaceHomeTitle: () => 'Home' },
+    '@/views/commerce/settingsNavigation': { isLegacyPaymentSection: () => false, paymentSectionToTab: () => '' },
+  });
+  setupPermissionGuards(
+    {
+      $dynamicRouter: { isMenuInstalled: () => false, formatRoutes() {} },
+      beforeEach: fn => {
+        beforeEachGuard = fn;
+      },
+      afterEach() {},
+      onError() {},
+    },
+    {}
+  );
+
+  // 1. permission 预取与并发 GetTopMenu 仅发 1 次，且空列表后置 topMenuLoaded=true 不再重复请求
+  const navPromise = beforeEachGuard({ path: '/wel/index', query: {}, hash: '', meta: {}, matched: [] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(topMenuHits, 1);
+
+  const topMenuScript = parse(fs.readFileSync('src/page/index/top/top-menu.vue', 'utf8')).descriptor
+    .scriptSetup.content;
+  const topMenuCode = ts.transpileModule(topMenuScript, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const mountedCallbacks = [];
+  const topMenuScope = vue.effectScope();
+  topMenuScope.run(() =>
+    vm.runInNewContext(topMenuCode, {
+      exports: {},
+      require: name => {
+        const deps = {
+          vue: {
+            ...vue,
+            onMounted: cb => mountedCallbacks.push(cb),
+            onBeforeUnmount() {},
+          },
+          'vue-i18n': { useI18n: () => ({ t: k => k, te: () => false }) },
+          pinia: { storeToRefs: s => vue.toRefs(s) },
+          'vue-router': {
+            useRouter: () => ({ push: async () => {}, $dynamicRouter: { formatRoutes() {} } }),
+            useRoute: () => vue.reactive({ path: '/wel/index' }),
+          },
+          '@element-plus/icons-vue': { ArrowLeft: {}, ArrowRight: {}, Menu: {} },
+          'element-plus': { ElMessage: { error() {} } },
+          '@/composables/useNavHoverPill': {
+            useNavHoverPill: () => ({
+              pillClasses: vue.ref({}),
+              pillStyle: vue.ref({}),
+              hidePill() {},
+              bindScrollHide() {},
+            }),
+          },
+          '@/router/menu': { isElementMenuIcon: () => false, resolveMenuIcon: () => 'Menu' },
+          '@/store/user': { useUserStore: () => userStore },
+          '@/config/website': { default: { firstPage: { path: '/wel/index' } } },
+        };
+        assert.ok(name in deps, `Unexpected dependency ${name}`);
+        return deps[name];
+      },
+      Error,
+      Set,
+      Promise,
+      window: { addEventListener() {}, removeEventListener() {} },
+    })
+  );
+  mountedCallbacks.forEach(cb => cb());
+  assert.equal(topMenuHits, 1, '在途复用：top-menu.vue onMounted 不发第二次 /top-menu');
+
+  resolveTopMenu({ data: { data: [] } });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(userStore.topMenuLoaded, true);
+  await userStore.GetTopMenu();
+  assert.equal(topMenuHits, 1, 'topMenuLoaded=true 时缓存命中，哪怕为空数组也不重发');
+
+  // 2. 并发 GetMenu 先失败触发 resetAuthBootstrapState()，随后晚到 GetUserInfo 不得倒写 store
+  rejectRoutes(new Error('menu down'));
+  const navResult = await navPromise;
+  assert.equal(navResult.path, '/500');
+  assert.equal(userStore.topMenuLoaded, false);
+
+  resolveUserInfo({
+    data: {
+      data: {
+        user: { id: 'u-late', tenant_id: '100001', status: 1, avatar: 'https://cdn.example.com/a.png' },
+        roles: ['admin'],
+        permissions: ['system:user:view'],
+      },
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(userStore.userInfo, null, '晚到 GetUserInfo 响应不得在回滚后倒写 userInfo');
+  assert.deepEqual(JSON.parse(JSON.stringify(userStore.roles)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(userStore.permission)), {});
+
+  topMenuScope.stop();
+  userStore.$dispose();
+});
+
+test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并在 avatarUrl 变更时重置错误态', async () => {
+  const userActionsDesc = parse(fs.readFileSync('src/page/index/user-actions.vue', 'utf8')).descriptor;
+  assert.equal(userActionsDesc.template.content.includes('@error="avatarLoadError = true"'), true);
+  assert.equal(userActionsDesc.template.content.includes('v-if="avatarUrl && !avatarLoadError"'), true);
+
+  const actionCode = ts.transpileModule(userActionsDesc.scriptSetup.content, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  const store = vue.reactive({
+    userInfo: { userName: 'Alice', avatar: 'https://cdn.example.com/broken.png' },
+    isAdmin: false,
+    permission: {},
+    token: 't',
+    tenantId: '100001',
+  });
+  const scope = vue.effectScope();
+  const state = scope.run(() =>
+    vm.runInNewContext(`${actionCode}\n({ avatarUrl, avatarLoadError })`, {
+      exports: {},
+      require: name => {
+        const deps = {
+          vue,
+          pinia: { storeToRefs: s => vue.toRefs(s) },
+          'vue-i18n': { useI18n: () => ({ t: k => k }) },
+          'vue-router': { useRouter: () => ({ push: async () => {}, replace: async () => {} }) },
+          '@element-plus/icons-vue': {
+            ArrowDown: {},
+            CircleClose: {},
+            DataBoard: {},
+            House: {},
+            Moon: {},
+            Search: {},
+            Sunny: {},
+            SwitchButton: {},
+            User: {},
+          },
+          '@/utils/feedback': { confirmAction: async () => false, showWarningMessage() {} },
+          '@/utils/session': { getAuthSession: () => null, StaleSessionError: class extends Error {} },
+          '@/utils/rememberLogin': { clearRememberLoginPreference() {} },
+          '@/utils/theme': { applyTheme() {}, resolveThemeMode: () => 'light' },
+          '@/utils/workspaceView': {
+            isAdminWorkspace: () => false,
+            resolveWorkspaceHomeMeta: () => ({ icon: 'House' }),
+            resolveWorkspaceHomeTitle: () => 'Home',
+            WORKSPACE_HOME_PATH: '/wel/index',
+          },
+          '@/store/common': {
+            useCommonStore: () =>
+              vue.reactive({
+                setting: { search: false, lock: false, debug: false, theme: 'light' },
+                layoutMode: 'mix',
+                isCollapse: false,
+                isMobile: false,
+              }),
+          },
+          '@/store/user': { useUserStore: () => store },
+          '@/components/brand-mark/main.vue': { default: {} },
+          './top/top-inbox.vue': { default: {} },
+          './top/top-lang.vue': { default: {} },
+          './top/top-lock.vue': { default: {} },
+          './top/top-logs.vue': { default: {} },
+          './setting.vue': { default: {} },
+        };
+        assert.ok(name in deps, `Unexpected dependency ${name}`);
+        return deps[name];
+      },
+      defineProps: () => ({ placement: 'header' }),
+      withDefaults: v => v,
+    })
+  );
+  state.avatarLoadError.value = true;
+  assert.equal(state.avatarLoadError.value, true);
+  store.userInfo = { userName: 'Alice', avatar: 'https://cdn.example.com/next.png' };
+  await vue.nextTick();
+  assert.equal(state.avatarLoadError.value, false);
+  scope.stop();
+});
+
+test('PERF-FE-02: noticeRealtime resync 强制绕过 5s TTL，晚到旧 fetchSummary 不覆盖 syncSummaryCounts 与 markRead 新计数', async () => {
+  const summaryResolvers = [];
+  let summaryHits = 0;
+  let frameHandler;
+  const activeSession = { generation: 'g1', tenantId: '100001' };
+  const inboxMod = evaluate('src/store/inbox.ts', {
+    vue,
+    pinia: { defineStore },
+    '@/api/desk/inbox': {
+      getMyInboxSummary: () => {
+        summaryHits += 1;
+        return new Promise(resolve => {
+          summaryResolvers.push(resolve);
+        });
+      },
+      getNotificationPreferences: async () => ({ records: [] }),
+      listMyInbox: async () => ({
+        records: [],
+        total: 0,
+        current: 1,
+        size: 20,
+        unread_count: 5,
+        open_action_count: 2,
+      }),
+      markInboxRead: async () => ({ unread_count: 2, open_action_count: 1 }),
+      saveNotificationPreference: async () => ({ preference: {} }),
+    },
+    '@/utils/session': {
+      getAuthSession: () => activeSession,
+      isSessionCurrent: gen => activeSession.generation === gen,
+      subscribeAuthSession: () => () => {},
+    },
+  });
+  const inboxStore = inboxMod.useInboxStore(createPinia());
+
+  const realtimeCode = fs
+    .readFileSync('src/store/noticeRealtime.ts', 'utf8')
+    .replaceAll('import.meta.env.VITE_APP_NOTICE_SSE', "'true'");
+  const realtimeExports = {};
+  vm.runInNewContext(
+    ts.transpileModule(realtimeCode, {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    }).outputText,
+    {
+      exports: realtimeExports,
+      require: name => {
+        const deps = {
+          vue,
+          pinia: { defineStore },
+          '@/axios': { BladeBusinessError: class extends Error {} },
+          '@/api/desk/noticeStream': {
+            openNoticeStream: async () => ({
+              data: new ReadableStream({ start() {} }),
+              headers: { 'content-type': 'text/event-stream' },
+            }),
+          },
+          '@/lang': { t: k => k },
+          '@/store/inbox': { useInboxStore: () => inboxStore },
+          '@/utils/noticeStream': {
+            consumeNoticeFrames: async (_stream, _signal, onFrame) => {
+              frameHandler = onFrame;
+              await new Promise(() => {});
+            },
+            noticeRetryDelay: () => 1000,
+          },
+          '@/utils/session': {
+            getAuthSession: () => activeSession,
+            subscribeAuthSession: () => () => {},
+          },
+        };
+        assert.ok(name in deps, `Unexpected dependency ${name}`);
+        return deps[name];
+      },
+      ReadableStream,
+      AbortController,
+      Date,
+      JSON,
+      Set,
+      Promise,
+      setTimeout,
+      clearTimeout,
+    }
+  );
+
+  const realtime = realtimeExports.useNoticeRealtimeStore(createPinia());
+  realtime.start();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(summaryHits, 1);
+
+  // 1. 第一次 fetchSummary 在途时 syncSummaryCounts 落地新计数，晚到旧响应不得覆盖
+  inboxStore.syncSummaryCounts({ unread_count: 8, open_action_count: 3 });
+  assert.equal(inboxStore.unreadCount, 8);
+  assert.equal(inboxStore.openCount, 3);
+  summaryResolvers[0]({ unread_count: 99, open_action_count: 99 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(inboxStore.unreadCount, 8);
+  assert.equal(inboxStore.openCount, 3);
+
+  // 2. 紧接着 5s TTL 内收到 SSE resync 帧，必须强制绕过 TTL 触发新请求
+  frameHandler({ event: 'resync', data: '{}' });
+  assert.equal(summaryHits, 2, 'resync 必须绕过 5s TTL 触发新的 summary 拉取');
+
+  // 3. 在第 2 次 fetchSummary 在途期间执行 markRead，晚到旧 fetchSummary 不得覆盖 markRead 结果
+  await inboxStore.markRead('msg-1');
+  assert.equal(inboxStore.unreadCount, 2);
+  assert.equal(inboxStore.openCount, 1);
+  summaryResolvers[1]({ unread_count: 77, open_action_count: 66 });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(inboxStore.unreadCount, 2);
+  assert.equal(inboxStore.openCount, 1);
+
+  // 4. 5s TTL 内非强制 fetchSummary 仍命中本地最新计数，不发旧请求
+  await inboxStore.fetchSummary(true);
+  assert.equal(summaryHits, 2);
+
+  // 5. 在途 fetchSummary 被 syncSummaryCounts 打断时 summaryLoading 必须复位为 false，且缺省字段不得覆盖为 0
+  const pending3 = inboxStore.fetchSummary(true, { force: true });
+  assert.equal(summaryHits, 3);
+  assert.equal(inboxStore.summaryLoading, true);
+  inboxStore.syncSummaryCounts({ unread_count: 6 });
+  assert.equal(inboxStore.summaryLoading, false);
+  assert.equal(inboxStore.unreadCount, 6);
+  assert.equal(inboxStore.openCount, 1);
+  summaryResolvers[2]({ unread_count: 88, open_action_count: 88 });
+  await pending3;
+  assert.equal(inboxStore.unreadCount, 6);
+  assert.equal(inboxStore.openCount, 1);
+
+  realtime.stop();
+  inboxStore.$dispose();
+});
+
+test('PERF-FE-02: topmenu.vue 强制刷新穿透缓存；GetTopMenu 异常守卫与失败复位 topMenuLoaded', async () => {
+  const topmenuSource = fs.readFileSync('src/views/system/topmenu.vue', 'utf8');
+  assert.equal(
+    /syncTopNavigation[\s\S]*?await\s+userStore\.GetTopMenu\(\{\s*force:\s*true\s*\}\)/.test(topmenuSource),
+    true,
+    'topmenu.vue syncTopNavigation 必须传 { force: true } 穿透 topMenuLoaded 缓存'
+  );
+
+  const pendingTopMenu = [];
+  let topMenuCalls = 0;
+  const { session } = makeSession();
+  const gen = session.beginSessionGeneration();
+  session.saveAuthSession(session.createBrowserSession(browserResult(1), gen));
+
+  let timerId = 1;
+  const userStore = evaluate(
+    'src/store/user.ts',
+    {
+      pinia: { defineStore },
+      '@/lang': mockLang,
+      '@/api/session': {
+        clearBrowserSessionConfigCache() {},
+        getBrowserSessionConfig: async () => ({ data: { data: { enabled: false } } }),
+      },
+      '@/utils/browserSession': { withBrowserSessionLock: async fn => fn(), finishPendingLogout: async () => {} },
+      '@/utils/session': session,
+      '@/api/user': { getUserInfo: async () => ({ data: { data: { user: {}, roles: [], permissions: [] } } }) },
+      '@/api/email': {},
+      '@/api/system/menu': {
+        getRoutes: async () => ({ data: { data: { routes: [], buttons: [] } } }),
+        getTopMenu: () => {
+          topMenuCalls += 1;
+          return new Promise((resolve, reject) => {
+            pendingTopMenu.push({ resolve, reject });
+          });
+        },
+      },
+      '@/api/resource/file': { resourceKey: () => null, resolveResourceLink: async v => v },
+      '@/router/menu': { normalizeBackendRoutes: routes => routes },
+      '@/router/dynamic-router': { clearDynamicRoutes() {} },
+      '@/config/website': { default: { key: 'test' } },
+      '@/utils/store': { setStore() {}, removeStore() {} },
+      '@/axios': {
+        BladeBusinessError: class extends Error {},
+        isSessionAuthRejection: () => false,
+        notifySessionExpired: async () => {},
+        setSessionRefreshHandler() {},
+      },
+      '@/utils/oidc': { clearOidcLogin() {} },
+      './common': { useCommonStore: () => ({ clearLock() {} }) },
+      './tags': { useTagsStore: () => ({ resetTags() {} }) },
+    },
+    {
+      document: { visibilityState: 'visible', addEventListener() {} },
+      navigator: { onLine: true },
+      setTimeout: () => timerId++,
+      clearTimeout: () => {},
+      window: { location: { reload() {} }, addEventListener() {} },
+    }
+  ).useUserStore(createPinia());
+
+  // 1. 并发发起第 1 次与第 2 次（force: true）GetTopMenu；第 2 次先成功设置分组并选中，第 1 次晚到失败不得清空现有状态
+  const req1 = userStore.GetTopMenu();
+  const req2 = userStore.GetTopMenu({ force: true });
+  assert.equal(topMenuCalls, 2);
+  pendingTopMenu[1].resolve({ data: { data: [{ id: 'tm-1', name: '工作台' }] } });
+  await req2;
+  userStore.activeTopMenuId = 'tm-1';
+  assert.equal(userStore.topMenuLoaded, true);
+
+  pendingTopMenu[0].reject(new Error('stale topmenu fail'));
+  await assert.rejects(req1, err => err instanceof session.StaleSessionError);
+  assert.deepEqual(JSON.parse(JSON.stringify(userStore.topMenuGroups)), [{ id: 'tm-1', name: '工作台' }]);
+  assert.equal(userStore.activeTopMenuId, 'tm-1');
+  assert.equal(userStore.topMenuLoaded, true);
+
+  // 2. GetTopMenu({ force: true }) 网络报错时必须复位 topMenuLoaded=false，后续普通 GetTopMenu() 可重新恢复
+  const req3 = userStore.GetTopMenu({ force: true });
+  assert.equal(topMenuCalls, 3);
+  pendingTopMenu[2].reject(new Error('network fail'));
+  await req3;
+  assert.deepEqual(JSON.parse(JSON.stringify(userStore.topMenuGroups)), []);
+  assert.equal(userStore.topMenuLoaded, false);
+
+  const req4 = userStore.GetTopMenu();
+  assert.equal(topMenuCalls, 4);
+  pendingTopMenu[3].resolve({ data: { data: [{ id: 'tm-2', name: '系统管理' }] } });
+  await req4;
+  assert.equal(userStore.topMenuLoaded, true);
+  assert.deepEqual(JSON.parse(JSON.stringify(userStore.topMenuGroups)), [{ id: 'tm-2', name: '系统管理' }]);
+  userStore.$dispose();
 });

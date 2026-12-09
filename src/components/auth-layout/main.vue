@@ -241,3 +241,7 @@ onMounted(() => {
   }
 }
 </style>
+
+<style lang="scss">
+@use '@/styles/login';
+</style>

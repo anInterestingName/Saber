@@ -316,8 +316,6 @@ test('WO-11 L6d: listenFullscreen 返回清理函数可解除全部 4 个全屏�
     'src/utils/util.ts',
     {
       './validate': evaluateTs('src/utils/validate.ts', { '@/lang': { t: k => k } }),
-      'crypto-js/sha256': {},
-      'crypto-js/enc-base64': {},
     },
     { document: documentStub }
   );

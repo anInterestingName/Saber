@@ -94,4 +94,11 @@ onMounted(async () => {
   color: var(--auth-muted, var(--el-text-color-secondary));
   line-height: 1.5;
 }
+.auth-field-hint {
+  margin: var(--saber-space-2) 0 0;
+  color: var(--auth-muted, var(--saber-text-secondary));
+  font-size: var(--saber-font-size-xs);
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 </style>

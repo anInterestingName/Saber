@@ -216,6 +216,47 @@ test('TreeCheckPanel retains only fully covered branches when switching to linke
   assert.equal(state.filterNode('missing', treeData[0].items[0]), false);
 });
 
+test('TreeCheckPanel toggling props.disabled does not re-trigger setCheckedKeys', async () => {
+  const { component } = loadSfc('src/components/tree-check-panel/main.vue', {
+    'element-plus': { ElTree: {} },
+  });
+
+  let setCheckedCalls = 0;
+  const reactiveProps = vue.reactive({
+    modelValue: ['c1'],
+    linked: true,
+    disabled: false,
+    data: [
+      {
+        nodeId: 'p1',
+        name: 'Parent 1',
+        items: [
+          { nodeId: 'c1', name: 'Child 1' },
+          { nodeId: 'c2', name: 'Child 2' },
+        ],
+      },
+    ],
+    nodeKey: 'nodeId',
+    props: { label: 'name', children: 'items' },
+  });
+
+  const state = component.setup(reactiveProps, { emit() {}, expose() {} });
+  state.treeRef.value = {
+    setCheckedKeys: () => {
+      setCheckedCalls += 1;
+    },
+    filter() {},
+  };
+
+  await new Promise(resolve => setImmediate(resolve));
+  const initialCalls = setCheckedCalls;
+  assert.equal(initialCalls, 1);
+
+  reactiveProps.disabled = true;
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(setCheckedCalls, initialCalls, '切换 props.disabled 不得重跑 setCheckedKeys');
+});
+
 test('Shared primitives (StatusTag, CopyChip, StatusTabs, MetricStrip, QrCode, SettingsRail) & ListPanel work cleanly', async () => {
   // StatusTag
   const { component: statusTag, source: statusTagSource } = loadSfc(
@@ -511,4 +552,180 @@ test('WO-11 L6c: TreeCheckPanel 并发 syncCheckedKeys 使用 syncSeq 守卫，�
 
   state.handleCheck();
   assert.deepEqual(emitted, [['update:modelValue', ['b']]]);
+});
+
+test('PERF-FE-03: TreeCheckPanel 去深拷贝、拦截自身回环 setCheckedKeys 并对 filterText 做 180ms 防抖', async () => {
+  const unmountHooks = [];
+  const { component, source } = loadSfc('src/components/tree-check-panel/main.vue', {
+    vue: { ...vue, onBeforeUnmount: fn => unmountHooks.push(fn) },
+    'element-plus': { ElTree: {} },
+  });
+  assert.equal(source.includes('deep: true'), false, 'TreeCheckPanel 不应保留 deep: true watcher');
+
+  const rawNode = { id: 'a', title: 'Alpha', children: [{ id: 'a1', title: 'Child' }] };
+  const props = vue.reactive({
+    modelValue: ['a1'],
+    linked: false,
+    data: [rawNode],
+    nodeKey: 'id',
+    props: { label: 'title', children: 'children' },
+    disabled: false,
+  });
+
+  const setCalls = [];
+  const filterCalls = [];
+  let checkedKeys = ['a1'];
+  const state = component.setup(props, {
+    emit: (evt, val) => {
+      if (evt === 'update:modelValue') props.modelValue = val;
+    },
+    expose() {},
+  });
+
+  // 1. displayData 复用原始节点引用，不做无谓深拷贝
+  assert.equal(vue.toRaw(state.displayData.value[0]), rawNode);
+  assert.equal(state.treeProps.value.disabled(rawNode), false);
+  props.disabled = true;
+  assert.equal(state.treeProps.value.disabled(rawNode), true);
+  props.disabled = false;
+
+  await new Promise(resolve => setImmediate(resolve));
+  state.treeRef.value = {
+    setCheckedKeys: keys => {
+      setCalls.push([...keys]);
+      checkedKeys = keys;
+    },
+    getCheckedKeys: () => checkedKeys,
+    filter: value => filterCalls.push(value),
+  };
+
+  setCalls.length = 0;
+  // 2. 自身勾选引发父级回写 modelValue，不应再次调用 setCheckedKeys
+  checkedKeys = ['a', 'a1'];
+  state.handleCheck();
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(setCalls.length, 0);
+
+  // 外部变更 modelValue 仍正常同步 setCheckedKeys
+  props.modelValue = ['a'];
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(setCalls, [['a']]);
+
+  // 3. filterText 180ms 防抖
+  state.filterText.value = 'Al';
+  state.filterText.value = 'Alpha';
+  await vue.nextTick();
+  assert.equal(filterCalls.length, 0);
+  await new Promise(resolve => setTimeout(resolve, 220));
+  assert.deepEqual(filterCalls, ['Alpha']);
+
+  // 卸载清理挂起 timer
+  state.filterText.value = 'Pending';
+  await vue.nextTick();
+  for (const fn of unmountHooks) fn();
+  await new Promise(resolve => setTimeout(resolve, 220));
+  assert.deepEqual(filterCalls, ['Alpha']);
+});
+
+test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 180ms 防抖且断点对齐 1023px', async () => {
+  // 1. uploadFile 不再触发 GET previewLink 下载校验
+  const requests = [];
+  const fileCode = ts.transpileModule(fs.readFileSync('src/api/resource/file.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const fileExports = {};
+  vm.runInNewContext(fileCode, {
+    exports: fileExports,
+    require: name => {
+      if (name === '@/axios') {
+        return {
+          default: async cfg => {
+            requests.push({ url: cfg.url, method: cfg.method, responseType: cfg.responseType });
+            if (cfg.url.includes('put-file')) {
+              return { data: { data: { name: 'obj/a.png', original_name: 'a.png', domain: 'oss' } } };
+            }
+            if (cfg.url.includes('presigned-url')) {
+              return { data: { data: { url: 'https://cdn.example.com/a.png?sig=1' } } };
+            }
+            throw new Error(`Unexpected request: ${cfg.url}`);
+          },
+        };
+      }
+      if (name === '@/config/env') return { baseUrl: '' };
+      if (name === '@/lang') return { t: k => k };
+      throw new Error(`Unexpected dep ${name}`);
+    },
+    FormData: class { append() {} },
+    URL,
+    Error,
+    window: { location: { origin: 'https://app.example.com' } },
+  });
+
+  const uploaded = await fileExports.uploadFile({ size: 1024, name: 'a.png' });
+  assert.equal(uploaded.previewLink, 'https://cdn.example.com/a.png?sig=1');
+  assert.equal(requests.length, 2);
+  assert.equal(requests.some(r => r.responseType === 'blob'), false);
+
+  // 2. UserDeptTree 180ms 防抖 + matchMedia('(max-width: 1023px)') 监听与销毁
+  const deptSrc = fs.readFileSync('src/views/system/components/user-dept-tree.vue', 'utf8');
+  assert.match(deptSrc, /v-if="!isCompactViewport"/);
+  assert.match(deptSrc, /v-else class="user-dept-tree__mobile"/);
+
+  let mediaMatches = true;
+  let mediaListener;
+  let removedListener;
+  const mql = {
+    get matches() {
+      return mediaMatches;
+    },
+    addEventListener: (_evt, fn) => {
+      mediaListener = fn;
+    },
+    removeEventListener: (_evt, fn) => {
+      removedListener = fn;
+    },
+  };
+  const mountedHooks = [];
+  const unmountHooks = [];
+  const { component: deptComp } = loadSfc(
+    'src/views/system/components/user-dept-tree.vue',
+    {
+      vue: {
+        ...vue,
+        onMounted: fn => mountedHooks.push(fn),
+        onBeforeUnmount: fn => unmountHooks.push(fn),
+      },
+      'element-plus': { ElTree: {} },
+      '@/api/system/dept': { getDeptTree: async () => ({ data: { data: [] } }) },
+    },
+    {
+      window: {
+        matchMedia: query => {
+          assert.equal(query, '(max-width: 1023px)');
+          return mql;
+        },
+      },
+    }
+  );
+  const deptState = deptComp.setup({}, { emit() {}, expose() {} });
+  assert.equal(deptState.isCompactViewport.value, true);
+  for (const fn of mountedHooks) fn();
+  await new Promise(resolve => setImmediate(resolve));
+  mediaMatches = false;
+  mediaListener({ matches: false });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(deptState.isCompactViewport.value, false);
+
+  const deptFilters = [];
+  deptState.treeRef.value = { setCurrentKey() {}, filter: v => deptFilters.push(v) };
+  deptState.filterText.value = '研';
+  deptState.filterText.value = '研发';
+  await vue.nextTick();
+  assert.equal(deptFilters.length, 0);
+  await new Promise(resolve => setTimeout(resolve, 220));
+  assert.deepEqual(deptFilters, ['研发']);
+
+  for (const fn of unmountHooks) fn();
+  assert.equal(removedListener, mediaListener);
 });

@@ -203,6 +203,7 @@ export default {
         'Managed in System Settings; protected from editing or deletion here',
       protectedKeyCreateForbidden:
         'settings.* and account.registerUser are managed in System Settings and cannot be modified here',
+      protectedStatusBadge: 'Managed Keys Protected',
     },
     post: {
       title: 'Position Management',
@@ -483,7 +484,7 @@ export default {
     },
     mail: {
       page: {
-        title: 'Mail Settings',
+        title: 'Mail Service',
         description:
           'Manage multi-tenant delivery channels, connectivity diagnostics, brand profile, scene templates, and masked delivery logs.',
         railAriaLabel: 'Mail settings navigation',
@@ -804,6 +805,11 @@ export default {
         saveSuccess: 'Mail brand profile saved',
         conflictPrompt:
           'The brand profile was modified by another administrator. Reload the latest version before saving.',
+        livePreviewTitle: 'Inbox · Live Preview',
+        livePreviewSubject: '[{brand}] Your verification code: 849210',
+        livePreviewBody:
+          'Please verify your email within 5 minutes. Ignore this message if you did not request it.',
+        livePreviewDefaultFooter: 'This email was sent automatically. Please do not reply directly.',
         validation: {
           brandNameRequired: 'Please enter a brand name',
           primaryColorInvalid: 'Primary color must be a 6-digit hex color (#RRGGBB)',
@@ -1016,6 +1022,8 @@ export default {
       sourceTenant: 'Tenant Config',
       updatedAt: 'Updated At',
       updatedBy: 'Updated By',
+      unsavedBadge: 'Unsaved',
+      syncedBadge: 'Synced',
     },
     general: {
       title: 'General Settings',
@@ -1076,6 +1084,12 @@ export default {
         icpNumberMaxLength: 'Filing number cannot exceed 64 characters',
         controlCharForbidden: 'Line breaks and control characters are not allowed',
       },
+      previewHeader: 'Guest Sign-In · Live Preview',
+      previewSampleAccount: "admin{'@'}example.com",
+      previewSubmitLabel: 'Sign In',
+      previewDefaultSite: 'Untitled Site',
+      previewDefaultHeadline: 'Welcome to Console',
+      previewDefaultSubtitle: 'Sign in with your tenant account',
     },
     security: {
       title: 'Security & Auth',
@@ -1102,6 +1116,7 @@ export default {
         'Applied to self-registration and password reset. Allowed range: {min}–{max} characters (default {default}).',
       passwordMinLengthUnit: 'characters',
       saveSuccess: 'Security & auth policy saved',
+      switchesSummaryBadge: '{enabled} / {total} entry toggles on',
       validation: {
         maxLoginAttemptsRange: 'Max failed login attempts must be between {min} and {max}',
         lockDurationMinutesRange: 'Lockout duration must be between {min} and {max} minutes',
@@ -1126,6 +1141,9 @@ export default {
       docSectionTitle: 'Legal Documents',
       docSectionDesc:
         'Maintain Terms of Service and Privacy Policy independently. Hosted content uses safe Markdown rendering with scripts blocked.',
+      statusEnabledBadge: 'Links Visible',
+      statusHiddenBadge: 'Hidden',
+      policyTab: 'Display & Consent',
       termsTab: 'Terms of Service',
       privacyTab: 'Privacy Policy',
       docTitle: 'Document Title',
@@ -1202,6 +1220,15 @@ export default {
       emptyTitle: 'No Feature Toggles Available',
       emptyDesc:
         'No feature toggles match the current filter, or your account has no view permissions for any module switches.',
+      enabledSummaryBadge: '{enabled} / {total} enabled',
+      searchPlaceholder: 'Filter by switch name or key...',
+      clearFilter: 'Clear Filter',
+      groupEnabledCount: '{enabled} / {total} enabled',
+      authCompanionTitle: 'Lockout & Password Policy',
+      authCompanionBadge: 'Related Policy',
+      authCompanionDesc:
+        'Configure login failure lockout thresholds and minimum password length in Security & Auth. These toggles share the same live source.',
+      authCompanionAction: 'Open Security & Auth',
     },
   },
 };

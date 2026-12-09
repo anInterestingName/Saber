@@ -39,7 +39,7 @@
         <div id="saber-view" v-if="isRefresh">
           <div class="saber-view__content" :class="`saber-view__content--${setting.contentWidth}`">
             <router-view #="{ Component }">
-              <transition name="saber-page-fade" mode="out-in">
+              <transition name="saber-page-fade">
                 <keep-alive :include="tagsKeep">
                   <component :is="Component" />
                 </keep-alive>

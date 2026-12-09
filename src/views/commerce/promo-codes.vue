@@ -71,7 +71,7 @@
     <template v-else>
       <search-panel :model="filters" :loading="loading" @search="handleSearch" @reset="handleReset">
         <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item :label="t('commerce.promo.campaign.keywordLabel')">
+          <el-form-item :label="t('commerce.promo.campaign.keywordLabel')" prop="keyword">
             <el-input
               v-model.trim="filters.keyword"
               maxlength="100"
@@ -81,7 +81,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item :label="t('commerce.promo.campaign.stateLabel')">
+          <el-form-item :label="t('commerce.promo.campaign.stateLabel')" prop="campaign_state">
             <el-select v-model="filters.campaign_state" clearable>
               <el-option :label="t('commerce.common.all')" value="" />
               <el-option
@@ -94,7 +94,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="8">
-          <el-form-item :label="t('commerce.promo.campaign.benefitTypeLabel')">
+          <el-form-item :label="t('commerce.promo.campaign.benefitTypeLabel')" prop="benefit_type">
             <el-select v-model="filters.benefit_type" clearable>
               <el-option :label="t('commerce.common.all')" value="" />
               <el-option

@@ -12,6 +12,17 @@
           {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
         </el-tag>
         <status-tag
+          v-if="loaded"
+          :tone="form.showLinks ? 'success' : 'neutral'"
+          :label="
+            t(
+              form.showLinks
+                ? 'settings.legal.statusEnabledBadge'
+                : 'settings.legal.statusHiddenBadge'
+            )
+          "
+        />
+        <status-tag
           v-if="isReadOnly"
           tone="neutral"
           :label="t('settings.common.readOnlyBadge')"
@@ -28,6 +39,24 @@
       >
         {{ t('settings.common.refresh') }}
       </el-button>
+    </template>
+
+    <template v-if="canView && !forbidden" #tabs>
+      <el-tabs v-model="activeTab">
+        <el-tab-pane v-for="tab in tabItems" :key="tab.key" :name="tab.key">
+          <template #label>
+            <span class="settings-legal-tab-label">
+              <span>{{ tab.label }}</span>
+              <status-tag
+                v-if="tab.dirty"
+                tone="warning"
+                round
+                :label="t('settings.common.unsavedBadge')"
+              />
+            </span>
+          </template>
+        </el-tab-pane>
+      </el-tabs>
     </template>
 
     <el-result
@@ -59,81 +88,93 @@
       </div>
 
       <article v-else v-loading="loading && loaded" class="settings-legal-card">
-        <div class="settings-legal-card__body">
-          <form-section
-            :title="t('settings.legal.policySectionTitle')"
-            :description="t('settings.legal.policySectionDesc')"
-            :columns="1"
-            :divided="false"
-          >
-            <div class="settings-legal-switches">
-              <div class="settings-legal-switch-row">
-                <div class="settings-legal-switch-row__copy">
-                  <div class="settings-legal-switch-row__title">
-                    {{ t('settings.legal.showLinks') }}
-                  </div>
-                  <p class="settings-legal-switch-row__desc">
-                    {{ t('settings.legal.showLinksHint') }}
-                  </p>
-                </div>
-                <el-switch
-                  v-model="form.showLinks"
-                  :aria-label="t('settings.legal.showLinks')"
-                  :disabled="formDisabled"
-                />
-              </div>
-
-              <div class="settings-legal-switch-row">
-                <div class="settings-legal-switch-row__copy">
-                  <div class="settings-legal-switch-row__title">
-                    {{ t('settings.legal.requireCheckboxOnRegister') }}
-                  </div>
-                  <p class="settings-legal-switch-row__desc">
-                    {{ t('settings.legal.requireCheckboxOnRegisterHint') }}
-                  </p>
-                </div>
-                <el-switch
-                  v-model="form.requireCheckboxOnRegister"
-                  :aria-label="t('settings.legal.requireCheckboxOnRegister')"
-                  :disabled="!form.showLinks || formDisabled"
-                />
-              </div>
-
-              <div class="settings-legal-switch-row">
-                <div class="settings-legal-switch-row__copy">
-                  <div class="settings-legal-switch-row__title">
-                    {{ t('settings.legal.showLoginImplicitNotice') }}
-                  </div>
-                  <p class="settings-legal-switch-row__desc">
-                    {{ t('settings.legal.showLoginImplicitNoticeHint') }}
-                  </p>
-                </div>
-                <el-switch
-                  v-model="form.showLoginImplicitNotice"
-                  :aria-label="t('settings.legal.showLoginImplicitNotice')"
-                  :disabled="!form.showLinks || formDisabled"
-                />
-              </div>
+        <template v-if="activeTab === 'policy'">
+          <header class="settings-legal-card__header">
+            <div class="settings-legal-card__heading">
+              <h2 class="settings-legal-card__title">
+                {{ t('settings.legal.policySectionTitle') }}
+              </h2>
+              <p class="settings-legal-card__desc">
+                {{ t('settings.legal.policySectionDesc') }}
+              </p>
             </div>
-          </form-section>
+          </header>
 
-          <form-section
-            :title="t('settings.legal.docSectionTitle')"
-            :description="t('settings.legal.docSectionDesc')"
-            :columns="1"
-          >
-            <div class="settings-legal-doc-toolbar">
-              <el-segmented v-model="activeDocTab" :options="docTabOptions" :disabled="saving" />
-              <el-button
-                class="settings-legal-preview-btn"
-                :icon="View"
-                :disabled="loading"
-                @click="openPreview"
-              >
-                {{ t('settings.legal.previewButton') }}
-              </el-button>
+          <div class="settings-legal-switches">
+            <div class="settings-legal-switch-row">
+              <div class="settings-legal-switch-row__copy">
+                <div class="settings-legal-switch-row__title">
+                  {{ t('settings.legal.showLinks') }}
+                </div>
+                <p class="settings-legal-switch-row__desc">
+                  {{ t('settings.legal.showLinksHint') }}
+                </p>
+              </div>
+              <el-switch
+                v-model="form.showLinks"
+                :aria-label="t('settings.legal.showLinks')"
+                :disabled="formDisabled"
+              />
             </div>
 
+            <div class="settings-legal-switch-row">
+              <div class="settings-legal-switch-row__copy">
+                <div class="settings-legal-switch-row__title">
+                  {{ t('settings.legal.requireCheckboxOnRegister') }}
+                </div>
+                <p class="settings-legal-switch-row__desc">
+                  {{ t('settings.legal.requireCheckboxOnRegisterHint') }}
+                </p>
+              </div>
+              <el-switch
+                v-model="form.requireCheckboxOnRegister"
+                :aria-label="t('settings.legal.requireCheckboxOnRegister')"
+                :disabled="!form.showLinks || formDisabled"
+              />
+            </div>
+
+            <div class="settings-legal-switch-row">
+              <div class="settings-legal-switch-row__copy">
+                <div class="settings-legal-switch-row__title">
+                  {{ t('settings.legal.showLoginImplicitNotice') }}
+                </div>
+                <p class="settings-legal-switch-row__desc">
+                  {{ t('settings.legal.showLoginImplicitNoticeHint') }}
+                </p>
+              </div>
+              <el-switch
+                v-model="form.showLoginImplicitNotice"
+                :aria-label="t('settings.legal.showLoginImplicitNotice')"
+                :disabled="!form.showLinks || formDisabled"
+              />
+            </div>
+          </div>
+        </template>
+
+        <template v-else>
+          <header class="settings-legal-card__header">
+            <div class="settings-legal-card__heading">
+              <h2 class="settings-legal-card__title">
+                {{
+                  activeDocTab === 'terms'
+                    ? t('settings.legal.termsTab')
+                    : t('settings.legal.privacyTab')
+                }}
+              </h2>
+              <p class="settings-legal-card__desc">
+                {{ t('settings.legal.docSectionDesc') }}
+              </p>
+            </div>
+            <el-button
+              :icon="View"
+              :disabled="loading"
+              @click="openPreview"
+            >
+              {{ t('settings.legal.previewButton') }}
+            </el-button>
+          </header>
+
+          <div class="settings-legal-card__body">
             <el-form
               ref="formRef"
               :model="form"
@@ -142,7 +183,7 @@
               :disabled="formDisabled"
               class="settings-legal-doc-form"
             >
-              <div class="settings-legal-doc-grid">
+              <div class="settings-legal-meta-grid">
                 <el-form-item
                   :prop="`${activeDocTab}.title`"
                   :label="t('settings.legal.docTitle')"
@@ -166,21 +207,21 @@
                     :placeholder="t('settings.legal.docVersionPlaceholder')"
                   />
                 </el-form-item>
-              </div>
 
-              <el-form-item
-                :prop="`${activeDocTab}.mode`"
-                :label="t('settings.legal.hostingMode')"
-              >
-                <el-radio-group v-model="activeDoc.mode">
-                  <el-radio-button value="markdown">
-                    {{ t('settings.legal.modeMarkdown') }}
-                  </el-radio-button>
-                  <el-radio-button value="url">
-                    {{ t('settings.legal.modeUrl') }}
-                  </el-radio-button>
-                </el-radio-group>
-              </el-form-item>
+                <el-form-item
+                  :prop="`${activeDocTab}.mode`"
+                  :label="t('settings.legal.hostingMode')"
+                >
+                  <el-radio-group v-model="activeDoc.mode">
+                    <el-radio-button value="markdown">
+                      {{ t('settings.legal.modeMarkdown') }}
+                    </el-radio-button>
+                    <el-radio-button value="url">
+                      {{ t('settings.legal.modeUrl') }}
+                    </el-radio-button>
+                  </el-radio-group>
+                </el-form-item>
+              </div>
 
               <el-form-item
                 v-if="activeDoc.mode === 'url'"
@@ -215,8 +256,8 @@
                 </div>
               </el-form-item>
             </el-form>
-          </form-section>
-        </div>
+          </div>
+        </template>
 
         <footer v-if="canEdit && (dirty || conflict)" class="settings-legal-footer" role="status">
           <div class="settings-legal-footer__info">
@@ -282,7 +323,6 @@ import {
   type LegalSettingDoc,
   type SettingReadMode,
 } from '@/api/system/settingsCenter';
-import FormSection from '@/components/form-section/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
 import LegalDocDialog from '@/components/legal-doc-dialog/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
@@ -297,6 +337,7 @@ import { useUserStore } from '@/store/user';
 import { confirmAction, showErrorMessage, showSuccessMessage } from '@/utils/feedback';
 import { getAuthSession, isSessionCurrent } from '@/utils/session';
 
+type LegalSectionTab = 'policy' | 'terms' | 'privacy';
 type LegalDocTab = 'terms' | 'privacy';
 type ValidationCallback = (error?: Error) => void;
 
@@ -343,7 +384,8 @@ const siteConfigStore = useSiteConfigStore();
 
 const formRef = ref<InstanceType<typeof ElForm>>();
 const form = ref<LegalSettingDoc>(cloneLegalDoc());
-const activeDocTab = ref<LegalDocTab>('terms');
+const baseline = ref<LegalSettingDoc>(cloneLegalDoc());
+const activeTab = ref<LegalSectionTab>('policy');
 const loaded = ref(false);
 const loading = ref(false);
 const saving = ref(false);
@@ -367,10 +409,38 @@ const isReadOnly = computed(() => canView.value && !canEdit.value);
 const formDisabled = computed(() => isReadOnly.value || saving.value || conflict.value);
 const tenantLabel = computed(() => userStore.tenantId || userStore.userInfo?.tenantId || '—');
 
-const docTabOptions = computed<Array<{ label: string; value: LegalDocTab }>>(() => [
-  { label: t('settings.legal.termsTab'), value: 'terms' },
-  { label: t('settings.legal.privacyTab'), value: 'privacy' },
+const isDocItemDifferent = (a: LegalDocumentItem, b: LegalDocumentItem) =>
+  a.mode !== b.mode ||
+  a.title !== b.title ||
+  a.version !== b.version ||
+  a.url !== b.url ||
+  a.content !== b.content;
+
+const policyDirty = computed(
+  () =>
+    loaded.value &&
+    canEdit.value &&
+    (form.value.showLinks !== baseline.value.showLinks ||
+      form.value.requireCheckboxOnRegister !== baseline.value.requireCheckboxOnRegister ||
+      form.value.showLoginImplicitNotice !== baseline.value.showLoginImplicitNotice)
+);
+const termsDirty = computed(
+  () => loaded.value && canEdit.value && isDocItemDifferent(form.value.terms, baseline.value.terms)
+);
+const privacyDirty = computed(
+  () =>
+    loaded.value && canEdit.value && isDocItemDifferent(form.value.privacy, baseline.value.privacy)
+);
+
+const tabItems = computed<Array<{ key: LegalSectionTab; label: string; dirty: boolean }>>(() => [
+  { key: 'policy', label: t('settings.legal.policyTab'), dirty: policyDirty.value },
+  { key: 'terms', label: t('settings.legal.termsTab'), dirty: termsDirty.value },
+  { key: 'privacy', label: t('settings.legal.privacyTab'), dirty: privacyDirty.value },
 ]);
+
+const activeDocTab = computed<LegalDocTab>(() =>
+  activeTab.value === 'privacy' ? 'privacy' : 'terms'
+);
 
 const activeDoc = computed<LegalDocumentItem>(() => form.value[activeDocTab.value]);
 
@@ -549,6 +619,7 @@ const clearState = () => {
   version.value = 0;
   const fresh = cloneLegalDoc();
   form.value = fresh;
+  baseline.value = cloneLegalDoc(fresh);
   markClean(fresh);
 };
 
@@ -574,6 +645,7 @@ const load = async (mode: SettingReadMode = 'cached'): Promise<boolean> => {
     }
     const nextDoc = cloneLegalDoc(record.payload);
     form.value = nextDoc;
+    baseline.value = cloneLegalDoc(nextDoc);
     version.value = record.version;
     loaded.value = true;
     conflict.value = false;
@@ -651,18 +723,22 @@ const handleSave = async (): Promise<boolean> => {
   for (const tab of tabsToValidate) {
     const tabError = validateDocItem(form.value[tab]);
     if (tabError) {
-      if (activeDocTab.value !== tab) {
-        activeDocTab.value = tab;
+      if (activeTab.value !== tab) {
+        activeTab.value = tab;
         await nextTick();
       }
-      await formRef.value?.validate().catch(() => false);
+      if (formRef.value) {
+        await formRef.value.validate().catch(() => false);
+      }
       showErrorMessage(tabError);
       return false;
     }
   }
 
-  const valid = await formRef.value?.validate().catch(() => false);
-  if (!valid) return false;
+  if (formRef.value) {
+    const valid = await formRef.value.validate().catch(() => false);
+    if (!valid) return false;
+  }
 
   const sessionSnap = captureSessionContext();
   writeController?.abort();
@@ -688,6 +764,7 @@ const handleSave = async (): Promise<boolean> => {
     }
     const nextDoc = cloneLegalDoc(saved.payload);
     form.value = nextDoc;
+    baseline.value = cloneLegalDoc(nextDoc);
     version.value = saved.version;
     conflict.value = false;
     markClean(nextDoc);
@@ -755,7 +832,7 @@ watch(
   { immediate: true, flush: 'sync' }
 );
 
-watch(activeDocTab, () => {
+watch(activeTab, () => {
   void nextTick(() => formRef.value?.clearValidate());
 });
 
@@ -774,6 +851,7 @@ onBeforeUnmount(() => {
 
 defineExpose({
   form,
+  activeTab,
   activeDocTab,
   version,
   dirty,
@@ -803,6 +881,12 @@ defineExpose({
   gap: var(--saber-space-2);
 }
 
+.settings-legal-tab-label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+}
+
 .settings-legal-body {
   width: 100%;
   min-width: 0;
@@ -825,6 +909,39 @@ defineExpose({
   padding: var(--saber-space-6);
 }
 
+.settings-legal-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4) var(--saber-space-6);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.settings-legal-card__heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.settings-legal-card__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.settings-legal-card__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
 .settings-legal-card__body {
   padding: var(--saber-space-6);
 }
@@ -839,17 +956,11 @@ defineExpose({
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--saber-space-4);
-  padding: var(--saber-space-3) 0;
+  padding: var(--saber-space-4) var(--saber-space-6);
+}
+
+.settings-legal-switch-row + .settings-legal-switch-row {
   border-top: 1px solid var(--saber-border);
-
-  &:first-child {
-    padding-top: 0;
-    border-top: 0;
-  }
-
-  &:last-child {
-    padding-bottom: 0;
-  }
 }
 
 .settings-legal-switch-row__copy {
@@ -871,14 +982,6 @@ defineExpose({
   line-height: var(--saber-line-height-normal);
 }
 
-.settings-legal-doc-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-3);
-}
-
 .settings-legal-doc-form {
   display: flex;
   flex-direction: column;
@@ -886,10 +989,11 @@ defineExpose({
   min-width: 0;
 }
 
-.settings-legal-doc-grid {
+.settings-legal-meta-grid {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--saber-space-4);
+  align-items: start;
 }
 
 .settings-legal-field-stack {
@@ -942,18 +1046,22 @@ defineExpose({
   gap: var(--saber-space-2);
 }
 
+@media (max-width: 960px) {
+  .settings-legal-meta-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 767px) {
   .settings-legal-card--padded,
-  .settings-legal-card__body {
+  .settings-legal-card__header,
+  .settings-legal-card__body,
+  .settings-legal-switch-row {
     padding: var(--saber-space-4);
   }
 
   .settings-legal-footer {
     padding: var(--saber-space-3) var(--saber-space-4);
-  }
-
-  .settings-legal-doc-grid {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 </style>

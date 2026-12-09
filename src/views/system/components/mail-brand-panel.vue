@@ -50,15 +50,15 @@
           </template>
         </el-result>
 
-        <el-form
-          v-else
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-position="top"
-          autocomplete="off"
-          :disabled="!canEdit || saving || conflictDetected"
-        >
+        <div v-else class="mail-brand-workspace">
+          <el-form
+            ref="formRef"
+            :model="form"
+            :rules="rules"
+            label-position="top"
+            autocomplete="off"
+            :disabled="!canEdit || saving || conflictDetected"
+          >
           <form-section
             :title="t('system.mail.brand.sectionIdentity')"
             :columns="2"
@@ -167,8 +167,53 @@
                 :placeholder="t('system.mail.brand.supportUrlPlaceholder')"
               />
             </el-form-item>
-          </form-section>
-        </el-form>
+            </form-section>
+          </el-form>
+
+          <aside
+            class="mail-brand-live-preview"
+            :style="{ '--preview-accent': validSwatchColor || 'var(--el-color-primary)' }"
+            :aria-label="t('system.mail.brand.livePreviewTitle')"
+          >
+            <div class="mail-brand-live-preview__bar">
+              <span>{{ t('system.mail.brand.livePreviewTitle') }}</span>
+              <span class="saber-mono">{{ validSwatchColor || 'DEFAULT' }}</span>
+            </div>
+            <div class="mail-brand-live-preview__stage">
+              <div class="mail-brand-live-preview__card">
+                <div class="mail-brand-live-preview__accent-strip" />
+                <div class="mail-brand-live-preview__inner">
+                  <div class="mail-brand-live-preview__header">
+                    <img
+                      v-if="safeLogoPreviewUrl && !logoLoadFailed"
+                      :src="safeLogoPreviewUrl"
+                      :alt="previewBrandName"
+                      referrerpolicy="no-referrer"
+                      class="mail-brand-live-preview__logo"
+                    />
+                    <span v-else class="mail-brand-live-preview__mark">
+                      {{ previewBrandInitial }}
+                    </span>
+                    <span class="mail-brand-live-preview__sender">
+                      {{ previewSenderName }}
+                    </span>
+                  </div>
+                  <div class="mail-brand-live-preview__subject">
+                    {{ t('system.mail.brand.livePreviewSubject', { brand: previewBrandName }) }}
+                  </div>
+                  <p class="mail-brand-live-preview__body">
+                    {{ t('system.mail.brand.livePreviewBody') }}
+                  </p>
+                  <div class="mail-brand-live-preview__footer">
+                    {{
+                      form.footerText.trim() || t('system.mail.brand.livePreviewDefaultFooter')
+                    }}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </aside>
+        </div>
       </div>
 
       <footer v-if="canEdit" class="mail-brand-card__footer">
@@ -362,6 +407,12 @@ const validSwatchColor = computed(() => {
   const raw = form.value.primaryColor.trim();
   return isValidMailHexColor(raw) ? raw.toUpperCase() : '';
 });
+
+const previewBrandName = computed(() => form.value.brandName.trim() || 'Saber');
+const previewSenderName = computed(
+  () => form.value.defaultFromName.trim() || previewBrandName.value
+);
+const previewBrandInitial = computed(() => previewBrandName.value.charAt(0).toUpperCase() || 'S');
 
 const pickerColorValue = computed(() => validSwatchColor.value || null);
 
@@ -618,6 +669,127 @@ defineExpose({
   padding: var(--saber-space-5) var(--saber-space-6);
 }
 
+.mail-brand-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--saber-space-6);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.mail-brand-live-preview {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--saber-preview-light-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-preview-light-bg);
+  color: var(--saber-ink-on-bright);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.mail-brand-live-preview__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border-bottom: 1px solid var(--saber-preview-light-border);
+  background: var(--saber-preview-light-surface);
+  color: var(--saber-ink-on-bright);
+  opacity: 0.78;
+  font-size: var(--saber-font-size-xs);
+}
+
+.mail-brand-live-preview__stage {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  padding: var(--saber-space-4);
+}
+
+.mail-brand-live-preview__card {
+  width: 100%;
+  border: 1px solid var(--saber-preview-light-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-preview-light-surface);
+  box-shadow: var(--saber-shadow-popover);
+  overflow: hidden;
+}
+
+.mail-brand-live-preview__accent-strip {
+  height: var(--saber-space-1);
+  background: var(--preview-accent, var(--el-color-primary));
+}
+
+.mail-brand-live-preview__inner {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-4);
+}
+
+.mail-brand-live-preview__header {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
+.mail-brand-live-preview__logo {
+  display: block;
+  max-width: 88px;
+  max-height: 22px;
+  object-fit: contain;
+}
+
+.mail-brand-live-preview__mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: var(--saber-radius-xs);
+  background: var(--preview-accent, var(--el-color-primary));
+  color: var(--saber-text-on-accent);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 700;
+}
+
+.mail-brand-live-preview__sender {
+  color: var(--saber-ink-on-bright);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mail-brand-live-preview__subject {
+  color: var(--saber-ink-on-bright);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.mail-brand-live-preview__body {
+  margin: 0;
+  color: var(--saber-ink-on-bright);
+  opacity: 0.72;
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.mail-brand-live-preview__footer {
+  padding-top: var(--saber-space-2);
+  border-top: 1px solid var(--saber-preview-light-border);
+  color: var(--saber-ink-on-bright);
+  opacity: 0.68;
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
 .mail-brand-card__footer {
   display: flex;
   flex-wrap: wrap;
@@ -699,6 +871,12 @@ defineExpose({
   flex: 0 0 auto;
   border: 1px solid var(--saber-border-strong);
   border-radius: var(--saber-radius-xs);
+}
+
+@media (max-width: 1024px) {
+  .mail-brand-workspace {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @media (max-width: 767px) {

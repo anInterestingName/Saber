@@ -10,6 +10,7 @@ import {
   type InboxEventType,
   type InboxHandleResult,
   type InboxItem,
+  type InboxSummary,
   type MyInboxQuery,
   type NotificationPreference,
   type SaveNotificationPreferenceInput,
@@ -102,10 +103,14 @@ export const useInboxStore = defineStore('inbox', () => {
   const messageListeners = new Set<InboxMessageListener>();
   const resolvedListeners = new Set<InboxResolvedListener>();
 
+  const SUMMARY_TTL_MS = 5000;
   let sessionEpoch = 0;
   let summarySeq = 0;
   let listSeq = 0;
   let prefSeq = 0;
+  let summaryTask: Promise<InboxSummary | null> | null = null;
+  let summaryTaskEpoch = 0;
+  let summaryFetchedAt = 0;
   let started = false;
   let currentIdentity = sessionIdentity(getAuthSession());
   let unsubscribeSession: (() => void) | undefined;
@@ -115,6 +120,9 @@ export const useInboxStore = defineStore('inbox', () => {
     ++summarySeq;
     ++listSeq;
     ++prefSeq;
+    summaryTask = null;
+    summaryTaskEpoch = sessionEpoch;
+    summaryFetchedAt = 0;
     items.value = [];
     total.value = 0;
     current.value = 1;
@@ -130,28 +138,71 @@ export const useInboxStore = defineStore('inbox', () => {
     latestResolved.value = null;
   };
 
-  const fetchSummary = async (silent = true) => {
+  /** 由已拉取的全量收件箱分页响应同步未读与待办计数，避免首页重复并发摘要接口。 */
+  const syncSummaryCounts = (counts: Partial<InboxSummary>) => {
+    summarySeq += 1;
+    summaryTask = null;
+    summaryLoading.value = false;
+    if (counts.unread_count !== undefined) {
+      unreadCount.value = toCount(counts.unread_count);
+    }
+    if (counts.open_action_count !== undefined) {
+      openCount.value = toCount(counts.open_action_count);
+    }
+    summaryFetchedAt = Date.now();
+  };
+
+  const fetchSummary = async (
+    silentOrOptions: boolean | { silent?: boolean; force?: boolean } = true,
+    forceOrOptions: boolean | { force?: boolean } = false
+  ): Promise<InboxSummary | null> => {
     const session = getAuthSession();
     if (!session) return null;
+    const silent =
+      typeof silentOrOptions === 'boolean' ? silentOrOptions : (silentOrOptions?.silent ?? true);
+    const shouldForce =
+      typeof silentOrOptions === 'boolean'
+        ? typeof forceOrOptions === 'boolean'
+          ? forceOrOptions
+          : Boolean(forceOrOptions?.force)
+        : Boolean(silentOrOptions?.force);
+    if (!shouldForce && summaryFetchedAt > 0 && Date.now() - summaryFetchedAt < SUMMARY_TTL_MS) {
+      return {
+        unread_count: unreadCount.value,
+        open_action_count: openCount.value,
+      };
+    }
+    if (!shouldForce && summaryTask && summaryTaskEpoch === sessionEpoch) {
+      return summaryTask;
+    }
     const epoch = sessionEpoch;
     const seq = ++summarySeq;
     const generation = session.generation;
     summaryLoading.value = true;
-    try {
-      const res = await getMyInboxSummary(silent);
-      if (epoch !== sessionEpoch || seq !== summarySeq || !isSessionCurrent(generation)) {
+    const task = (async (): Promise<InboxSummary | null> => {
+      try {
+        const res = await getMyInboxSummary(silent);
+        if (epoch !== sessionEpoch || seq !== summarySeq || !isSessionCurrent(generation)) {
+          return null;
+        }
+        unreadCount.value = toCount(res.unread_count);
+        openCount.value = toCount(res.open_action_count);
+        summaryFetchedAt = Date.now();
+        return res;
+      } catch {
         return null;
+      } finally {
+        if (summaryTask === task) {
+          summaryTask = null;
+        }
+        if (epoch === sessionEpoch && seq === summarySeq) {
+          summaryLoading.value = false;
+        }
       }
-      unreadCount.value = toCount(res.unread_count);
-      openCount.value = toCount(res.open_action_count);
-      return res;
-    } catch {
-      return null;
-    } finally {
-      if (epoch === sessionEpoch && seq === summarySeq) {
-        summaryLoading.value = false;
-      }
-    }
+    })();
+    summaryTask = task;
+    summaryTaskEpoch = epoch;
+    return task;
   };
 
   const fetchInbox = async (
@@ -176,8 +227,7 @@ export const useInboxStore = defineStore('inbox', () => {
       total.value = toCount(res.total);
       current.value = toCount(res.current) || page;
       pageSize.value = toCount(res.size) || size;
-      unreadCount.value = toCount(res.unread_count);
-      openCount.value = toCount(res.open_action_count);
+      syncSummaryCounts(res);
       return res;
     } finally {
       if (epoch === sessionEpoch && seq === listSeq) {
@@ -193,8 +243,7 @@ export const useInboxStore = defineStore('inbox', () => {
     const generation = session.generation;
     const res = await markInboxRead({ id });
     if (epoch !== sessionEpoch || !isSessionCurrent(generation)) return null;
-    unreadCount.value = toCount(res.unread_count);
-    openCount.value = toCount(res.open_action_count);
+    syncSummaryCounts(res);
     const nowIso = new Date().toISOString();
     if (activeFilter.value.unread_only) {
       items.value = items.value.filter(item => item.id !== id);
@@ -214,8 +263,7 @@ export const useInboxStore = defineStore('inbox', () => {
     const generation = session.generation;
     const res = await markInboxRead({ mark_all: true });
     if (epoch !== sessionEpoch || !isSessionCurrent(generation)) return null;
-    unreadCount.value = toCount(res.unread_count);
-    openCount.value = toCount(res.open_action_count);
+    syncSummaryCounts(res);
     const nowIso = new Date().toISOString();
     if (activeFilter.value.unread_only) {
       items.value = [];
@@ -277,12 +325,16 @@ export const useInboxStore = defineStore('inbox', () => {
     );
     if (duplicate) return null;
 
+    summarySeq += 1;
+    summaryTask = null;
+    summaryLoading.value = false;
     if (!item.is_read) {
       unreadCount.value += 1;
     }
     if (item.action_status === 'OPEN') {
       openCount.value += 1;
     }
+    summaryFetchedAt = Date.now();
 
     const filterStatus = activeFilter.value.action_status;
     const matchesFilter =
@@ -328,17 +380,22 @@ export const useInboxStore = defineStore('inbox', () => {
     }
     items.value = nextItems;
 
+    summarySeq += 1;
+    summaryTask = null;
+    summaryLoading.value = false;
     if (matchedCount > 0) {
       if (activeFilter.value.action_status === 'OPEN' || activeFilter.value.unread_only) {
         total.value = Math.max(0, total.value - matchedCount);
       }
       openCount.value = Math.max(0, openCount.value - matchedCount);
       unreadCount.value = Math.max(0, unreadCount.value - matchedUnread);
+      summaryFetchedAt = Date.now();
     } else {
       openCount.value = Math.max(0, openCount.value - 1);
       unreadCount.value = Math.max(0, unreadCount.value - 1);
+      summaryFetchedAt = Date.now();
       if (getAuthSession()) {
-        void fetchSummary(true);
+        void fetchSummary({ force: true });
       }
     }
 
@@ -418,6 +475,7 @@ export const useInboxStore = defineStore('inbox', () => {
     start,
     stop,
     resetState,
+    syncSummaryCounts,
     fetchSummary,
     fetchInbox,
     markRead,

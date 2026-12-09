@@ -39,13 +39,13 @@
       />
 
       <search-panel
-        :model="filters"
+        :model="searchPanelModel"
         :loading="activeLoading"
         @search="search"
         @reset="reset"
       >
         <el-col :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.filterProduct')">
+          <el-form-item :label="t('commerce.inventory.filterProduct')" prop="product_id">
             <el-select
               v-model="filters.product_id"
               filterable
@@ -66,7 +66,7 @@
         </el-col>
 
         <el-col v-if="tab !== 'skus'" :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.filterSku')">
+          <el-form-item :label="t('commerce.inventory.filterSku')" prop="sku_id">
             <el-select
               v-model="filters.sku_id"
               filterable
@@ -100,13 +100,13 @@
         </el-col>
 
         <el-col v-if="tab === 'skus'" :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.onlyAlertSkus')">
+          <el-form-item :label="t('commerce.inventory.onlyAlertSkus')" prop="onlyAlertSkus">
             <el-switch v-model="onlyAlertSkus" />
           </el-form-item>
         </el-col>
 
         <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.filterBatch')">
+          <el-form-item :label="t('commerce.inventory.filterBatch')" prop="batch_id">
             <el-select
               v-model="filters.batch_id"
               filterable
@@ -126,7 +126,7 @@
         </el-col>
 
         <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.filterOrderNo')">
+          <el-form-item :label="t('commerce.inventory.filterOrderNo')" prop="order_no">
             <el-input
               v-model.trim="filters.order_no"
               maxlength="64"
@@ -137,7 +137,7 @@
         </el-col>
 
         <el-col v-if="tab === 'cards'" :xs="24" :sm="8">
-          <el-form-item :label="t('commerce.inventory.filterTimeRange')">
+          <el-form-item :label="t('commerce.inventory.filterTimeRange')" prop="dates">
             <el-date-picker
               v-model="dates"
               type="datetimerange"
@@ -846,6 +846,11 @@ const initialQuery = () => ({
 const filters = ref(initialQuery());
 const dates = ref<[Date, Date] | null>(null);
 const onlyAlertSkus = ref(false);
+const searchPanelModel = computed(() => ({
+  ...filters.value,
+  onlyAlertSkus: onlyAlertSkus.value,
+  dates: dates.value,
+}));
 const tab = ref<InventoryTab>('skus');
 
 const statusCounts = ref<CardStatusCounts>();

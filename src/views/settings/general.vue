@@ -11,6 +11,12 @@
         <el-tag type="info" effect="plain" class="saber-mono">
           {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
         </el-tag>
+        <status-tag v-if="dirty" tone="warning" :label="t('settings.common.unsavedBadge')" />
+        <status-tag
+          v-else-if="loaded && !loadError"
+          tone="success"
+          :label="t('settings.common.syncedBadge')"
+        />
         <status-tag
           v-if="!canEdit"
           tone="neutral"
@@ -58,288 +64,364 @@
         </el-result>
       </div>
 
-      <article v-else v-loading="loading && Boolean(record)" class="settings-general-card">
-        <div class="settings-general-card__body">
-          <el-form
-            ref="formRef"
-            :model="form"
-            :rules="rules"
-            label-position="top"
-            autocomplete="off"
-            :disabled="formDisabled"
-          >
-            <!-- 分区 1：站点品牌与登录引导 -->
-            <form-section
-              :title="t('settings.general.brandSectionTitle')"
-              :description="t('settings.general.brandSectionDesc')"
-              :columns="2"
-              :divided="false"
-            >
-              <el-form-item :label="t('settings.general.siteName')" prop="siteName">
-                <el-input
-                  v-model="form.siteName"
-                  maxlength="40"
-                  show-word-limit
-                  :placeholder="t('settings.general.siteNamePlaceholder')"
-                />
-              </el-form-item>
+      <el-form
+        v-else
+        ref="formRef"
+        v-loading="loading && Boolean(record)"
+        :model="form"
+        :rules="rules"
+        label-position="top"
+        autocomplete="off"
+        :disabled="formDisabled"
+        class="settings-general-sections"
+      >
+        <!-- 卡片 1：站点品牌与登录引导（左表单 + 右实时预览） -->
+        <article class="settings-general-card">
+          <header class="settings-general-card__header">
+            <div class="settings-general-card__heading">
+              <h2 class="settings-general-card__title">
+                {{ t('settings.general.brandSectionTitle') }}
+              </h2>
+              <p class="settings-general-card__desc">
+                {{ t('settings.general.brandSectionDesc') }}
+              </p>
+            </div>
+          </header>
 
-              <el-form-item :label="t('settings.general.supportEmail')" prop="supportEmail">
-                <el-input
-                  v-model.trim="form.supportEmail"
-                  maxlength="254"
-                  clearable
-                  :placeholder="t('settings.general.supportEmailPlaceholder')"
-                />
-              </el-form-item>
-
-              <el-form-item
-                :label="t('settings.general.loginHeadline')"
-                prop="loginHeadline"
-                class="settings-general-field--full"
-              >
-                <el-input
-                  v-model="form.loginHeadline"
-                  maxlength="80"
-                  show-word-limit
-                  :placeholder="t('settings.general.loginHeadlinePlaceholder')"
-                />
-              </el-form-item>
-
-              <el-form-item
-                :label="t('settings.general.loginSubtitle')"
-                prop="loginSubtitle"
-                class="settings-general-field--full"
-              >
-                <el-input
-                  v-model="form.loginSubtitle"
-                  maxlength="160"
-                  show-word-limit
-                  clearable
-                  :placeholder="t('settings.general.loginSubtitlePlaceholder')"
-                />
-              </el-form-item>
-
-              <el-form-item
-                :label="t('settings.general.logoUrl')"
-                prop="logoUrl"
-                class="settings-general-field--full"
-              >
-                <div class="settings-general-logo-field">
+          <div class="settings-general-card__body">
+            <div class="settings-general-brand-layout">
+              <div class="settings-general-brand-fields">
+                <el-form-item :label="t('settings.general.siteName')" prop="siteName">
                   <el-input
-                    v-model.trim="form.logoUrl"
-                    class="saber-mono"
-                    maxlength="512"
+                    v-model="form.siteName"
+                    maxlength="40"
+                    show-word-limit
+                    :placeholder="t('settings.general.siteNamePlaceholder')"
+                  />
+                </el-form-item>
+
+                <el-form-item :label="t('settings.general.supportEmail')" prop="supportEmail">
+                  <el-input
+                    v-model.trim="form.supportEmail"
+                    maxlength="254"
                     clearable
-                    :placeholder="t('settings.general.logoUrlPlaceholder')"
+                    :placeholder="t('settings.general.supportEmailPlaceholder')"
                   />
-                  <p class="settings-general-field-hint">{{ t('settings.general.logoUrlHint') }}</p>
-                  <div v-if="safeLogoPreviewUrl && !logoLoadFailed" class="settings-general-logo-preview">
-                    <img
-                      :src="safeLogoPreviewUrl"
-                      :alt="t('settings.general.logoUrl')"
-                      referrerpolicy="no-referrer"
-                      class="settings-general-logo-preview__img"
-                      @load="logoLoadFailed = false"
-                      @error="logoLoadFailed = true"
+                </el-form-item>
+
+                <el-form-item
+                  :label="t('settings.general.loginHeadline')"
+                  prop="loginHeadline"
+                  class="settings-general-field--full"
+                >
+                  <el-input
+                    v-model="form.loginHeadline"
+                    maxlength="80"
+                    show-word-limit
+                    :placeholder="t('settings.general.loginHeadlinePlaceholder')"
+                  />
+                </el-form-item>
+
+                <el-form-item
+                  :label="t('settings.general.loginSubtitle')"
+                  prop="loginSubtitle"
+                  class="settings-general-field--full"
+                >
+                  <el-input
+                    v-model="form.loginSubtitle"
+                    maxlength="160"
+                    show-word-limit
+                    clearable
+                    :placeholder="t('settings.general.loginSubtitlePlaceholder')"
+                  />
+                </el-form-item>
+
+                <el-form-item
+                  :label="t('settings.general.logoUrl')"
+                  prop="logoUrl"
+                  class="settings-general-field--full"
+                >
+                  <div class="settings-general-logo-field">
+                    <el-input
+                      v-model.trim="form.logoUrl"
+                      class="saber-mono"
+                      maxlength="512"
+                      clearable
+                      :placeholder="t('settings.general.logoUrlPlaceholder')"
                     />
-                  </div>
-                </div>
-              </el-form-item>
-            </form-section>
-
-            <!-- 分区 2：默认外观与布局 -->
-            <form-section
-              :title="t('settings.general.appearanceSectionTitle')"
-              :description="t('settings.general.appearanceSectionDesc')"
-              :columns="1"
-            >
-              <inline-hint
-                tone="info"
-                :text="t('settings.general.appearancePrecedenceHint')"
-              />
-
-              <div class="appearance-grid">
-                <!-- 默认主题 -->
-                <div class="appearance-block">
-                  <span class="appearance-block__label">{{ t('settings.general.theme') }}</span>
-                  <div class="appearance-choices">
-                    <button
-                      v-for="item in themeOptions"
-                      :key="item.value"
-                      type="button"
-                      class="appearance-choice"
-                      :class="{ 'is-active': form.appearance.theme === item.value }"
-                      :aria-label="item.label"
-                      :aria-pressed="form.appearance.theme === item.value"
-                      :disabled="formDisabled"
-                      @click="setAppearanceTheme(item.value)"
+                    <p class="settings-general-field-hint">{{ t('settings.general.logoUrlHint') }}</p>
+                    <div
+                      v-if="safeLogoPreviewUrl && !logoLoadFailed"
+                      class="settings-general-logo-preview"
                     >
-                      <span
-                        class="appearance-theme-preview"
-                        :class="`appearance-theme-preview--${item.value}`"
-                      >
-                        <i class="appearance-theme-sidebar" />
-                        <i class="appearance-theme-header" />
-                        <i class="appearance-theme-content" />
-                        <el-icon
-                          v-if="form.appearance.theme === item.value"
-                          class="appearance-choice__check"
-                        >
-                          <Check />
-                        </el-icon>
-                      </span>
-                      <span class="appearance-choice__label">{{ item.label }}</span>
-                    </button>
+                      <img
+                        :src="safeLogoPreviewUrl"
+                        :alt="t('settings.general.logoUrl')"
+                        referrerpolicy="no-referrer"
+                        class="settings-general-logo-preview__img"
+                        @load="logoLoadFailed = false"
+                        @error="logoLoadFailed = true"
+                      />
+                    </div>
                   </div>
-                </div>
-
-                <!-- 默认导航布局 -->
-                <div class="appearance-block">
-                  <span class="appearance-block__label">{{ t('settings.general.layout') }}</span>
-                  <div class="appearance-choices">
-                    <button
-                      v-for="item in layoutOptions"
-                      :key="item.value"
-                      type="button"
-                      class="appearance-choice"
-                      :class="{ 'is-active': form.appearance.layout === item.value }"
-                      :aria-label="item.label"
-                      :aria-pressed="form.appearance.layout === item.value"
-                      :disabled="formDisabled"
-                      @click="setAppearanceLayout(item.value)"
-                    >
-                      <span
-                        class="appearance-layout-preview"
-                        :class="`appearance-layout-preview--${item.value}`"
-                      >
-                        <i class="appearance-layout-header" />
-                        <i class="appearance-layout-sidebar" />
-                        <i class="appearance-layout-content" />
-                        <el-icon
-                          v-if="form.appearance.layout === item.value"
-                          class="appearance-choice__check"
-                        >
-                          <Check />
-                        </el-icon>
-                      </span>
-                      <span class="appearance-choice__label">{{ item.label }}</span>
-                    </button>
-                  </div>
-                </div>
+                </el-form-item>
               </div>
 
-              <!-- 7 组预设品牌主色 -->
+              <aside
+                class="settings-login-preview"
+                :class="[
+                  `settings-login-preview--${activePreviewMode}`,
+                  { 'is-bright-accent': isActiveAccentBright },
+                ]"
+                :style="{ '--preview-accent': activePreviewAccentColor }"
+                :aria-label="t('settings.general.previewHeader')"
+              >
+                <div class="settings-login-preview__bar">
+                  <span>{{ t('settings.general.previewHeader') }}</span>
+                  <span class="saber-mono">{{ activePreviewMode }} · {{ form.appearance.layout }}</span>
+                </div>
+                <div class="settings-login-preview__stage">
+                  <div class="settings-login-preview__card">
+                    <div class="settings-login-preview__brand">
+                      <img
+                        v-if="safeLogoPreviewUrl && !logoLoadFailed"
+                        :src="safeLogoPreviewUrl"
+                        :alt="form.siteName || t('settings.general.previewDefaultSite')"
+                        referrerpolicy="no-referrer"
+                        class="settings-login-preview__logo-img"
+                      />
+                      <span v-else class="settings-login-preview__mark">{{ previewSiteInitial }}</span>
+                      <span class="settings-login-preview__site">
+                        {{ form.siteName.trim() || t('settings.general.previewDefaultSite') }}
+                      </span>
+                    </div>
+                    <div class="settings-login-preview__copy">
+                      <div class="settings-login-preview__headline">
+                        {{ form.loginHeadline.trim() || t('settings.general.previewDefaultHeadline') }}
+                      </div>
+                      <div class="settings-login-preview__subtitle">
+                        {{ form.loginSubtitle.trim() || t('settings.general.previewDefaultSubtitle') }}
+                      </div>
+                    </div>
+                    <div class="settings-login-preview__fields">
+                      <div class="settings-login-preview__input saber-mono">
+                        {{ t('settings.general.previewSampleAccount') }}
+                      </div>
+                      <div class="settings-login-preview__submit">
+                        {{ t('settings.general.previewSubmitLabel') }}
+                      </div>
+                    </div>
+                  </div>
+                  <div v-if="form.copyright.trim()" class="settings-login-preview__footer">
+                    {{ form.copyright.trim() }}
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </article>
+
+        <!-- 卡片 2：默认外观与布局 -->
+        <article class="settings-general-card">
+          <header class="settings-general-card__header">
+            <div class="settings-general-card__heading">
+              <h2 class="settings-general-card__title">
+                {{ t('settings.general.appearanceSectionTitle') }}
+              </h2>
+              <p class="settings-general-card__desc">
+                {{ t('settings.general.appearancePrecedenceHint') }}
+              </p>
+            </div>
+          </header>
+
+          <div class="settings-general-card__body settings-general-card__body--stack">
+            <div class="appearance-grid">
+              <!-- 默认主题 -->
               <div class="appearance-block">
-                <span class="appearance-block__label">{{ t('settings.general.colorPrimary') }}</span>
-                <div class="appearance-swatches">
-                  <el-tooltip
-                    v-for="item in primaryColorOptions"
+                <span class="appearance-block__label">{{ t('settings.general.theme') }}</span>
+                <div class="appearance-choices">
+                  <button
+                    v-for="item in themeOptions"
                     :key="item.value"
-                    :content="t(item.labelKey)"
-                    placement="top"
-                  >
-                    <button
-                      type="button"
-                      class="appearance-swatch"
-                      :class="{
-                        'is-active': isPrimaryColorActive(item),
-                        'is-bright-swatch': isBrightPreviewSwatch(item),
-                      }"
-                      :style="{
-                        '--swatch-color': resolvePresetPreviewColor(item, form.appearance.theme),
-                      }"
-                      :aria-label="t(item.labelKey)"
-                      :aria-pressed="isPrimaryColorActive(item)"
-                      :disabled="formDisabled"
-                      @click="setAppearancePrimaryColor(item.value)"
-                    >
-                      <el-icon v-if="isPrimaryColorActive(item)"><Check /></el-icon>
-                    </button>
-                  </el-tooltip>
-                </div>
-              </div>
-
-              <!-- 内容宽度与侧栏色调 -->
-              <div class="appearance-segments">
-                <div class="appearance-block">
-                  <span class="appearance-block__label">
-                    {{ t('settings.general.contentWidth') }}
-                  </span>
-                  <el-segmented
-                    :model-value="form.appearance.contentWidth"
-                    :options="contentWidthOptions"
+                    type="button"
+                    class="appearance-choice"
+                    :class="{ 'is-active': form.appearance.theme === item.value }"
+                    :aria-label="item.label"
+                    :aria-pressed="form.appearance.theme === item.value"
                     :disabled="formDisabled"
-                    block
-                    @change="setAppearanceContentWidth"
-                  />
-                </div>
-
-                <div class="appearance-block">
-                  <span class="appearance-block__label">
-                    {{ t('settings.general.sidebarTheme') }}
-                  </span>
-                  <el-segmented
-                    :model-value="form.appearance.sidebarTheme"
-                    :options="sidebarThemeOptions"
-                    :disabled="formDisabled || form.appearance.layout === 'top'"
-                    block
-                    @change="setAppearanceSidebarTheme"
-                  />
+                    @click="setAppearanceTheme(item.value)"
+                  >
+                    <span
+                      class="appearance-theme-preview"
+                      :class="`appearance-theme-preview--${item.value}`"
+                    >
+                      <i class="appearance-theme-sidebar" />
+                      <i class="appearance-theme-header" />
+                      <i class="appearance-theme-content" />
+                      <el-icon
+                        v-if="form.appearance.theme === item.value"
+                        class="appearance-choice__check"
+                      >
+                        <Check />
+                      </el-icon>
+                    </span>
+                    <span class="appearance-choice__label">{{ item.label }}</span>
+                  </button>
                 </div>
               </div>
 
-              <!-- 界面默认项 -->
+              <!-- 默认导航布局 -->
+              <div class="appearance-block">
+                <span class="appearance-block__label">{{ t('settings.general.layout') }}</span>
+                <div class="appearance-choices">
+                  <button
+                    v-for="item in layoutOptions"
+                    :key="item.value"
+                    type="button"
+                    class="appearance-choice"
+                    :class="{ 'is-active': form.appearance.layout === item.value }"
+                    :aria-label="item.label"
+                    :aria-pressed="form.appearance.layout === item.value"
+                    :disabled="formDisabled"
+                    @click="setAppearanceLayout(item.value)"
+                  >
+                    <span
+                      class="appearance-layout-preview"
+                      :class="`appearance-layout-preview--${item.value}`"
+                    >
+                      <i class="appearance-layout-header" />
+                      <i class="appearance-layout-sidebar" />
+                      <i class="appearance-layout-content" />
+                      <el-icon
+                        v-if="form.appearance.layout === item.value"
+                        class="appearance-choice__check"
+                      >
+                        <Check />
+                      </el-icon>
+                    </span>
+                    <span class="appearance-choice__label">{{ item.label }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <!-- 7 组预设品牌主色 -->
+            <div class="appearance-block">
+              <span class="appearance-block__label">{{ t('settings.general.colorPrimary') }}</span>
+              <div class="appearance-swatches">
+                <el-tooltip
+                  v-for="item in primaryColorOptions"
+                  :key="item.value"
+                  :content="t(item.labelKey)"
+                  placement="top"
+                >
+                  <button
+                    type="button"
+                    class="appearance-swatch"
+                    :class="{
+                      'is-active': isPrimaryColorActive(item),
+                      'is-bright-swatch': isBrightPreviewSwatch(item),
+                    }"
+                    :style="{
+                      '--swatch-color': resolvePresetPreviewColor(item, form.appearance.theme),
+                    }"
+                    :aria-label="t(item.labelKey)"
+                    :aria-pressed="isPrimaryColorActive(item)"
+                    :disabled="formDisabled"
+                    @click="setAppearancePrimaryColor(item.value)"
+                  >
+                    <el-icon v-if="isPrimaryColorActive(item)"><Check /></el-icon>
+                  </button>
+                </el-tooltip>
+              </div>
+            </div>
+
+            <!-- 内容宽度与侧栏色调 -->
+            <div class="appearance-segments">
               <div class="appearance-block">
                 <span class="appearance-block__label">
-                  {{ t('settings.general.displayOptions') }}
+                  {{ t('settings.general.contentWidth') }}
                 </span>
-                <div class="appearance-switches">
-                  <div class="appearance-switch-row">
-                    <span class="appearance-switch-row__label">
-                      {{ t('settings.general.showTabs') }}
-                    </span>
-                    <el-switch
-                      v-model="form.appearance.tag"
-                      :aria-label="t('settings.general.showTabs')"
-                      :disabled="formDisabled"
-                    />
-                  </div>
-                  <div class="appearance-switch-row">
-                    <span class="appearance-switch-row__label">
-                      {{ t('settings.general.showCollapse') }}
-                    </span>
-                    <el-switch
-                      v-model="form.appearance.collapse"
-                      :aria-label="t('settings.general.showCollapse')"
-                      :disabled="formDisabled"
-                    />
-                  </div>
-                  <div class="appearance-switch-row">
-                    <span class="appearance-switch-row__label">
-                      {{ t('settings.general.showSearch') }}
-                    </span>
-                    <el-switch
-                      v-model="form.appearance.search"
-                      :aria-label="t('settings.general.showSearch')"
-                      :disabled="formDisabled"
-                    />
-                  </div>
+                <el-segmented
+                  :model-value="form.appearance.contentWidth"
+                  :options="contentWidthOptions"
+                  :disabled="formDisabled"
+                  block
+                  @change="setAppearanceContentWidth"
+                />
+              </div>
+
+              <div class="appearance-block">
+                <span class="appearance-block__label">
+                  {{ t('settings.general.sidebarTheme') }}
+                </span>
+                <el-segmented
+                  :model-value="form.appearance.sidebarTheme"
+                  :options="sidebarThemeOptions"
+                  :disabled="formDisabled || form.appearance.layout === 'top'"
+                  block
+                  @change="setAppearanceSidebarTheme"
+                />
+              </div>
+            </div>
+
+            <!-- 界面默认项（3 列横向并排） -->
+            <div class="appearance-block">
+              <span class="appearance-block__label">
+                {{ t('settings.general.displayOptions') }}
+              </span>
+              <div class="appearance-switches">
+                <div class="appearance-switch-row">
+                  <span class="appearance-switch-row__label">
+                    {{ t('settings.general.showTabs') }}
+                  </span>
+                  <el-switch
+                    v-model="form.appearance.tag"
+                    :aria-label="t('settings.general.showTabs')"
+                    :disabled="formDisabled"
+                  />
+                </div>
+                <div class="appearance-switch-row">
+                  <span class="appearance-switch-row__label">
+                    {{ t('settings.general.showCollapse') }}
+                  </span>
+                  <el-switch
+                    v-model="form.appearance.collapse"
+                    :aria-label="t('settings.general.showCollapse')"
+                    :disabled="formDisabled"
+                  />
+                </div>
+                <div class="appearance-switch-row">
+                  <span class="appearance-switch-row__label">
+                    {{ t('settings.general.showSearch') }}
+                  </span>
+                  <el-switch
+                    v-model="form.appearance.search"
+                    :aria-label="t('settings.general.showSearch')"
+                    :disabled="formDisabled"
+                  />
                 </div>
               </div>
-            </form-section>
+            </div>
+          </div>
+        </article>
 
-            <!-- 分区 3：页脚版权与备案 -->
-            <form-section
-              :title="t('settings.general.footerSectionTitle')"
-              :description="t('settings.general.footerSectionDesc')"
-              :columns="2"
-            >
-              <el-form-item
-                :label="t('settings.general.copyright')"
-                prop="copyright"
-                class="settings-general-field--full"
-              >
+        <!-- 卡片 3：页脚版权与备案 -->
+        <article class="settings-general-card">
+          <header class="settings-general-card__header">
+            <div class="settings-general-card__heading">
+              <h2 class="settings-general-card__title">
+                {{ t('settings.general.footerSectionTitle') }}
+              </h2>
+              <p class="settings-general-card__desc">
+                {{ t('settings.general.footerSectionDesc') }}
+              </p>
+            </div>
+          </header>
+
+          <div class="settings-general-card__body">
+            <div class="settings-general-footer-grid">
+              <el-form-item :label="t('settings.general.copyright')" prop="copyright">
                 <el-input
                   v-model="form.copyright"
                   maxlength="120"
@@ -366,11 +448,15 @@
                   :placeholder="t('settings.general.icpUrlPlaceholder')"
                 />
               </el-form-item>
-            </form-section>
-          </el-form>
-        </div>
+            </div>
+          </div>
+        </article>
 
-        <footer v-if="canEdit && (dirty || conflictDetected)" class="settings-general-footer">
+        <!-- 单一吸底保存栏 -->
+        <footer
+          v-if="canEdit && (dirty || conflictDetected)"
+          class="settings-general-footer settings-general-footer--sticky"
+        >
           <div class="settings-general-footer__info">
             <inline-hint
               v-if="conflictDetected"
@@ -406,7 +492,7 @@
             </el-button>
           </div>
         </footer>
-      </article>
+      </el-form>
     </div>
   </page-container>
 </template>
@@ -428,7 +514,6 @@ import {
   type SettingReadMode,
   type TenantAppearanceSetting,
 } from '@/api/system/settingsCenter';
-import FormSection from '@/components/form-section/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
@@ -591,6 +676,23 @@ const isPrimaryColorActive = (item: PrimaryColorOption): boolean =>
 const isBrightPreviewSwatch = (item: PrimaryColorOption): boolean =>
   item.labelKey === 'layout.colorGraphite' &&
   resolveThemeMode(form.value.appearance.theme) === 'dark';
+
+const activePreviewMode = computed(() => resolveThemeMode(form.value.appearance.theme));
+const activePreviewColorOption = computed(() =>
+  primaryColorOptions.find(item => isPrimaryColorActive(item))
+);
+const activePreviewAccentColor = computed(() => {
+  if (activePreviewColorOption.value) {
+    return resolvePresetPreviewColor(activePreviewColorOption.value, form.value.appearance.theme);
+  }
+  return normalizedColorPrimary.value || 'var(--el-color-primary)';
+});
+const isActiveAccentBright = computed(() =>
+  Boolean(activePreviewColorOption.value && isBrightPreviewSwatch(activePreviewColorOption.value))
+);
+const previewSiteInitial = computed(
+  () => (form.value.siteName.trim().charAt(0) || 'S').toUpperCase()
+);
 
 const setAppearanceTheme = (theme: ThemeMode) => {
   if (formDisabled.value) return;
@@ -1034,6 +1136,14 @@ defineExpose({
   min-width: 0;
 }
 
+.settings-general-sections {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-5);
+  width: 100%;
+  min-width: 0;
+}
+
 .settings-general-card {
   display: flex;
   flex-direction: column;
@@ -1047,8 +1157,260 @@ defineExpose({
   padding: var(--saber-space-6);
 }
 
+.settings-general-card__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4) var(--saber-space-6);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.settings-general-card__heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.settings-general-card__title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.settings-general-card__desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
 .settings-general-card__body {
   padding: var(--saber-space-6);
+}
+
+.settings-general-card__body--stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-6);
+}
+
+.settings-general-brand-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 340px;
+  gap: var(--saber-space-6);
+  align-items: stretch;
+  min-width: 0;
+}
+
+.settings-general-brand-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--saber-space-4);
+  align-content: start;
+  min-width: 0;
+}
+
+.settings-general-footer-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--saber-space-4);
+  min-width: 0;
+}
+
+.settings-login-preview {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-preview-light-bg);
+  color: var(--saber-ink-on-bright);
+  overflow: hidden;
+  min-width: 0;
+}
+
+.settings-login-preview__bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-2);
+  padding: var(--saber-space-2) var(--saber-space-3);
+  border-bottom: 1px solid var(--saber-preview-light-border);
+  background: var(--saber-preview-light-surface);
+  color: var(--saber-ink-on-bright);
+  opacity: 0.78;
+  font-size: var(--saber-font-size-xs);
+}
+
+.settings-login-preview__stage {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+}
+
+.settings-login-preview__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4);
+  border: 1px solid var(--saber-preview-light-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-preview-light-surface);
+  box-shadow: var(--saber-shadow-popover);
+}
+
+.settings-login-preview__brand {
+  display: flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  min-width: 0;
+}
+
+.settings-login-preview__logo-img {
+  display: block;
+  max-width: 96px;
+  max-height: 24px;
+  object-fit: contain;
+}
+
+.settings-login-preview__mark {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border-radius: var(--saber-radius-control);
+  background: var(--preview-accent, var(--el-color-primary));
+  color: var(--saber-text-on-accent);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 700;
+}
+
+.settings-login-preview__site {
+  color: var(--saber-ink-on-bright);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-login-preview__copy {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.settings-login-preview__headline {
+  color: var(--saber-ink-on-bright);
+  font-size: var(--saber-font-size-sm);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-login-preview__subtitle {
+  color: var(--saber-ink-on-bright);
+  opacity: 0.72;
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.settings-login-preview__fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--saber-space-2);
+}
+
+.settings-login-preview__input {
+  display: flex;
+  align-items: center;
+  height: var(--saber-control-height-small);
+  padding: 0 var(--saber-space-3);
+  border: 1px solid var(--saber-preview-light-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-preview-light-bg);
+  color: var(--saber-ink-on-bright);
+  opacity: 0.65;
+  font-size: var(--saber-font-size-xs);
+}
+
+.settings-login-preview__submit {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--saber-control-height-small);
+  border-radius: var(--saber-radius-control);
+  background: var(--preview-accent, var(--el-color-primary));
+  color: var(--saber-text-on-accent);
+  font-size: var(--saber-font-size-xs);
+  font-weight: 600;
+}
+
+.settings-login-preview__footer {
+  color: var(--saber-ink-on-bright);
+  opacity: 0.65;
+  font-size: var(--saber-font-size-xs);
+  text-align: center;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.settings-login-preview.is-bright-accent .settings-login-preview__mark,
+.settings-login-preview.is-bright-accent .settings-login-preview__submit {
+  color: var(--saber-ink-on-bright);
+}
+
+.settings-login-preview--dark {
+  background: var(--saber-preview-dark-bg);
+  color: var(--saber-auth-visual-text);
+
+  .settings-login-preview__bar {
+    border-bottom-color: var(--saber-auth-glass-border);
+    background: var(--saber-preview-dark-header);
+    color: var(--saber-auth-visual-muted);
+    opacity: 1;
+  }
+
+  .settings-login-preview__card {
+    border-color: var(--saber-auth-glass-border);
+    background: var(--saber-preview-dark-card);
+  }
+
+  .settings-login-preview__site,
+  .settings-login-preview__headline {
+    color: var(--saber-auth-visual-text);
+  }
+
+  .settings-login-preview__subtitle,
+  .settings-login-preview__footer {
+    color: var(--saber-auth-visual-muted);
+    opacity: 1;
+  }
+
+  .settings-login-preview__input {
+    border-color: var(--saber-auth-glass-border);
+    background: var(--saber-preview-dark-surface);
+    color: var(--saber-auth-visual-muted);
+    opacity: 1;
+  }
 }
 
 .settings-general-field--full {
@@ -1413,8 +1775,8 @@ defineExpose({
 }
 
 .appearance-switches {
-  display: flex;
-  flex-direction: column;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-control);
   background: var(--saber-surface-muted);
@@ -1430,7 +1792,7 @@ defineExpose({
 }
 
 .appearance-switch-row + .appearance-switch-row {
-  border-top: 1px solid var(--saber-border);
+  border-left: 1px solid var(--saber-border);
 }
 
 .appearance-switch-row__label {
@@ -1481,10 +1843,32 @@ defineExpose({
   gap: var(--saber-space-2);
 }
 
+.settings-general-footer--sticky {
+  position: sticky;
+  bottom: var(--saber-space-4);
+  z-index: 10;
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-surface);
+  background: var(--saber-surface);
+  box-shadow: var(--saber-shadow-popover);
+}
+
+@media (max-width: 1024px) {
+  .settings-general-brand-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 @media (max-width: 767px) {
+  .settings-general-card__header,
   .settings-general-card--padded,
   .settings-general-card__body {
     padding: var(--saber-space-4);
+  }
+
+  .settings-general-brand-fields,
+  .settings-general-footer-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 
   .settings-general-footer {
@@ -1492,9 +1876,19 @@ defineExpose({
   }
 
   .appearance-grid,
-  .appearance-segments {
+  .appearance-segments,
+  .appearance-switches {
     grid-template-columns: minmax(0, 1fr);
     gap: var(--saber-space-4);
+  }
+
+  .appearance-switches {
+    gap: 0;
+  }
+
+  .appearance-switch-row + .appearance-switch-row {
+    border-left: 0;
+    border-top: 1px solid var(--saber-border);
   }
 }
 </style>

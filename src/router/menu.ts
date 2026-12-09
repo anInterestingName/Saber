@@ -117,6 +117,13 @@ const canonicalElementIcons = [
   'Discount',
   'Box',
   'Present',
+  'Brush',
+  'Open',
+  'SwitchButton',
+  'TurnOff',
+  'MagicStick',
+  'EditPen',
+  'Finished',
 ] as const;
 
 const menuTitles: Record<string, string> = {
@@ -164,6 +171,41 @@ export const resolveMenuIcon = (icon?: string, fallback = website.menu.iconDefau
   return fallback;
 };
 
+const SETTINGS_DEFAULT_ICONS: Record<string, string> = {
+  '/settings': 'Setting',
+  '/settings/general': 'Brush',
+  '/settings/security': 'Lock',
+  '/settings/legal': 'DocumentChecked',
+  '/settings/features': 'Open',
+  '/system/mail': 'Message',
+  '/resource/oss': 'Cloudy',
+  '/system/param': 'Operation',
+};
+
+const SETTINGS_UPGRADEABLE_ICONS: Record<string, readonly string[]> = {
+  '/settings/features': ['SwitchButton'],
+  '/resource/oss': ['Setting'],
+  '/system/param': ['Setting'],
+};
+
+/** 规范化系统设置内置菜单图标：补齐历史未收录图标与重复齿轮图标，同时保留管理员显式自定义图标。 */
+export const resolveNormalizedMenuIcon = (path?: string, rawIcon?: string): string => {
+  const resolved = resolveMenuIcon(rawIcon);
+  const preferred = SETTINGS_DEFAULT_ICONS[path?.trim() ?? ''];
+  if (!preferred) return resolved;
+
+  if (!rawIcon?.trim() || resolved === website.menu.iconDefault) {
+    return preferred;
+  }
+
+  const upgradeable = SETTINGS_UPGRADEABLE_ICONS[path?.trim() ?? ''] ?? [];
+  if (upgradeable.includes(resolved)) {
+    return preferred;
+  }
+
+  return resolved;
+};
+
 export const isElementMenuIcon = (icon?: string) => elementIcons.has(icon ?? '');
 
 export const isExternalMenu = (path?: string) => /^https?:\/\//i.test(path ?? '');
@@ -183,7 +225,7 @@ const safeExternalUrl = (path: string) => {
 
 /** 保留后端 component，仅补齐导航展示和安全外链模型。 */
 export const formatMenuPaths = (menuItem: MenuItem, _first?: boolean) => {
-  menuItem.source = resolveMenuIcon(menuItem.source);
+  menuItem.source = resolveNormalizedMenuIcon(menuItem.path, menuItem.source);
   menuItem.meta ||= {};
   menuItem.children?.forEach(child => formatMenuPaths(child));
 };
@@ -252,7 +294,7 @@ export const normalizeBackendRoutes = (rows: BackendMenuNode[] = []): MenuItem[]
           code: row.code,
           path: external ? `/external-menu/${row.id}` : row.path,
           component,
-          source: resolveMenuIcon(row.icon),
+          source: resolveNormalizedMenuIcon(row.path, row.icon),
           sort: row.sort,
           meta: i18nKey ? { i18n: i18nKey } : {},
           children: nested,

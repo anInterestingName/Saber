@@ -13,7 +13,7 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.tag.filterName')">
+          <el-form-item :label="t('system.tag.filterName')" prop="name">
             <el-input
               v-model="searchForm.name"
               clearable
@@ -22,7 +22,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.tag.filterCode')">
+          <el-form-item :label="t('system.tag.filterCode')" prop="code">
             <el-input
               v-model="searchForm.code"
               clearable
@@ -31,7 +31,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.tag.filterStatus')">
+          <el-form-item :label="t('system.tag.filterStatus')" prop="status">
             <el-select
               v-model="searchForm.status"
               clearable

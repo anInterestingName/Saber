@@ -1,7 +1,7 @@
 <template>
   <search-panel :model="filters" :loading="loading" @search="handleFilterSearch" @reset="resetSearch">
     <el-col :xs="24" :md="6">
-      <el-form-item :label="t('commerce.recharge.buyerKeywordLabel')">
+      <el-form-item :label="t('commerce.recharge.buyerKeywordLabel')" prop="buyer_keyword">
         <el-input
           v-model.trim="filters.buyer_keyword"
           maxlength="64"
@@ -11,12 +11,12 @@
       </el-form-item>
     </el-col>
     <el-col :xs="24" :md="6">
-      <el-form-item :label="t('commerce.recharge.merchantOrderNo')">
+      <el-form-item :label="t('commerce.recharge.merchantOrderNo')" prop="merchant_order_no">
         <el-input v-model.trim="filters.merchant_order_no" maxlength="32" clearable />
       </el-form-item>
     </el-col>
     <el-col :xs="24" :md="6">
-      <el-form-item :label="t('commerce.recharge.paymentState')">
+      <el-form-item :label="t('commerce.recharge.paymentState')" prop="payment_state">
         <el-select v-model="filters.payment_state" clearable>
           <el-option
             v-for="state in paymentStates"
@@ -28,7 +28,7 @@
       </el-form-item>
     </el-col>
     <el-col :xs="24" :md="6">
-      <el-form-item :label="t('commerce.recharge.orderSceneLabel')">
+      <el-form-item :label="t('commerce.recharge.orderSceneLabel')" prop="order_scene">
         <el-select
           v-model="filters.order_scene"
           clearable

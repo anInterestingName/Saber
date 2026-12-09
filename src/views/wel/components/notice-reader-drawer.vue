@@ -31,7 +31,7 @@
           :description="t('wel.workspace.noticeEmptyContent')"
           :image-size="64"
         />
-        <notice-editor v-else :model-value="safeHtml" disabled />
+        <notice-viewer v-else :model-value="safeHtml" />
       </div>
     </article>
 
@@ -61,7 +61,7 @@ import {
   isNoticeHtmlEmpty,
   sanitizeNoticeHtml,
 } from '@/utils/noticeHtml';
-import NoticeEditor from '@/views/desk/components/notice-editor.vue';
+import NoticeViewer from '@/views/desk/components/notice-viewer.vue';
 
 interface NoticeReaderDrawerProps {
   modelValue: boolean;

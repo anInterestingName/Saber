@@ -13,7 +13,7 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.post.category')">
+          <el-form-item :label="t('system.post.category')" prop="category">
             <dict-select
               v-model="searchForm.category"
               code="post_category"
@@ -23,7 +23,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.post.postCode')">
+          <el-form-item :label="t('system.post.postCode')" prop="postCode">
             <el-input
               v-model="searchForm.postCode"
               clearable
@@ -32,7 +32,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('system.post.postName')">
+          <el-form-item :label="t('system.post.postName')" prop="postName">
             <el-input
               v-model="searchForm.postName"
               clearable

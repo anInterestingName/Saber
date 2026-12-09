@@ -5,8 +5,8 @@
 | 项目 | 内容 |
 | --- | --- |
 | 测试编号 | `TEST-REQ-2026-055` |
-| 文档版本 | `0.3` |
-| 文档状态 | 双仓 12 工单（`BE-01`~`BE-06`、`FE-01`~`FE-06`）实施、布局统一与二次审计收敛完成；本轮变更域单测、静态门禁与前端构建全绿，14 项联调手工用例待执行 |
+| 文档版本 | `0.4` |
+| 文档状态 | 双仓 12 工单（`BE-01`~`BE-06`、`FE-01`~`FE-06`）实施、7 页零空白视觉统一与系统设置菜单图标升级完成；Saber 全量单测（343/343）、审计与构建全绿，14 项联调手工用例待执行 |
 | 关联需求 | [REQ-2026-055](../requirements/REQ-2026-055-system-settings-center.md) |
 | 关联设计 | [DB-REQ-2026-055](../database/DB-REQ-2026-055-system-settings-center.md) · [DESIGN-REQ-2026-055](../design/DESIGN-REQ-2026-055-system-settings-center.md) |
 | 最后更新 | `2026-12-09` |
@@ -21,13 +21,14 @@
 | `go-blade` | 日志静态门禁（全仓）与本次改动模块格式化/vet | `gofmt -l services/auth services/gateway/internal/handler/setting_center_test.go`、`go run ./scripts/check-logging.go`、`go vet ./services/auth/... ./services/system/... ./services/gateway/...` | 通过 | exit 0：`gofmt` 0 差异；`check-logging.go` 扫描 459 个 Go 文件 0 违规；3 个目标模块 `go vet` 0 报错 |
 | `go-blade` | 变更域后端单测（`auth`/`system`/`migrateverify`/`gateway`） | `go test -count=1 ./services/auth/... ./services/system/... ./scripts/internal/migrateverify/... ./services/gateway/test/...` 与 `go test -count=1 ./services/gateway/internal/handler -run "Setting\|Settings\|Feature\|SiteConfig\|AuthRetry\|Register\|PasswordReset\|Session\|AuthWrite_ServiceUnavailable"` | 通过 | 上述 5 个测试作用域全绿（0 fail / 0 skipped；注：当前工作区混入未在本需求范围内的 `000034` 进行中改动导致 `handler` 包 `CancelMyVPNOrder` 相关用例失败，未纳入本需求全包结论） |
 | `go-blade` | `000033` 迁移红线与实库 PG 18 + Redis 7 集成测试（首轮实施验收） | `go test -tags=integration -count=1 ./scripts/internal/migrateverify/... ./services/system/internal/server/... ./services/auth/internal/server/...` | 通过（历史实库基线） | 首轮实施时在独立临时 `postgres:18-alpine` + `redis:7-alpine` 容器实库全绿；本轮仅涉及 `auth` 逻辑与 `gateway` 映射微调，未变更迁移或表结构 |
-| `Saber` | 统一系统设置中心专项单测 | `node --test scripts/system-settings-center.test.mjs` | 通过 | exit 0：**10/10 pass**（0 fail / 0 skipped），覆盖 `useCommonStore`/`useSiteConfigStore` 租户快照隔离、`legal-doc-dialog` 防 XSS、`feature-switch-list`、`general.vue` 控制字符校验、`security.vue` 整页只读与 `48308` 单通道提示、`legal.vue` HTTPS/XSS/403/`48309`/URL 清理及 7 页统一全局布局防回流 |
-| `Saber` | 色彩系统与登录会话专项单测 | `node --test scripts/color-system.test.mjs && pnpm run test:session` | 通过 | exit 0：`color-system` **10/10 pass**；`test:session` **65/65 pass**（0 fail / 0 skipped，登录/注册/找回密码告警清零） |
-| `Saber` | 全量前端单测回归 | `pnpm run test` | 通过 | exit 0：**321/321 pass**（0 fail / 0 skipped） |
+| `Saber` | 统一系统设置中心专项单测 | `node --test scripts/system-settings-center.test.mjs` | 通过 | exit 0：**11/11 pass**（0 fail / 0 skipped），覆盖 `useCommonStore`/`useSiteConfigStore` 租户快照隔离、`legal-doc-dialog` 防 XSS、`feature-switch-list`、`general.vue` 校验与预览、`security.vue` 整页只读与 `48308` 单通道提示、`legal.vue` 多页签/HTTPS/XSS/403/`48309`/URL 清理、8 项系统设置菜单图标归一化及 7 页统一零空白视觉结构防回流 |
+| `Saber` | 邮件配置与色彩系统及国际化单测 | `node --test scripts/mail-settings.test.mjs && node --test scripts/color-system.test.mjs && pnpm run test:i18n` | 通过 | exit 0：`mail-settings` **7/7 pass**；`color-system` **10/10 pass**；`test:i18n` **8/8 pass**（均 0 fail / 0 skipped） |
+| `Saber` | 登录会话专项单测 | `pnpm run test:session` | 通过 | exit 0：**71/71 pass**（0 fail / 0 skipped） |
+| `Saber` | 全量前端单测回归 | `pnpm run test` | 通过 | exit 0：**343/343 pass**（0 fail / 0 skipped） |
 | `Saber` | TypeScript 类型检查 | `pnpm run type-check` | 通过 | exit 0：`vue-tsc --noEmit && tsc --noEmit -p tsconfig.node.json` 0 报错 |
-| `Saber` | 样式与组件规范静态审计 | `pnpm run style-audit` | 通过 | exit 0：0 新增 error，0 陈旧基线与陈旧例外（既有登记例外 172 处） |
-| `Saber` | 国际化完整性审计与单测 | `pnpm run i18n-audit && pnpm run test:i18n` | 通过 | exit 0：`i18n-audit` 检查 5754 词条 / 334 源文件 / 0 白名单；`test:i18n` **8/8 pass**（0 fail / 0 skipped） |
-| `Saber` | 生产构建 | `pnpm run build` | 通过 | exit 0：`2476 modules transformed`，`dist/` 与 gzip 产物完整生成 |
+| `Saber` | 样式与组件规范静态审计 | `pnpm run style-audit` | 通过 | exit 0：0 新增 error，0 陈旧基线与陈旧例外（既有登记例外 174 处：`UI001: 115, UI004: 4, UI007: 17, UI008: 19, UI013: 3, UI018: 16`） |
+| `Saber` | 国际化完整性审计 | `pnpm run i18n-audit` | 通过 | exit 0：`5870 locale keys checked, 333 source files scanned (whitelist entries: 0)` |
+| `Saber` | 生产构建 | `pnpm run build` | 通过 | exit 0：`2468 modules transformed`，`dist/` 与 gzip/brotli 产物完整生成 |
 | `Saber` | Avue 零活动引用核验 | `git grep -n -i "avue" -- src package.json pnpm-lock.yaml` | 通过 | 0 处活动引用（exit 1 无匹配，等效替代 `rg`） |
 
 ---

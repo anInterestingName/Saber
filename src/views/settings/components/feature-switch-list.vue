@@ -58,6 +58,12 @@
               <p class="feature-switch-list__empty-desc">{{ emptyDescriptionText }}</p>
             </div>
           </template>
+          <el-button
+            v-if="hasKeywordFilter"
+            @click="emit('clear-keyword')"
+          >
+            {{ t('settings.features.clearFilter') }}
+          </el-button>
         </el-empty>
       </div>
 
@@ -69,21 +75,29 @@
         <section
           v-for="group in visibleGroups"
           :key="group.domain"
-          class="feature-switch-list__group"
+          class="feature-switch-list__card"
         >
-          <header v-if="resolvedShowGroupHeader" class="feature-switch-list__group-header">
-            <div class="feature-switch-list__group-title-row">
+          <header v-if="resolvedShowGroupHeader" class="feature-switch-list__card-header">
+            <div class="feature-switch-list__card-heading">
               <h2 class="feature-switch-list__group-title">{{ group.label }}</h2>
-              <span class="feature-switch-list__group-count saber-mono">
-                {{ group.rows.length }}
-              </span>
+              <p v-if="group.description" class="feature-switch-list__group-desc">
+                {{ group.description }}
+              </p>
             </div>
-            <p v-if="group.description" class="feature-switch-list__group-desc">
-              {{ group.description }}
-            </p>
+            <span class="feature-switch-list__group-count saber-mono">
+              {{
+                t('settings.features.groupEnabledCount', {
+                  enabled: group.enabledCount,
+                  total: group.rows.length,
+                })
+              }}
+            </span>
           </header>
 
-          <div class="feature-switch-list__card">
+          <div
+            class="feature-switch-list__grid"
+            :class="`feature-switch-list__grid--${resolvedColumns}`"
+          >
             <article
               v-for="row in group.rows"
               :key="row.item.key"
@@ -187,6 +201,7 @@
                 </detail-section>
               </div>
             </article>
+            <slot name="group-extra" :group="group" />
           </div>
         </section>
       </div>
@@ -232,6 +247,10 @@ export interface FeatureSwitchListProps {
   embedded?: boolean;
   /** 是否在初始化及租户/会话变更时自动加载，默认 true。 */
   autoLoad?: boolean;
+  /** 关键词过滤（按显示名、配置键、描述匹配）。 */
+  keyword?: string;
+  /** 网格列数（独立页默认 2 列，内嵌页默认 1 列）。 */
+  columns?: 1 | 2 | 3;
   /** 自定义空态标题（可选）。 */
   emptyTitle?: string;
   /** 自定义空态说明（可选）。 */
@@ -262,6 +281,7 @@ export interface FeatureSwitchListSummary {
   forbidden: boolean;
   loadError: string;
   availableDomains: FeatureSettingDomain[];
+  domainCounts: Partial<Record<FeatureSettingDomain, number>>;
   activeDomain: ActiveDomainFilter;
 }
 
@@ -275,6 +295,7 @@ interface FeatureSwitchGroup {
   domain: FeatureSettingDomain;
   label: string;
   description: string;
+  enabledCount: number;
   rows: FeatureSwitchRow[];
 }
 
@@ -291,6 +312,8 @@ const props = withDefaults(defineProps<FeatureSwitchListProps>(), {
   showGroupHeader: undefined,
   embedded: false,
   autoLoad: true,
+  keyword: '',
+  columns: undefined,
   emptyTitle: undefined,
   emptyDescription: undefined,
 });
@@ -299,6 +322,7 @@ const emit = defineEmits<{
   'update:summary': [summary: FeatureSwitchListSummary];
   toggled: [item: FeatureSettingItem];
   loaded: [items: FeatureSettingItem[]];
+  'clear-keyword': [];
 }>();
 
 const { t } = useI18n();
@@ -353,6 +377,10 @@ const resolvedShowGroupHeader = computed(() =>
   props.showGroupHeader !== undefined ? props.showGroupHeader : !props.domainFilter
 );
 
+const resolvedColumns = computed<1 | 2 | 3>(() => props.columns ?? (props.embedded ? 1 : 2));
+const normalizedKeyword = computed(() => (props.keyword ?? '').trim().toLowerCase());
+const hasKeywordFilter = computed(() => normalizedKeyword.value.length > 0);
+
 const emptyTitleText = computed(() => props.emptyTitle ?? t('settings.features.emptyTitle'));
 const emptyDescriptionText = computed(
   () => props.emptyDescription ?? t('settings.features.emptyDesc')
@@ -387,30 +415,43 @@ watch(
   { immediate: true }
 );
 
-const domainFilterTabs = computed<DomainFilterTab[]>(() => {
-  const counts = new Map<FeatureSettingDomain, number>();
+const domainCounts = computed<Partial<Record<FeatureSettingDomain, number>>>(() => {
+  const counts: Partial<Record<FeatureSettingDomain, number>> = {};
   for (const row of scopedRows.value) {
-    counts.set(row.item.domain, (counts.get(row.item.domain) ?? 0) + 1);
+    counts[row.item.domain] = (counts[row.item.domain] ?? 0) + 1;
   }
-  return [
-    {
-      key: 'all',
-      label: t('settings.features.filterAll'),
-      count: scopedRows.value.length,
-    },
-    ...availableDomains.value.map(domain => ({
-      key: domain,
-      label: domainLabel(domain),
-      count: counts.get(domain) ?? 0,
-    })),
-  ];
+  return counts;
 });
 
+const domainFilterTabs = computed<DomainFilterTab[]>(() => [
+  {
+    key: 'all',
+    label: t('settings.features.filterAll'),
+    count: scopedRows.value.length,
+  },
+  ...availableDomains.value.map(domain => ({
+    key: domain,
+    label: domainLabel(domain),
+    count: domainCounts.value[domain] ?? 0,
+  })),
+]);
+
+const matchesKeyword = (row: FeatureSwitchRow, kw: string): boolean => {
+  if (!kw) return true;
+  return (
+    row.item.displayName.toLowerCase().includes(kw) ||
+    row.item.key.toLowerCase().includes(kw) ||
+    (row.item.description ?? '').toLowerCase().includes(kw)
+  );
+};
+
 const visibleRows = computed<FeatureSwitchRow[]>(() => {
-  if (props.domainFilter || activeDomain.value === 'all') {
-    return scopedRows.value;
-  }
-  return scopedRows.value.filter(row => row.item.domain === activeDomain.value);
+  const domainRows =
+    props.domainFilter || activeDomain.value === 'all'
+      ? scopedRows.value
+      : scopedRows.value.filter(row => row.item.domain === activeDomain.value);
+  if (!normalizedKeyword.value) return domainRows;
+  return domainRows.filter(row => matchesKeyword(row, normalizedKeyword.value));
 });
 
 const visibleGroups = computed<FeatureSwitchGroup[]>(() => {
@@ -424,12 +465,16 @@ const visibleGroups = computed<FeatureSwitchGroup[]>(() => {
     ...FEATURE_SETTING_DOMAINS.filter(domain => grouped.has(domain)),
     ...[...grouped.keys()].filter(domain => !FEATURE_SETTING_DOMAINS.includes(domain)),
   ];
-  return orderedDomains.map(domain => ({
-    domain,
-    label: domainLabel(domain),
-    description: domainDescription(domain),
-    rows: grouped.get(domain) ?? [],
-  }));
+  return orderedDomains.map(domain => {
+    const groupRows = grouped.get(domain) ?? [];
+    return {
+      domain,
+      label: domainLabel(domain),
+      description: domainDescription(domain),
+      enabledCount: groupRows.filter(row => row.item.enabled).length,
+      rows: groupRows,
+    };
+  });
 });
 
 const saving = computed(() =>
@@ -458,6 +503,7 @@ const summary = computed<FeatureSwitchListSummary>(() => ({
   forbidden: forbidden.value,
   loadError: loadError.value,
   availableDomains: availableDomains.value,
+  domainCounts: domainCounts.value,
   activeDomain: activeDomain.value,
 }));
 
@@ -895,55 +941,10 @@ defineExpose({
   min-width: 0;
 }
 
-.feature-switch-list__group {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-3);
-  min-width: 0;
-}
-
-.feature-switch-list__group-header {
-  display: flex;
-  flex-direction: column;
-  gap: var(--saber-space-1);
-  min-width: 0;
-}
-
-.feature-switch-list__group-title-row {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--saber-space-2);
-}
-
-.feature-switch-list__group-title {
-  margin: 0;
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-md);
-  font-weight: 600;
-  line-height: var(--saber-line-height-tight);
-}
-
-.feature-switch-list__group-count {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 22px;
-  padding: 0 var(--saber-space-2);
-  border-radius: var(--saber-radius-round);
-  background: var(--saber-surface-muted);
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  line-height: var(--saber-line-height-normal);
-}
-
-.feature-switch-list__group-desc {
-  margin: 0;
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-xs);
-  line-height: var(--saber-line-height-normal);
-}
-
 .feature-switch-list__card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface);
@@ -956,24 +957,109 @@ defineExpose({
   background: transparent;
 }
 
+.feature-switch-list__card-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--saber-space-3);
+  padding: var(--saber-space-4) var(--saber-space-6);
+  border-bottom: 1px solid var(--saber-border);
+}
+
+.feature-switch-list__card-heading {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--saber-space-1);
+  min-width: 0;
+}
+
+.feature-switch-list__group-title {
+  margin: 0;
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-md);
+  font-weight: 600;
+  line-height: var(--saber-line-height-tight);
+}
+
+.feature-switch-list__group-count {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  padding: var(--saber-space-1) var(--saber-space-2);
+  border-radius: var(--saber-radius-round);
+  background: var(--saber-surface-muted);
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-tight);
+}
+
+.feature-switch-list__group-desc {
+  margin: 0;
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  line-height: var(--saber-line-height-normal);
+}
+
+.feature-switch-list__grid {
+  display: grid;
+  min-width: 0;
+}
+
+.feature-switch-list__grid--1 {
+  grid-template-columns: minmax(0, 1fr);
+
+  > :deep(*:not(:last-child)) {
+    border-bottom: 1px solid var(--saber-border);
+  }
+}
+
+.feature-switch-list__grid--2 {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+
+  > :deep(*) {
+    border-bottom: 1px solid var(--saber-border);
+  }
+
+  > :deep(*:nth-child(odd)) {
+    border-right: 1px solid var(--saber-border);
+  }
+
+  > :deep(*:last-child),
+  > :deep(*:nth-last-child(2):nth-child(odd)) {
+    border-bottom: 0;
+  }
+
+  > :deep(*:first-child:last-child) {
+    grid-column: 1 / -1;
+    border-right: 0;
+    border-bottom: 0;
+  }
+}
+
+.feature-switch-list__grid--3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  > :deep(*:not(:last-child)) {
+    border-right: 1px solid var(--saber-border);
+  }
+}
+
 .feature-switch-row {
-  padding: var(--saber-space-4) var(--saber-space-5);
+  padding: var(--saber-space-5);
   transition: background-color var(--saber-motion-fast);
 }
 
-.feature-switch-row + .feature-switch-row {
-  border-top: 1px solid var(--saber-border);
-}
-
-.feature-switch-list--embedded .feature-switch-row {
+.feature-switch-list--embedded .feature-switch-list__grid--1 .feature-switch-row {
   padding: var(--saber-space-3) 0;
 }
 
-.feature-switch-list--embedded .feature-switch-row:first-child {
+.feature-switch-list--embedded .feature-switch-list__grid--1 .feature-switch-row:first-child {
   padding-top: 0;
 }
 
-.feature-switch-list--embedded .feature-switch-row:last-child {
+.feature-switch-list--embedded .feature-switch-list__grid--1 .feature-switch-row:last-child {
   padding-bottom: 0;
 }
 
@@ -1084,9 +1170,42 @@ defineExpose({
   line-height: var(--saber-line-height-tight);
 }
 
+@media (max-width: 1120px) {
+  .feature-switch-list__grid--3 {
+    grid-template-columns: minmax(0, 1fr);
+
+    > :deep(*:not(:last-child)) {
+      border-right: 0;
+      border-bottom: 1px solid var(--saber-border);
+    }
+  }
+}
+
+@media (max-width: 960px) {
+  .feature-switch-list__grid--2 {
+    grid-template-columns: minmax(0, 1fr);
+
+    > :deep(*:nth-child(odd)) {
+      border-right: 0;
+    }
+
+    > :deep(*:nth-last-child(2):nth-child(odd)) {
+      border-bottom: 1px solid var(--saber-border);
+    }
+
+    > :deep(*:last-child) {
+      border-bottom: 0;
+    }
+  }
+}
+
 @media (max-width: 640px) {
-  .feature-switch-row {
+  .feature-switch-list__card-header {
     padding: var(--saber-space-3) var(--saber-space-4);
+  }
+
+  .feature-switch-row {
+    padding: var(--saber-space-4);
   }
 
   .feature-switch-row__main {

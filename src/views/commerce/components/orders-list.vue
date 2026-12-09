@@ -1,14 +1,14 @@
 <template>
   <search-panel
     v-if="!personal"
-    :model="filters"
+    :model="searchPanelModel"
     label-width="auto"
     :loading="loading"
     @search="searchOrders"
     @reset="resetOrders"
   >
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.orders.orderNo')">
+      <el-form-item :label="t('commerce.orders.orderNo')" prop="order_no">
         <el-input
           v-model.trim="filters.order_no"
           :placeholder="t('commerce.orders.orderNoPlaceholder')"
@@ -17,7 +17,7 @@
       </el-form-item>
     </el-col>
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.orders.buyer')">
+      <el-form-item :label="t('commerce.orders.buyer')" prop="buyer_id">
         <el-select
           v-model="filters.buyer_id"
           :placeholder="t('commerce.orders.buyerSearch')"
@@ -41,7 +41,7 @@
       </el-form-item>
     </el-col>
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.orders.paymentMethodLabel')">
+      <el-form-item :label="t('commerce.orders.paymentMethodLabel')" prop="settlement_method">
         <el-select
           v-model="filters.settlement_method"
           :placeholder="t('commerce.orders.allPaymentMethods')"
@@ -57,7 +57,7 @@
       </el-form-item>
     </el-col>
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.orders.completedTime')">
+      <el-form-item :label="t('commerce.orders.completedTime')" prop="dates">
         <el-date-picker
           v-model="dates"
           type="datetimerange"
@@ -811,6 +811,10 @@ const searchBuyers = (keyword: string) => {
 
 const timePreset = ref<TimePreset>('all');
 const dates = ref<[Date, Date] | null>(null);
+const searchPanelModel = computed(() => ({
+  ...filters.value,
+  dates: dates.value,
+}));
 const statusCounts = ref<OrderStatusCounts>();
 
 const resolveTimeRange = () => {

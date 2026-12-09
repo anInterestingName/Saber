@@ -1675,6 +1675,56 @@ test('AC-007/AC-008/AC-009: legal.vue 校验/清理残留URL/403/48309 与 setti
   assert.equal(emailCalls[0].meta.anonymousTenantId, '100001');
 });
 
+test('系统设置菜单图标规整：修复 Brush/Open/Cloudy/Operation 默认图标并保留管理员自定义图标', () => {
+  const menuMod = evaluateTs('src/router/menu.ts', {
+    '@/config/website': {
+      __esModule: true,
+      default: { ...defaultWebsite, menu: { iconDefault: 'icon-caidan' } },
+    },
+    '@/lang': { t: k => k },
+    './viewRegistry': { resolveMenuComponent: c => c || 'Layout' },
+  });
+
+  // 1. 历史遗留值或空值自动升级为统一语义图标
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/settings', 'el-icon-Setting'), 'Setting');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/settings/general', 'el-icon-Brush'), 'Brush');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/settings/security', 'el-icon-Lock'), 'Lock');
+  assert.equal(
+    menuMod.resolveNormalizedMenuIcon('/settings/legal', 'el-icon-DocumentChecked'),
+    'DocumentChecked'
+  );
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/settings/features', 'el-icon-SwitchButton'), 'Open');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/settings/features', ''), 'Open');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/system/mail', 'el-icon-Message'), 'Message');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/resource/oss', 'el-icon-Setting'), 'Cloudy');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/system/param', 'el-icon-setting'), 'Operation');
+
+  // 2. 全部规整图标必须被识别为合法 Element Plus 图标
+  for (const icon of ['Setting', 'Brush', 'Lock', 'DocumentChecked', 'Open', 'Message', 'Cloudy', 'Operation']) {
+    assert.equal(menuMod.isElementMenuIcon(icon), true, `${icon} 必须已登记在 canonicalElementIcons 中`);
+  }
+
+  // 3. 管理员在菜单管理中显式配置的自定义图标不得被覆盖
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/settings/features', 'Tools'), 'Tools');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/resource/oss', 'iconfont icon-cloud'), 'iconfont icon-cloud');
+  assert.equal(menuMod.resolveNormalizedMenuIcon('/system/param', 'el-icon-Key'), 'Key');
+
+  // 4. normalizeBackendRoutes 构建的树节点保留规整结果
+  const tree = menuMod.normalizeBackendRoutes([
+    { id: '1500', parent_id: '0', name: '系统设置', code: 'systemSettings', path: '/settings', component: 'Layout', icon: 'el-icon-Setting', sort: 3, category: 1 },
+    { id: '1501', parent_id: '1500', name: '通用设置', code: 'settingsGeneral', path: '/settings/general', component: 'views/settings/general', icon: 'el-icon-Brush', sort: 1, category: 1 },
+    { id: '1510', parent_id: '1500', name: '功能开关', code: 'settingsFeatures', path: '/settings/features', component: 'views/settings/features', icon: 'el-icon-SwitchButton', sort: 4, category: 1 },
+    { id: '377', parent_id: '1500', name: '对象存储', code: 'resource_oss', path: '/resource/oss', component: 'views/resource/oss', icon: 'el-icon-Setting', sort: 6, category: 1 },
+    { id: '206', parent_id: '1500', name: '高级参数', code: 'param', path: '/system/param', component: 'views/system/param', icon: 'el-icon-setting', sort: 7, category: 1 },
+  ]);
+  const childrenByPath = Object.fromEntries(tree[0].children.map(c => [c.path, c.source]));
+  assert.equal(tree[0].source, 'Setting');
+  assert.equal(childrenByPath['/settings/general'], 'Brush');
+  assert.equal(childrenByPath['/settings/features'], 'Open');
+  assert.equal(childrenByPath['/resource/oss'], 'Cloudy');
+  assert.equal(childrenByPath['/system/param'], 'Operation');
+});
+
 test('REQ-2026-055 7 个设置子页回归全局流式/定宽与一致视觉结构防回流检查', () => {
   for (const file of [
     'src/views/settings/general.vue',
@@ -1686,10 +1736,26 @@ test('REQ-2026-055 7 个设置子页回归全局流式/定宽与一致视觉结�
     assert.equal(/max-width:\s*880px/.test(src), false, `${file} 不得写死 880px 孤立宽度`);
     assert.equal(src.includes('layout="content"'), true, `${file} 必须使用 layout="content"`);
   }
-  assert.equal(read('src/views/settings/legal.vue').includes('settings.common.versionLabel'), false);
+  const featuresSrc = read('src/views/settings/features.vue');
+  assert.equal(featuresSrc.includes('#tabs'), true, 'features.vue 必须使用 PageContainer #tabs');
+  assert.equal(featuresSrc.includes('settings-features-companion'), true);
+
+  const generalSrc = read('src/views/settings/general.vue');
+  assert.equal(generalSrc.includes('settings-login-preview'), true, 'general.vue 须保留访客登录实时预览');
+
+  const securitySrc = read('src/views/settings/security.vue');
+  assert.equal(securitySrc.includes(':columns="3"'), true, 'security.vue 须启用 3 列横向开关网格');
+
+  const legalSrc = read('src/views/settings/legal.vue');
+  assert.equal(legalSrc.includes('settings.common.versionLabel'), false);
+  assert.equal(legalSrc.includes('#tabs'), true, 'legal.vue 必须使用 PageContainer #tabs');
+  assert.equal(legalSrc.includes('el-segmented'), false, 'legal.vue 不得回退使用 el-segmented');
+
   const mailSrc = read('src/views/system/mail.vue');
   assert.equal(mailSrc.includes('settings-rail'), false, 'mail.vue 不得再嵌套页内 settings-rail 侧栏');
   assert.equal(mailSrc.includes('#tabs'), true, 'mail.vue 必须使用 PageContainer #tabs');
+  assert.equal(read('src/views/system/components/mail-brand-panel.vue').includes('mail-brand-live-preview'), true);
+
   const ossSrc = read('src/views/resource/oss.vue');
   assert.equal(ossSrc.includes('layout="content"'), true);
   assert.equal(ossSrc.includes('#status'), true);
@@ -1697,5 +1763,10 @@ test('REQ-2026-055 7 个设置子页回归全局流式/定宽与一致视觉结�
   assert.equal(paramSrc.includes('layout="content"'), true);
   assert.equal(paramSrc.includes('#status'), true);
   assert.equal(paramSrc.includes('isProtectedParamKey'), true);
-  assert.equal(paramSrc.includes("account.registeruser"), true);
+  assert.equal(paramSrc.includes('account.registeruser'), true);
+
+  const zhSystem = evaluateTs('src/lang/locales/zh-cn/system.ts');
+  const enSystem = evaluateTs('src/lang/locales/en/system.ts');
+  assert.equal(zhSystem.default.system.mail.page.title, '邮件服务');
+  assert.equal(enSystem.default.system.mail.page.title, 'Mail Service');
 });

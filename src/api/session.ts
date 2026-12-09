@@ -28,12 +28,52 @@ export interface BrowserLogin {
   rememberLogin?: boolean;
 }
 const meta = { isToken: false, skipRefresh: true, skipUnauthorized: true, silentError: true };
-export const getBrowserSessionConfig = () =>
+const fetchBrowserSessionConfig = () =>
   request<AuthResponse<BrowserSessionConfig>>({
     url: '/blade-auth/session/config',
     method: 'get',
     meta,
   });
+
+type BrowserSessionConfigResponse = Awaited<ReturnType<typeof fetchBrowserSessionConfig>>;
+
+const SESSION_CONFIG_TTL_MS = 60_000;
+let cachedSessionConfig: BrowserSessionConfigResponse | null = null;
+let cachedSessionConfigAt = 0;
+let sessionConfigTask: Promise<BrowserSessionConfigResponse> | null = null;
+let sessionConfigCacheEpoch = 0;
+
+/** 清空浏览器会话配置内存缓存（显式登出时调用）。 */
+export const clearBrowserSessionConfigCache = () => {
+  sessionConfigCacheEpoch += 1;
+  cachedSessionConfig = null;
+  cachedSessionConfigAt = 0;
+  sessionConfigTask = null;
+};
+
+/** 获取浏览器会话配置，复用 60s 短 TTL 内存缓存并归并在途并发请求。 */
+export const getBrowserSessionConfig = (): Promise<BrowserSessionConfigResponse> => {
+  if (cachedSessionConfig && Date.now() - cachedSessionConfigAt < SESSION_CONFIG_TTL_MS) {
+    return Promise.resolve(cachedSessionConfig);
+  }
+  if (sessionConfigTask) return sessionConfigTask;
+  const epoch = sessionConfigCacheEpoch;
+  const task = fetchBrowserSessionConfig()
+    .then(response => {
+      if (epoch === sessionConfigCacheEpoch) {
+        cachedSessionConfig = response;
+        cachedSessionConfigAt = Date.now();
+      }
+      return response;
+    })
+    .finally(() => {
+      if (sessionConfigTask === task) {
+        sessionConfigTask = null;
+      }
+    });
+  sessionConfigTask = task;
+  return task;
+};
 
 /** 每次变更先取与最新 Cookie 绑定的 CSRF；调用方必须持有浏览器会话锁。 */
 const mutateSession = async <T>(

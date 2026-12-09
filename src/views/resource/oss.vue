@@ -6,14 +6,27 @@
     :show-breadcrumb="false"
   >
     <template #status>
-      <el-tag type="info" effect="plain" class="saber-mono">
-        {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
-      </el-tag>
+      <div class="oss-page-status">
+        <el-tag type="info" effect="plain" class="saber-mono">
+          {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
+        </el-tag>
+        <status-tag
+          :tone="activeConfigCount > 0 ? 'success' : 'neutral'"
+          :label="
+            activeConfigCount > 0
+              ? t('resource.oss.activeStatusBadge', { count: activeConfigCount })
+              : t('resource.oss.inactiveStatusBadge')
+          "
+        />
+      </div>
     </template>
 
     <template #actions>
       <el-button v-if="canSave" type="primary" :icon="Plus" @click="open('add')">
         {{ t('common.add') }}
+      </el-button>
+      <el-button :icon="Refresh" :loading="loading" :disabled="busy" @click="refresh">
+        {{ t('common.refresh') }}
       </el-button>
     </template>
 
@@ -37,19 +50,12 @@
       </el-col>
     </search-panel>
 
-    <list-panel :failed="listFailed" :loading="loading" @retry="refresh">
-      <template #tools>
-        <el-tooltip :content="t('common.refresh')" placement="top">
-          <el-button
-            circle
-            :icon="Refresh"
-            :loading="loading"
-            :disabled="busy"
-            :aria-label="t('common.refresh')"
-            @click="refresh"
-          />
-        </el-tooltip>
-      </template>
+    <list-panel
+      :title="t('resource.oss.listTitle')"
+      :failed="listFailed"
+      :loading="loading"
+      @retry="refresh"
+    >
 
       <el-table v-loading="loading" :data="data" row-key="id">
         <el-table-column :label="t('resource.oss.configId')" min-width="200">
@@ -327,6 +333,8 @@ const {
   createInitialQuery: () => ({ oss_code: '', category: '' }),
 });
 
+const activeConfigCount = computed(() => data.value.filter(item => item.status === 2).length);
+
 const { add: canSave, delete: canDelete } = useCrudPermission('oss', {
   add: 'oss:add',
   delete: 'oss:delete',
@@ -484,6 +492,13 @@ onMounted(load);
 </script>
 
 <style scoped lang="scss">
+.oss-page-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
 .oss-form-span-full {
   grid-column: 1 / -1;
 }

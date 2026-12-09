@@ -41,7 +41,7 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('tool.code.datasource')">
+          <el-form-item :label="t('tool.code.datasource')" prop="datasourceId">
             <el-select
               v-model="searchForm.datasourceId"
               clearable
@@ -59,7 +59,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('tool.code.codeName')">
+          <el-form-item :label="t('tool.code.codeName')" prop="codeName">
             <el-input
               v-model="searchForm.codeName"
               clearable
@@ -68,7 +68,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('tool.code.serviceName')">
+          <el-form-item :label="t('tool.code.serviceName')" prop="serviceName">
             <el-input
               v-model="searchForm.serviceName"
               clearable

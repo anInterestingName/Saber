@@ -7,7 +7,7 @@
     @reset="resetSearch"
   >
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.recharge.review.stateFilter')">
+      <el-form-item :label="t('commerce.recharge.review.stateFilter')" prop="state">
         <el-select v-model="filters.state">
           <el-option value="" :label="t('commerce.recharge.review.allStates')" />
           <el-option
@@ -20,7 +20,7 @@
       </el-form-item>
     </el-col>
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.recharge.review.initiatorFilter')">
+      <el-form-item :label="t('commerce.recharge.review.initiatorFilter')" prop="initiator_type">
         <el-select v-model="filters.initiator_type" clearable :value-on-clear="''">
           <el-option value="" :label="t('commerce.recharge.review.allInitiators')" />
           <el-option value="USER" :label="t('commerce.recharge.review.initiatorUser')" />
@@ -29,12 +29,12 @@
       </el-form-item>
     </el-col>
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.recharge.buyerId')">
+      <el-form-item :label="t('commerce.recharge.buyerId')" prop="buyer_id">
         <el-input v-model.trim="filters.buyer_id" maxlength="19" clearable />
       </el-form-item>
     </el-col>
     <el-col :xs="24" :sm="12" :md="6">
-      <el-form-item :label="t('commerce.recharge.merchantOrderNo')">
+      <el-form-item :label="t('commerce.recharge.merchantOrderNo')" prop="merchant_order_no">
         <el-input v-model.trim="filters.merchant_order_no" maxlength="32" clearable />
       </el-form-item>
     </el-col>

@@ -26,7 +26,7 @@
         @reset="handleReset"
       >
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('asset.prompt.name')">
+          <el-form-item :label="t('asset.prompt.name')" prop="name">
             <el-input
               v-model="searchForm.name"
               clearable
@@ -35,7 +35,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('asset.prompt.code')">
+          <el-form-item :label="t('asset.prompt.code')" prop="code">
             <el-input
               v-model="searchForm.code"
               clearable
@@ -44,7 +44,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('asset.prompt.status')">
+          <el-form-item :label="t('asset.prompt.status')" prop="status">
             <el-select
               v-model="searchForm.status"
               clearable
@@ -57,7 +57,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('asset.prompt.type')">
+          <el-form-item :label="t('asset.prompt.type')" prop="promptType">
             <el-select
               v-model="searchForm.promptType"
               clearable
@@ -73,7 +73,7 @@
           </el-form-item>
         </el-col>
         <el-col :xs="24" :sm="12" :md="6">
-          <el-form-item :label="t('asset.prompt.publishMode')">
+          <el-form-item :label="t('asset.prompt.publishMode')" prop="publishMode">
             <el-select
               v-model="searchForm.publishMode"
               clearable

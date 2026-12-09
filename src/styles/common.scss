@@ -30,20 +30,20 @@ a {
   animation-timing-function: var(--saber-nav-ease);
 }
 
-.saber-page-fade-enter-active,
-.saber-page-fade-leave-active {
+.saber-page-fade-enter-active {
   transition:
     opacity var(--saber-transition-route) var(--saber-nav-ease),
     transform var(--saber-transition-route) var(--saber-nav-ease);
 }
 
+.saber-page-fade-leave-active {
+  display: none;
+  transition: none;
+}
+
 .saber-page-fade-enter-from {
   opacity: 0;
   transform: translateY(4px);
-}
-
-.saber-page-fade-leave-to {
-  opacity: 0;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -387,8 +387,6 @@ a {
 @include meta.load-css('./normalize');
 //图标配置
 @include meta.load-css('./iconfont');
-//登录样式
-@include meta.load-css('./login');
 //适配
 @include meta.load-css('./media');
 

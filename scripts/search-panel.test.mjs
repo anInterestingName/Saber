@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { test } from 'node:test';
 import { runInNewContext } from 'node:vm';
 import { compileScript, parse } from '@vue/compiler-sfc';
@@ -117,6 +118,7 @@ const createHarness = ({ rowWidth, fieldsConfig, toggleWidth = 76 }) => {
       width: config.width,
       display: config.display ?? 'block',
       visibility: config.visibility ?? 'visible',
+      attrs: config.prop ? { 'data-prop': config.prop } : {},
     });
     rowEl.appendChild(field);
     return field;
@@ -251,6 +253,7 @@ const createHarness = ({ rowWidth, fieldsConfig, toggleWidth = 76 }) => {
 
   return {
     state,
+    contentEl,
     rowEl,
     actionsEl,
     fields,
@@ -265,8 +268,8 @@ const createHarness = ({ rowWidth, fieldsConfig, toggleWidth = 76 }) => {
     triggerMountedHooks: () => {
       for (const fn of mountedHooks) fn();
     },
-    triggerResize: async () => {
-      resizeCallback?.();
+    triggerResize: async entries => {
+      resizeCallback?.(entries);
       await flush();
     },
     triggerMutation: async mutations => {
@@ -412,4 +415,351 @@ test('WO-11 M21: 同 tick 卸载时不泄漏 window.resize 监听或未取消的
   assert.equal(harness.windowListeners.get('resize')?.size ?? 0, 0);
   assert.equal(harness.getObserversActive(), false);
   assert.equal(harness.getFrameCount(), 0);
+});
+
+test('PERF-FE-03: ResizeObserver 忽略纯高度变化，单次读取字段尺寸，仅监听 childList', async () => {
+  const harness = createHarness({
+    rowWidth: 1120,
+    fieldsConfig: [
+      { width: 280, prop: 'a' },
+      { width: 280, prop: 'b' },
+      { width: 280, prop: 'c' },
+      { width: 280, prop: 'd' },
+    ],
+  });
+
+  let rectReads = 0;
+  const origRect = harness.fields[3].getBoundingClientRect.bind(harness.fields[3]);
+  harness.fields[3].getBoundingClientRect = () => {
+    rectReads += 1;
+    return origRect();
+  };
+
+  await harness.mount();
+  // 首次挂载触发初测（与 canExpand 翻 true 后的二测）：每次 measureCapacity 对每个可见字段只读 1 次 rect
+  const readsPerMeasure = rectReads / harness.getMeasureCount();
+  assert.equal(readsPerMeasure, 1);
+
+  // ResizeObserver 首次带入当前宽度 1120 -> 触发一次并记录 lastObservedWidth = 1120
+  await harness.triggerResize([{ contentRect: { width: 1120, height: 100 } }]);
+  const countAfterInitWidth = harness.getMeasureCount();
+
+  // 仅 height 变化而 width 仍为 1120（含浮点微差 1120.2 -> round 1120）不应触发重测
+  await harness.triggerResize([{ contentRect: { width: 1120.2, height: 160 } }]);
+  assert.equal(harness.getMeasureCount(), countAfterInitWidth);
+
+  // 宽度变化为 1320 时触发重测
+  harness.rowEl._width = 1320;
+  await harness.triggerResize([{ contentRect: { width: 1320, height: 160 } }]);
+  assert.equal(harness.getMeasureCount(), countAfterInitWidth + 1);
+  assert.equal(harness.state.canExpand.value, false);
+
+  // MutationObserver 仅 childList 生效；且仅增删 actions 不触发
+  const countBeforeActionsMutation = harness.getMeasureCount();
+  await harness.triggerMutation([
+    { type: 'childList', addedNodes: [harness.actionsEl], removedNodes: [] },
+  ]);
+  assert.equal(harness.getMeasureCount(), countBeforeActionsMutation);
+  harness.unmount();
+});
+
+test('PERF-FE-03: SearchPanel hiddenActiveCount 优先消费显式 prop 或纯 JS model 判定', async () => {
+  const source = readFileSync('src/components/search-panel/main.vue', 'utf8');
+  assert.equal(source.includes("window.addEventListener('resize'"), false);
+  assert.equal(source.includes('subtree: true'), false);
+
+  const filename = 'src/components/search-panel/main.vue';
+  const { content } = compileScript(parse(source, { filename }).descriptor, { id: 'sp-active' });
+  const compiled = ts.transpileModule(content, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+
+  const mountedHooks = [];
+  const unmountedHooks = [];
+  const props = vue.reactive({
+    model: { kw: '', status: 'OPEN', extra: '' },
+    hiddenActiveCount: undefined,
+  });
+  const exports = {};
+  const rowEl = new MockElement({ width: 800, classes: ['search-panel__row'] });
+  const contentEl = new MockElement({ width: 800 });
+  contentEl.appendChild(rowEl);
+  const f1 = new MockElement({ width: 300, attrs: { 'data-prop': 'kw' } });
+  const f2 = new MockElement({ width: 300, attrs: { 'data-prop': 'status' } });
+  const f3 = new MockElement({ width: 300, attrs: { 'data-prop': 'extra' } });
+  rowEl.appendChild(f1);
+  rowEl.appendChild(f2);
+  rowEl.appendChild(f3);
+  const actionsEl = new MockElement({ width: 196, attrs: { 'data-search-panel-actions': '' } });
+  actionsEl.appendChild(new MockElement({ width: 82 }));
+  actionsEl.appendChild(new MockElement({ width: 82 }));
+  rowEl.appendChild(actionsEl);
+
+  runInNewContext(compiled, {
+    exports,
+    require: name => {
+      if (name === 'vue') return { ...vue, onMounted: fn => mountedHooks.push(fn), onBeforeUnmount: fn => unmountedHooks.push(fn) };
+      if (name === 'vue-i18n') return { useI18n: () => ({ t: k => k }) };
+      if (name === '@element-plus/icons-vue') return { ArrowDown: {}, ArrowUp: {}, RefreshLeft: {}, Search: {} };
+      throw new Error(`Unexpected ${name}`);
+    },
+    HTMLElement: MockElement,
+    ResizeObserver: class { observe() {} disconnect() {} },
+    MutationObserver: class { observe() {} disconnect() {} },
+    window: { getComputedStyle: el => ({ display: el._display, visibility: el._visibility, paddingLeft: '0px', paddingRight: '0px', columnGap: '8px', gap: '8px' }) },
+    requestAnimationFrame: cb => { cb(); return 1; },
+    cancelAnimationFrame() {},
+  });
+
+  const state = exports.default.setup(props, { emit() {}, expose() {} });
+  state.contentRef.value = contentEl;
+  for (const fn of mountedHooks) fn();
+  await vue.nextTick();
+  await vue.nextTick();
+
+  assert.equal(state.canExpand.value, true);
+  assert.equal(state.resolvedHiddenActiveCount.value, 1);
+
+  props.model.extra = 'hello';
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(state.resolvedHiddenActiveCount.value, 2);
+
+  props.hiddenActiveCount = 5;
+  await vue.nextTick();
+  assert.equal(state.resolvedHiddenActiveCount.value, 5);
+  for (const fn of unmountedHooks) fn();
+});
+
+test('PERF-FE-03: isModelValueActive / hiddenActiveCount 准确判定 Date、有效范围与无效 Date', async () => {
+  const filename = 'src/components/search-panel/main.vue';
+  const source = readFileSync(filename, 'utf8');
+  const { content } = compileScript(parse(source, { filename }).descriptor, { id: 'sp-date' });
+  const compiled = ts.transpileModule(content, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+
+  const mountedHooks = [];
+  const unmountedHooks = [];
+  const props = vue.reactive({
+    model: {
+      kw: '',
+      singleDate: null,
+      dateRange: null,
+    },
+  });
+  const exports = {};
+  const rowEl = new MockElement({ width: 800, classes: ['search-panel__row'] });
+  const contentEl = new MockElement({ width: 800 });
+  contentEl.appendChild(rowEl);
+  const f1 = new MockElement({ width: 300, attrs: { 'data-prop': 'kw' } });
+  const f2 = new MockElement({ width: 300, attrs: { 'data-prop': 'singleDate' } });
+  const f3 = new MockElement({ width: 300, attrs: { 'data-search-prop': 'dateRange' } });
+  rowEl.appendChild(f1);
+  rowEl.appendChild(f2);
+  rowEl.appendChild(f3);
+  const actionsEl = new MockElement({ width: 196, attrs: { 'data-search-panel-actions': '' } });
+  actionsEl.appendChild(new MockElement({ width: 82 }));
+  actionsEl.appendChild(new MockElement({ width: 82 }));
+  rowEl.appendChild(actionsEl);
+
+  runInNewContext(compiled, {
+    exports,
+    require: name => {
+      if (name === 'vue') {
+        return {
+          ...vue,
+          onMounted: fn => mountedHooks.push(fn),
+          onBeforeUnmount: fn => unmountedHooks.push(fn),
+        };
+      }
+      if (name === 'vue-i18n') return { useI18n: () => ({ t: k => k }) };
+      if (name === '@element-plus/icons-vue') {
+        return { ArrowDown: {}, ArrowUp: {}, RefreshLeft: {}, Search: {} };
+      }
+      throw new Error(`Unexpected ${name}`);
+    },
+    HTMLElement: MockElement,
+    ResizeObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    MutationObserver: class {
+      observe() {}
+      disconnect() {}
+    },
+    window: {
+      getComputedStyle: el => ({
+        display: el._display,
+        visibility: el._visibility,
+        paddingLeft: '0px',
+        paddingRight: '0px',
+        columnGap: '8px',
+        gap: '8px',
+      }),
+    },
+    requestAnimationFrame: cb => {
+      cb();
+      return 1;
+    },
+    cancelAnimationFrame() {},
+  });
+
+  const state = exports.default.setup(props, { emit() {}, expose() {} });
+  state.contentRef.value = contentEl;
+  for (const fn of mountedHooks) fn();
+  await vue.nextTick();
+  await vue.nextTick();
+
+  assert.equal(state.canExpand.value, true);
+  assert.equal(state.resolvedHiddenActiveCount.value, 0);
+
+  // 单个有效 Date
+  props.model.singleDate = new Date('2026-05-01T00:00:00.000Z');
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(state.resolvedHiddenActiveCount.value, 1);
+
+  // 无效 Date 不应计入激活条件
+  props.model.singleDate = new Date('invalid');
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(state.resolvedHiddenActiveCount.value, 0);
+
+  // 有效 [Date, Date] 范围应计入 1 个激活条件
+  props.model.dateRange = [
+    new Date('2026-05-01T00:00:00.000Z'),
+    new Date('2026-05-02T23:59:59.000Z'),
+  ];
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(state.resolvedHiddenActiveCount.value, 1);
+
+  // 全部为无效 Date 的数组不应计入激活条件
+  props.model.dateRange = [new Date('invalid'), new Date('invalid')];
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(state.resolvedHiddenActiveCount.value, 0);
+
+  // 单个 Date 与有效范围同时激活应计为 2
+  props.model.singleDate = new Date('2026-05-01T00:00:00.000Z');
+  props.model.dateRange = [new Date('invalid'), new Date('2026-05-02T00:00:00.000Z')];
+  await vue.nextTick();
+  await vue.nextTick();
+  assert.equal(state.resolvedHiddenActiveCount.value, 2);
+
+  for (const fn of unmountedHooks) fn();
+});
+
+const collectVueFiles = dir => {
+  const files = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = join(dir, entry.name);
+    if (entry.isDirectory()) {
+      files.push(...collectVueFiles(fullPath));
+    } else if (entry.name.endsWith('.vue')) {
+      files.push(fullPath);
+    }
+  }
+  return files;
+};
+
+const findTagCloseIndex = (source, startIndex) => {
+  let quote = '';
+  for (let i = startIndex; i < source.length; i += 1) {
+    const ch = source[i];
+    if (quote) {
+      if (ch === quote && source[i - 1] !== '\\') quote = '';
+      continue;
+    }
+    if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '>') {
+      return i;
+    }
+  }
+  return -1;
+};
+
+const extractSearchPanelBlocks = source => {
+  const blocks = [];
+  const openToken = '<search-panel';
+  const closeToken = '</search-panel>';
+  let cursor = 0;
+
+  while (cursor < source.length) {
+    const openStart = source.indexOf(openToken, cursor);
+    if (openStart === -1) break;
+    const afterName = source[openStart + openToken.length];
+    if (afterName && !/[\s>]/.test(afterName)) {
+      cursor = openStart + openToken.length;
+      continue;
+    }
+    const openEnd = findTagCloseIndex(source, openStart + openToken.length);
+    if (openEnd === -1) break;
+    const attrs = source.slice(openStart + openToken.length, openEnd);
+    const closeStart = source.indexOf(closeToken, openEnd + 1);
+    if (closeStart === -1) break;
+    blocks.push({
+      attrs,
+      body: source.slice(openEnd + 1, closeStart),
+    });
+    cursor = closeStart + closeToken.length;
+  }
+
+  return blocks;
+};
+
+const extractFormItems = body => {
+  const items = [];
+  const openToken = '<el-form-item';
+  let cursor = 0;
+
+  while (cursor < body.length) {
+    const openStart = body.indexOf(openToken, cursor);
+    if (openStart === -1) break;
+    const afterName = body[openStart + openToken.length];
+    if (afterName && !/[\s>]/.test(afterName)) {
+      cursor = openStart + openToken.length;
+      continue;
+    }
+    const openEnd = findTagCloseIndex(body, openStart + openToken.length);
+    if (openEnd === -1) break;
+    items.push(body.slice(openStart + openToken.length, openEnd));
+    cursor = openEnd + 1;
+  }
+
+  return items;
+};
+
+test('PERF-FE-03 防回流: 全仓所有 ≥3 条件 <search-panel> 业务页均已声明 prop 或 data-search-prop', () => {
+  const vueFiles = collectVueFiles('src');
+  const checkedPanels = [];
+  const violations = [];
+
+  for (const file of vueFiles) {
+    const rel = relative('.', file).replace(/\\/g, '/');
+    const source = readFileSync(file, 'utf8');
+    const blocks = extractSearchPanelBlocks(source);
+
+    for (const block of blocks) {
+      if (/\b:?hidden-active-count\b/.test(block.attrs)) continue;
+      const items = extractFormItems(block.body);
+      if (items.length < 3) continue;
+
+      checkedPanels.push({ file: rel, count: items.length });
+      items.forEach((itemAttrs, idx) => {
+        const hasProp = /(?:^|\s):?(?:prop|data-search-prop|data-prop)=/.test(itemAttrs);
+        if (!hasProp) {
+          violations.push(`${rel} 第 ${idx + 1} 个 <el-form-item> 缺少 prop / data-search-prop`);
+        }
+      });
+    }
+  }
+
+  assert.ok(
+    checkedPanels.length >= 13,
+    `预期至少扫描到 13 个 ≥3 条件 <search-panel>，实际为 ${checkedPanels.length}`
+  );
+  assert.deepEqual(violations, []);
 });

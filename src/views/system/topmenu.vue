@@ -471,7 +471,7 @@ watch(data, clearTableSelection, { flush: 'post' });
 
 const syncTopNavigation = async (deletedIds: string[] = []) => {
   try {
-    await userStore.GetTopMenu();
+    await userStore.GetTopMenu({ force: true });
     if (deletedIds.length && deletedIds.includes(userStore.activeTopMenuId)) {
       await userStore.GetMenu('', { force: true });
       router.$dynamicRouter?.formatRoutes(userStore.menuAll, true);

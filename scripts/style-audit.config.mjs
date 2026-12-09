@@ -330,6 +330,14 @@ export const exceptions = [
     'icon'
   ),
   ...createExceptions(
+    'UI013',
+    'src/styles/fonts.scss',
+    ['Inter Variable', 'JetBrains Mono Variable'],
+    'third-party-adapter',
+    '精简版拉丁可变字体 @font-face 声明需要保留字体族名称。',
+    'typography'
+  ),
+  ...createExceptions(
     'UI018',
     'src/components/email-recovery-dialog/main.vue',
     ['login.recoveryDialogManualWarning'],

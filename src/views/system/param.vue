@@ -3,17 +3,23 @@
     class="param-management-page"
     layout="content"
     :title="t('system.param.advancedTitle')"
-    :description="t('system.param.advancedDescription')"
+    :description="t('system.param.managedSettingsHint')"
     :show-breadcrumb="false"
   >
     <template #status>
-      <el-tag type="info" effect="plain" class="saber-mono">
-        {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
-      </el-tag>
+      <div class="param-management-status">
+        <el-tag type="info" effect="plain" class="saber-mono">
+          {{ t('settings.common.tenantBadge', { tenant: tenantLabel }) }}
+        </el-tag>
+        <status-tag tone="info" :label="t('system.param.protectedStatusBadge')" />
+      </div>
     </template>
-    <template v-if="canList && canAdd" #actions>
-      <el-button type="primary" :icon="Plus" @click="openAdd">
+    <template v-if="canList" #actions>
+      <el-button v-if="canAdd" type="primary" :icon="Plus" @click="openAdd">
         {{ t('common.add') }}
+      </el-button>
+      <el-button :icon="Refresh" :loading="loading" @click="refresh">
+        {{ t('common.refresh') }}
       </el-button>
     </template>
     <el-result
@@ -23,11 +29,6 @@
       :sub-title="t('system.param.noPermissionSubTitle')"
     />
     <template v-else>
-      <inline-hint
-        class="param-management-hint"
-        tone="info"
-        :text="t('system.param.managedSettingsHint')"
-      />
       <search-panel
         :model="searchForm"
         :loading="loading"
@@ -55,23 +56,13 @@
       </search-panel>
 
       <list-panel
+        :title="t('system.param.listTitle')"
         :selected-count="selectedRows.length"
         :failed="failed"
         :loading="loading"
         @clear-selection="clearTableSelection"
         @retry="refresh"
       >
-        <template #tools>
-          <el-tooltip :content="t('common.refresh')" placement="top">
-            <el-button
-              circle
-              :icon="Refresh"
-              :loading="loading"
-              :aria-label="t('common.refresh')"
-              @click="refresh"
-            />
-          </el-tooltip>
-        </template>
         <template v-if="canDelete" #selection>
           <div class="param-selection-bar">
             <div class="param-selection-bar__meta">
@@ -255,7 +246,7 @@ import FormSection from '@/components/form-section/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
 import CopyChip from '@/components/copy-chip/main.vue';
-import InlineHint from '@/components/inline-hint/main.vue';
+import StatusTag from '@/components/status-tag/main.vue';
 import RowActions from '@/components/row-actions/main.vue';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
@@ -541,8 +532,11 @@ watch(canList, allowed => {
   min-width: 0;
 }
 
-.param-management-hint {
-  margin-bottom: var(--saber-space-3);
+.param-management-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
 }
 
 .param-selection-bar {

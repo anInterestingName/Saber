@@ -206,7 +206,7 @@
           />
 
           <div class="notice-article__body">
-            <notice-editor :model-value="viewSafeHtml" disabled />
+            <notice-viewer :model-value="viewSafeHtml" />
           </div>
         </article>
 
@@ -269,7 +269,7 @@
                 <inline-hint tone="warning" :text="t('desk.notice.compatibilityRisk')" />
               </div>
               <notice-editor
-                v-if="mode === 'add' || detailData"
+                v-if="dialogVisible && (mode === 'add' || detailData)"
                 :key="editorVersion"
                 v-model="form.content"
                 :disabled="detailLoading"
@@ -287,7 +287,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, type FormRules, type TableInstance } from 'element-plus';
@@ -302,7 +302,7 @@ import RowActions from '@/components/row-actions/main.vue';
 import DictSelect from '@/components/dict-select/main.vue';
 import DictTag from '@/components/dict-tag/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
-import NoticeEditor from '@/views/desk/components/notice-editor.vue';
+import NoticeViewer from '@/views/desk/components/notice-viewer.vue';
 import {
   confirmAction,
   notifyAction,
@@ -521,6 +521,14 @@ const handleEditorError = () => {
   editorReady.value = false;
   editorFailed.value = true;
 };
+
+const NoticeEditor = defineAsyncComponent({
+  loader: () => import('./components/notice-editor.vue'),
+  onError(_error, _retry, fail) {
+    handleEditorError();
+    fail();
+  },
+});
 
 const handleEditorUploading = (uploading: boolean) => {
   editorUploading.value = uploading;

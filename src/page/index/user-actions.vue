@@ -56,7 +56,13 @@
         @command="handleDropdownCommand"
       >
         <button type="button" class="nav-user-actions__account">
-          <img v-if="avatarUrl" class="top-bar__img" :src="avatarUrl" alt="" />
+          <img
+            v-if="avatarUrl && !avatarLoadError"
+            class="top-bar__img"
+            :src="avatarUrl"
+            alt=""
+            @error="avatarLoadError = true"
+          />
           <brand-mark v-else class="top-bar__img top-bar__img--mark" />
           <span class="nav-user-actions__name">{{ displayName }}</span>
           <el-icon class="nav-user-actions__arrow"><ArrowDown /></el-icon>
@@ -105,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -171,6 +177,10 @@ const accountSubtitle = computed(() => {
   return account && account !== displayName.value ? account : '';
 });
 const avatarUrl = computed(() => userInfo.value?.avatar || '');
+const avatarLoadError = ref(false);
+watch(avatarUrl, () => {
+  avatarLoadError.value = false;
+});
 const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
 const searchTooltip = computed(() => t('layout.searchShortcutTooltip'));
 const isCollapsedSidebar = computed(

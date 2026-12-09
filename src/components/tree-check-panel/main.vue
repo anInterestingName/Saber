@@ -67,7 +67,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { QuestionFilled, Search } from '@element-plus/icons-vue';
 import { ElTree } from 'element-plus';
@@ -127,11 +127,17 @@ const treeRef = ref<InstanceType<typeof ElTree>>();
 const filterText = ref('');
 const syncing = ref(false);
 let syncSeq = 0;
-const treeProps = computed(() => ({
-  children: childrenField.value,
-  label: labelField.value,
-  disabled: disabledField.value,
-}));
+let lastEmittedKeys: TreeKey[] | null = null;
+let filterTimer: ReturnType<typeof setTimeout> | undefined;
+
+const treeProps = computed(() => {
+  const dField = disabledField.value;
+  return {
+    children: childrenField.value,
+    label: labelField.value,
+    disabled: (data: TreeItem) => props.disabled || Boolean(asRecord(data)[dField]),
+  };
+});
 
 const asRecord = (node: TreeItem) => node as TreeRecord;
 const getNodeKey = (node: TreeItem) => asRecord(node)[resolvedNodeKey.value] as TreeKey;
@@ -139,19 +145,7 @@ const getNodeLabel = (node: TreeItem) => String(asRecord(node)[labelField.value]
 const getNodeChildren = (node: TreeItem) =>
   asRecord(node)[childrenField.value] as TreeItem[] | undefined;
 
-const displayData = computed<TreeRecord[]>(() => {
-  const mapNodes = (nodes: TreeItem[]): TreeRecord[] =>
-    nodes.map(node => {
-      const record = asRecord(node);
-      const children = getNodeChildren(node);
-      return {
-        ...record,
-        [disabledField.value]: props.disabled || Boolean(record[disabledField.value]),
-        [childrenField.value]: children?.length ? mapNodes(children) : undefined,
-      };
-    });
-  return mapNodes(props.data);
-});
+const displayData = computed(() => props.data);
 
 const operationsDisabled = computed(
   () => props.loading || props.disabled || props.data.length === 0
@@ -201,8 +195,18 @@ const filterNode = (value: string, data: TreeItem) => {
   return getNodeLabel(data).toLowerCase().includes(keyword);
 };
 
+const keysEqual = (a: TreeKey[], b: TreeKey[]) =>
+  a.length === b.length && a.every((item, index) => item === b[index]);
+
 watch(filterText, value => {
-  treeRef.value?.filter(value);
+  if (filterTimer !== undefined) {
+    clearTimeout(filterTimer);
+    filterTimer = undefined;
+  }
+  filterTimer = setTimeout(() => {
+    filterTimer = undefined;
+    treeRef.value?.filter(value);
+  }, 180);
 });
 
 const syncCheckedKeys = async (keys: TreeKey[]) => {
@@ -219,14 +223,34 @@ const syncCheckedKeys = async (keys: TreeKey[]) => {
 };
 
 watch(
-  () => [props.data, props.modelValue, props.disabled, props.nodeKey] as const,
-  () => void syncCheckedKeys(props.modelValue),
-  { immediate: true, deep: true }
+  () => [props.data, props.nodeKey] as const,
+  () => {
+    lastEmittedKeys = null;
+    void syncCheckedKeys(props.modelValue);
+  },
+  { immediate: true }
 );
+
+watch(
+  () => props.modelValue,
+  nextKeys => {
+    if (lastEmittedKeys && keysEqual(nextKeys, lastEmittedKeys)) {
+      lastEmittedKeys = null;
+      return;
+    }
+    lastEmittedKeys = null;
+    void syncCheckedKeys(nextKeys);
+  }
+);
+
+const emitKeys = (keys: TreeKey[]) => {
+  lastEmittedKeys = [...keys];
+  emit('update:modelValue', keys);
+};
 
 const emitCurrentKeys = () => {
   if (syncing.value) return;
-  emit('update:modelValue', (treeRef.value?.getCheckedKeys(false) as TreeKey[]) ?? []);
+  emitKeys((treeRef.value?.getCheckedKeys(false) as TreeKey[]) ?? []);
 };
 
 const handleCheck = () => emitCurrentKeys();
@@ -244,20 +268,27 @@ const handleLinkedChange = async (value: string | number | boolean) => {
 const handleCheckAll = async () => {
   const keys = collectKeys(props.data, props.linked);
   await syncCheckedKeys(keys);
-  emit('update:modelValue', (treeRef.value?.getCheckedKeys(false) as TreeKey[]) ?? []);
+  emitKeys((treeRef.value?.getCheckedKeys(false) as TreeKey[]) ?? []);
 };
 
 const handleInvert = async () => {
   const candidates = collectKeys(props.data, props.linked);
   const current = new Set((treeRef.value?.getCheckedKeys(false) as TreeKey[]) ?? []);
   await syncCheckedKeys(candidates.filter(key => !current.has(key)));
-  emit('update:modelValue', (treeRef.value?.getCheckedKeys(false) as TreeKey[]) ?? []);
+  emitKeys((treeRef.value?.getCheckedKeys(false) as TreeKey[]) ?? []);
 };
 
 const handleClear = async () => {
   await syncCheckedKeys([]);
-  emit('update:modelValue', []);
+  emitKeys([]);
 };
+
+onBeforeUnmount(() => {
+  if (filterTimer !== undefined) {
+    clearTimeout(filterTimer);
+    filterTimer = undefined;
+  }
+});
 
 const setAllExpanded = (expanded: boolean) => {
   const nodesMap = treeRef.value?.store?.nodesMap;
