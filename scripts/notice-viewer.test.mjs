@@ -81,6 +81,14 @@ const evaluateResourceKey = () => {
       if (name === '@/axios') return { default: async () => ({ data: { data: {} } }) };
       if (name === '@/config/env') return { baseUrl: '' };
       if (name === '@/lang') return { t: k => k };
+      if (name === '@/utils/download') return { downloadBlob: async () => {} };
+      if (name === '@/utils/session') {
+        return {
+          getAuthSession: () => null,
+          isSessionCurrent: () => true,
+          StaleSessionError: class extends Error {},
+        };
+      }
       throw new Error(`Unexpected dependency ${name}`);
     },
     URL,

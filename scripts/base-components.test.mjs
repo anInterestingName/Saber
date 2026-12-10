@@ -642,6 +642,17 @@ test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 1
         return {
           default: async cfg => {
             requests.push({ url: cfg.url, method: cfg.method, responseType: cfg.responseType });
+            if (cfg.url.includes('direct-upload/init')) {
+              return {
+                data: {
+                  data: {
+                    mode: 'proxy',
+                    proxy_url: '/blade-resource/oss/endpoint/put-file',
+                    max_file_size: 20 * 1024 * 1024,
+                  },
+                },
+              };
+            }
             if (cfg.url.includes('put-file')) {
               return { data: { data: { name: 'obj/a.png', original_name: 'a.png', domain: 'oss' } } };
             }
@@ -654,6 +665,14 @@ test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 1
       }
       if (name === '@/config/env') return { baseUrl: '' };
       if (name === '@/lang') return { t: k => k };
+      if (name === '@/utils/download') return { downloadBlob: async () => {} };
+      if (name === '@/utils/session') {
+        return {
+          getAuthSession: () => null,
+          isSessionCurrent: () => true,
+          StaleSessionError: class extends Error {},
+        };
+      }
       throw new Error(`Unexpected dep ${name}`);
     },
     FormData: class { append() {} },
@@ -664,7 +683,7 @@ test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 1
 
   const uploaded = await fileExports.uploadFile({ size: 1024, name: 'a.png' });
   assert.equal(uploaded.previewLink, 'https://cdn.example.com/a.png?sig=1');
-  assert.equal(requests.length, 2);
+  assert.equal(requests.length, 3);
   assert.equal(requests.some(r => r.responseType === 'blob'), false);
 
   // 2. UserDeptTree 180ms 防抖 + matchMedia('(max-width: 1023px)') 监听与销毁

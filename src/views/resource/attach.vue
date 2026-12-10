@@ -5,24 +5,86 @@
     :description="t('resource.attach.description')"
     :show-breadcrumb="false"
   >
+    <template #status>
+      <div class="attach-page-status">
+        <status-tag :tone="isDirectChannel ? 'success' : 'neutral'" :label="channelBadgeLabel" />
+        <el-tag type="info" effect="plain" class="saber-mono">
+          {{ channelLimitText }}
+        </el-tag>
+      </div>
+    </template>
+
+    <template #actions>
+      <el-button v-if="canAdd" type="primary" :icon="Upload" @click="uploadVisible = true">
+        {{ t('resource.attach.actionUpload') }}
+      </el-button>
+      <el-button :icon="Refresh" :loading="loading" :disabled="deleting" @click="refreshAll">
+        {{ t('common.refresh') }}
+      </el-button>
+    </template>
+
+    <template #tabs>
+      <status-tabs
+        v-model="activeTab"
+        :items="statusTabItems"
+        :disabled="loading"
+        @change="handleTabChange"
+      />
+    </template>
+
+    <metric-strip
+      :items="metricItems"
+      :model-value="activeMetricKey"
+      @select="handleMetricSelect"
+    />
+
     <search-panel
       :model="filters"
       :loading="loading"
       @search="handleSearch"
       @reset="resetSearch"
     >
-      <el-col :xs="24" :sm="12" :md="8">
-        <el-form-item :label="t('resource.attach.fileName')">
-          <el-input v-model="filters.original_name" clearable />
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-form-item :label="t('resource.attach.fileName')" prop="original_name">
+          <el-input
+            v-model="filters.original_name"
+            :placeholder="t('resource.attach.keywordPlaceholder')"
+            clearable
+          />
         </el-form-item>
       </el-col>
-      <el-col :xs="24" :sm="12" :md="8">
-        <el-form-item :label="t('resource.attach.extension')">
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-form-item :label="t('resource.attach.extension')" prop="extension">
           <el-input
             v-model="filters.extension"
             :placeholder="t('resource.attach.extensionPlaceholder')"
             clearable
           />
+        </el-form-item>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-form-item :label="t('resource.attach.status')" prop="status">
+          <el-select
+            v-model="filters.status"
+            :placeholder="t('resource.attach.statusPlaceholder')"
+            clearable
+          >
+            <el-option :label="t('resource.attach.statusEnabled')" :value="1" />
+            <el-option :label="t('resource.attach.statusDisabled')" :value="2" />
+          </el-select>
+        </el-form-item>
+      </el-col>
+      <el-col :xs="24" :sm="12" :md="6">
+        <el-form-item :label="t('resource.attach.storageOwner')" prop="storage_state">
+          <el-select
+            v-model="filters.storage_state"
+            :placeholder="t('resource.attach.storageStatePlaceholder')"
+            clearable
+          >
+            <el-option :label="t('resource.attach.storageConfigOwner')" value="config" />
+            <el-option :label="t('resource.attach.systemDefault')" value="default" />
+            <el-option :label="t('resource.attach.unboundStorage')" value="unbound" />
+          </el-select>
         </el-form-item>
       </el-col>
     </search-panel>
@@ -32,7 +94,7 @@
       :failed="listFailed"
       :loading="loading"
       @clear-selection="clearTableSelection"
-      @retry="refresh"
+      @retry="refreshAll"
     >
       <template #actions>
         <el-button
@@ -46,18 +108,6 @@
         >
           {{ t('resource.attach.deleteSelected') }}
         </el-button>
-      </template>
-      <template #tools>
-        <el-tooltip :content="t('common.refresh')" placement="top">
-          <el-button
-            circle
-            :icon="Refresh"
-            :loading="loading"
-            :disabled="deleting"
-            :aria-label="t('common.refresh')"
-            @click="refresh"
-          />
-        </el-tooltip>
       </template>
 
       <el-table
@@ -76,23 +126,24 @@
         >
           <template #default="{ row }">
             <el-button
-              v-if="isPreviewable(row as Attachment) && row.storage_state !== 'unbound'"
               type="primary"
               link
               class="attach-name-link"
-              @click="openPreview(row as Attachment)"
+              @click="openDetail(row as Attachment)"
             >
               {{ row.original_name }}
             </el-button>
-            <span v-else>{{ row.original_name }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="extension" :label="t('resource.attach.extension')" min-width="100">
+        <el-table-column prop="extension" :label="t('resource.attach.extension')" min-width="96">
           <template #default="{ row }">
-            <span class="saber-mono">{{ row.extension || '—' }}</span>
+            <status-tag
+              variant="category"
+              :label="row.extension ? String(row.extension).toUpperCase() : '—'"
+            />
           </template>
         </el-table-column>
-        <el-table-column :label="t('resource.attach.byteSize')" min-width="120">
+        <el-table-column :label="t('resource.attach.byteSize')" min-width="116">
           <template #default="{ row }">
             <el-tooltip
               :content="`${Number(row.attach_size ?? 0).toLocaleString()} B`"
@@ -104,20 +155,25 @@
             </el-tooltip>
           </template>
         </el-table-column>
-        <el-table-column
-          prop="create_time"
-          :label="t('resource.attach.uploadTime')"
-          min-width="176"
-        >
+        <el-table-column :label="t('resource.attach.status')" min-width="108">
           <template #default="{ row }">
-            <span class="saber-mono">{{ row.create_time || '—' }}</span>
+            <status-tag
+              :tone="row.status === 2 ? 'neutral' : 'success'"
+              :label="
+                row.status === 2
+                  ? t('resource.attach.statusDisabled')
+                  : t('resource.attach.statusEnabled')
+              "
+            />
           </template>
         </el-table-column>
-        <el-table-column :label="t('resource.attach.storageOwner')" min-width="200">
+        <el-table-column :label="t('resource.attach.storageOwner')" min-width="180">
           <template #default="{ row }">
-            <div v-if="row.storage_state === 'config'" class="attach-storage">
-              <status-tag tone="success" :dot="false" :label="resolveStorageLabel(row.storage_config_id)" />
-            </div>
+            <status-tag
+              v-if="row.storage_state === 'config'"
+              tone="success"
+              :label="resolveStorageLabel(row.storage_config_id)"
+            />
             <status-tag
               v-else-if="row.storage_state === 'default'"
               tone="neutral"
@@ -130,11 +186,30 @@
             />
           </template>
         </el-table-column>
+        <el-table-column
+          prop="remark"
+          :label="t('resource.attach.remark')"
+          min-width="160"
+          show-overflow-tooltip
+        >
+          <template #default="{ row }">
+            <span>{{ row.remark || '—' }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column
+          prop="create_time"
+          :label="t('resource.attach.uploadTime')"
+          min-width="176"
+        >
+          <template #default="{ row }">
+            <span class="saber-mono">{{ row.create_time || '—' }}</span>
+          </template>
+        </el-table-column>
         <el-table-column :label="t('common.actions')" fixed="right" width="236" align="center">
           <template #default="{ row }">
             <row-actions
               :actions="getRowActions(row as Attachment)"
-              :disabled="deleting"
+              :disabled="deleting || statusBusyId === row.id"
               :max-inline="3"
               @action="key => handleRowAction(key, row as Attachment)"
             />
@@ -152,6 +227,30 @@
         />
       </template>
     </list-panel>
+
+    <attach-upload-dialog
+      v-model="uploadVisible"
+      :channel="uploadChannel"
+      @uploaded="handleUploaded"
+    />
+
+    <attach-detail-drawer
+      v-model="detailVisible"
+      :attach-id="detailAttachId"
+      :storage-label-map="storageLabelMap"
+      @preview="openPreview"
+      @edit="openEdit"
+      @share="openShare"
+      @status-changed="refreshAll"
+    />
+
+    <attach-edit-dialog
+      v-model="editVisible"
+      :attach="editingAttach"
+      @saved="handleAttachSaved"
+    />
+
+    <attach-share-link-dialog v-model="shareVisible" :attach="sharingAttach" />
 
     <form-dialog
       v-model="bindingVisible"
@@ -183,7 +282,7 @@
               :label="
                 t('resource.attach.storageOptionFormat', {
                   code: item.oss_code,
-                  driver: item.category,
+                  driver: normalizeDriver(item.category),
                   id: item.id,
                 })
               "
@@ -195,7 +294,7 @@
             tone="danger"
             :text="t('resource.attach.storageOptionsLoadFailed')"
             :action-text="t('common.reload')"
-            @action="loadOssOptions"
+            @action="loadPermittedOssOptions"
           />
         </el-form-item>
       </el-form>
@@ -245,14 +344,23 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Delete, Download, Link, Refresh, View } from '@element-plus/icons-vue';
+import { useRouter } from 'vue-router';
 import {
-  type FormInstance,
-  type FormRules,
-  type TableInstance,
-} from 'element-plus';
+  CircleCheck,
+  CircleClose,
+  Delete,
+  Download,
+  Edit,
+  InfoFilled,
+  Link,
+  Refresh,
+  Share,
+  Upload,
+  View,
+} from '@element-plus/icons-vue';
+import type { FormInstance, FormRules, TableInstance } from 'element-plus';
 import PageContainer from '@/components/page-container/main.vue';
 import AppDialog from '@/components/app-dialog/main.vue';
 import BatchResultDialog, {
@@ -260,11 +368,14 @@ import BatchResultDialog, {
 } from '@/components/batch-result-dialog/main.vue';
 import FormDialog from '@/components/form-dialog/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
+import MetricStrip from '@/components/metric-strip/main.vue';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
+import StatusTabs from '@/components/status-tabs/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
+import type { MetricStripItem, StatusTabItem } from '@/types/primitives';
 import { confirmAction, notifyAction, showSuccessMessage } from '@/utils/feedback';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
@@ -272,24 +383,65 @@ import { useRemoteOptions } from '@/composables/useRemoteOptions';
 import { useTableSelection } from '@/composables/useTableSelection';
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import {
+  bindAttachmentStorage,
   getAttachList,
+  getAttachSummary,
   getOssList,
   removeAttaches,
-  bindAttachmentStorage,
+  updateAttachStatus,
+  type AttachListQuery,
+  type AttachStatus,
   type Attachment,
   type DeleteResult,
   type OssConfig,
 } from '@/api/resource/management';
-import { resolveResourceLink, resourceLink } from '@/api/resource/file';
-import request from '@/axios';
+import {
+  downloadPresignedFile,
+  fetchControlledFileBlob,
+  getPresignedDownload,
+  getUploadChannel,
+  type UploadChannelInfo,
+} from '@/api/resource/file';
 import { formatBytes } from '@/utils/formatBytes';
-import { getAuthSession, isSessionCurrent } from '@/utils/session';
+import AttachUploadDialog from './components/attach-upload-dialog.vue';
+import AttachDetailDrawer from './components/attach-detail-drawer.vue';
+import AttachEditDialog from './components/attach-edit-dialog.vue';
+import AttachShareLinkDialog from './components/attach-share-link-dialog.vue';
 
-const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif']);
+type AttachTabName = 'all' | 'enabled' | 'disabled' | 'unbound';
+
+const IMAGE_EXTENSIONS = new Set(['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'avif']);
+const SAFE_IMAGE_CONTENT_TYPES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/gif',
+  'image/webp',
+  'image/bmp',
+  'image/avif',
+]);
+const DEFAULT_DIRECT_MAX_BYTES = 100 * 1024 * 1024;
+const DEFAULT_PROXY_MAX_BYTES = 20 * 1024 * 1024;
+const DRIVER_MAP: Record<string, string> = {
+  '1': 'minio',
+  '2': 's3',
+  '3': 'local',
+  '4': 'memory',
+};
 
 const { t } = useI18n();
+const router = useRouter();
 const tableRef = ref<TableInstance>();
-const filters = ref({ original_name: '', extension: '' });
+const activeTab = ref<AttachTabName>('all');
+const filters = ref<AttachListQuery>({
+  original_name: '',
+  extension: '',
+  status: '',
+  storage_state: '',
+});
+
+const normalizeDriver = (value?: string) => (value ? DRIVER_MAP[value] || value : 'local');
+const isUsable = (row: Attachment) => row.status !== 2 && row.storage_state !== 'unbound';
 
 const {
   data,
@@ -301,17 +453,35 @@ const {
   reset,
   refresh,
   handlePageChange,
-} = usePagedList({
+} = usePagedList<Attachment, AttachListQuery, Awaited<ReturnType<typeof getAttachList>>>({
   fetcher: getAttachList,
   resolveResponse: res => res.data.data,
-  createInitialQuery: () => ({ original_name: '', extension: '' }),
+  createInitialQuery: () => ({
+    original_name: '',
+    extension: '',
+    status: '',
+    storage_state: '',
+  }),
 });
 
 const { selectedRows, selectedIds, clearSelection, handleSelectionChange } =
   useTableSelection<Attachment>(undefined, tableRef);
-const { delete: canDelete } = useCrudPermission('attach', { delete: 'attach:delete' });
-const { add: canConfigure } = useCrudPermission('oss', { add: 'oss:add' });
+
+const {
+  add: canAdd,
+  edit: canEdit,
+  delete: canDelete,
+} = useCrudPermission('attach', {
+  add: 'attach:add',
+  edit: 'attach:edit',
+  delete: 'attach:delete',
+});
+const { list: canListOss, add: canConfigure } = useCrudPermission('oss', {
+  list: 'oss:list',
+  add: 'oss:add',
+});
 const canBind = computed(() => canDelete.value && canConfigure.value);
+const canOpenOssPage = computed(() => canListOss.value || canConfigure.value);
 
 const {
   options: ossOptions,
@@ -319,21 +489,332 @@ const {
   failed: ossFailed,
   load: loadOssOptions,
 } = useRemoteOptions<OssConfig>(async () => {
+  if (!canListOss.value) return [];
   const res = await getOssList(1, 100, {}, { silentError: true });
   return res.data.data.records;
 });
 
-const ossCodeMap = computed(() => {
-  const map = new Map<string, string>();
+const loadPermittedOssOptions = () => {
+  if (!canListOss.value) return Promise.resolve();
+  return loadOssOptions();
+};
+
+const uploadChannel = ref<UploadChannelInfo | null>(null);
+let channelSequence = 0;
+
+const loadUploadChannel = async () => {
+  const seq = ++channelSequence;
+  try {
+    const channel = await getUploadChannel({ silentError: true });
+    if (seq !== channelSequence) return;
+    uploadChannel.value = channel;
+  } catch {
+    if (seq === channelSequence) uploadChannel.value = null;
+  }
+};
+
+const isDirectChannel = computed(() => uploadChannel.value?.mode === 'presigned_put');
+const channelCode = computed(
+  () => uploadChannel.value?.oss_code || t('resource.attach.systemDefault')
+);
+
+const effectiveMaxBytes = computed(() => {
+  if (!uploadChannel.value) return 0;
+  const configured = Number(uploadChannel.value.max_file_size || 0);
+  if (configured > 0) return configured;
+  return isDirectChannel.value ? DEFAULT_DIRECT_MAX_BYTES : DEFAULT_PROXY_MAX_BYTES;
+});
+
+const channelLimitLabel = computed(() =>
+  effectiveMaxBytes.value > 0 ? formatBytes(String(effectiveMaxBytes.value)) : ''
+);
+
+const channelBadgeLabel = computed(() => {
+  if (!uploadChannel.value) {
+    return t('resource.attach.channelUnknownBadge');
+  }
+  if (isDirectChannel.value) {
+    return t('resource.attach.channelDirectBadge', { code: channelCode.value });
+  }
+  if (uploadChannel.value.oss_code) {
+    return t('resource.attach.channelProxyBadge', { code: uploadChannel.value.oss_code });
+  }
+  return t('resource.attach.channelDefaultProxyBadge');
+});
+
+const channelLimitText = computed(() => {
+  if (!uploadChannel.value) {
+    return t('resource.attach.channelUnknownLimit');
+  }
+  return isDirectChannel.value
+    ? t('resource.attach.channelDirectLimit', { limit: channelLimitLabel.value })
+    : t('resource.attach.channelProxyLimit', { limit: channelLimitLabel.value });
+});
+
+const storageLabelMap = computed<Record<string, string>>(() => {
+  const map: Record<string, string> = {};
   ossOptions.value.forEach(item => {
-    if (item.id) map.set(String(item.id), `${item.oss_code} (${item.category})`);
+    if (item.id) {
+      map[String(item.id)] = `${item.oss_code} (${normalizeDriver(item.category)})`;
+    }
   });
   return map;
 });
 
 const resolveStorageLabel = (configId?: string) => {
   if (!configId) return '—';
-  return ossCodeMap.value.get(String(configId)) ?? String(configId);
+  return storageLabelMap.value[String(configId)] ?? String(configId);
+};
+
+const summaryCounts = ref({
+  all: 0,
+  enabled: 0,
+  disabled: 0,
+  unbound: 0,
+});
+let summarySequence = 0;
+
+const loadSummaryCounts = async () => {
+  const seq = ++summarySequence;
+  try {
+    const res = await getAttachSummary({ silentError: true });
+    if (seq !== summarySequence) return;
+    const summary = res.data.data;
+    summaryCounts.value = {
+      all: Number(summary?.all ?? 0) || 0,
+      enabled: Number(summary?.enabled ?? 0) || 0,
+      disabled: Number(summary?.disabled ?? 0) || 0,
+      unbound: Number(summary?.unbound ?? 0) || 0,
+    };
+  } catch {
+    /* 计数加载失败不阻塞主列表 */
+  }
+};
+
+const pageTotalBytes = computed(() =>
+  data.value.reduce((acc, item) => acc + Math.max(0, Number(item.attach_size ?? 0)), 0)
+);
+
+const statusTabItems = computed<StatusTabItem[]>(() => [
+  {
+    name: 'all',
+    label: t('resource.attach.tabAll'),
+    count: summaryCounts.value.all,
+    tone: 'neutral',
+  },
+  {
+    name: 'enabled',
+    label: t('resource.attach.tabEnabled'),
+    count: summaryCounts.value.enabled,
+    tone: 'neutral',
+  },
+  {
+    name: 'disabled',
+    label: t('resource.attach.tabDisabled'),
+    count: summaryCounts.value.disabled,
+    tone: 'neutral',
+  },
+  {
+    name: 'unbound',
+    label: t('resource.attach.tabUnbound'),
+    count: summaryCounts.value.unbound,
+    tone: 'warning',
+    highlight: true,
+  },
+]);
+
+const metricItems = computed<MetricStripItem[]>(() => {
+  const attentionCount = summaryCounts.value.unbound + summaryCounts.value.disabled;
+  let attentionTrend = t('resource.attach.metricHealthy');
+  let attentionTrendTone: MetricStripItem['trendTone'] = 'success';
+  if (summaryCounts.value.unbound > 0) {
+    attentionTrend = t('resource.attach.metricUnboundCount', {
+      count: summaryCounts.value.unbound,
+    });
+    attentionTrendTone = 'warning';
+  } else if (summaryCounts.value.disabled > 0) {
+    attentionTrend = t('resource.attach.metricDisabledCount', {
+      count: summaryCounts.value.disabled,
+    });
+    attentionTrendTone = 'neutral';
+  }
+
+  return [
+    {
+      key: 'all',
+      label: t('resource.attach.metricTotalFiles'),
+      value: summaryCounts.value.all,
+      hint: t('resource.attach.metricTotalDesc'),
+      tone: 'primary',
+    },
+    {
+      key: 'pageSize',
+      label: t('resource.attach.metricPageSize'),
+      value: formatBytes(String(pageTotalBytes.value)),
+      hint: t('resource.attach.metricPageSizeDesc'),
+      tone: 'info',
+      disabled: true,
+    },
+    {
+      key: 'channel',
+      label: t('resource.attach.metricChannel'),
+      value: !uploadChannel.value
+        ? t('resource.attach.metricChannelUnknown')
+        : isDirectChannel.value
+          ? t('resource.attach.metricChannelDirect')
+          : t('resource.attach.metricChannelProxy'),
+      trend: channelLimitLabel.value,
+      trendTone: isDirectChannel.value ? 'success' : 'neutral',
+      hint: canOpenOssPage.value
+        ? t('resource.attach.metricChannelManage')
+        : uploadChannel.value
+          ? channelCode.value
+          : t('resource.attach.channelUnknownLimit'),
+      tone: isDirectChannel.value ? 'success' : 'neutral',
+      disabled: !canOpenOssPage.value,
+    },
+    {
+      key: 'attention',
+      label: t('resource.attach.metricAttention'),
+      value: attentionCount,
+      trend: attentionTrend,
+      trendTone: attentionTrendTone,
+      tone: summaryCounts.value.unbound > 0 ? 'warning' : 'neutral',
+    },
+  ];
+});
+
+const activeMetricKey = computed(() => {
+  if (activeTab.value === 'all') return 'all';
+  if (activeTab.value === 'unbound' || activeTab.value === 'disabled') return 'attention';
+  return '';
+});
+
+const applyTabToFilters = (tab: AttachTabName) => {
+  if (tab === 'enabled') {
+    filters.value.status = 1;
+    filters.value.storage_state = '';
+  } else if (tab === 'disabled') {
+    filters.value.status = 2;
+    filters.value.storage_state = '';
+  } else if (tab === 'unbound') {
+    filters.value.status = '';
+    filters.value.storage_state = 'unbound';
+  } else {
+    filters.value.status = '';
+    filters.value.storage_state = '';
+  }
+};
+
+const executeFilterSearch = () => {
+  failures.value = [];
+  void search({
+    original_name: filters.value.original_name?.trim() || '',
+    extension: filters.value.extension?.trim() || '',
+    status: filters.value.status ?? '',
+    storage_state: filters.value.storage_state ?? '',
+  });
+};
+
+const handleTabChange = (tab: string) => {
+  const nextTab = (tab as AttachTabName) || 'all';
+  activeTab.value = nextTab;
+  applyTabToFilters(nextTab);
+  executeFilterSearch();
+};
+
+const handleMetricSelect = (key: string) => {
+  if (key === 'all') {
+    handleTabChange('all');
+    return;
+  }
+  if (key === 'channel' && canOpenOssPage.value) {
+    void router.push('/resource/oss');
+    return;
+  }
+  if (key === 'attention') {
+    if (summaryCounts.value.unbound > 0) handleTabChange('unbound');
+    else if (summaryCounts.value.disabled > 0) handleTabChange('disabled');
+    else handleTabChange('all');
+  }
+};
+
+const refreshAll = async () => {
+  await Promise.all([refresh(), loadSummaryCounts(), loadUploadChannel()]);
+};
+
+const uploadVisible = ref(false);
+const detailVisible = ref(false);
+const detailAttachId = ref<string | null>(null);
+const editVisible = ref(false);
+const editingAttach = ref<Attachment | null>(null);
+const shareVisible = ref(false);
+const sharingAttach = ref<Attachment | null>(null);
+
+const handleUploaded = () => {
+  void refreshAll();
+};
+
+const openDetail = (row: Attachment) => {
+  detailAttachId.value = row.id;
+  detailVisible.value = true;
+};
+
+const openEdit = (row: Attachment) => {
+  editingAttach.value = row;
+  editVisible.value = true;
+};
+
+const openShare = (row: Attachment) => {
+  if (!isUsable(row)) return;
+  sharingAttach.value = row;
+  shareVisible.value = true;
+};
+
+const handleAttachSaved = (updated: Attachment) => {
+  void refreshAll();
+  if (detailVisible.value && detailAttachId.value === updated.id) {
+    const targetId = updated.id;
+    detailAttachId.value = null;
+    void nextTick(() => {
+      detailAttachId.value = targetId;
+    });
+  }
+};
+
+const statusBusyId = ref<string | null>(null);
+
+const toggleStatus = async (row: Attachment) => {
+  if (statusBusyId.value || deleting.value) return;
+  const enabling = row.status === 2;
+  const nextStatus: AttachStatus = enabling ? 1 : 2;
+
+  const confirmed = await confirmAction({
+    title: enabling
+      ? t('resource.attach.enableConfirmTitle')
+      : t('resource.attach.disableConfirmTitle'),
+    message: enabling
+      ? t('resource.attach.enableConfirmMessage', { name: row.original_name })
+      : t('resource.attach.disableConfirmMessage', { name: row.original_name }),
+    type: 'warning',
+    confirmText: enabling ? t('resource.attach.actionEnable') : t('resource.attach.actionDisable'),
+    cancelText: t('common.cancel'),
+    danger: !enabling,
+  });
+  if (!confirmed) return;
+
+  statusBusyId.value = row.id;
+  try {
+    await updateAttachStatus(row.id, nextStatus);
+    showSuccessMessage(
+      enabling ? t('resource.attach.enableSuccess') : t('resource.attach.disableSuccess')
+    );
+    await refreshAll();
+  } catch {
+    /* axios.ts 统一提示错误 */
+  } finally {
+    statusBusyId.value = null;
+  }
 };
 
 const bindingVisible = ref(false);
@@ -361,7 +842,7 @@ const openBinding = (row: Attachment) => {
   bindingName.value = row.original_name;
   markBindingClean();
   bindingVisible.value = true;
-  if (ossOptions.value.length === 0) void loadOssOptions();
+  if (canListOss.value && ossOptions.value.length === 0) void loadOssOptions();
 };
 
 const resetBinding = () => {
@@ -389,7 +870,7 @@ const bind = async () => {
     bindingVisible.value = false;
     resetBinding();
     showSuccessMessage(t('resource.attach.bindSuccess'));
-    await refresh();
+    await refreshAll();
   } catch {
     /* 保留人工核对输入 */
   } finally {
@@ -463,7 +944,7 @@ const remove = async (ids: string[]) => {
     }
     if (res.data.data.affected || !failures.value.length) {
       clearTableSelection();
-      await refresh();
+      await refreshAll();
     }
   } catch {
     /* 统一错误提示，保留选择 */
@@ -479,32 +960,14 @@ const retryFailedDeletes = () => {
   void remove(retryIds);
 };
 
-const fetchAttachmentBlob = async (row: Attachment) => {
-  const generation = getAuthSession()?.generation;
-  const link = await resolveResourceLink(resourceLink(row.name));
-  const res = await request<Blob>({
-    url: link,
-    responseType: 'blob',
-    withCredentials: false,
-    sessionGeneration: generation,
-    meta: { isToken: false, skipRefresh: true },
-  });
-  if (!generation || !isSessionCurrent(generation)) return null;
-  return res.data;
-};
-
 const download = async (row: Attachment) => {
-  if (downloadingIds.value.has(row.id) || deleting.value) return;
+  if (!isUsable(row) || downloadingIds.value.has(row.id) || deleting.value) return;
   setDownloading(row.id, true);
   try {
-    const blob = await fetchAttachmentBlob(row);
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = row.original_name;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    await downloadPresignedFile(
+      { attachId: row.id, disposition: 'attachment' },
+      row.original_name
+    );
   } catch {
     /* 失败不打开过期或无权链接 */
   } finally {
@@ -523,9 +986,18 @@ let previewSequence = 0;
 const getPreviewKind = (row?: Attachment): 'image' | 'pdf' | 'unsupported' => {
   if (!row) return 'unsupported';
   const ext = (row.extension || '').replace(/^\./, '').toLowerCase();
-  const contentType = (row.content_type || '').toLowerCase();
-  if (IMAGE_EXTENSIONS.has(ext) || contentType.startsWith('image/')) return 'image';
-  if (ext === 'pdf' || contentType === 'application/pdf') return 'pdf';
+  const mime = (row.content_type || '').split(';')[0].trim().toLowerCase();
+  if (mime && mime !== 'application/octet-stream') {
+    if (SAFE_IMAGE_CONTENT_TYPES.has(mime)) {
+      return !ext || IMAGE_EXTENSIONS.has(ext) ? 'image' : 'unsupported';
+    }
+    if (mime === 'application/pdf') {
+      return !ext || ext === 'pdf' ? 'pdf' : 'unsupported';
+    }
+    return 'unsupported';
+  }
+  if (IMAGE_EXTENSIONS.has(ext)) return 'image';
+  if (ext === 'pdf') return 'pdf';
   return 'unsupported';
 };
 
@@ -533,10 +1005,10 @@ const isPreviewable = (row: Attachment) => getPreviewKind(row) !== 'unsupported'
 const previewKind = computed(() => getPreviewKind(previewRow.value));
 
 const revokePreviewUrl = () => {
-  if (previewUrl.value) {
+  if (previewUrl.value.startsWith('blob:')) {
     URL.revokeObjectURL(previewUrl.value);
-    previewUrl.value = '';
   }
+  previewUrl.value = '';
 };
 
 const clearPreview = () => {
@@ -560,14 +1032,26 @@ const isPdfSignature = async (blob: Blob) => {
   );
 };
 
-const loadPreviewBlob = async (row: Attachment) => {
+const loadPreview = async (row: Attachment) => {
   const seq = ++previewSequence;
   revokePreviewUrl();
   previewLoading.value = true;
   previewFailed.value = false;
   try {
-    const blob = await fetchAttachmentBlob(row);
+    const presigned = await getPresignedDownload({
+      attachId: row.id,
+      disposition: 'inline',
+    });
     if (seq !== previewSequence || !previewVisible.value) return;
+
+    if (presigned.direct) {
+      previewUrl.value = presigned.url;
+      return;
+    }
+
+    const res = await fetchControlledFileBlob(presigned.url);
+    if (seq !== previewSequence || !previewVisible.value) return;
+    const blob = res?.data;
     if (!blob) {
       previewFailed.value = true;
       return;
@@ -591,68 +1075,128 @@ const loadPreviewBlob = async (row: Attachment) => {
 };
 
 const openPreview = (row: Attachment) => {
+  if (!isUsable(row)) return;
   clearPreview();
   previewRow.value = row;
   previewName.value = row.original_name;
   previewVisible.value = true;
-  if (isPreviewable(row)) void loadPreviewBlob(row);
+  if (isPreviewable(row)) void loadPreview(row);
 };
 
 const retryPreview = () => {
-  if (previewRow.value) void loadPreviewBlob(previewRow.value);
+  if (previewRow.value) void loadPreview(previewRow.value);
+};
+
+const syncTabWithFilters = () => {
+  if (filters.value.storage_state === 'unbound' && !filters.value.status) {
+    activeTab.value = 'unbound';
+  } else if (filters.value.status === 1 && !filters.value.storage_state) {
+    activeTab.value = 'enabled';
+  } else if (filters.value.status === 2 && !filters.value.storage_state) {
+    activeTab.value = 'disabled';
+  } else {
+    activeTab.value = 'all';
+  }
 };
 
 const handleSearch = () => {
-  failures.value = [];
-  void search({
-    original_name: filters.value.original_name.trim(),
-    extension: filters.value.extension.trim(),
-  });
+  syncTabWithFilters();
+  executeFilterSearch();
 };
 
 const resetSearch = () => {
   failures.value = [];
-  filters.value = { original_name: '', extension: '' };
+  activeTab.value = 'all';
+  filters.value = { original_name: '', extension: '', status: '', storage_state: '' };
   clearTableSelection();
   void reset();
 };
 
 const getRowActions = (row: Attachment): RowActionItem[] => {
-  const actions: RowActionItem[] = [];
+  const usable = isUsable(row);
+  const actions: RowActionItem[] = [
+    {
+      key: 'download',
+      label: t('resource.attach.actionDownload'),
+      icon: Download,
+      loading: downloadingIds.value.has(row.id),
+      disabled: !usable,
+    },
+    {
+      key: 'share',
+      label: t('resource.attach.actionShareLink'),
+      icon: Share,
+      disabled: !usable,
+    },
+    {
+      key: 'detail',
+      label: t('resource.attach.actionDetail'),
+      icon: InfoFilled,
+    },
+  ];
+
   if (isPreviewable(row)) {
     actions.push({
       key: 'preview',
       label: t('resource.attach.actionPreview'),
       icon: View,
-      disabled: row.storage_state === 'unbound',
+      disabled: !usable,
+      overflow: true,
+    });
+  }
+  if (canEdit.value) {
+    actions.push({
+      key: 'edit',
+      label: t('resource.attach.actionEdit'),
+      icon: Edit,
+      overflow: true,
+    });
+    const enabling = row.status === 2;
+    actions.push({
+      key: 'toggleStatus',
+      label: enabling ? t('resource.attach.actionEnable') : t('resource.attach.actionDisable'),
+      icon: enabling ? CircleCheck : CircleClose,
+      overflow: true,
     });
   }
   if (canBind.value && row.storage_state === 'unbound') {
-    actions.push({ key: 'bind', label: t('resource.attach.actionBind'), icon: Link });
+    actions.push({
+      key: 'bind',
+      label: t('resource.attach.actionBind'),
+      icon: Link,
+      overflow: true,
+    });
   }
-  actions.push({
-    key: 'download',
-    label: t('resource.attach.actionDownload'),
-    icon: Download,
-    loading: downloadingIds.value.has(row.id),
-    disabled: row.storage_state === 'unbound',
-  });
   if (canDelete.value) {
-    actions.push({ key: 'delete', label: t('common.delete'), icon: Delete, danger: true });
+    actions.push({
+      key: 'delete',
+      label: t('common.delete'),
+      icon: Delete,
+      danger: true,
+      overflow: true,
+    });
   }
   return actions;
 };
 
 const handleRowAction = (key: string, row: Attachment) => {
-  if (key === 'preview') openPreview(row);
+  if (key === 'download') void download(row);
+  else if (key === 'share') openShare(row);
+  else if (key === 'detail') openDetail(row);
+  else if (key === 'preview') openPreview(row);
+  else if (key === 'edit') openEdit(row);
+  else if (key === 'toggleStatus') void toggleStatus(row);
   else if (key === 'bind') openBinding(row);
-  else if (key === 'download') void download(row);
   else if (key === 'delete') void remove([row.id]);
 };
 
 onMounted(() => {
   void load();
-  void loadOssOptions();
+  void loadSummaryCounts();
+  void loadUploadChannel();
+  if (canListOss.value) {
+    void loadOssOptions();
+  }
 });
 
 onBeforeUnmount(() => {
@@ -661,15 +1205,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped lang="scss">
+.attach-page-status {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--saber-space-2);
+}
+
 .attach-name-link {
   max-width: 100%;
   justify-content: flex-start;
   padding-inline: 0;
-}
-
-.attach-storage {
-  display: inline-flex;
-  align-items: center;
 }
 
 :deep(.el-select) {

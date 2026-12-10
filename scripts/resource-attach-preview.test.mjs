@@ -23,7 +23,20 @@ const setupAttach = fetchBlobImpl => {
   const imports = {
     vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
-    '@element-plus/icons-vue': { Delete: {}, Download: {}, Link: {}, Refresh: {}, View: {} },
+    'vue-router': { useRouter: () => ({ push: async () => {} }) },
+    '@element-plus/icons-vue': {
+      CircleCheck: {},
+      CircleClose: {},
+      Delete: {},
+      Download: {},
+      Edit: {},
+      InfoFilled: {},
+      Link: {},
+      Refresh: {},
+      Share: {},
+      Upload: {},
+      View: {},
+    },
     'element-plus': {
       ElMessage: { success() {}, warning() {}, error() {} },
       ElMessageBox: { confirm: async () => true },
@@ -33,17 +46,23 @@ const setupAttach = fetchBlobImpl => {
     '@/components/batch-result-dialog/main.vue': { default: {} },
     '@/components/form-dialog/main.vue': { default: {} },
     '@/components/inline-hint/main.vue': { default: {} },
+    '@/components/metric-strip/main.vue': { default: {} },
     '@/components/search-panel/main.vue': { default: {} },
     '@/components/list-panel/main.vue': { default: {} },
     '@/components/list-pagination/main.vue': { default: {} },
     '@/components/row-actions/main.vue': { default: {} },
+    '@/components/status-tabs/main.vue': { default: {} },
     '@/components/status-tag/main.vue': { default: {} },
+    './components/attach-upload-dialog.vue': { default: {} },
+    './components/attach-detail-drawer.vue': { default: {} },
+    './components/attach-edit-dialog.vue': { default: {} },
+    './components/attach-share-link-dialog.vue': { default: {} },
     '@/utils/feedback': {
       confirmAction: async () => true,
       notifyAction: () => ({ close() {} }),
       showSuccessMessage() {},
     },
-    '@/composables/useFormDirty': { useFormDirty: () => ({ dirty: vue.ref(false), markSaved() {} }) },
+    '@/composables/useFormDirty': { useFormDirty: () => ({ dirty: vue.ref(false), markSaved() {}, markClean() {} }) },
     '@/composables/usePagedList': {
       usePagedList: () => ({
         data: vue.ref([]),
@@ -74,17 +93,43 @@ const setupAttach = fetchBlobImpl => {
       }),
     },
     '@/composables/useCrudPermission': {
-      useCrudPermission: () => ({ delete: vue.ref(true), add: vue.ref(true) }),
+      useCrudPermission: () => ({
+        list: vue.ref(true),
+        add: vue.ref(true),
+        edit: vue.ref(true),
+        delete: vue.ref(true),
+      }),
     },
     '@/api/resource/management': {
       getAttachList: async () => ({ data: { data: { records: [], total: 0 } } }),
+      getAttachSummary: async () => ({ data: { data: { all: 0, enabled: 0, disabled: 0, unbound: 0 } } }),
       getOssList: async () => ({ data: { data: { records: [] } } }),
       removeAttaches: async () => ({ data: { data: {} } }),
       bindAttachmentStorage: async () => ({}),
+      updateAttachStatus: async () => ({ data: { data: {} } }),
     },
     '@/api/resource/file': {
-      resolveResourceLink: async link => link,
-      resourceLink: name => `/blade-resource/oss/endpoint/file-content?name=${name}`,
+      downloadPresignedFile: async () => ({
+        url: '',
+        objectKey: '',
+        expires: 900,
+        direct: false,
+        storageDriver: 'local',
+      }),
+      getPresignedDownload: async () => ({
+        url: '/blade-resource/attach/content?key=signed',
+        objectKey: 'signed',
+        expires: 900,
+        direct: false,
+        storageDriver: 'local',
+      }),
+      getUploadChannel: async () => ({
+        mode: 'proxy',
+        storage_driver: 'local',
+        oss_code: '',
+        max_file_size: 20 * 1024 * 1024,
+      }),
+      fetchControlledFileBlob: async url => ({ data: await fetchBlobImpl({ url }) }),
     },
     '@/axios': {
       default: async config => ({ data: await fetchBlobImpl(config) }),
@@ -99,7 +144,7 @@ const setupAttach = fetchBlobImpl => {
   const scope = vue.effectScope();
   const state = scope.run(() =>
     vm.runInNewContext(
-      `${output}\n({ previewVisible, previewLoading, previewFailed, previewUrl, previewKind, openPreview, clearPreview })`,
+      `${output}\n({ previewVisible, previewLoading, previewFailed, previewUrl, previewKind, getPreviewKind, openPreview, clearPreview })`,
       {
         exports: {},
         require: name => {
@@ -197,5 +242,32 @@ test('WO-03 C2: 魔数校验期间关闭弹窗不会泄漏创建 blob URL', asyn
 
   assert.equal(createdUrls.length, 0);
   assert.equal(state.previewUrl.value, '');
+  stop();
+});
+
+test('P0-2: 拒绝 SVG 与伪造 MIME 附件预览，合法 PNG/PDF 允许预览', () => {
+  const { state, stop } = setupAttach(async () => new Blob([]));
+  assert.equal(
+    state.getPreviewKind({ extension: 'svg', content_type: 'image/svg+xml' }),
+    'unsupported'
+  );
+  assert.equal(state.getPreviewKind({ extension: 'svg', content_type: '' }), 'unsupported');
+  assert.equal(
+    state.getPreviewKind({ extension: 'png', content_type: 'text/html' }),
+    'unsupported'
+  );
+  assert.equal(
+    state.getPreviewKind({ extension: 'png', content_type: 'image/svg+xml' }),
+    'unsupported'
+  );
+  assert.equal(state.getPreviewKind({ extension: 'png', content_type: 'image/png' }), 'image');
+  assert.equal(
+    state.getPreviewKind({ extension: 'png', content_type: 'application/octet-stream' }),
+    'image'
+  );
+  assert.equal(
+    state.getPreviewKind({ extension: 'pdf', content_type: 'application/pdf' }),
+    'pdf'
+  );
   stop();
 });

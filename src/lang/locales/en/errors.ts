@@ -64,6 +64,9 @@ export default {
       resourceUrlMissing: 'Resource service did not return a file URL',
       fileSizeRange: 'File size must be between 1 byte and 20MB',
       fileVerifyFailed: 'File uploaded but verification failed, please retry',
+      directUploadFailed:
+        'Direct upload to object storage failed; check storage configuration and CORS settings',
+      directUploadAborted: 'Upload canceled',
       deptInvalidId: 'Invalid department ID format',
       deptNotFound: 'Department does not exist or was deleted, please refresh',
       dictInvalidId: 'Invalid dictionary ID format',
@@ -133,5 +136,17 @@ export default {
     '48411': 'Mail header fields cannot contain line breaks or control characters',
     '48412': 'Too many test email attempts. Please try again later.',
     '48413': 'Email delivery failed. Check the mail channel diagnostics.',
+    '48501': 'Upload session does not exist, was deleted, or is not accessible',
+    '48502': 'Upload session has expired; please start a new upload',
+    '48503': 'Invalid upload session state for this operation',
+    '48504': 'Uploaded object was not found in storage; please upload again',
+    '48505':
+      'Uploaded file size does not match declaration or exceeds the limit; object cleaned up',
+    '48506': 'Uploaded file content failed security validation; object cleaned up',
+    '48507': 'This attachment is disabled; preview, download, and presigned links are blocked',
+    '48508': 'Protected-purpose attachments cannot be viewed or modified via general management APIs',
+    '48509': 'Tenant object storage configuration changed or was disabled; please re-upload',
+    '48510':
+      'Invalid public endpoint; must be a valid HTTP(S) origin without credentials, query, or fragment',
   },
 };
