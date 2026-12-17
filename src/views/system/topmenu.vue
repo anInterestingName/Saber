@@ -134,7 +134,15 @@
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <i :class="row.source" class="topmenu-icon" />{{ row.name }}
+              <i :class="row.source" class="topmenu-icon" /><button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as TopMenuRecord, 'view')"
+              >
+                {{ row.name }}
+              </button>
+              <span v-else>{{ row.name }}</span>
             </template>
           </el-table-column>
           <el-table-column :label="t('system.topmenu.menuCode')" min-width="170">
@@ -165,7 +173,7 @@
               <span class="saber-mono">{{ row.path || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.actions')" fixed="right" width="180" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="88" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="canView"

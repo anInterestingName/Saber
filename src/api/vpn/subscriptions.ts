@@ -34,7 +34,9 @@ export interface VpnSubscription {
   supersededAt?: number;
   cancelState?: string;
   cancelledAt?: number;
+  cancelReason?: string;
   orderId?: string;
+  freezeReason?: string;
 }
 
 export interface SubscriptionSummary {
@@ -106,6 +108,15 @@ export const cancelMyPendingDowngrade = (id: string, signal?: AbortSignal) =>
     url: `${base}/mine/cancel-downgrade`,
     method: 'post',
     data: { id },
+    signal,
+    meta: { silentError: true },
+  });
+
+export const revokeMySubscriptionLink = (signal?: AbortSignal) =>
+  request<BladeResponse<{ url: string }>>({
+    url: `${base}/mine/revoke-link`,
+    method: 'post',
+    data: {},
     signal,
     meta: { silentError: true },
   });

@@ -165,7 +165,19 @@
               :label="t('system.user.nickname')"
               min-width="120"
               show-overflow-tooltip
-            />
+            >
+              <template #default="{ row }">
+                <button
+                  v-if="canView"
+                  type="button"
+                  class="saber-table-link"
+                  @click="openForm(row.id, 'view')"
+                >
+                  {{ row.name }}
+                </button>
+                <span v-else>{{ row.name }}</span>
+              </template>
+            </el-table-column>
             <el-table-column
               prop="realName"
               :label="t('system.user.realName')"
@@ -206,7 +218,7 @@
                 />
               </template>
             </el-table-column>
-            <el-table-column :label="t('common.actions')" fixed="right" width="190" align="center">
+            <el-table-column :label="t('common.actions')" fixed="right" width="88" align="center">
               <template #default="{ row }">
                 <row-actions
                   :show-view="canView"

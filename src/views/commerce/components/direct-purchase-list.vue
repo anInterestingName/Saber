@@ -278,12 +278,11 @@
           </template>
         </el-table-column>
 
-        <el-table-column :label="t('common.actions')" width="210" fixed="right" align="center">
+        <el-table-column :label="t('common.actions')" width="104" fixed="right" align="center">
           <template #default="{ row }">
             <row-actions
               :show-edit="false"
               :show-delete="false"
-              :max-inline="2"
               :actions="buildRowActions(row as DirectPurchase)"
               @action="key => handleRowAction(key, row as DirectPurchase)"
             />

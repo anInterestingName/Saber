@@ -354,11 +354,10 @@
               </template>
             </el-table-column>
 
-            <el-table-column :label="t('common.actions')" width="240" fixed="right" align="center">
+            <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
               <template #default="{ row }">
                 <row-actions
                   :actions="buildBatchActions(row as PromoBatch)"
-                  :max-inline="2"
                   :disabled="Boolean(revokingBatchId || exportingBatchId)"
                   @action="key => handleBatchAction(row as PromoBatch, key)"
                 />

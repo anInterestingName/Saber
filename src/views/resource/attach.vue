@@ -7,7 +7,7 @@
   >
     <template #status>
       <div class="attach-page-status">
-        <status-tag :tone="isDirectChannel ? 'success' : 'neutral'" :label="channelBadgeLabel" />
+        <status-tag :tone="hasUploadChannel ? 'success' : 'neutral'" :label="channelBadgeLabel" />
         <el-tag type="info" effect="plain" class="saber-mono">
           {{ channelLimitText }}
         </el-tag>
@@ -205,12 +205,11 @@
             <span class="saber-mono">{{ row.create_time || '—' }}</span>
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" fixed="right" width="236" align="center">
+        <el-table-column :label="t('common.actions')" fixed="right" width="96" align="center">
           <template #default="{ row }">
             <row-actions
               :actions="getRowActions(row as Attachment)"
               :disabled="deleting || statusBusyId === row.id"
-              :max-inline="3"
               @action="key => handleRowAction(key, row as Attachment)"
             />
           </template>
@@ -397,7 +396,6 @@ import {
 } from '@/api/resource/management';
 import {
   downloadPresignedFile,
-  fetchControlledFileBlob,
   getPresignedDownload,
   getUploadChannel,
   type UploadChannelInfo,
@@ -421,12 +419,11 @@ const SAFE_IMAGE_CONTENT_TYPES = new Set([
   'image/avif',
 ]);
 const DEFAULT_DIRECT_MAX_BYTES = 100 * 1024 * 1024;
-const DEFAULT_PROXY_MAX_BYTES = 20 * 1024 * 1024;
 const DRIVER_MAP: Record<string, string> = {
   '1': 'minio',
   '2': 's3',
-  '3': 'local',
-  '4': 'memory',
+  minio: 'minio',
+  s3: 's3',
 };
 
 const { t } = useI18n();
@@ -440,7 +437,10 @@ const filters = ref<AttachListQuery>({
   storage_state: '',
 });
 
-const normalizeDriver = (value?: string) => (value ? DRIVER_MAP[value] || value : 'local');
+const normalizeDriver = (value?: string) => {
+  const key = (value || '').trim().toLowerCase();
+  return DRIVER_MAP[key] || value || 's3';
+};
 const isUsable = (row: Attachment) => row.status !== 2 && row.storage_state !== 'unbound';
 
 const {
@@ -513,7 +513,7 @@ const loadUploadChannel = async () => {
   }
 };
 
-const isDirectChannel = computed(() => uploadChannel.value?.mode === 'presigned_put');
+const hasUploadChannel = computed(() => Boolean(uploadChannel.value));
 const channelCode = computed(
   () => uploadChannel.value?.oss_code || t('resource.attach.systemDefault')
 );
@@ -521,8 +521,7 @@ const channelCode = computed(
 const effectiveMaxBytes = computed(() => {
   if (!uploadChannel.value) return 0;
   const configured = Number(uploadChannel.value.max_file_size || 0);
-  if (configured > 0) return configured;
-  return isDirectChannel.value ? DEFAULT_DIRECT_MAX_BYTES : DEFAULT_PROXY_MAX_BYTES;
+  return configured > 0 ? configured : DEFAULT_DIRECT_MAX_BYTES;
 });
 
 const channelLimitLabel = computed(() =>
@@ -533,22 +532,14 @@ const channelBadgeLabel = computed(() => {
   if (!uploadChannel.value) {
     return t('resource.attach.channelUnknownBadge');
   }
-  if (isDirectChannel.value) {
-    return t('resource.attach.channelDirectBadge', { code: channelCode.value });
-  }
-  if (uploadChannel.value.oss_code) {
-    return t('resource.attach.channelProxyBadge', { code: uploadChannel.value.oss_code });
-  }
-  return t('resource.attach.channelDefaultProxyBadge');
+  return t('resource.attach.channelDirectBadge', { code: channelCode.value });
 });
 
 const channelLimitText = computed(() => {
   if (!uploadChannel.value) {
     return t('resource.attach.channelUnknownLimit');
   }
-  return isDirectChannel.value
-    ? t('resource.attach.channelDirectLimit', { limit: channelLimitLabel.value })
-    : t('resource.attach.channelProxyLimit', { limit: channelLimitLabel.value });
+  return t('resource.attach.channelDirectLimit', { limit: channelLimitLabel.value });
 });
 
 const storageLabelMap = computed<Record<string, string>>(() => {
@@ -658,19 +649,17 @@ const metricItems = computed<MetricStripItem[]>(() => {
     {
       key: 'channel',
       label: t('resource.attach.metricChannel'),
-      value: !uploadChannel.value
-        ? t('resource.attach.metricChannelUnknown')
-        : isDirectChannel.value
-          ? t('resource.attach.metricChannelDirect')
-          : t('resource.attach.metricChannelProxy'),
+      value: hasUploadChannel.value
+        ? t('resource.attach.metricChannelDirect')
+        : t('resource.attach.metricChannelUnknown'),
       trend: channelLimitLabel.value,
-      trendTone: isDirectChannel.value ? 'success' : 'neutral',
+      trendTone: hasUploadChannel.value ? 'success' : 'neutral',
       hint: canOpenOssPage.value
         ? t('resource.attach.metricChannelManage')
         : uploadChannel.value
           ? channelCode.value
           : t('resource.attach.channelUnknownLimit'),
-      tone: isDirectChannel.value ? 'success' : 'neutral',
+      tone: hasUploadChannel.value ? 'success' : 'neutral',
       disabled: !canOpenOssPage.value,
     },
     {
@@ -1004,37 +993,18 @@ const getPreviewKind = (row?: Attachment): 'image' | 'pdf' | 'unsupported' => {
 const isPreviewable = (row: Attachment) => getPreviewKind(row) !== 'unsupported';
 const previewKind = computed(() => getPreviewKind(previewRow.value));
 
-const revokePreviewUrl = () => {
-  if (previewUrl.value.startsWith('blob:')) {
-    URL.revokeObjectURL(previewUrl.value);
-  }
-  previewUrl.value = '';
-};
-
 const clearPreview = () => {
   previewSequence += 1;
-  revokePreviewUrl();
+  previewUrl.value = '';
   previewLoading.value = false;
   previewFailed.value = false;
   previewName.value = '';
   previewRow.value = undefined;
 };
 
-const isPdfSignature = async (blob: Blob) => {
-  if (blob.size < 5) return false;
-  const header = new Uint8Array(await blob.slice(0, 5).arrayBuffer());
-  return (
-    header[0] === 0x25 &&
-    header[1] === 0x50 &&
-    header[2] === 0x44 &&
-    header[3] === 0x46 &&
-    header[4] === 0x2d
-  );
-};
-
 const loadPreview = async (row: Attachment) => {
   const seq = ++previewSequence;
-  revokePreviewUrl();
+  previewUrl.value = '';
   previewLoading.value = true;
   previewFailed.value = false;
   try {
@@ -1043,30 +1013,11 @@ const loadPreview = async (row: Attachment) => {
       disposition: 'inline',
     });
     if (seq !== previewSequence || !previewVisible.value) return;
-
-    if (presigned.direct) {
-      previewUrl.value = presigned.url;
-      return;
-    }
-
-    const res = await fetchControlledFileBlob(presigned.url);
-    if (seq !== previewSequence || !previewVisible.value) return;
-    const blob = res?.data;
-    if (!blob) {
+    if (!presigned.url) {
       previewFailed.value = true;
       return;
     }
-    let previewBlob = blob;
-    if (getPreviewKind(row) === 'pdf') {
-      const validPdf = await isPdfSignature(blob);
-      if (seq !== previewSequence || !previewVisible.value) return;
-      if (!validPdf) {
-        previewFailed.value = true;
-        return;
-      }
-      previewBlob = new Blob([blob], { type: 'application/pdf' });
-    }
-    previewUrl.value = URL.createObjectURL(previewBlob);
+    previewUrl.value = presigned.url;
   } catch {
     if (seq === previewSequence) previewFailed.value = true;
   } finally {

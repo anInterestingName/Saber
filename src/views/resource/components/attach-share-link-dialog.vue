@@ -54,11 +54,7 @@
         <template v-else-if="result">
           <detail-section variant="bordered" :columns="2" :divided="false">
             <field-value :label="t('resource.attach.shareChannelLabel')">
-              <status-tag
-                :tone="result.direct ? 'info' : 'neutral'"
-                :dot="!result.direct"
-                :label="channelLabel"
-              />
+              <status-tag tone="info" :dot="false" :label="channelLabel" />
             </field-value>
             <field-value
               :label="t('resource.attach.shareValidUntil')"
@@ -75,7 +71,6 @@
                 type="primary"
                 size="small"
                 :icon="Download"
-                :loading="testingDownload"
                 :disabled="!shareableUrl || generating"
                 @click="handleTestDownload"
               >
@@ -91,11 +86,7 @@
             />
           </div>
 
-          <inline-hint
-            v-if="result.direct"
-            tone="warning"
-            :text="t('resource.attach.shareDirectWarning')"
-          />
+          <inline-hint tone="warning" :text="t('resource.attach.shareDirectWarning')" />
         </template>
       </div>
     </div>
@@ -128,7 +119,6 @@ import FieldValue from '@/components/field-value/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import {
-  fetchControlledFileBlob,
   getPresignedDownload,
   triggerBrowserDownload,
   type PresignDisposition,
@@ -136,7 +126,6 @@ import {
 } from '@/api/resource/file';
 import type { Attachment } from '@/api/resource/management';
 import { copyWithToast } from '@/utils/clipboard';
-import { downloadBlob } from '@/utils/download';
 
 interface AttachShareLinkDialogProps {
   modelValue: boolean;
@@ -164,7 +153,6 @@ const expires = ref<number>(900);
 const disposition = ref<PresignDisposition>('attachment');
 const generating = ref(false);
 const generateFailed = ref(false);
-const testingDownload = ref(false);
 const result = ref<PresignedDownloadResult | null>(null);
 const issuedAt = ref(0);
 
@@ -194,10 +182,8 @@ const shareableUrl = computed(() => {
 
 const channelLabel = computed(() => {
   if (!result.value) return '';
-  const driver = (result.value.storageDriver || 'storage').toUpperCase();
-  return result.value.direct
-    ? t('resource.attach.shareChannelDirect', { driver })
-    : t('resource.attach.shareChannelProxy', { driver });
+  const driver = (result.value.storageDriver || 's3').toUpperCase();
+  return t('resource.attach.shareChannelDirect', { driver });
 });
 
 const expirySummary = computed(() => {
@@ -232,7 +218,6 @@ const resetState = () => {
   disposition.value = 'attachment';
   generating.value = false;
   generateFailed.value = false;
-  testingDownload.value = false;
   result.value = null;
   issuedAt.value = 0;
 };
@@ -280,28 +265,14 @@ const handleCopy = async () => {
   await copyWithToast(shareableUrl.value);
 };
 
-const handleTestDownload = async () => {
-  if (!result.value?.url || testingDownload.value) return;
+const handleTestDownload = () => {
+  if (!result.value?.url) return;
+  const targetUrl = shareableUrl.value || result.value.url;
   if (disposition.value === 'inline') {
-    window.open(shareableUrl.value || result.value.url, '_blank', 'noopener,noreferrer');
+    window.open(targetUrl, '_blank', 'noopener,noreferrer');
     return;
   }
-  if (result.value.direct) {
-    triggerBrowserDownload(shareableUrl.value || result.value.url, props.attach?.original_name);
-    return;
-  }
-
-  testingDownload.value = true;
-  try {
-    const response = await fetchControlledFileBlob(result.value.url);
-    if (response) {
-      await downloadBlob(response, props.attach?.original_name || 'download');
-    }
-  } catch {
-    /* axios.ts 统一提示错误 */
-  } finally {
-    testingDownload.value = false;
-  }
+  triggerBrowserDownload(targetUrl, props.attach?.original_name);
 };
 
 watch(

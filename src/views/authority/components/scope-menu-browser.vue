@@ -106,7 +106,7 @@
           v-if="canConfigure"
           :label="t('common.actions')"
           fixed="right"
-          width="140"
+          width="104"
           align="center"
         >
           <template #default="{ row }">

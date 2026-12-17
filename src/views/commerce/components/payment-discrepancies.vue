@@ -86,7 +86,7 @@
       <el-table-column
         v-if="canResolve"
         :label="t('common.actions')"
-        width="130"
+        width="104"
         fixed="right"
         align="center"
       >

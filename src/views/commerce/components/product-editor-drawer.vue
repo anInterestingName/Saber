@@ -168,9 +168,15 @@
                         :icon="Upload"
                       >
                         {{
-                          safeCoverUrl
-                            ? t('commerce.product.coverReplaceBtn')
-                            : t('commerce.product.coverUploadBtn')
+                          coverUploading
+                            ? coverUploadPercent > 0
+                              ? t('commerce.product.coverUploadingPercent', {
+                                  percent: coverUploadPercent,
+                                })
+                              : t('commerce.product.coverUploading')
+                            : safeCoverUrl
+                              ? t('commerce.product.coverReplaceBtn')
+                              : t('commerce.product.coverUploadBtn')
                         }}
                       </el-button>
                     </el-upload>
@@ -178,11 +184,19 @@
                       v-if="(draft.cover_attach_id || safeCoverUrl) && !isFormReadOnly"
                       size="small"
                       plain
+                      :disabled="saving"
                       @click="clearCover"
                     >
                       {{ t('commerce.product.coverRemoveBtn') }}
                     </el-button>
                   </div>
+                  <el-progress
+                    v-if="coverUploading"
+                    class="cover-uploader__progress"
+                    :percentage="coverUploadPercent"
+                    :stroke-width="4"
+                    :show-text="false"
+                  />
                   <div class="field-hint">{{ t('commerce.product.coverUploadHint') }}</div>
                 </div>
               </div>
@@ -201,15 +215,23 @@
                 <h3 class="sku-section-head__title">
                   {{ t('commerce.product.workbenchSectionSkus') }}
                 </h3>
-                <div class="sku-section-head__switch">
-                  <span class="sku-section-head__switch-label">
-                    {{ t('commerce.product.enableMultiSku') }}
-                  </span>
-                  <el-switch
-                    :model-value="multiSkuEnabled"
-                    :disabled="saving || isFormReadOnly"
-                    @change="val => handleToggleMultiSku(Boolean(val))"
+                <div class="sku-section-head__controls">
+                  <status-tag
+                    v-if="activeSkuCoverProgressLabel"
+                    tone="info"
+                    class="saber-mono"
+                    :label="activeSkuCoverProgressLabel"
                   />
+                  <div class="sku-section-head__switch">
+                    <span class="sku-section-head__switch-label">
+                      {{ t('commerce.product.enableMultiSku') }}
+                    </span>
+                    <el-switch
+                      :model-value="multiSkuEnabled"
+                      :disabled="saving || isFormReadOnly"
+                      @change="val => handleToggleMultiSku(Boolean(val))"
+                    />
+                  </div>
                 </div>
               </div>
             </template>
@@ -227,6 +249,8 @@
               :can-import="canImport"
               :can-view-settings="canViewSettings"
               :focus-sku-id="focusSkuId"
+              :product-cover-url="coverPreviewUrl"
+              :sku-cover-uploading="skuCoverUploading"
               :providers="providers"
               :provider-loading="providerLoading"
               :provider-failed="providerFailed"
@@ -250,6 +274,8 @@
               @search-attachments="searchAttachments"
               @select-attachment="handleSelectAttachmentForSku"
               @upload-file="handlePrivateFileUploadForSku"
+              @upload-sku-cover="handleSkuCoverUpload"
+              @clear-sku-cover="handleClearSkuCover"
             />
           </form-section>
         </div>
@@ -568,7 +594,7 @@
       </el-button>
       <el-button
         v-if="canEdit && (currentStatus === 1 || canPublish)"
-        :disabled="saving || conflict"
+        :disabled="saving || conflict || anyCoverUploading"
         :loading="saving && saveMode === 'draft'"
         @click="submitOneStop(false)"
       >
@@ -577,7 +603,7 @@
       <el-button
         v-if="canEdit && canPublish"
         type="primary"
-        :disabled="saving || conflict"
+        :disabled="saving || conflict || anyCoverUploading"
         :loading="saving && saveMode === 'publish'"
         @click="submitOneStop(true)"
       >
@@ -745,6 +771,8 @@ const blankSkuDraft = (overrides: Partial<SkuEditorDraft> = {}): SkuEditorDraft 
   exchange_notice: '',
   card_format_mode: 'inherit',
   card_format: { mode: 'plain', delimiter: '', fields: [] },
+  cover_attach_id: '',
+  cover_url: '',
   ...overrides,
 });
 
@@ -775,6 +803,9 @@ const removedSkus = ref<Versioned[]>([]);
 const { dirty: draftDirty, markClean } = useFormDirty(draft);
 const coverPreviewUrl = ref('');
 const coverUploading = ref(false);
+const coverUploadPercent = ref(0);
+const skuCoverUploading = reactive<Record<string, boolean>>({});
+const skuCoverProgress = reactive<Record<string, number>>({});
 const advancedOpen = ref<string[]>([]);
 const highlightInput = ref('');
 const currentStatus = ref(1);
@@ -799,6 +830,17 @@ const isFormReadOnly = computed(
 const editorDirty = computed(
   () => !isFormReadOnly.value && (draftDirty.value || removedSkus.value.length > 0)
 );
+const anyCoverUploading = computed(
+  () => coverUploading.value || Object.values(skuCoverUploading).some(Boolean)
+);
+const activeSkuCoverProgressLabel = computed(() => {
+  const uploadingKey = Object.keys(skuCoverUploading).find(key => skuCoverUploading[key]);
+  if (!uploadingKey) return '';
+  const percent = skuCoverProgress[uploadingKey] ?? 0;
+  return percent > 0
+    ? t('commerce.product.skuCoverUploadingPercent', { percent })
+    : t('commerce.product.coverUploading');
+});
 const safeCoverUrl = computed(() => resolveSafeCoverUrl(coverPreviewUrl.value));
 const testableRedeemUrl = computed(() => resolveDirectRedeemUrl(draft.value.redeem_url));
 
@@ -1103,7 +1145,10 @@ const handlePrivateFileUploadForSku = async (index: number, options: UploadReque
   const localKey = sku.local_key;
   skuFileUploading[localKey] = true;
   try {
-    const uploaded = await uploadFile(options.file as File);
+    const uploaded = await uploadFile(options.file as File, {
+      resolvePreview: false,
+      silentError: true,
+    });
     await searchAttachments(uploaded.originalName);
     const matched = attachOptions.value.find(
       item => item.name === uploaded.name || item.original_name === uploaded.originalName
@@ -1137,23 +1182,178 @@ const handleCoverBeforeUpload = (rawFile: File) => {
   return true;
 };
 
+let coverUploadSeq = 0;
+let loadRequestSeq = 0;
+let coverUploadController: AbortController | null = null;
+const skuCoverUploadSeqByKey = new Map<string, number>();
+const skuCoverControllers = new Map<string, AbortController>();
+
+const isAbortError = (
+  error: { name?: string; code?: string; __CANCEL__?: boolean } | null | undefined,
+  signal?: AbortSignal
+): boolean => {
+  if (signal?.aborted) return true;
+  if (!error || typeof error !== 'object') return false;
+  return (
+    Boolean(error.__CANCEL__) ||
+    error.name === 'AbortError' ||
+    error.name === 'CanceledError' ||
+    error.code === 'ERR_CANCELED'
+  );
+};
+
+const abortMainCoverUpload = () => {
+  coverUploadSeq += 1;
+  if (coverUploadController) {
+    coverUploadController.abort();
+    coverUploadController = null;
+  }
+  coverUploading.value = false;
+  coverUploadPercent.value = 0;
+};
+
+const abortSkuCoverUpload = (localKey: string) => {
+  skuCoverUploadSeqByKey.set(localKey, (skuCoverUploadSeqByKey.get(localKey) ?? 0) + 1);
+  const controller = skuCoverControllers.get(localKey);
+  if (controller) {
+    controller.abort();
+    skuCoverControllers.delete(localKey);
+  }
+  skuCoverUploading[localKey] = false;
+  delete skuCoverProgress[localKey];
+};
+
+const abortAllCoverUploads = () => {
+  abortMainCoverUpload();
+  for (const [key, controller] of skuCoverControllers.entries()) {
+    controller.abort();
+    skuCoverControllers.delete(key);
+  }
+  skuCoverUploadSeqByKey.clear();
+  for (const key of Object.keys(skuCoverUploading)) {
+    delete skuCoverUploading[key];
+  }
+  for (const key of Object.keys(skuCoverProgress)) {
+    delete skuCoverProgress[key];
+  }
+};
+
 const handleCoverUpload = async (options: UploadRequestOptions) => {
+  if (isFormReadOnly.value || saving.value) return;
+  coverUploadController?.abort();
+  const controller = new AbortController();
+  coverUploadController = controller;
+  const seq = ++coverUploadSeq;
+  const scope = loadRequestSeq;
   coverUploading.value = true;
+  coverUploadPercent.value = 0;
   try {
-    const res = await uploadProductCover(options.file as File);
+    const res = await uploadProductCover(options.file as File, {
+      signal: controller.signal,
+      onProgress: percent => {
+        if (seq !== coverUploadSeq || scope !== loadRequestSeq || controller.signal.aborted) {
+          return;
+        }
+        coverUploadPercent.value = percent;
+      },
+    });
+    if (seq !== coverUploadSeq || scope !== loadRequestSeq || controller.signal.aborted) {
+      return;
+    }
     draft.value.cover_attach_id = res.attach_id;
     coverPreviewUrl.value = res.cover_url;
     showSuccessMessage(t('commerce.product.coverUploaded'));
   } catch (err) {
+    if (
+      seq !== coverUploadSeq ||
+      scope !== loadRequestSeq ||
+      isAbortError(err, controller.signal)
+    ) {
+      return;
+    }
     showErrorMessage(err instanceof Error ? err.message : t('commerce.product.coverUploadFailed'));
   } finally {
-    coverUploading.value = false;
+    if (coverUploadController === controller) {
+      coverUploadController = null;
+    }
+    if (seq === coverUploadSeq) {
+      coverUploading.value = false;
+      coverUploadPercent.value = 0;
+    }
   }
 };
 
 const clearCover = () => {
+  abortMainCoverUpload();
   draft.value.cover_attach_id = '';
   coverPreviewUrl.value = '';
+};
+
+const handleSkuCoverUpload = async (index: number, options: UploadRequestOptions) => {
+  const target = draft.value.skus[index];
+  if (!target || isFormReadOnly.value || saving.value) return;
+  const localKey = target.local_key;
+  skuCoverControllers.get(localKey)?.abort();
+  const controller = new AbortController();
+  skuCoverControllers.set(localKey, controller);
+  const seq = (skuCoverUploadSeqByKey.get(localKey) ?? 0) + 1;
+  skuCoverUploadSeqByKey.set(localKey, seq);
+  const scope = loadRequestSeq;
+  skuCoverUploading[localKey] = true;
+  skuCoverProgress[localKey] = 0;
+  try {
+    const res = await uploadProductCover(options.file as File, {
+      signal: controller.signal,
+      onProgress: percent => {
+        if (
+          skuCoverUploadSeqByKey.get(localKey) !== seq ||
+          scope !== loadRequestSeq ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+        skuCoverProgress[localKey] = percent;
+      },
+    });
+    if (
+      skuCoverUploadSeqByKey.get(localKey) !== seq ||
+      scope !== loadRequestSeq ||
+      controller.signal.aborted
+    ) {
+      return;
+    }
+    const current = draft.value.skus.find(item => item.local_key === localKey);
+    if (!current) return;
+    current.cover_attach_id = res.attach_id;
+    current.cover_url = res.cover_url;
+    showSuccessMessage(t('commerce.product.skuCoverUploaded'));
+  } catch (err) {
+    if (
+      skuCoverUploadSeqByKey.get(localKey) !== seq ||
+      scope !== loadRequestSeq ||
+      isAbortError(err, controller.signal)
+    ) {
+      return;
+    }
+    showErrorMessage(err instanceof Error ? err.message : t('commerce.product.coverUploadFailed'));
+  } finally {
+    if (skuCoverControllers.get(localKey) === controller) {
+      skuCoverControllers.delete(localKey);
+    }
+    if (skuCoverUploadSeqByKey.get(localKey) === seq) {
+      skuCoverUploading[localKey] = false;
+      delete skuCoverProgress[localKey];
+    }
+  }
+};
+
+const handleClearSkuCover = (index: number) => {
+  const target = draft.value.skus[index];
+  if (!target || isFormReadOnly.value || saving.value) return;
+  abortSkuCoverUpload(target.local_key);
+  target.cover_attach_id = '';
+  target.cover_url = '';
+  showSuccessMessage(t('commerce.product.skuCoverCleared'));
 };
 
 const selectDeliveryType = (type: 'CARD' | 'FILE' | 'SERVICE') => {
@@ -1252,9 +1452,13 @@ const removeSkuAt = (index: number) => {
       ];
     }
   }
+  abortSkuCoverUpload(target.local_key);
   delete skuVersionStates[target.local_key];
   delete skuFileUploading[target.local_key];
+  delete skuCoverUploading[target.local_key];
+  delete skuCoverProgress[target.local_key];
   versionSeqByKey.delete(target.local_key);
+  skuCoverUploadSeqByKey.delete(target.local_key);
   draft.value.skus = draft.value.skus.filter((_, idx) => idx !== index);
 };
 
@@ -1404,7 +1608,10 @@ const startAnchorObserver = () => {
   }
 };
 
-onBeforeUnmount(stopAnchorObserver);
+onBeforeUnmount(() => {
+  stopAnchorObserver();
+  abortAllCoverUploads();
+});
 
 const scrollToSection = (section: 'basic' | 'skus' | 'display') => {
   activeAnchor.value = section;
@@ -1432,6 +1639,7 @@ const resetPlatformPolicy = () => {
 const resetDraft = () => {
   stopAnchorObserver();
   resetPlatformPolicy();
+  abortAllCoverUploads();
   draft.value = blankDraft();
   multiSkuEnabled.value = false;
   removedSkus.value = [];
@@ -1473,8 +1681,6 @@ const loadPlatformPolicy = async () => {
     lowStockThreshold.value = DEFAULT_LOW_STOCK_THRESHOLD;
   }
 };
-
-let loadRequestSeq = 0;
 
 const scrollToFocusedSku = () => {
   if (!props.focusSkuId || typeof document === 'undefined') return;
@@ -1546,6 +1752,8 @@ const loadEditorData = async () => {
             exchange_notice: sku.exchange_notice ?? '',
             card_format_mode: sku.card_format_mode ?? 'inherit',
             card_format: normalizeCardFormat(sku.card_format),
+            cover_attach_id: sku.cover_attach_id ?? '',
+            cover_url: sku.cover_url ?? '',
           }))
         : [blankSkuDraft({ points_price: product.min_points_price ?? '' })];
 
@@ -1748,7 +1956,7 @@ const validateDraftBeforeSubmit = (publish: boolean): boolean => {
 };
 
 const submitOneStop = async (publish: boolean) => {
-  if (isFormReadOnly.value || saving.value || conflict.value) return;
+  if (isFormReadOnly.value || saving.value || conflict.value || anyCoverUploading.value) return;
   if (publish && !props.canPublish) return;
   saveMode.value = publish ? 'publish' : 'draft';
   await nextTick();
@@ -1778,6 +1986,7 @@ const submitOneStop = async (publish: boolean) => {
         points_price: sku.points_price.trim(),
         status: sku.status === 2 ? 2 : 1,
         sort: sku.sort ?? 0,
+        cover_attach_id: (sku.cover_attach_id ?? '').trim(),
       };
       if (sku.id) {
         item.id = sku.id;
@@ -1881,6 +2090,10 @@ defineExpose({
   saveMode,
   conflict,
   activeAnchor,
+  coverUploading,
+  coverUploadPercent,
+  skuCoverUploading,
+  skuCoverProgress,
   providers,
   providerLoading,
   providerFailed,
@@ -1900,6 +2113,10 @@ defineExpose({
   chooseSkuVersion,
   searchAttachments,
   handleSelectAttachmentForSku,
+  handleCoverUpload,
+  clearCover,
+  handleSkuCoverUpload,
+  handleClearSkuCover,
   addSku,
   removeSkuAt,
   handleToggleMultiSku,
@@ -1975,6 +2192,7 @@ defineExpose({
   font-weight: 600;
 }
 
+.sku-section-head__controls,
 .sku-section-head__switch {
   display: inline-flex;
   align-items: center;
@@ -2202,6 +2420,11 @@ defineExpose({
 
 .cover-uploader__buttons .el-button + .el-button {
   margin-left: 0;
+}
+
+.cover-uploader__progress {
+  width: 100%;
+  max-width: 240px;
 }
 
 .url-input-row {

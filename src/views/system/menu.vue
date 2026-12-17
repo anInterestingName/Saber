@@ -126,7 +126,19 @@
             :label="t('system.menu.menuName')"
             min-width="200"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as MenuEntity, 'view')"
+              >
+                {{ row.name }}
+              </button>
+              <span v-else>{{ row.name }}</span>
+            </template>
+          </el-table-column>
           <el-table-column prop="icon" :label="t('system.menu.icon')" width="72" align="center">
             <template #default="{ row }"><i :class="row.icon" /></template>
           </el-table-column>
@@ -165,8 +177,8 @@
               <span class="saber-mono">{{ row.component || '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column prop="sort" :label="t('system.menu.sort')" min-width="90" />
-          <el-table-column :label="t('common.actions')" fixed="right" width="195" align="center">
+          <el-table-column prop="sort" :label="t('system.menu.sort')" min-width="72" />
+          <el-table-column :label="t('common.actions')" fixed="right" width="88" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="canView"

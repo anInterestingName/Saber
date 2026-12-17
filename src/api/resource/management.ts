@@ -4,10 +4,11 @@ import type { PageResult } from '@/types/list';
 
 export type AttachStorageState = 'config' | 'default' | 'unbound';
 export type AttachStatus = 1 | 2;
+export type OssDriver = 's3' | 'minio';
 
 export interface OssConfig {
   id?: string;
-  category: string;
+  category: OssDriver;
   oss_code: string;
   endpoint: string;
   public_endpoint?: string;
@@ -17,7 +18,6 @@ export interface OssConfig {
   secret_key: string;
   bucket_name: string;
   region: string;
-  base_dir: string;
   remark: string;
   status?: number;
   create_time?: string;
@@ -96,7 +96,7 @@ export const bindAttachmentStorage = (id: string, storageConfigId: string) =>
 export const getOssList = (
   current: number,
   size: number,
-  params: { oss_code?: string; category?: string },
+  params: { oss_code?: string; category?: OssDriver | '' },
   config?: { silentError?: boolean; signal?: AbortSignal }
 ) =>
   request<BladeResponse<PageResult<OssConfig>>>({
@@ -122,7 +122,6 @@ export const saveOss = (row: OssConfig) =>
       secret_key: row.secret_key,
       bucket_name: row.bucket_name,
       region: row.region,
-      base_dir: row.base_dir,
       remark: row.remark,
     },
   });

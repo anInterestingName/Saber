@@ -289,7 +289,7 @@ const goToSecurity = () => {
 
   .settings-features-search {
     width: 100%;
-    margin-bottom: 0;
+    margin-bottom: var(--saber-space-3);
   }
 
   .settings-features-companion {

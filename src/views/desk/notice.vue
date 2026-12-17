@@ -151,7 +151,7 @@
             v-if="canView || canEdit || canDelete"
             :label="t('common.actions')"
             fixed="right"
-            width="180"
+            width="88"
             align="center"
           >
             <template #default="{ row }">

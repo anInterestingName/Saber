@@ -119,7 +119,17 @@
             :label="t('system.dept.deptName')"
             min-width="200"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as DeptEntity, 'view')"
+              >
+                {{ row.deptName }}
+              </button>
+            </template>
+          </el-table-column>
           <el-table-column
             v-if="website.tenantMode"
             prop="tenantId"
@@ -144,7 +154,7 @@
             min-width="180"
             show-overflow-tooltip
           />
-          <el-table-column :label="t('common.actions')" fixed="right" width="195" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="88" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="true"

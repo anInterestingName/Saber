@@ -194,7 +194,19 @@ const setupMySubscriptions = (
   const feedbackCalls = { info: [], success: [], error: [] };
 
   const deps = {
-    '@element-plus/icons-vue': { CopyDocument: {}, Hide: {}, View: {} },
+    '@element-plus/icons-vue': {
+      Aim: {},
+      ArrowLeft: {},
+      Box: {},
+      CopyDocument: {},
+      Grid: {},
+      Hide: {},
+      Lightning: {},
+      Link: {},
+      Refresh: {},
+      RefreshRight: {},
+      View: {},
+    },
     'element-plus': { ElMessage: { success() {}, warning() {}, error() {} } },
     vue: { ...vue, onDeactivated() {} },
     'vue-i18n': { useI18n: () => ({ t: key => key }) },
@@ -207,10 +219,12 @@ const setupMySubscriptions = (
       listMySubscriptions: listMySubscriptionsImpl,
       getMySubscriptionLink: async () => ({ data: { data: { url: '' } } }),
       cancelMyPendingDowngrade: depsCancelMyPendingDowngrade,
+      revokeMySubscriptionLink: async () => ({ data: { data: { url: '' } } }),
     },
     '@/components/app-dialog/main.vue': { default: {} },
     '@/components/detail-section/main.vue': { default: {} },
     '@/components/field-value/main.vue': { default: {} },
+    '@/components/inline-hint/main.vue': { default: {} },
     '@/components/list-pagination/main.vue': { default: {} },
     '@/components/list-panel/main.vue': { default: {} },
     '@/components/page-container/main.vue': { default: {} },

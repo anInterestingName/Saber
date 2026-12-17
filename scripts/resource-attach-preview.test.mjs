@@ -1,4 +1,4 @@
-// 隔离网络与浏览器 DOM，执行真实 src/views/resource/attach.vue 脚本验证 PDF 魔数校验与安全预览。
+// 隔离网络与浏览器 DOM，执行真实 src/views/resource/attach.vue 脚本验证纯 S3/MinIO 预签名直链安全预览与防竞态。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
@@ -9,16 +9,18 @@ import { parse } from '@vue/compiler-sfc';
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
-const setupAttach = fetchBlobImpl => {
-  const descriptor = parse(fs.readFileSync('src/views/resource/attach.vue', 'utf8')).descriptor;
+const setupAttach = getPresignedImpl => {
+  const source = fs.readFileSync('src/views/resource/attach.vue', 'utf8');
+  const descriptor = parse(source).descriptor;
   assert.ok(!descriptor.template.content.includes('sandbox='), 'PDF iframe 不得加 sandbox');
+  assert.equal(source.includes('fetchControlledFileBlob'), false, 'attach.vue 不得残留 fetchControlledFileBlob');
+  assert.equal(source.includes('createObjectURL'), false, 'attach.vue 预览不得创建本地 Blob ObjectURL');
+
   const output = ts.transpileModule(descriptor.scriptSetup.content, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
   }).outputText;
 
-  const createdUrls = [];
-  const revokedUrls = [];
-  let urlCounter = 0;
+  const presignedCalls = [];
 
   const imports = {
     vue: { ...vue, onMounted() {}, onBeforeUnmount() {} },
@@ -110,35 +112,24 @@ const setupAttach = fetchBlobImpl => {
     },
     '@/api/resource/file': {
       downloadPresignedFile: async () => ({
-        url: '',
-        objectKey: '',
+        url: 'https://oss.example.com/blade/doc.pdf?sig=dl',
+        objectKey: 'doc.pdf',
         expires: 900,
-        direct: false,
-        storageDriver: 'local',
+        direct: true,
+        storageDriver: 'minio',
       }),
-      getPresignedDownload: async () => ({
-        url: '/blade-resource/attach/content?key=signed',
-        objectKey: 'signed',
-        expires: 900,
-        direct: false,
-        storageDriver: 'local',
-      }),
+      getPresignedDownload: async params => {
+        presignedCalls.push(params);
+        return getPresignedImpl(params);
+      },
       getUploadChannel: async () => ({
-        mode: 'proxy',
-        storage_driver: 'local',
-        oss_code: '',
-        max_file_size: 20 * 1024 * 1024,
+        mode: 'presigned_put',
+        storage_driver: 'minio',
+        oss_code: 'minio-main',
+        max_file_size: 100 * 1024 * 1024,
       }),
-      fetchControlledFileBlob: async url => ({ data: await fetchBlobImpl({ url }) }),
-    },
-    '@/axios': {
-      default: async config => ({ data: await fetchBlobImpl(config) }),
     },
     '@/utils/formatBytes': { formatBytes: v => String(v) },
-    '@/utils/session': {
-      getAuthSession: () => ({ generation: 'gen-1' }),
-      isSessionCurrent: generation => generation === 'gen-1',
-    },
   };
 
   const scope = vue.effectScope();
@@ -151,16 +142,6 @@ const setupAttach = fetchBlobImpl => {
           assert.ok(name in imports, `Unexpected dependency ${name}`);
           return imports[name];
         },
-        Blob,
-        Uint8Array,
-        URL: {
-          createObjectURL: blob => {
-            const url = `blob:test-${++urlCounter}`;
-            createdUrls.push({ url, type: blob.type, size: blob.size });
-            return url;
-          },
-          revokeObjectURL: url => revokedUrls.push(url),
-        },
         Error,
         Set,
         Map,
@@ -170,13 +151,17 @@ const setupAttach = fetchBlobImpl => {
       }
     )
   );
-  return { state, createdUrls, revokedUrls, stop: () => scope.stop() };
+  return { state, presignedCalls, stop: () => scope.stop() };
 };
 
-test('WO-03 C2: 合法 %PDF- 文件封装为 application/pdf Blob 并安全预览', async () => {
-  const { state, createdUrls, stop } = setupAttach(
-    async () => new Blob(['%PDF-1.7\n1 0 obj\n'], { type: 'application/octet-stream' })
-  );
+test('REQ-2026-058: 合法 PDF/图片预览统一调用 inline 预签名直链，直接写入 previewUrl', async () => {
+  const { state, presignedCalls, stop } = setupAttach(async params => ({
+    url: `https://oss.example.com/blade/${params.attachId}.pdf?disposition=${params.disposition}`,
+    objectKey: `000000/${params.attachId}.pdf`,
+    expires: 900,
+    direct: true,
+    storageDriver: 'minio',
+  }));
   state.openPreview({
     id: '1',
     name: 'doc.pdf',
@@ -187,25 +172,30 @@ test('WO-03 C2: 合法 %PDF- 文件封装为 application/pdf Blob 并安全预�
   await flush();
   await flush();
 
+  assert.equal(presignedCalls.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify(presignedCalls[0])), {
+    attachId: '1',
+    disposition: 'inline',
+  });
   assert.equal(state.previewKind.value, 'pdf');
   assert.equal(state.previewFailed.value, false);
   assert.equal(state.previewLoading.value, false);
-  assert.equal(state.previewUrl.value, 'blob:test-1');
-  assert.equal(createdUrls.length, 1);
-  assert.equal(createdUrls[0].type, 'application/pdf');
+  assert.equal(state.previewUrl.value, 'https://oss.example.com/blade/1.pdf?disposition=inline');
   stop();
 });
 
-test('WO-03 C2: 伪造 PDF（如 text/html XSS 载荷或过短内容）拒绝创建 blob URL 并置失败态', async () => {
-  for (const badBlob of [
-    new Blob(['<script>alert(1)</script>'], { type: 'text/html' }),
-    new Blob(['%PDF'], { type: 'application/pdf' }),
+test('REQ-2026-058: 预签名接口失败或返回空 URL 时进入预览失败态且不留脏地址', async () => {
+  for (const impl of [
+    async () => ({ url: '', objectKey: '', expires: 0, direct: true, storageDriver: 'minio' }),
+    async () => {
+      throw new Error('presign error');
+    },
   ]) {
-    const { state, createdUrls, stop } = setupAttach(async () => badBlob);
+    const { state, stop } = setupAttach(impl);
     state.openPreview({
       id: '2',
-      name: 'evil.pdf',
-      original_name: 'evil.pdf',
+      name: 'doc.pdf',
+      original_name: 'doc.pdf',
       extension: 'pdf',
       content_type: 'application/pdf',
     });
@@ -215,17 +205,16 @@ test('WO-03 C2: 伪造 PDF（如 text/html XSS 载荷或过短内容）拒绝创
     assert.equal(state.previewFailed.value, true);
     assert.equal(state.previewLoading.value, false);
     assert.equal(state.previewUrl.value, '');
-    assert.equal(createdUrls.length, 0);
     stop();
   }
 });
 
-test('WO-03 C2: 魔数校验期间关闭弹窗不会泄漏创建 blob URL', async () => {
-  let resolveFetch;
-  const pendingFetch = new Promise(resolve => {
-    resolveFetch = resolve;
+test('REQ-2026-058: 预签名加载期间关闭预览弹窗，晚到响应不倒写 previewUrl', async () => {
+  let resolvePresign;
+  const pending = new Promise(resolve => {
+    resolvePresign = resolve;
   });
-  const { state, createdUrls, stop } = setupAttach(async () => pendingFetch);
+  const { state, stop } = setupAttach(() => pending);
   state.openPreview({
     id: '3',
     name: 'slow.pdf',
@@ -236,17 +225,29 @@ test('WO-03 C2: 魔数校验期间关闭弹窗不会泄漏创建 blob URL', asyn
   await flush();
   state.clearPreview();
   state.previewVisible.value = false;
-  resolveFetch(new Blob(['%PDF-1.7\n'], { type: 'application/pdf' }));
+  resolvePresign({
+    url: 'https://oss.example.com/blade/slow.pdf?sig=late',
+    objectKey: 'slow.pdf',
+    expires: 900,
+    direct: true,
+    storageDriver: 'minio',
+  });
   await flush();
   await flush();
 
-  assert.equal(createdUrls.length, 0);
   assert.equal(state.previewUrl.value, '');
+  assert.equal(state.previewFailed.value, false);
   stop();
 });
 
 test('P0-2: 拒绝 SVG 与伪造 MIME 附件预览，合法 PNG/PDF 允许预览', () => {
-  const { state, stop } = setupAttach(async () => new Blob([]));
+  const { state, stop } = setupAttach(async () => ({
+    url: 'https://oss.example.com/blade/ok.png?sig=1',
+    objectKey: 'ok.png',
+    expires: 900,
+    direct: true,
+    storageDriver: 's3',
+  }));
   assert.equal(
     state.getPreviewKind({ extension: 'svg', content_type: 'image/svg+xml' }),
     'unsupported'

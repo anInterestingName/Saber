@@ -9,6 +9,20 @@ export interface AccountSnapshot {
   expiresAt: number | null;
 }
 
+export type AccountFilterStatus = 'all' | 'active' | 'warn' | 'abnormal' | 'frozen';
+
+export interface AccountLifecycleSummary {
+  hasActiveSubscription: boolean;
+  activeSubscriptionCount: number;
+  pendingRenewalCount: number;
+  hasScheduledDowngrade: boolean;
+  localServiceExpiresAt: number;
+  currentCycleExpiresAt: number;
+  expiryDrifted: boolean;
+  hasInFlightBlock: boolean;
+  inFlightBlockCode?: string;
+}
+
 export interface VpnAccount {
   id: string;
   username: string;
@@ -16,8 +30,11 @@ export interface VpnAccount {
   panelId?: string;
   panelKey?: string;
   remoteState: 'available' | 'missing' | 'unavailable';
+  frozen?: boolean;
+  freezeReason?: string;
   snapshot?: AccountSnapshot;
   subscription?: VpnSubscription;
+  lifecycle?: AccountLifecycleSummary;
 }
 
 export interface AccountTarget {
@@ -50,7 +67,7 @@ export interface AccountListQuery {
   panelId?: string;
   panelKey?: string;
   keyword?: string;
-  status?: string;
+  status?: AccountFilterStatus | string;
   includeSummary?: boolean;
 }
 

@@ -12,10 +12,11 @@
         <div class="user-hero__identity">
           <div class="user-hero__avatar-wrap">
             <img
-              v-if="avatarPreview"
+              v-if="avatarPreview && !avatarLoadError"
               :src="avatarPreview"
               class="user-hero__avatar"
               :alt="t('userProfile.avatar')"
+              @error="handleAvatarLoadError"
             />
             <brand-mark
               v-else
@@ -645,7 +646,7 @@ import {
 } from '@/utils/feedback';
 import { useEmailLoginConfig } from '@/composables/useEmailLoginConfig';
 import { getEmailBinding } from '@/api/email';
-import { resolveResourceLink, uploadFile } from '@/api/resource/file';
+import { resolveResourceLink, resourceKey, uploadFile } from '@/api/resource/file';
 import { getUserInfo, updatePassword, updateUserInfo, type UserRecord } from '@/api/system/user';
 import type { AppLanguage } from '@/lang/locale';
 import { useCommonStore } from '@/store/common';
@@ -735,6 +736,17 @@ const profileForm = ref({
   phone: '',
 });
 const avatarPreview = ref('');
+const avatarLoadError = ref(false);
+const retriedAvatarRaw = ref('');
+let avatarPreviewSeq = 0;
+
+const isPrivateAvatarResource = (link: string): boolean => {
+  try {
+    return Boolean(resourceKey?.(link));
+  } catch {
+    return false;
+  }
+};
 
 const password = ref({ oldPassword: '', newPassword: '', confirmation: '' });
 
@@ -877,6 +889,10 @@ watch(
 );
 
 const applyProfile = async (record: UserRecord) => {
+  const seq = ++avatarPreviewSeq;
+  const generation = userStore.sessionGeneration;
+  avatarLoadError.value = false;
+  retriedAvatarRaw.value = '';
   savedRecord.value = record;
   profileId.value = record.id;
   profileStatus.value = record.status;
@@ -890,9 +906,12 @@ const applyProfile = async (record: UserRecord) => {
   };
   if (record.avatar) {
     try {
-      avatarPreview.value = await resolveResourceLink(record.avatar);
+      const resolved = await resolveResourceLink(record.avatar, { silentError: true });
+      if (seq !== avatarPreviewSeq || generation !== userStore.sessionGeneration) return;
+      avatarPreview.value = resolved;
     } catch {
-      avatarPreview.value = record.avatar;
+      if (seq !== avatarPreviewSeq || generation !== userStore.sessionGeneration) return;
+      avatarPreview.value = '';
     }
   } else {
     avatarPreview.value = '';
@@ -900,8 +919,50 @@ const applyProfile = async (record: UserRecord) => {
   savedAvatarPreview.value = avatarPreview.value;
 };
 
+const handleAvatarLoadError = async () => {
+  const currentRaw = profileForm.value.avatar;
+  const failedUrl = avatarPreview.value;
+  if (!currentRaw || retriedAvatarRaw.value === currentRaw || !isPrivateAvatarResource(currentRaw)) {
+    avatarLoadError.value = true;
+    return;
+  }
+  retriedAvatarRaw.value = currentRaw;
+  const seq = ++avatarPreviewSeq;
+  const generation = userStore.sessionGeneration;
+  try {
+    const refreshed = await resolveResourceLink(currentRaw, { silentError: true });
+    if (
+      seq !== avatarPreviewSeq ||
+      generation !== userStore.sessionGeneration ||
+      profileForm.value.avatar !== currentRaw
+    ) {
+      return;
+    }
+    if (!refreshed || refreshed === failedUrl || refreshed === currentRaw) {
+      avatarLoadError.value = true;
+      return;
+    }
+    avatarPreview.value = refreshed;
+    avatarLoadError.value = false;
+    if ((savedRecord.value?.avatar || '') === currentRaw) {
+      savedAvatarPreview.value = refreshed;
+    }
+  } catch {
+    if (
+      seq === avatarPreviewSeq &&
+      generation === userStore.sessionGeneration &&
+      profileForm.value.avatar === currentRaw
+    ) {
+      avatarLoadError.value = true;
+    }
+  }
+};
+
 const resetProfileForm = () => {
   if (!savedRecord.value) return;
+  avatarPreviewSeq += 1;
+  avatarLoadError.value = false;
+  retriedAvatarRaw.value = '';
   profileForm.value = {
     tenantId: savedRecord.value.tenantId,
     account: savedRecord.value.account,
@@ -963,6 +1024,9 @@ const handleAvatarUpload = async (rawFile: UploadRawFile) => {
   uploading.value = true;
   try {
     const uploaded = await uploadFile(rawFile);
+    avatarPreviewSeq += 1;
+    avatarLoadError.value = false;
+    retriedAvatarRaw.value = '';
     profileForm.value.avatar = uploaded.link;
     avatarPreview.value = uploaded.previewLink;
     showSuccessMessage(t('userProfile.avatarUploaded'));
@@ -1006,6 +1070,9 @@ const saveProfile = async () => {
 
 const revertAvatar = () => {
   if (!savedRecord.value || saving.value || uploading.value) return;
+  avatarPreviewSeq += 1;
+  avatarLoadError.value = false;
+  retriedAvatarRaw.value = '';
   profileForm.value.avatar = savedRecord.value.avatar || '';
   avatarPreview.value = savedAvatarPreview.value;
   showInfoMessage(t('userProfile.avatarReverted'));
@@ -1170,6 +1237,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  avatarPreviewSeq += 1;
   unsubscribeAuthSession?.();
 });
 </script>

@@ -227,7 +227,7 @@ const handleRetry = () => {
 
 .detail-drawer__subtitle {
   margin-top: var(--saber-space-1);
-  color: var(--saber-text-secondary);
+  color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-sm);
   line-height: var(--saber-line-height-tight);
 }

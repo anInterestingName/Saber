@@ -70,9 +70,15 @@
           >
             <el-table-column :label="t('vpn.plan.planCol')" min-width="210" show-overflow-tooltip>
               <template #default="{ row }">
-                <strong class="plan-title">{{
-                  (row.published ?? row.draft)?.name || row.code
-                }}</strong>
+                <strong class="plan-title">
+                  <button
+                    type="button"
+                    class="saber-table-link"
+                    @click="handleRowAction('detail', row as VpnPlan)"
+                  >
+                    {{ (row.published ?? row.draft)?.name || row.code }}
+                  </button>
+                </strong>
                 <div class="plan-code-row">
                   <copy-chip :value="row.code" :label="t('vpn.plan.codeLabel')" plain />
                 </div>
@@ -140,14 +146,13 @@
 
             <el-table-column
               :label="t('common.actions')"
-              width="200"
+              width="96"
               fixed="right"
               align="center"
             >
               <template #default="{ row }">
                 <row-actions
                   :actions="rowActionItems(row as VpnPlan)"
-                  :max-inline="2"
                   @action="key => handleRowAction(key, row as VpnPlan)"
                 />
               </template>

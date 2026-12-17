@@ -12,7 +12,7 @@
     @close="handleDialogClosed"
   >
     <template #status>
-      <status-tag :tone="isDirectMode ? 'success' : 'neutral'" :label="channelBadgeLabel" />
+      <status-tag :tone="hasChannel ? 'success' : 'neutral'" :label="channelBadgeLabel" />
     </template>
 
     <div class="attach-upload">
@@ -189,12 +189,11 @@ interface AttachUploadDialogProps {
 
 const DEFAULT_DIRECT_MAX_BYTES = 100 * 1024 * 1024;
 const MAX_DIRECT_MAX_BYTES = 500 * 1024 * 1024;
-const DEFAULT_PROXY_MAX_BYTES = 20 * 1024 * 1024;
 const DRIVER_MAP: Record<string, string> = {
   '1': 'minio',
   '2': 's3',
-  '3': 'local',
-  '4': 'memory',
+  minio: 'minio',
+  s3: 's3',
 };
 
 const props = withDefaults(defineProps<AttachUploadDialogProps>(), {
@@ -214,17 +213,15 @@ const visible = computed({
   set: value => emit('update:modelValue', value),
 });
 
-const normalizeDriver = (value?: string) => (value ? DRIVER_MAP[value] || value : 'local');
+const normalizeDriver = (value?: string) => {
+  const key = (value || '').trim().toLowerCase();
+  return DRIVER_MAP[key] || value || 's3';
+};
 const hasChannel = computed(() => Boolean(props.channel || props.activeOss));
 const activeDriver = computed(() => {
   if (props.channel) return normalizeDriver(props.channel.storage_driver);
   if (props.activeOss) return normalizeDriver(props.activeOss.category);
-  return 'local';
-});
-const isDirectMode = computed(() => {
-  if (props.channel) return props.channel.mode === 'presigned_put';
-  if (props.activeOss) return ['s3', 'minio'].includes(activeDriver.value);
-  return false;
+  return 's3';
 });
 const channelCode = computed(() => {
   if (props.channel) return props.channel.oss_code || t('resource.attach.systemDefault');
@@ -235,11 +232,9 @@ const channelCode = computed(() => {
 const effectiveMaxBytes = computed(() => {
   if (props.channel) {
     const configured = Number(props.channel.max_file_size || 0);
-    if (configured > 0) return configured;
-    return isDirectMode.value ? DEFAULT_DIRECT_MAX_BYTES : DEFAULT_PROXY_MAX_BYTES;
+    return configured > 0 ? configured : DEFAULT_DIRECT_MAX_BYTES;
   }
   if (props.activeOss) {
-    if (!isDirectMode.value) return DEFAULT_PROXY_MAX_BYTES;
     const configured = Number(props.activeOss.max_file_size || 0);
     if (configured > 0) return Math.min(configured, MAX_DIRECT_MAX_BYTES);
     return DEFAULT_DIRECT_MAX_BYTES;
@@ -255,28 +250,15 @@ const channelBadgeLabel = computed(() => {
   if (!hasChannel.value) {
     return t('resource.attach.channelUnknownBadge');
   }
-  if (isDirectMode.value) {
-    return t('resource.attach.channelDirectBadge', { code: channelCode.value });
-  }
-  const explicitCode = props.channel ? props.channel.oss_code : props.activeOss?.oss_code;
-  if (explicitCode) {
-    return t('resource.attach.channelProxyBadge', { code: explicitCode });
-  }
-  return t('resource.attach.channelDefaultProxyBadge');
+  return t('resource.attach.channelDirectBadge', { code: channelCode.value });
 });
 
 const channelHintText = computed(() => {
   if (!hasChannel.value) {
     return t('resource.attach.uploadHintUnknown');
   }
-  if (isDirectMode.value) {
-    return t('resource.attach.uploadHintDirect', {
-      driver: activeDriver.value.toUpperCase(),
-      code: channelCode.value,
-      limit: limitLabel.value,
-    });
-  }
-  return t('resource.attach.uploadHintProxy', {
+  return t('resource.attach.uploadHintDirect', {
+    driver: activeDriver.value.toUpperCase(),
     code: channelCode.value,
     limit: limitLabel.value,
   });
@@ -288,10 +270,7 @@ const batchRunning = ref(false);
 const closingRequested = ref(false);
 
 const isItemActive = (item: UploadQueueItem) =>
-  item.state === 'init' ||
-  item.state === 'uploading' ||
-  item.state === 'completing' ||
-  item.state === 'proxy';
+  item.state === 'init' || item.state === 'uploading' || item.state === 'completing';
 
 const activeUploadCount = computed(() => queue.value.filter(isItemActive).length);
 const busy = computed(() => batchRunning.value || activeUploadCount.value > 0);
@@ -452,7 +431,7 @@ const resolveStageTone = (state: QueueItemState): StatusTone => {
   if (state === 'done') return 'success';
   if (state === 'failed') return 'danger';
   if (state === 'uploading') return 'primary';
-  if (state === 'init' || state === 'completing' || state === 'proxy') return 'info';
+  if (state === 'init' || state === 'completing') return 'info';
   return 'neutral';
 };
 
@@ -464,8 +443,6 @@ const resolveStageLabel = (item: UploadQueueItem) => {
       return t('resource.attach.uploadStageInit');
     case 'uploading':
       return t('resource.attach.uploadStageUploading', { percent: item.percent });
-    case 'proxy':
-      return t('resource.attach.uploadStageProxy', { percent: item.percent });
     case 'completing':
       return t('resource.attach.uploadStageCompleting');
     case 'done':

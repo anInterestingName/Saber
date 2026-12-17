@@ -3095,7 +3095,7 @@ test('Ticket 06: 商城头部直达充值入口、dialogDirty 护栏、HTTP 剪�
   const shopTemplate = read('src/views/commerce/shop.vue');
   assert.match(
     shopTemplate,
-    /class="balance-pill__actions"[\s\S]*v-if="canRecharge"[\s\S]*@click="openRecharge"[\s\S]*commerce\.recharge\.rechargeNow/
+    /class="balance-pill__actions"[\s\S]*v-if="canRecharge"[\s\S]*@click="openRecharge"[\s\S]*commerce\.recharge\.pay/
   );
 
   // 2. HTTP/HTTPS 剪贴板统一复用 @/utils/clipboard

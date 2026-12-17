@@ -14,7 +14,10 @@
     <el-result v-if="!canView" icon="warning" :title="t('vpn.subscription.viewDenied')" />
 
     <div v-else class="subscription-shell">
-      <section v-if="summary?.pendingDowngrade" class="pending-downgrade-card">
+      <section
+        v-if="summary?.pendingDowngrade && !isAdminDeletedSubscription(summary.pendingDowngrade)"
+        class="pending-downgrade-card"
+      >
         <div class="pending-downgrade-card__body">
           <div class="pending-downgrade-card__head">
             <status-tag tone="info" :label="t('vpn.subscription.pendingDowngradeTag')" />
@@ -82,23 +85,40 @@
           </div>
 
           <div
-            v-if="canGetLink(featured) || featured.state === 'not_delivered' || canViewShop"
+            v-if="
+              canGetLink(featured) ||
+              (isFeaturedFrozen && canView && canLink) ||
+              featured.state === 'not_delivered' ||
+              canViewShop
+            "
             class="subscription-actions"
           >
             <el-button
               v-if="canViewShop"
               plain
+              :disabled="isFeaturedFrozen"
               @click="goToShop"
             >
               {{ t('vpn.subscription.renewOrUpgrade') }}
             </el-button>
             <el-button
-              v-if="canGetLink(featured)"
+              v-if="canGetLink(featured) || (isFeaturedFrozen && canView && canLink)"
               type="primary"
               :icon="Link"
+              :disabled="isFeaturedFrozen"
               @click="showLink(featured)"
             >
               {{ t('vpn.subscription.getLink') }}
+            </el-button>
+            <el-button
+              v-if="canResetLink(featured) || (isFeaturedFrozen && canView && canLink)"
+              plain
+              :icon="RefreshRight"
+              :loading="resettingLink"
+              :disabled="isFeaturedFrozen || resettingLink"
+              @click="handleResetLink(featured)"
+            >
+              {{ t('vpn.subscription.resetLinkButton') }}
             </el-button>
             <el-button
               v-else-if="featured.state === 'not_delivered'"
@@ -110,6 +130,17 @@
             </el-button>
           </div>
         </header>
+
+        <inline-hint
+          v-if="isAdminDeletedSubscription(featured)"
+          tone="warning"
+          :text="t('vpn.subscription.adminAccountDeletedHint')"
+        />
+        <inline-hint
+          v-else-if="isFeaturedFrozen"
+          tone="warning"
+          :text="frozenHintText(featured)"
+        />
 
         <div class="subscription-hero__metrics">
           <div class="subscription-metric-box subscription-metric-box--traffic">
@@ -284,6 +315,18 @@
                     : t('vpn.subscription.historyExpiry', { date: dateText(row.serviceExpiresAt ?? row.expiresAt) })
                 }}
               </div>
+              <inline-hint
+                v-if="isAdminDeletedSubscription(row)"
+                tone="warning"
+                compact
+                :text="t('vpn.subscription.adminAccountDeletedHint')"
+              />
+              <inline-hint
+                v-else-if="isFrozenSubscription(row)"
+                tone="warning"
+                compact
+                :text="frozenHintText(row)"
+              />
             </div>
             <div class="subscription-history__quota saber-mono">
               {{ usageLabel(row) }} / {{ formatQuota(row.quotaBytes) }}
@@ -443,6 +486,7 @@ import {
   Lightning,
   Link,
   Refresh,
+  RefreshRight,
   View,
 } from '@element-plus/icons-vue';
 import type { InputInstance } from 'element-plus';
@@ -455,12 +499,14 @@ import {
   cancelMyPendingDowngrade,
   getMySubscriptionLink,
   listMySubscriptions,
+  revokeMySubscriptionLink,
   type SubscriptionSummary,
   type VpnSubscription,
 } from '@/api/vpn/subscriptions';
 import AppDialog from '@/components/app-dialog/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
+import InlineHint from '@/components/inline-hint/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
 import PageContainer from '@/components/page-container/main.vue';
@@ -498,7 +544,20 @@ import {
 const { t } = useI18n();
 const router = useRouter();
 const canViewShop = useCommerceAction('shop:view');
-const goToShop = () => void router.push('/commerce/shop');
+const isFrozenSubscription = (row?: VpnSubscription | null) =>
+  Boolean(row && (row.state === 'disabled' || Boolean(row.freezeReason?.trim())));
+const isAdminDeletedSubscription = (row?: VpnSubscription | null) =>
+  Boolean(row && row.state === 'cancelled' && row.cancelReason === 'admin_account_deleted');
+const frozenHintText = (row?: VpnSubscription | null) => {
+  const reason = row?.freezeReason?.trim();
+  return reason
+    ? t('vpn.subscription.frozenNoticeWithReason', { reason })
+    : t('vpn.subscription.frozenNotice');
+};
+const goToShop = () => {
+  if (isFeaturedFrozen.value) return;
+  void router.push('/commerce/shop');
+};
 const supportedClients = [
   { name: 'FlClash', mode: 'url' as const },
   { name: 'Clash Verge', mode: 'url' as const },
@@ -538,6 +597,8 @@ const canView = computed(() => user.permission['vpn:subscription:self'] === true
 const canLink = computed(() => user.permission['vpn:subscription:link'] === true);
 const featured = ref<VpnSubscription>();
 const summary = ref<SubscriptionSummary>();
+const isFeaturedFrozen = computed(() => isFrozenSubscription(featured.value));
+const selfLinkPaused = ref(false);
 const listFailed = ref(false);
 let listing: AbortController | undefined;
 let refreshFeatured = false;
@@ -664,11 +725,13 @@ const featuredCountdown = computed<{ label: string; tone: StatusTone } | undefin
 
 const refresh = () => {
   clearLink();
+  selfLinkPaused.value = false;
   refreshFeatured = true;
   void subscriptions.refresh();
 };
 const canGetLink = (row: VpnSubscription) =>
-  canView.value && canLink.value && row.state === 'active';
+  canView.value && canLink.value && row.state === 'active' && !isFrozenSubscription(row);
+const canResetLink = (row: VpnSubscription) => canGetLink(row) && !selfLinkPaused.value;
 const linkTarget = ref('');
 const linkPlanName = ref('');
 const link = ref('');
@@ -719,10 +782,16 @@ const loadLink = async () => {
   } catch (error) {
     if (readingLink === controller) {
       const businessError = error instanceof BladeBusinessError ? error : undefined;
-      linkError.value =
-        businessError?.code === 48305
-          ? t('vpn.subscription.errors.linkPaused')
-          : businessError?.message || t('vpn.subscription.errors.linkLoadFailed');
+      if (businessError?.code === 48305) {
+        selfLinkPaused.value = true;
+        linkError.value = t('vpn.subscription.errors.linkPaused');
+      } else if (businessError?.code === 48601) {
+        linkError.value = t('errors.48601');
+        refreshFeatured = true;
+        void subscriptions.refresh();
+      } else {
+        linkError.value = businessError?.message || t('vpn.subscription.errors.linkLoadFailed');
+      }
     }
   } finally {
     if (readingLink === controller) loadingLink.value = false;
@@ -831,11 +900,16 @@ const handleCancelPendingDowngrade = async (pending: VpnSubscription) => {
     await subscriptions.refresh();
   } catch (error) {
     if (controller.signal.aborted || startedIn !== cancelSession) return;
+    const businessError = error instanceof BladeBusinessError ? error : undefined;
     showErrorMessage(
-      error instanceof BladeBusinessError
-        ? error.message
-        : t('vpn.subscription.cancelDowngradeFailed')
+      businessError?.code === 48247
+        ? t('errors.48247')
+        : businessError?.message.trim() || t('vpn.subscription.cancelDowngradeFailed')
     );
+    if (businessError?.code === 48247) {
+      refreshFeatured = true;
+      void subscriptions.refresh();
+    }
   } finally {
     if (cancelController === controller) {
       cancelController = undefined;
@@ -843,6 +917,62 @@ const handleCancelPendingDowngrade = async (pending: VpnSubscription) => {
     }
   }
 };
+const resettingLink = ref(false);
+let resetSession = 0;
+let resetController: AbortController | undefined;
+
+const handleResetLink = async (row: VpnSubscription) => {
+  if (!canResetLink(row) || resettingLink.value) return;
+  const startedIn = resetSession;
+  const confirmed = await confirmAction({
+    title: t('vpn.subscription.resetLinkConfirmTitle'),
+    message: t('vpn.subscription.resetLinkConfirmMessage'),
+    type: 'warning',
+    confirmText: t('vpn.subscription.resetLinkConfirmButton'),
+    cancelText: t('common.cancel'),
+    danger: true,
+  });
+  if (!confirmed || startedIn !== resetSession || !canResetLink(row)) return;
+  resetController?.abort();
+  const controller = new AbortController();
+  resetController = controller;
+  resettingLink.value = true;
+  try {
+    const response = await revokeMySubscriptionLink(controller.signal);
+    if (controller.signal.aborted || startedIn !== resetSession) return;
+    const nextUrl = response.data.data?.url ?? '';
+    showSuccessMessage(t('vpn.subscription.resetLinkSuccess'));
+    clearLink();
+    linkPlanName.value = planLabel(row);
+    linkTarget.value = row.id;
+    if (nextUrl) {
+      link.value = nextUrl;
+    } else {
+      void loadLink();
+    }
+  } catch (error) {
+    if (controller.signal.aborted || startedIn !== resetSession) return;
+    const businessError = error instanceof BladeBusinessError ? error : undefined;
+    if (businessError?.code === 48603) {
+      showErrorMessage(t('errors.48603'));
+    } else if (businessError?.code === 48601) {
+      showErrorMessage(t('errors.48601'));
+      refreshFeatured = true;
+      void subscriptions.refresh();
+    } else if (businessError?.code === 48305) {
+      selfLinkPaused.value = true;
+      showErrorMessage(t('vpn.subscription.errors.linkPaused'));
+    } else {
+      showErrorMessage(businessError?.message || t('vpn.subscription.resetLinkFailed'));
+    }
+  } finally {
+    if (resetController === controller) {
+      resetController = undefined;
+      resettingLink.value = false;
+    }
+  }
+};
+
 const clearOverlays = () => {
   clearLink();
 };
@@ -858,6 +988,11 @@ watch(
     cancelController?.abort();
     cancelController = undefined;
     cancellingDowngrade.value = false;
+    resetSession += 1;
+    resetController?.abort();
+    resetController = undefined;
+    resettingLink.value = false;
+    selfLinkPaused.value = false;
     clearOverlays();
     featured.value = undefined;
     summary.value = undefined;
@@ -873,6 +1008,9 @@ onScopeDispose(() => {
   cancelSession += 1;
   cancelController?.abort();
   cancelController = undefined;
+  resetSession += 1;
+  resetController?.abort();
+  resetController = undefined;
   clearOverlays();
   listing?.abort();
 });

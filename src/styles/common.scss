@@ -375,6 +375,24 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+.saber-table-link {
+  display: inline;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--saber-text-primary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition: color 0.15s ease;
+
+  &:hover,
+  &:focus-visible {
+    color: var(--saber-accent-text);
+    text-decoration: underline;
+  }
+}
+
 // ele样式覆盖
 @include meta.load-css('./element-plus');
 // 顶部右侧显示

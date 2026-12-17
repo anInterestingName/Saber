@@ -1,4 +1,4 @@
-import request from '@/axios';
+import { uploadFile } from '@/api/resource/file';
 import { t } from '@/lang';
 import type { PageResult } from '@/types/list';
 import { commerceRead, commerceWrite, type Versioned } from './admin';
@@ -151,6 +151,11 @@ export interface CoverUploadResult {
   size?: number;
 }
 
+export interface UploadProductCoverOptions {
+  onProgress?: (percent: number) => void;
+  signal?: AbortSignal;
+}
+
 export interface SkuInput extends Versioned {
   product_id: string;
   code: string;
@@ -228,7 +233,10 @@ export const saveProductOneStop = (data: OneStopProductInput) =>
   commerceWrite<OneStopProductResult>('/product/onestop-submit', data, true);
 export const duplicateProduct = (data: DuplicateProductInput) =>
   commerceWrite<Versioned>('/product/duplicate', data);
-export const uploadProductCover = async (file: File): Promise<CoverUploadResult> => {
+export const uploadProductCover = async (
+  file: File,
+  options?: UploadProductCoverOptions
+): Promise<CoverUploadResult> => {
   const name = (file.name || '').toLowerCase();
   if (!/\.(png|jpe?g|webp)$/.test(name)) {
     throw new Error(t('commerce.product.coverInvalidType'));
@@ -236,14 +244,21 @@ export const uploadProductCover = async (file: File): Promise<CoverUploadResult>
   if (!file.size || file.size > 2 * 1024 * 1024) {
     throw new Error(t('commerce.product.coverTooLarge'));
   }
-  const formData = new FormData();
-  formData.append('file', file);
-  const response = await request.post<{ data: CoverUploadResult }>(
-    '/blade-commerce/product/cover/upload',
-    formData,
-    { meta: { silentError: true } }
-  );
-  return response.data.data;
+  const uploaded = await uploadFile(file, {
+    resolvePreview: false,
+    silentError: true,
+    onProgress: options?.onProgress,
+    signal: options?.signal,
+  });
+  if (!uploaded.attachId) {
+    throw new Error(t('commerce.product.coverUploadFailed'));
+  }
+  return {
+    attach_id: uploaded.attachId,
+    cover_url: `/blade-commerce/shop/cover?id=${encodeURIComponent(uploaded.attachId)}`,
+    original_name: uploaded.originalName,
+    size: uploaded.size,
+  };
 };
 export const setProductStatus = ({ id, lock_version }: Versioned, status: 2 | 3) =>
   commerceWrite<Versioned>('/product/status', { id, lock_version, status });

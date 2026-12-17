@@ -70,7 +70,15 @@
 
             <el-table-column :label="t('vpn.panel.nameCol')" min-width="200">
               <template #default="{ row }">
-                <strong class="panel-name">{{ row.name }}</strong>
+                <strong class="panel-name">
+                  <button
+                    type="button"
+                    class="saber-table-link"
+                    @click="handleRowAction('detail', row as VpnPanel)"
+                  >
+                    {{ row.name }}
+                  </button>
+                </strong>
                 <div class="panel-key-row">
                   <copy-chip :value="row.key" :label="t('vpn.panel.panelKeyLabel')" plain />
                 </div>
@@ -154,12 +162,11 @@
               :label="t('common.actions')"
               fixed="right"
               align="center"
-              :width="canProbe ? (canEdit ? 210 : 165) : canEdit ? 130 : 90"
+              width="96"
             >
               <template #default="{ row }">
                 <row-actions
                   :actions="rowActionItems(row as VpnPanel)"
-                  :max-inline="3"
                   @action="key => handleRowAction(key, row as VpnPanel)"
                 />
               </template>

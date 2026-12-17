@@ -379,7 +379,7 @@
 
         <el-table-column
           :label="t('common.actions')"
-          :width="personal ? 210 : effectiveCanViewRecharge ? 180 : 96"
+          :width="personal ? 116 : 96"
           fixed="right"
           align="center"
         >
@@ -388,7 +388,6 @@
               <row-actions
                 :show-edit="false"
                 :show-delete="false"
-                :max-inline="2"
                 :actions="orderRowActions(row as Order)"
                 @action="key => handleOrderRowAction(key, row as Order)"
               />
@@ -1044,8 +1043,11 @@ const handleCancelVpnOrder = async (row: Order) => {
     }
     await load();
   } catch (error) {
+    const businessError = error instanceof BladeBusinessError ? error : undefined;
     showErrorMessage(
-      error instanceof BladeBusinessError ? error.message : t('commerce.orders.cancelVpnFailed')
+      businessError?.code === 48247
+        ? t('errors.48247')
+        : businessError?.message.trim() || t('commerce.orders.cancelVpnFailed')
     );
     await load();
   } finally {

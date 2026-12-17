@@ -324,7 +324,7 @@
             <el-table-column
               v-if="canEdit || canViewOrder"
               :label="t('common.actions')"
-              width="165"
+              width="96"
               fixed="right"
               align="center"
             >
@@ -332,7 +332,6 @@
                 <row-actions
                   :show-edit="false"
                   :show-delete="false"
-                  :max-inline="2"
                   :disabled="busy"
                   :actions="cardRowActions(row as CardSummary)"
                   @action="key => handleCardRowAction(key, row as CardSummary)"
@@ -415,12 +414,11 @@
               </template>
             </el-table-column>
 
-            <el-table-column :label="t('common.actions')" width="190" fixed="right" align="center">
+            <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
               <template #default="{ row }">
                 <row-actions
                   :show-edit="false"
                   :show-delete="false"
-                  :max-inline="2"
                   :disabled="busy"
                   :actions="batchRowActions(row as BatchSummary)"
                   @action="key => handleBatchRowAction(key, row as BatchSummary)"
@@ -512,12 +510,11 @@
               </template>
             </el-table-column>
 
-            <el-table-column :label="t('common.actions')" width="210" fixed="right" align="center">
+            <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
               <template #default="{ row }">
                 <row-actions
                   :show-edit="false"
                   :show-delete="false"
-                  :max-inline="2"
                   :disabled="busy"
                   :actions="skuRowActions(row as InventorySkuOption)"
                   @action="key => handleSkuRowAction(key, row as InventorySkuOption)"
@@ -720,7 +717,7 @@
           <el-table-column
             v-if="canEdit || canViewOrder"
             :label="t('common.actions')"
-            width="135"
+            width="96"
             fixed="right"
             align="center"
           >
@@ -728,7 +725,6 @@
               <row-actions
                 :show-edit="false"
                 :show-delete="false"
-                :max-inline="1"
                 :disabled="busy"
                 :actions="cardRowActions(row as CardSummary)"
                 @action="key => handleCardRowAction(key, row as CardSummary)"

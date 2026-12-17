@@ -600,6 +600,8 @@ export const purchaseReasonText = (preview?: VpnPurchasePreview | null) => {
       return t('commerce.renewal.pendingRenewalsMustRefund');
     case 'downgrade_pending':
       return t('commerce.renewal.downgradePending');
+    case 'account_frozen':
+      return t('commerce.renewal.accountFrozen');
     case 'subscription_pending':
     case 'account_pending':
       return t('commerce.renewal.purchasePending');
@@ -686,6 +688,9 @@ export const vpnCancelBlockedReasonText = (reason?: string | null): string => {
       return t('commerce.orders.cancelBlocked.cancelling');
     case 'ALREADY_CANCELLED':
       return t('commerce.orders.cancelBlocked.alreadyCancelled');
+    case 'ACCOUNT_DELETED':
+    case 'ADMIN_ACCOUNT_DELETED':
+      return t('errors.48247');
     default:
       return reason ? t('commerce.orders.cancelBlocked.generic') : '';
   }

@@ -22,6 +22,7 @@ export default {
     accountStatus: {
       active: 'Active',
       disabled: 'Disabled',
+      frozen: 'Frozen',
       limited: 'Traffic Limited',
       expired: 'Expired',
       on_hold: 'On Hold',
@@ -70,11 +71,14 @@ export default {
       targetPanelLabel: 'Target Panel',
       ownerUserCurrentTenantLabel: 'Associated User (Current Tenant)',
       targetStateLabel: 'Target State',
-      disableRadio: 'Disable',
-      restoreRadio: 'Restore',
+      disableRadio: 'Freeze / Disable',
+      restoreRadio: 'Unfreeze / Restore',
       restoreHint:
-        'Once restored, the account remains subject to traffic quota and expiry rules.',
-      disableHint: 'Once disabled, the account will no longer be able to connect.',
+        'Unfreezing does not extend expiry. If the remote account is expired, traffic-limited, or on hold, connectivity will not be forced back on.',
+      disableHint:
+        'Freezing immediately blocks node access, subscription links, and shop purchases/renewals without pausing or extending expiry.',
+      freezeReasonLabel: 'Freeze Reason (Optional)',
+      freezeReasonPlaceholder: 'Enter freeze reason (max 200 characters, optional)',
       currentQuotaLabel: 'Current Quota',
       initialQuotaLabel: 'Initial Traffic Quota',
       adjustedQuotaLabel: 'Adjusted Total Quota',
@@ -99,11 +103,47 @@ export default {
         state: 'Toggle Account Status',
         quota: 'Adjust Quota',
         expiry: 'Adjust Expiry',
+        update: 'Edit Account',
       },
-      restoreAccountTitle: 'Restore Account',
-      disableAccountTitle: 'Disable Account',
-      confirmRestore: 'Confirm Restore',
-      confirmDisable: 'Confirm Disable',
+      editTitle: 'Edit Account',
+      editSubtitle: 'Update account status, traffic quota, and expiry time together',
+      editLoading: 'Loading latest account details…',
+      editLoadFailed: 'Failed to load latest account details, please retry',
+      accountSectionTitle: 'Account & Status',
+      quotaSectionTitle: 'Traffic Quota',
+      expirySectionTitle: 'Expiry Time',
+      accountEnabledLabel: 'Account Enabled',
+      enabledSwitchLabel: 'Enabled',
+      frozenSwitchLabel: 'Frozen',
+      usedQuotaLabel: 'Used / Cycle Quota',
+      localServiceExpiryLabel: 'Local Subscription Expiry',
+      remotePanelExpiryLabel: 'Remote Panel Expiry',
+      timelineShiftHint:
+        'Changing expiry will shift the schedule for {count} pending renewal(s) and any scheduled downgrade',
+      timelineShiftDowngradeHint: 'Changing expiry will shift the scheduled downgrade timeline',
+      expiryDriftedHint:
+        'Remote panel expiry differs from local subscription expiry; saving will align them automatically',
+      alignDriftedExpiryCheckbox: 'Also align drifted remote expiry',
+      remoteMissingEditHint:
+        'Remote panel account is missing (ghost record). You can delete the local binding or view operation history, but status, quota, and expiry cannot be modified',
+      subscriptionManagedLimitHint:
+        'Subscription-managed accounts do not support unlimited quota or permanent expiry',
+      inFlightBlockHint:
+        'A concurrent write operation is in flight; quota, expiry, and usage reset are disabled, though emergency status toggle remains available',
+      noChangesHint: 'No changes detected',
+      saveEdit: 'Save Changes',
+      editSuccess: 'Account settings updated',
+      resetUsageButton: 'Reset Usage Now',
+      resetUsageConfirmTitle: 'Reset Traffic Usage',
+      resetUsageConfirmMessage:
+        'Reset used traffic for "{username}" and clear the local subscription cycle baseline to zero? This action cannot be undone.',
+      resetUsageConfirmButton: 'Confirm Reset',
+      resetUsageSuccess: 'Traffic usage has been reset',
+      resetUsageFailed: 'Failed to reset traffic usage, please retry',
+      restoreAccountTitle: 'Unfreeze / Restore Account',
+      disableAccountTitle: 'Freeze / Disable Account',
+      confirmRestore: 'Confirm Unfreeze',
+      confirmDisable: 'Confirm Freeze',
       saveAdjustment: 'Save Adjustment',
       states: {
         pending: 'Pending or Processing',
@@ -119,11 +159,14 @@ export default {
         conflict: 'Same-name panel account belongs to another operation',
         binding_conflict: 'Local binding conflict',
         panel_disabled: 'Panel is disabled',
+        expired_or_limited:
+          'Account unfrozen, but panel connectivity was not restored because the remote account is expired, traffic-limited, or on hold',
       },
       rules: {
         ownerUserRequired: 'Please select an associated user in the current tenant',
         quotaRequired: 'Please enter a valid quota or select Unlimited',
         expiryRequired: 'Please select an expiry time or select Unlimited',
+        reasonMaxLength: 'Freeze reason cannot exceed 200 characters',
       },
       errors: {
         tenantPaused: 'Manual VPN account operations are paused for the current tenant',
@@ -143,6 +186,7 @@ export default {
       kpiWarnHint: 'Usage ≥ 75% or limited',
       kpiAbnormal: 'Disabled / Issue',
       kpiAbnormalHint: 'Disabled, expired, or unreachable',
+      filterFrozen: 'Frozen',
       filterAllPanels: 'All Panels',
       searchPlaceholder: 'Search account, user ID, or panel',
       manualAccountTag: 'Manual Account',
@@ -166,6 +210,10 @@ export default {
       detailSubtitleWithPanel: 'Account Details · Panel {panel}',
       infoSectionTitle: 'Account Information',
       ownerUserIdLabel: 'Owner User ID',
+      freezeStatusLabel: 'Freeze Status',
+      freezeReasonLabel: 'Freeze Reason',
+      noFreezeReason: 'No freeze reason provided',
+      panelSnapshotStatusLabel: 'Panel Snapshot Status',
       noSubscription: 'No subscription',
       snapshotSectionTitle: 'Account Snapshot',
       usedTrafficLabel: 'Used Traffic',
@@ -176,6 +224,18 @@ export default {
       usageLoading: 'Fetching recent usage…',
       usageUnavailable: 'Recent usage unavailable',
       retryUsage: 'Retry',
+      lifecycleSectionTitle: 'Subscription Schedule',
+      localServiceExpiryLabel: 'Local Service Expiry',
+      currentCycleExpiryLabel: 'Current Cycle Expiry',
+      pendingRenewalsLabel: 'Pending Renewals',
+      pendingRenewalsValue: '{count} period(s)',
+      scheduledDowngradeLabel: 'Scheduled Downgrade',
+      scheduledDowngradeYes: 'Scheduled',
+      scheduledDowngradeNo: 'None',
+      expiryDriftedHint:
+        'Remote panel expiry differs from local subscription expiry. Open "Edit Account" and save to align them.',
+      inFlightBlockHint:
+        'This account has an in-flight background operation; quota, expiry, and deletion writes are temporarily restricted.',
       subscriptionRuleNote: 'Quota and expiry follow the active subscription rules.',
       backToList: 'Back to Accounts',
       errors: {
@@ -187,9 +247,54 @@ export default {
       operationDenied: 'You do not have permission to manage VPN accounts',
       historyButton: 'Operation History',
       createButton: 'Add Account',
+      editButton: 'Edit Account',
       stateButton: 'Toggle Status',
       quotaButton: 'Adjust Quota',
       expiryButton: 'Adjust Expiry',
+      revokeButton: 'Revoke Link',
+      revokeConfirmTitle: 'Revoke Subscription Link',
+      revokeConfirmMessage:
+        'Revoke the current subscription link for "{username}"? Existing links will stop working immediately and the user will need the new link.',
+      revokeConfirmButton: 'Confirm Revoke',
+      revokeSuccess: 'Subscription link revoked',
+      revokeFailed: 'Failed to revoke subscription link, please retry',
+      deleteButton: 'Delete Account',
+      deleteBlockedTitle: 'Cannot Delete VPN Account Yet',
+      deleteConfirmTitle: 'Delete VPN Account',
+      deleteConfirmMessage:
+        'Delete VPN account "{username}"? Deletion is blocked if there are pending operations, fulfillment orders, or in-flight subscription changes. Ghost records missing remotely or recreated with a different creation time will only clean up the local binding.',
+      deleteConfirmButton: 'Confirm Delete',
+      deleteSuccess: 'VPN account deleted',
+      deleteGhostSuccess: 'Local ghost account binding cleaned up',
+      deleteFailed: 'Failed to delete account, please retry',
+      forceDeleteTitle: 'High-Risk Action: Force Delete VPN Account',
+      forceDeleteSubtitle:
+        'This account has active subscriptions or scheduled changes; force deleting will terminate them immediately',
+      forceDeleteFreezeTip:
+        'If you only need a temporary suspension, freeze the account instead of deleting it.',
+      forceDeletePlanLabel: 'Current Plan',
+      forceDeleteExpiryLabel: 'Local Expiry',
+      forceDeleteRenewalsLabel: 'Pending Renewals',
+      forceDeleteDowngradeLabel: 'Scheduled Downgrade',
+      forceDeleteRiskTitle: 'Confirm the following irreversible impacts:',
+      forceDeleteRiskRemote:
+        '1. The remote panel account and all subscription links will stop working immediately.',
+      forceDeleteRiskSubscriptions:
+        '2. The active subscription, {renewals} pending renewal(s), and any scheduled downgrade will be terminated permanently.',
+      forceDeleteRiskNoRefund:
+        '3. Force deletion will NOT automatically refund paid shop orders.',
+      forceDeleteConfirmInputLabel: 'Type "{username}" to confirm deletion',
+      forceDeleteConfirmInputPlaceholder: 'Enter exact username',
+      forceDeleteConfirmMismatch: 'Entered username does not match',
+      forceDeleteConfirmButton: 'Confirm Force Delete',
+      forceDeleteSuccess:
+        'VPN account force-deleted; {count} subscription/change record(s) terminated',
+      inFlightOperationHint:
+        'A management operation is still pending; verify or continue it in Operation History first',
+      inFlightCommerceHint:
+        'A shop fulfillment order is pending; deletion is blocked until fulfillment completes',
+      inFlightSubscriptionHint:
+        'A subscription change task is currently in flight; please retry later',
     },
     panel: {
       pageDesc: 'Manage multi-node panel connections, connectivity probes, plan bindings, and accounts.',
@@ -534,6 +639,21 @@ export default {
       cancelDowngradeFailed: 'Failed to cancel scheduled downgrade; please refresh and retry',
       pendingRenewalCountLabel: 'Pending Renewals',
       pendingRenewalCountValue: '{count} period(s)',
+      frozenNotice:
+        'Your VPN account is frozen. Node access, subscription links, and renewals/upgrades are paused.',
+      frozenNoticeWithReason:
+        'Your VPN account is frozen (Reason: {reason}). Node access, subscription links, and renewals/upgrades are paused.',
+      resetLinkButton: 'Reset Link',
+      resetLinkConfirmTitle: 'Reset Subscription Link',
+      resetLinkConfirmMessage:
+        'Resetting will immediately invalidate your current subscription link across all clients, and you will need to import the new link. Allowed up to 3 times per 24 hours. Continue?',
+      resetLinkConfirmButton: 'Confirm Reset',
+      resetLinkSuccess: 'Subscription link has been reset',
+      resetLinkRateLimited:
+        'You have reached the limit of 3 subscription link resets in 24 hours. Please try again later.',
+      resetLinkFailed: 'Failed to reset subscription link, please retry',
+      adminAccountDeletedHint:
+        'This subscription was terminated because the VPN account was deleted by an administrator',
       states: {
         processing: 'Provisioning',
         uncertain: 'Unverified',
@@ -562,6 +682,7 @@ export default {
         pending_renewals_must_refund: 'Refund pending renewals before changing plans',
         downgrade_pending: 'A downgrade is already scheduled',
         buyer_cancelled: 'Cancelled by buyer',
+        account_frozen: 'The VPN account is frozen',
         unknown: 'Detailed failure reason is not available yet',
       },
       errors: {

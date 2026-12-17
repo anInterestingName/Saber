@@ -122,6 +122,7 @@ export const useUserStore = defineStore('user', {
     const session = getAuthSession();
     return {
       userInfo: null as UserInfo | null,
+      rawAvatar: '',
       permission: {} as PermissionMap,
       roles: [] as string[],
       menu: [] as MenuItem[],
@@ -239,6 +240,7 @@ export const useUserStore = defineStore('user', {
     },
     resetAuthBootstrapState() {
       this.userInfo = null;
+      this.rawAvatar = '';
       this.permission = {};
       this.roles = [];
       this.menu = [];
@@ -321,7 +323,10 @@ export const useUserStore = defineStore('user', {
     setUserInfo(user: UserInfo | null) {
       this.userInfo = user;
       if (user) setStore({ name: 'userInfo', content: user, type: 'session' });
-      else removeStore({ name: 'userInfo', type: 'session' });
+      else {
+        this.rawAvatar = '';
+        removeStore({ name: 'userInfo', type: 'session' });
+      }
     },
     setRoles(roles: string[]) {
       this.roles = Array.isArray(roles) ? roles : [];
@@ -518,6 +523,7 @@ export const useUserStore = defineStore('user', {
       const rawAvatar = user.avatar || '';
       const isPrivateAvatar = Boolean(rawAvatar && isPrivateResource(rawAvatar));
       const generation = session.generation;
+      this.rawAvatar = rawAvatar;
       this.setRoles(roles || []);
       this.setUserInfo({
         userId: user.id,
@@ -536,7 +542,7 @@ export const useUserStore = defineStore('user', {
       this.setPermission(permissionMap(permissions));
       permissionsFromUserInfo = true;
       if (isPrivateAvatar) {
-        void resolveResourceLink(rawAvatar)
+        void resolveResourceLink(rawAvatar, { silentError: true })
           .then(resolved => {
             if (
               !resolved ||
@@ -560,6 +566,44 @@ export const useUserStore = defineStore('user', {
           });
       }
       return response.data.data;
+    },
+    /** 对站内逻辑头像引用按当前会话与请求序号安全重签一次预签名直链，供头像过期恢复使用。 */
+    async refreshAvatarLink(): Promise<string> {
+      const session = getAuthSession();
+      const rawAvatar = this.rawAvatar;
+      const userId = this.userInfo?.userId;
+      if (!session || !userId || !rawAvatar || !isPrivateResource(rawAvatar)) {
+        return '';
+      }
+      const generation = session.generation;
+      if (this.sessionGeneration !== generation || !isSessionCurrent(generation)) {
+        return '';
+      }
+      const requestSeq = userInfoRequestSeq;
+      const avatarSeq = ++userInfoAvatarSeq;
+      try {
+        const resolved = await resolveResourceLink(rawAvatar, { silentError: true });
+        if (
+          !resolved ||
+          resolved === rawAvatar ||
+          requestSeq !== userInfoRequestSeq ||
+          avatarSeq !== userInfoAvatarSeq ||
+          !isSessionCurrent(generation) ||
+          this.sessionGeneration !== generation ||
+          !this.userInfo ||
+          this.userInfo.userId !== userId ||
+          this.rawAvatar !== rawAvatar
+        ) {
+          return '';
+        }
+        this.setUserInfo({
+          ...this.userInfo,
+          avatar: resolved,
+        });
+        return resolved;
+      } catch {
+        return '';
+      }
     },
     async RefreshToken(): Promise<AuthSession> {
       this.ensureSessionHooks();

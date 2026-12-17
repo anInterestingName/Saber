@@ -1960,7 +1960,7 @@ test('catalog.ts 强类型批量接口与扩展列表查询正确透传契约字
   };
   const adminApi = evaluate(read('src/api/commerce/admin.ts'), { '@/axios': axiosMock });
   const catalogApi = evaluate(read('src/api/commerce/catalog.ts'), {
-    '@/axios': axiosMock,
+    '@/api/resource/file': { uploadFile: async () => ({}) },
     './admin': adminApi,
   });
 
@@ -4063,7 +4063,7 @@ test('product.vue 原地补卡密闭环与 FE-03 收敛项验证（缓存/懒加
   const expandTemplate = read('src/views/commerce/components/product-sku-expand.vue');
   assert.match(
     expandTemplate,
-    /<el-table-column\s+v-if="hasAnySkuAction"\s+:label="t\('common\.actions'\)"\s+width="210"\s+fixed="right"\s+align="center"/
+    /<el-table-column\s+v-if="hasAnySkuAction"\s+:label="t\('common\.actions'\)"\s+width="104"\s+fixed="right"\s+align="center"/
   );
   const summarySection = expandTemplate.slice(
     expandTemplate.indexOf('commerce.product.skuDeliverySummary'),
@@ -7740,32 +7740,20 @@ test('WO-07 H21: recharge-orders.vue 严格对齐 exact_permission 移除 isAdmi
   });
 });
 
-test('商品封面鉴权加载 useCommerceCoverUrl、product-cover-thumb 与 product-editor-drawer 集成回归', async () => {
-  const createdUrls = [];
-  const revokedUrls = [];
-  let blobSeq = 0;
-  class FakeBlob {
-    constructor(parts, options = {}) {
-      this.parts = parts;
-      this.type = options.type || '';
-      this.size = parts.reduce((acc, part) => acc + String(part).length, 0);
-    }
-  }
-  class TestURL extends URL {
-    static createObjectURL(blob) {
-      const id = `blob:cover-${++blobSeq}-${blob.type}`;
-      createdUrls.push(id);
-      return id;
-    }
-    static revokeObjectURL(url) {
-      revokedUrls.push(url);
-    }
-  }
+test('商品封面预签名直链加载 useCommerceCoverUrl、product-cover-thumb 与 product-editor-drawer 集成回归', async () => {
   const requests = [];
+  let urlSeq = 0;
   let currentSession = { generation: 'gen-1', tenantId: '000000' };
-  let responder = async config => {
-    requests.push(config);
-    return { data: new FakeBlob(['pngdata'], { type: 'image/png' }) };
+  let responder = async (params, config) => {
+    requests.push({ params, config });
+    urlSeq += 1;
+    return {
+      url: `https://oss.example.com/blade/cover-${params.attachId || params.objectKey}?v=${urlSeq}`,
+      objectKey: `000000/cover-${params.attachId || params.objectKey}.png`,
+      expires: 900,
+      direct: true,
+      storageDriver: 'minio',
+    };
   };
   const unmountCallbacks = [];
   const vueWithUnmount = {
@@ -7773,53 +7761,47 @@ test('商品封面鉴权加载 useCommerceCoverUrl、product-cover-thumb 与 pro
     onBeforeUnmount: fn => unmountCallbacks.push(fn),
   };
 
-  const coverUrlModule = evaluate(
-    read('src/views/commerce/useCommerceCoverUrl.ts'),
-    {
-      vue: vueWithUnmount,
-      '@/axios': {
-        default: async config => responder(config),
-      },
-      '@/utils/session': {
-        getAuthSession: () => currentSession,
-        subscribeAuthSession: () => () => {},
-      },
-      './selfServicePresentation': selfServicePresentation,
+  const coverUrlModule = evaluate(read('src/views/commerce/useCommerceCoverUrl.ts'), {
+    vue: vueWithUnmount,
+    '@/api/resource/file': {
+      getPresignedDownload: async (params, config) => responder(params, config),
     },
-    {
-      Blob: FakeBlob,
-      URL: TestURL,
-    }
-  );
+    '@/utils/session': {
+      getAuthSession: () => currentSession,
+      subscribeAuthSession: () => () => {},
+    },
+    './selfServicePresentation': selfServicePresentation,
+  });
   const { useCommerceCoverUrl, clearCommerceCoverCache } = coverUrlModule;
   clearCommerceCoverCache();
 
-  // 1. 同会话并发加载同一 /blade-commerce/shop/cover 路径仅发 1 次鉴权请求
+  // 1. 同会话并发加载同一 /blade-commerce/shop/cover 路径仅发 1 次预签名直链请求
   const srcA = vue.ref('/blade-commerce/shop/cover?id=123');
   const srcB = vue.ref('/blade-commerce/shop/cover?id=123');
   const resA = useCommerceCoverUrl(() => srcA.value);
   const resB = useCommerceCoverUrl(() => srcB.value);
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(requests.length, 1);
-  assert.equal(requests[0].url, '/blade-commerce/shop/cover?id=123');
-  assert.equal(requests[0].method, 'get');
-  assert.equal(requests[0].responseType, 'blob');
-  assert.equal(requests[0].meta?.silentError, true);
-  assert.match(resA.resolvedSrc.value, /^blob:cover-1-image\/png$/);
+  assert.deepEqual(JSON.parse(JSON.stringify(requests[0].params)), {
+    attachId: '123',
+    disposition: 'inline',
+  });
+  assert.equal(requests[0].config?.silentError, true);
+  assert.equal(resA.resolvedSrc.value, 'https://oss.example.com/blade/cover-123?v=1');
   assert.equal(resB.resolvedSrc.value, resA.resolvedSrc.value);
   assert.equal(resA.failed.value, false);
 
-  // 2. 外部 HTTPS 图片直出，不触发 axios 鉴权请求
+  // 2. 外部 HTTPS 图片直出，不触发预签名请求
   srcA.value = 'https://cdn.example.com/icon.png';
   await new Promise(resolve => setTimeout(resolve, 0));
   assert.equal(requests.length, 1);
   assert.equal(resA.resolvedSrc.value, 'https://cdn.example.com/icon.png');
   assert.equal(resA.failed.value, false);
 
-  // 3. 失败或非法 MIME 不写入缓存，后续重试可恢复
-  responder = async config => {
-    requests.push(config);
-    return { data: new FakeBlob(['<html>'], { type: 'text/html' }) };
+  // 3. 签发失败或返回空 URL 不写入缓存，后续重试可恢复
+  responder = async (params, config) => {
+    requests.push({ params, config });
+    return { url: '', objectKey: '', expires: 0, direct: true, storageDriver: 'minio' };
   };
   const srcErr = vue.ref('/blade-commerce/shop/cover?id=404');
   const resErr = useCommerceCoverUrl(() => srcErr.value);
@@ -7827,24 +7809,33 @@ test('商品封面鉴权加载 useCommerceCoverUrl、product-cover-thumb 与 pro
   assert.equal(resErr.resolvedSrc.value, '');
   assert.equal(resErr.failed.value, true);
 
-  responder = async config => {
-    requests.push(config);
-    return { data: new FakeBlob(['webpdata'], { type: 'image/webp' }) };
+  responder = async (params, config) => {
+    requests.push({ params, config });
+    urlSeq += 1;
+    return {
+      url: `https://oss.example.com/blade/cover-${params.attachId}?v=${urlSeq}`,
+      objectKey: `000000/cover-${params.attachId}.webp`,
+      expires: 900,
+      direct: true,
+      storageDriver: 'minio',
+    };
   };
   srcErr.value = '';
   await new Promise(resolve => setTimeout(resolve, 0));
   srcErr.value = '/blade-commerce/shop/cover?id=404';
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.match(resErr.resolvedSrc.value, /^blob:cover-2-image\/webp$/);
+  assert.equal(resErr.resolvedSrc.value, 'https://oss.example.com/blade/cover-404?v=2');
   assert.equal(resErr.failed.value, false);
 
-  // 4. 会话/租户切换时清空旧缓存并释放 Object URL
+  // 4. 会话/租户切换时清空旧缓存并重新签发
   currentSession = { generation: 'gen-2', tenantId: '100001' };
   srcB.value = '/blade-commerce/shop/cover?id=999';
   await new Promise(resolve => setTimeout(resolve, 0));
-  assert.ok(revokedUrls.includes('blob:cover-1-image/png'));
-  assert.ok(revokedUrls.includes('blob:cover-2-image/webp'));
-  assert.match(resB.resolvedSrc.value, /^blob:cover-3-image\/webp$/);
+  assert.equal(resB.resolvedSrc.value, 'https://oss.example.com/blade/cover-999?v=3');
+  const prevReqCount = requests.length;
+  srcA.value = '/blade-commerce/shop/cover?id=123';
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(requests.length, prevReqCount + 1, '切租户后旧会话封面缓存必须清空并重签');
   unmountCallbacks.forEach(fn => fn());
   clearCommerceCoverCache();
 
@@ -7853,15 +7844,17 @@ test('商品封面鉴权加载 useCommerceCoverUrl、product-cover-thumb 与 pro
     'src/views/commerce/components/product-cover-thumb.vue',
     {
       '../useCommerceCoverUrl': {
+        parseCommerceCoverAttachId: coverUrlModule.parseCommerceCoverAttachId,
         useCommerceCoverUrl: () => ({
-          resolvedSrc: vue.ref('blob:thumb-ok'),
+          resolvedSrc: vue.ref('https://oss.example.com/blade/thumb-ok.png?sig=1'),
           failed: vue.ref(false),
+          invalidateAndRetry: async () => true,
         }),
       },
     },
     { props: { coverUrl: '/blade-commerce/shop/cover?id=1', size: 'xl' } }
   );
-  assert.equal(thumbSuccess.state.resolvedSrc.value, 'blob:thumb-ok');
+  assert.equal(thumbSuccess.state.resolvedSrc.value, 'https://oss.example.com/blade/thumb-ok.png?sig=1');
   assert.equal(thumbSuccess.state.fetchFailed.value, false);
   assert.equal(thumbSuccess.state.iconSize.value, 24);
   assert.match(thumbSuccess.template, /resolvedSrc && !loadFailed && !fetchFailed/);
@@ -7870,9 +7863,11 @@ test('商品封面鉴权加载 useCommerceCoverUrl、product-cover-thumb 与 pro
     'src/views/commerce/components/product-cover-thumb.vue',
     {
       '../useCommerceCoverUrl': {
+        parseCommerceCoverAttachId: coverUrlModule.parseCommerceCoverAttachId,
         useCommerceCoverUrl: () => ({
           resolvedSrc: vue.ref(''),
           failed: vue.ref(true),
+          invalidateAndRetry: async () => false,
         }),
       },
     },

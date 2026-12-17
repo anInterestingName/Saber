@@ -62,7 +62,7 @@ withDefaults(defineProps<FormSectionProps>(), {
 
 .form-section__description {
   margin: var(--saber-space-1) 0 0;
-  color: var(--saber-text-secondary);
+  color: var(--saber-text-tertiary);
   font-size: var(--saber-font-size-sm);
   line-height: var(--saber-line-height-normal);
 }

@@ -102,7 +102,19 @@
             :label="t('tool.datasource.name')"
             min-width="160"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as DatasourceListItem, 'view')"
+              >
+                {{ row.name }}
+              </button>
+              <span v-else>{{ row.name }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="driverClass"
             :label="t('tool.datasource.driverClass')"
@@ -137,7 +149,7 @@
             v-if="canView || canEdit || canDelete"
             :label="t('common.actions')"
             fixed="right"
-            width="170"
+            width="88"
             align="center"
           >
             <template #default="{ row }">

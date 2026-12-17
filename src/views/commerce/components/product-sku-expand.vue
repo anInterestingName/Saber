@@ -193,7 +193,7 @@
       <el-table-column
         v-if="hasAnySkuAction"
         :label="t('common.actions')"
-        width="210"
+        width="104"
         fixed="right"
         align="center"
       >
@@ -201,7 +201,6 @@
           <row-actions
             :show-edit="canEdit"
             :disabled="busy"
-            :max-inline="2"
             :actions="skuRowActions(sku as Sku)"
             @edit="emit('edit-sku', product, sku as Sku)"
             @action="key => handleSkuAction(key, sku as Sku)"

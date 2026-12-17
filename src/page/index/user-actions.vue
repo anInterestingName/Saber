@@ -61,7 +61,7 @@
             class="top-bar__img"
             :src="avatarUrl"
             alt=""
-            @error="avatarLoadError = true"
+            @error="handleAvatarError"
           />
           <brand-mark v-else class="top-bar__img top-bar__img--mark" />
           <span class="nav-user-actions__name">{{ displayName }}</span>
@@ -111,7 +111,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
@@ -177,10 +177,56 @@ const accountSubtitle = computed(() => {
   return account && account !== displayName.value ? account : '';
 });
 const avatarUrl = computed(() => userInfo.value?.avatar || '');
+const rawAvatar = computed(() => userStore.rawAvatar || '');
 const avatarLoadError = ref(false);
+const retriedRawAvatar = ref('');
+let avatarRetrySeq = 0;
+
 watch(avatarUrl, () => {
   avatarLoadError.value = false;
 });
+
+watch(rawAvatar, next => {
+  avatarRetrySeq += 1;
+  avatarLoadError.value = false;
+  if (retriedRawAvatar.value && retriedRawAvatar.value !== next) {
+    retriedRawAvatar.value = '';
+  }
+});
+
+onBeforeUnmount(() => {
+  avatarRetrySeq += 1;
+});
+
+const handleAvatarError = async () => {
+  const currentRaw = rawAvatar.value;
+  const failedUrl = avatarUrl.value;
+  if (
+    !currentRaw ||
+    retriedRawAvatar.value === currentRaw ||
+    typeof userStore.refreshAvatarLink !== 'function'
+  ) {
+    avatarLoadError.value = true;
+    return;
+  }
+  retriedRawAvatar.value = currentRaw;
+  const seq = ++avatarRetrySeq;
+  try {
+    const refreshed = await userStore.refreshAvatarLink();
+    if (seq !== avatarRetrySeq || rawAvatar.value !== currentRaw) return;
+    if (
+      !avatarUrl.value ||
+      refreshed === failedUrl ||
+      (!refreshed && avatarUrl.value === failedUrl)
+    ) {
+      avatarLoadError.value = true;
+    }
+  } catch {
+    if (seq === avatarRetrySeq && rawAvatar.value === currentRaw) {
+      avatarLoadError.value = true;
+    }
+  }
+};
 const isDark = computed(() => resolveThemeMode(setting.value.theme) === 'dark');
 const searchTooltip = computed(() => t('layout.searchShortcutTooltip'));
 const isCollapsedSidebar = computed(

@@ -300,7 +300,7 @@
         <el-table-column
           v-if="canEdit || canTest"
           :label="t('common.actions')"
-          width="220"
+          width="96"
           fixed="right"
           align="center"
         >
@@ -314,7 +314,6 @@
               "
               :actions="buildRowActions(row as MailChannel)"
               :disabled="Boolean(actionBusyId)"
-              :max-inline="2"
               @edit="openEditDrawer(row as MailChannel)"
               @delete="handleDeleteChannel(row as MailChannel)"
               @action="key => handleRowAction(key, row as MailChannel)"

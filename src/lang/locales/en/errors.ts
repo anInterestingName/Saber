@@ -62,7 +62,7 @@ export default {
     api: {
       regionNotFound: 'Region does not exist or has been deleted',
       resourceUrlMissing: 'Resource service did not return a file URL',
-      fileSizeRange: 'File size must be between 1 byte and 20MB',
+      fileSizeRange: 'Please select a non-empty file within the active storage upload limit',
       fileVerifyFailed: 'File uploaded but verification failed, please retry',
       directUploadFailed:
         'Direct upload to object storage failed; check storage configuration and CORS settings',
@@ -111,6 +111,9 @@ export default {
     '48243': 'Newer pending renewal orders must be cancelled first (LIFO)',
     '48244': 'Please cancel the scheduled downgrade first',
     '48245': 'Subscription has already started or passed the cancellation window',
+    '48246': 'Your VPN account is frozen and cannot purchase or renew VPN plans right now',
+    '48247':
+      'The associated VPN account was deleted by an administrator; self-service cancellation and refund are unavailable for this order',
     '48301': 'Invalid runtime settings data',
     '48302': 'The settings have changed. Refresh and try again.',
     '48303': 'The settings service is temporarily unavailable. Please try again later.',
@@ -148,5 +151,12 @@ export default {
     '48509': 'Tenant object storage configuration changed or was disabled; please re-upload',
     '48510':
       'Invalid public endpoint; must be a valid HTTP(S) origin without credentials, query, or fragment',
+    '48601': 'This VPN account is frozen; subscription provisioning and link access are paused',
+    '48602':
+      'This account cannot be deleted while pending management operations, fulfillment orders, or subscription changes are in flight',
+    '48603':
+      'You have reached the limit of 3 subscription link resets in 24 hours. Please try again later.',
+    '48604':
+      'Account has an active subscription or scheduled change; administrator confirmation is required to delete',
   },
 };

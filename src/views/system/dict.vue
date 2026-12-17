@@ -145,7 +145,17 @@
             :label="t('system.dict.dictValue')"
             min-width="170"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as DictEntity, 'view')"
+              >
+                {{ row.dictValue }}
+              </button>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="dictValueEn"
             :label="t('system.dict.dictValueEn')"
@@ -164,7 +174,7 @@
             min-width="170"
             show-overflow-tooltip
           />
-          <el-table-column :label="t('common.actions')" fixed="right" width="195" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="88" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="true"

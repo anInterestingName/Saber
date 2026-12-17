@@ -187,72 +187,85 @@ test('PERF-FE-05: CountdownText 支持单次触发 expired 与 deactivated 清�
   assert.match(scriptContent, /emittedExpired/);
 });
 
-test('PERF-FE-05: useCommerceCoverUrl 限制并发封面请求且登出立即释放 ObjectURL', async () => {
+test('PERF-FE-05: useCommerceCoverUrl 纯预签名直链模式限制并发上限为 6 且登出立即清空缓存', async () => {
   let currentSession = { tenantId: '000000', generation: 1 };
   const listeners = new Set();
-  const revoked = [];
   let inFlight = 0;
   let peakInFlight = 0;
-  let urlSeq = 0;
+  let callCount = 0;
   const resolvers = [];
 
-  const { useCommerceCoverUrl } = evaluateTs(
-    'src/views/commerce/useCommerceCoverUrl.ts',
-    {
-      vue,
-      '@/axios': {
-        default: () => {
-          inFlight += 1;
-          peakInFlight = Math.max(peakInFlight, inFlight);
-          return new Promise(resolve => {
-            resolvers.push(() => {
-              inFlight -= 1;
-              resolve({ data: new Blob(['img'], { type: 'image/png' }) });
+  const { useCommerceCoverUrl } = evaluateTs('src/views/commerce/useCommerceCoverUrl.ts', {
+    vue,
+    '@/api/resource/file': {
+      getPresignedDownload: (params, config) => {
+        assert.equal(params.disposition, 'inline');
+        assert.equal(config?.silentError, true);
+        callCount += 1;
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        return new Promise(resolve => {
+          resolvers.push(() => {
+            inFlight -= 1;
+            resolve({
+              url: `https://oss.example.com/blade/cover-${params.attachId}?sig=${callCount}`,
+              objectKey: `000000/cover-${params.attachId}.png`,
+              expires: 900,
+              direct: true,
+              storageDriver: 'minio',
             });
           });
-        },
-        __esModule: true,
-      },
-      '@/utils/session': {
-        getAuthSession: () => currentSession,
-        subscribeAuthSession: fn => {
-          listeners.add(fn);
-          return () => listeners.delete(fn);
-        },
-      },
-      './selfServicePresentation': {
-        resolveSafeCoverUrl: raw => raw,
+        });
       },
     },
-    {
-      Blob,
-      URL: {
-        createObjectURL: () => `blob:cover-${++urlSeq}`,
-        revokeObjectURL: url => revoked.push(url),
+    '@/utils/session': {
+      getAuthSession: () => currentSession,
+      subscribeAuthSession: fn => {
+        listeners.add(fn);
+        return () => listeners.delete(fn);
       },
-    }
-  );
+    },
+    './selfServicePresentation': {
+      resolveSafeCoverUrl: raw => raw,
+    },
+  });
 
   const scope = vue.effectScope();
   const handles = [];
   scope.run(() => {
     for (let i = 1; i <= 10; i += 1) {
-      handles.push(useCommerceCoverUrl(vue.ref(`/api/cover/${i}`)));
+      handles.push(useCommerceCoverUrl(vue.ref(`/blade-commerce/shop/cover?id=${i}`)));
     }
   });
   await Promise.resolve();
-  assert.equal(peakInFlight, 6, '在途封面拉取并发上限必须为 6');
+  assert.equal(peakInFlight, 6, '在途封面预签名并发上限必须为 6');
   while (resolvers.length > 0) {
     const batch = resolvers.splice(0, resolvers.length);
     batch.forEach(fn => fn());
     await new Promise(resolve => setTimeout(resolve, 0));
   }
-  assert.equal(handles.filter(h => h.resolvedSrc.value.startsWith('blob:cover-')).length, 10);
+  assert.equal(
+    handles.filter(h => h.resolvedSrc.value.startsWith('https://oss.example.com/blade/cover-')).length,
+    10
+  );
 
-  // 登出广播必须立刻释放已缓存 ObjectURL 并重置活动实例 src
+  // 登出广播必须立刻清空直链缓存并重置活动实例 src
   currentSession = null;
   listeners.forEach(fn => fn(null));
-  assert.equal(revoked.length, 10);
   assert.equal(handles.every(h => h.resolvedSrc.value === ''), true);
+
+  // 登出后再次登录访问同封面必须重新签发，证明缓存已彻底清空
+  currentSession = { tenantId: '000000', generation: 2 };
+  const afterRelogin = scope.run(() =>
+    useCommerceCoverUrl(vue.ref('/blade-commerce/shop/cover?id=1'))
+  );
+  await Promise.resolve();
+  while (resolvers.length > 0) {
+    const batch = resolvers.splice(0, resolvers.length);
+    batch.forEach(fn => fn());
+    await new Promise(resolve => setTimeout(resolve, 0));
+  }
+  assert.equal(callCount, 11);
+  assert.match(afterRelogin.resolvedSrc.value, /^https:\/\/oss\.example\.com\/blade\/cover-1\?sig=/);
   scope.stop();
 });

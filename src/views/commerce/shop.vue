@@ -6,33 +6,45 @@
     :show-breadcrumb="false"
   >
     <template v-if="canViewBalance" #actions>
-      <div class="balance-pill">
-        <span class="balance-pill__label">{{ t('commerce.shop.availablePoints') }}</span>
-        <strong class="balance-pill__value saber-mono">
-          {{ balanceLoading ? '…' : formatBalanceMoney(balance?.available) }}
-        </strong>
-        <span class="balance-pill__divider" aria-hidden="true" />
+      <div class="shop-header-actions">
+        <button
+          type="button"
+          class="shop-balance-chip"
+          :title="t('commerce.shop.pointsLedgerLink')"
+          :aria-label="`${t('commerce.shop.availablePoints')} - ${t('commerce.shop.pointsLedgerLink')}`"
+          @click="goTo('/commerce/my-assets')"
+        >
+          <el-icon class="shop-balance-chip__icon" aria-hidden="true">
+            <Wallet />
+          </el-icon>
+          <span class="shop-balance-chip__label">{{ t('commerce.shop.availablePoints') }}</span>
+          <span
+            v-if="balanceLoading && !displayBalance"
+            class="shop-balance-chip__skeleton"
+            aria-hidden="true"
+          />
+          <strong
+            v-else
+            class="shop-balance-chip__value saber-mono"
+            :class="{ 'shop-balance-chip__value--refreshing': balanceLoading }"
+          >
+            {{ formatBalanceMoney(displayBalance?.available) }}
+          </strong>
+          <el-icon class="shop-balance-chip__arrow" aria-hidden="true">
+            <ArrowRight />
+          </el-icon>
+        </button>
+
         <div class="balance-pill__actions">
           <el-button
-            link
-            :icon="Refresh"
-            :loading="balanceLoading"
-            :disabled="submitting"
-            :aria-label="t('commerce.shop.refreshBalanceAria')"
-            :title="t('commerce.shop.refreshBalanceAria')"
-            @click="readBalance"
-          />
-          <el-button
             v-if="canRecharge"
-            link
             type="primary"
+            class="shop-recharge-btn"
+            :icon="Plus"
             :disabled="submitting"
             @click="openRecharge"
           >
-            {{ t('commerce.recharge.rechargeNow') }}
-          </el-button>
-          <el-button link type="primary" @click="goTo('/commerce/my-assets')">
-            {{ t('commerce.shop.pointsLedgerLink') }}
+            {{ t('commerce.recharge.pay') }}
           </el-button>
         </div>
       </div>
@@ -61,8 +73,24 @@
             </span>
           </template>
         </el-tab-pane>
+        <template v-if="categoriesLoading && !visibleCategories.length && showInitialSkeleton">
+          <el-tab-pane
+            v-for="(pillWidth, idx) in TAB_SKELETON_WIDTHS"
+            :key="`tab-skeleton-${idx}`"
+            :name="`__sk_${idx}`"
+            disabled
+          >
+            <template #label>
+              <span
+                class="shop-tab-skeleton-pill"
+                :style="{ width: pillWidth, '--shop-tab-delay': `${idx * 70}ms` }"
+                aria-hidden="true"
+              />
+            </template>
+          </el-tab-pane>
+        </template>
         <el-tab-pane
-          v-for="category in categories?.records ?? []"
+          v-for="category in visibleCategories"
           :key="category.id"
           :name="category.id"
         >
@@ -91,7 +119,6 @@
           <el-segmented
             :model-value="filters.delivery_type"
             :options="deliveryFilterOptions"
-            :disabled="loading"
             :aria-label="t('commerce.shop.deliveryFilterAria')"
             class="shop-delivery-segmented"
             @change="handleDeliverySegmentChange"
@@ -103,7 +130,6 @@
             <el-switch
               v-model="onlyRedeemable"
               size="small"
-              :disabled="loading"
               @change="handleOnlyRedeemableChange"
             />
             <span>{{ t('commerce.shop.onlyRedeemable') }}</span>
@@ -125,7 +151,6 @@
           </span>
           <el-select
             :model-value="filters.sort_by"
-            :disabled="loading"
             :aria-label="t('commerce.shop.sortAria')"
             class="shop-sort-select"
             @change="handleSortChange"
@@ -168,7 +193,7 @@
         >
           {{ chip.label }}
         </el-tag>
-        <el-button link type="primary" size="small" :disabled="loading" @click="resetFilters">
+        <el-button link type="primary" size="small" @click="resetFilters">
           {{ t('commerce.shop.clearFilters') }}
         </el-button>
       </div>
@@ -195,52 +220,58 @@
         </el-button>
       </div>
 
-      <div v-if="loading && !data.length" class="shop-skeleton-grid">
-        <div v-for="idx in 4" :key="idx" class="shop-skeleton-card">
-          <el-skeleton animated>
-            <template #template>
-              <el-skeleton-item variant="image" class="shop-skeleton-card__cover" />
-              <div class="shop-skeleton-card__body">
-                <el-skeleton-item variant="text" class="shop-skeleton-card__meta" />
-                <el-skeleton-item variant="h3" class="shop-skeleton-card__title" />
-                <el-skeleton-item variant="text" class="shop-skeleton-card__desc" />
-                <div class="shop-skeleton-card__footer">
-                  <el-skeleton-item variant="text" class="shop-skeleton-card__price" />
-                  <el-skeleton-item variant="button" class="shop-skeleton-card__btn" />
-                </div>
-              </div>
-            </template>
-          </el-skeleton>
-        </div>
-      </div>
-
-      <div v-if="visibleShelfItems.length" v-loading="loading" class="shop-product-grid">
-        <shop-product-card
-          v-for="item in visibleShelfItems"
-          :key="item.key"
-          :mode="item.mode"
-          :product="item.product"
-          :sku="item.sku"
-          :skus="item.skus"
-          :cover-url="item.coverUrl"
-          :sku-previews="item.skuPreviews"
-          :extra-sku-count="item.extraSkuCount"
-          :min-price-fen="item.minPriceFen"
-          :has-price-range="item.hasPriceRange"
-          :display-title="item.displayTitle"
-          :category-name="categoryNames.get(item.product.category_id) ?? ''"
-          :quote="item.sku ? cardQuotes[item.sku.id] : null"
-          :quotes="item.mode === 'grouped' && item.product.delivery_type === 'SERVICE' ? cardQuotesByItemKey[item.key] : undefined"
-          :balance="balance"
-          :can-redeem="canRedeem"
-          :action-disabled="Boolean(pending) || Boolean(directPending) || submitting"
-          :direct-pay-enabled="directPayAvailable"
-          @open="payload => openFromCard(payload.productId, payload.skuId)"
+      <div v-if="loading && !data.length" class="shop-skeleton-stage">
+        <shop-product-skeleton
+          v-if="showInitialSkeleton"
+          :rows="2"
+          :aria-label="t('common.loading')"
         />
       </div>
 
+      <div v-else-if="visibleShelfItems.length" class="shop-grid-stage">
+        <div v-if="loading" class="shop-refresh-bar" aria-hidden="true" />
+        <div class="shop-product-grid" :class="{ 'shop-product-grid--refreshing': loading }">
+          <shop-product-card
+            v-for="item in visibleShelfItems"
+            :key="item.key"
+            :mode="item.mode"
+            :product="item.product"
+            :sku="item.sku"
+            :skus="item.skus"
+            :cover-url="item.coverUrl"
+            :sku-previews="item.skuPreviews"
+            :extra-sku-count="item.extraSkuCount"
+            :min-price-fen="item.minPriceFen"
+            :has-price-range="item.hasPriceRange"
+            :display-title="item.displayTitle"
+            :category-name="categoryNames.get(item.product.category_id) ?? ''"
+            :quote="item.sku ? cardQuotes[item.sku.id] : null"
+            :quotes="item.mode === 'grouped' && item.product.delivery_type === 'SERVICE' ? cardQuotesByItemKey[item.key] : undefined"
+            :balance="balance"
+            :can-redeem="canRedeem"
+            :action-disabled="Boolean(pending) || Boolean(directPending) || submitting"
+            :direct-pay-enabled="directPayAvailable"
+            @open="payload => openFromCard(payload.productId, payload.skuId)"
+          />
+        </div>
+      </div>
+
+      <div v-else-if="!loading && failed && !visibleShelfItems.length" class="shop-error-state">
+        <el-result
+          status="error"
+          :title="t('common.loadFailed')"
+          :sub-title="t('common.loadFailedHint')"
+        >
+          <template #extra>
+            <el-button type="primary" @click="reload">
+              {{ t('common.reload') }}
+            </el-button>
+          </template>
+        </el-result>
+      </div>
+
       <el-empty
-        v-if="!loading && !visibleShelfItems.length"
+        v-else-if="!loading && !failed && !visibleShelfItems.length"
         :description="
           onlyRedeemable
             ? t('commerce.shop.emptyOnlyRedeemable')
@@ -374,7 +405,7 @@ import {
 } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
-import { Refresh, Search } from '@element-plus/icons-vue';
+import { ArrowRight, Plus, Refresh, Search, Wallet } from '@element-plus/icons-vue';
 import { BladeBusinessError } from '@/axios';
 import {
   cancelMyDirectPurchase,
@@ -397,6 +428,7 @@ import {
   getShopProducts,
   getVpnPurchasePreview,
   redeem,
+  type Account,
   type Category,
   type OrderDetail,
   type Product,
@@ -409,6 +441,7 @@ import {
 import PageContainer from '@/components/page-container/main.vue';
 import ListPagination from '@/components/list-pagination/main.vue';
 import ShopProductCard from './components/shop-product-card.vue';
+import ShopProductSkeleton from './components/shop-product-skeleton.vue';
 
 const CardUseDialog = defineAsyncComponent(() => import('./components/card-use-dialog.vue'));
 const RechargeDialog = defineAsyncComponent(() => import('./components/recharge-dialog.vue'));
@@ -473,6 +506,8 @@ const DIRECT_POLL_INTERVAL_MS = 3000;
 const DIRECT_MAX_AUTO_POLLS = 120;
 const DIRECT_POLL_FAILURE_THRESHOLD = 3;
 const DIRECT_REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
+const SKELETON_DELAY_MS = 180;
+const TAB_SKELETON_WIDTHS = ['56px', '72px', '62px', '50px'];
 
 const detectTerminal = (): RechargeTerminal =>
   (typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent)) ||
@@ -511,7 +546,16 @@ const {
   load: loadBalance,
   clear: clearBalance,
 } = useRemoteDetail(() => getMyAsset(true));
-const readBalance = () => (canViewBalance.value ? loadBalance(undefined) : clearBalance());
+const cachedBalance = ref<Account | null>(null);
+watch(balance, next => {
+  if (next) cachedBalance.value = next;
+});
+const displayBalance = computed(() => balance.value ?? cachedBalance.value);
+const readBalance = () => {
+  if (canViewBalance.value) return loadBalance(undefined);
+  cachedBalance.value = null;
+  clearBalance();
+};
 
 const { data: shopPolicy, load: loadShopPolicy } = useRemoteDetail(getBuyerShopPolicy);
 
@@ -789,12 +833,16 @@ watch(
     clearVpnQuote();
     visible.value = false;
     rechargeOpen.value = false;
+    cachedBalance.value = null;
     clearBalance();
   },
   { immediate: true }
 );
 watch(canViewBalance, allowed => {
-  if (!allowed) clearBalance();
+  if (!allowed) {
+    cachedBalance.value = null;
+    clearBalance();
+  }
 });
 
 const initialQuery = (): {
@@ -826,11 +874,41 @@ const deliveryFilterOptions = computed(() => [
 ]);
 const sortOptions = computed(() => shopSortOptions());
 
-const { data, page, loading, search, reset, load, changePage, changeSize } = usePagedList({
+const { data, page, loading, failed, search, reset, load, changePage, changeSize } = usePagedList({
   createInitialQuery: initialQuery,
   fetcher: getShopProducts,
   resolveResponse: result => result,
 });
+
+const showInitialSkeleton = ref(false);
+let skeletonDelayTimer = 0;
+const clearSkeletonDelayTimer = () => {
+  if (skeletonDelayTimer) {
+    window.clearTimeout(skeletonDelayTimer);
+    skeletonDelayTimer = 0;
+  }
+};
+watch(
+  () => loading.value && data.value.length === 0,
+  isInitialLoading => {
+    clearSkeletonDelayTimer();
+    if (!isInitialLoading) {
+      showInitialSkeleton.value = false;
+      return;
+    }
+    if (typeof window === 'undefined') {
+      showInitialSkeleton.value = true;
+      return;
+    }
+    skeletonDelayTimer = window.setTimeout(() => {
+      skeletonDelayTimer = 0;
+      if (loading.value && data.value.length === 0) {
+        showInitialSkeleton.value = true;
+      }
+    }, SKELETON_DELAY_MS);
+  },
+  { immediate: true }
+);
 
 const productSkus = (product: Product): Sku[] =>
   product.skus?.length ? product.skus : product.service_skus ?? [];
@@ -979,11 +1057,26 @@ watch([activeVpnCardSkus, canRedeem, storageKey], async ([candidates, allowed, k
   }
 });
 
-const { data: categories, load: loadCategories } = useRemoteDetail(getShopCategories);
-const categoryNames = computed(
-  () => new Map(categories.value?.records.map(category => [category.id, category.name]))
+const {
+  data: categories,
+  loading: categoriesLoading,
+  load: loadCategories,
+} = useRemoteDetail(getShopCategories);
+const cachedCategories = ref<Category[]>([]);
+watch(
+  () => categories.value?.records,
+  records => {
+    if (records) cachedCategories.value = records;
+  }
 );
-const allCategoryCount = computed(() => resolveCategoryTotalCount(categories.value?.records));
+watch(storageKey, () => {
+  cachedCategories.value = [];
+});
+const visibleCategories = computed(() => categories.value?.records ?? cachedCategories.value);
+const categoryNames = computed(
+  () => new Map(visibleCategories.value.map(category => [category.id, category.name]))
+);
+const allCategoryCount = computed(() => resolveCategoryTotalCount(visibleCategories.value));
 const hasCategoryCount = (category: Category): boolean =>
   typeof category.product_count === 'number' &&
   Number.isInteger(category.product_count) &&
@@ -1017,7 +1110,9 @@ const selectCategory = (categoryId: string) => {
   return search(filters.value);
 };
 const handleCategoryTabChange = (name: string | number) => {
-  const next = name === 'ALL' ? '' : String(name);
+  const raw = String(name);
+  if (raw.startsWith('__sk_')) return;
+  const next = raw === 'ALL' ? '' : raw;
   if (next !== filters.value.category_id) {
     void selectCategory(next);
   }
@@ -1079,6 +1174,7 @@ watch(
 );
 onScopeDispose(() => {
   window.clearTimeout(keywordTimer);
+  clearSkeletonDelayTimer();
   if (vpnQuoteExpiryTimer) {
     window.clearTimeout(vpnQuoteExpiryTimer);
     vpnQuoteExpiryTimer = 0;
@@ -1310,6 +1406,7 @@ const canConfirm = computed(() => {
       (Boolean(vpnQuote.value?.confirmation) &&
         Boolean(vpnQuote.value?.action) &&
         !vpnQuote.value?.reason &&
+        redeemErrorCode.value !== 48246 &&
         !isUpgradeQuoteExpired.value)) &&
     Number.isInteger(quantity.value) &&
     quantity.value >= 1 &&
@@ -1481,6 +1578,7 @@ const redemptionMessages = computed<Partial<Record<number, string>>>(() => ({
   48208: t('commerce.shop.errInsufficientPoints'),
   48209: t('commerce.shop.errAccountFrozen'),
   48210: t('commerce.shop.errInsufficientStock'),
+  48246: t('commerce.renewal.accountFrozen'),
 }));
 const refreshAfterInsufficientStock = async (draft: PendingRedemption, key: string) => {
   const shouldRefreshDetail = visible.value && productId.value === draft.productId;
@@ -1555,6 +1653,7 @@ const submit = async (draft: PendingRedemption, key: string) => {
         48240,
         48241,
         48242,
+        48246,
       ].includes(error.code)
     ) {
       completeAttempt(key);
@@ -1585,6 +1684,16 @@ const submit = async (draft: PendingRedemption, key: string) => {
             ? t('commerce.renewal.pendingRenewalsMustRefund')
             : t('commerce.renewal.downgradePending');
         await refreshVpnQuote();
+      } else if (error.code === 48246) {
+        redeemErrorCode.value = 48246;
+        redeemError.value = t('commerce.renewal.accountFrozen');
+        const skuId = selected.value?.id;
+        if (skuId) delete cardQuotes.value[skuId];
+        await refreshVpnQuote();
+        if (storageKey.value === key && !vpnQuote.value?.reason) {
+          redeemErrorCode.value = 48246;
+          redeemError.value = t('commerce.renewal.accountFrozen');
+        }
       } else if (error.code === 48206 || error.code === 48219) {
         const latest = await open(draft.productId, draft.request.sku_id, true);
         if (storageKey.value !== key) return;
@@ -1924,6 +2033,7 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
         48240,
         48241,
         48242,
+        48246,
       ].includes(error.code)
     ) {
       completeDirectAttempt(key);
@@ -1939,6 +2049,16 @@ const submitDirectCheckout = async (draft: PendingDirectPurchase, key: string) =
             ? t('commerce.renewal.pendingRenewalsMustRefund')
             : t('commerce.renewal.downgradePending');
         await refreshVpnQuote();
+      } else if (error.code === 48246) {
+        redeemErrorCode.value = 48246;
+        redeemError.value = t('commerce.renewal.accountFrozen');
+        const skuId = selected.value?.id;
+        if (skuId) delete cardQuotes.value[skuId];
+        await refreshVpnQuote();
+        if (directStorageKey.value === key && !vpnQuote.value?.reason) {
+          redeemErrorCode.value = 48246;
+          redeemError.value = t('commerce.renewal.accountFrozen');
+        }
       } else if (error.code === 48234) {
         await Promise.all([
           readBalance(),
@@ -2163,50 +2283,138 @@ onMounted(async () => {
   gap: var(--saber-space-5);
 }
 
-.balance-pill {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--saber-space-3);
-  padding: var(--saber-space-2) var(--saber-space-4);
-  border: 1px solid var(--saber-border);
-  border-radius: var(--saber-radius-surface);
-  background: var(--saber-surface-muted);
-}
-
-.balance-pill__label {
-  color: var(--saber-text-secondary);
-  font-size: var(--saber-font-size-sm);
-}
-
-.balance-pill__value {
-  color: var(--saber-text-primary);
-  font-size: var(--saber-font-size-xl);
-  font-weight: 600;
-  line-height: var(--saber-line-height-tight);
-}
-
-.balance-pill__divider {
-  width: 1px;
-  height: 14px;
-  background: var(--saber-border);
-}
-
-.balance-pill__actions {
+.shop-header-actions {
   display: inline-flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--saber-space-2);
 }
 
-.balance-pill__actions .el-button + .el-button {
-  margin-left: 0;
+.shop-balance-chip {
+  box-sizing: border-box;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  height: var(--saber-control-height);
+  padding: 0 var(--saber-space-3);
+  border: 1px solid var(--saber-border);
+  border-radius: var(--saber-radius-control);
+  background: var(--saber-surface);
+  box-shadow: var(--saber-shadow);
+  color: var(--saber-text-primary);
+  cursor: pointer;
+  transition:
+    border-color var(--saber-motion-fast) ease,
+    background-color var(--saber-motion-fast) ease;
+
+  &:hover {
+    border-color: var(--saber-border-strong);
+    background: var(--saber-surface-muted);
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--saber-focus-ring);
+  }
+}
+
+.shop-balance-chip__icon {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-base);
+}
+
+.shop-balance-chip__label {
+  color: var(--saber-text-secondary);
+  font-size: var(--saber-font-size-xs);
+  white-space: nowrap;
+}
+
+.shop-balance-chip__value {
+  color: var(--saber-text-primary);
+  font-size: var(--saber-font-size-base);
+  font-weight: 600;
+  line-height: 1;
+  transition: opacity var(--saber-motion-fast) ease;
+}
+
+.shop-balance-chip__value--refreshing {
+  opacity: 0.56;
+}
+
+.shop-balance-chip__skeleton {
+  position: relative;
+  display: inline-block;
+  width: 56px;
+  height: 14px;
+  overflow: hidden;
+  border-radius: var(--saber-radius-xs);
+  background-color: color-mix(in srgb, var(--saber-text-primary) 8%, var(--saber-surface));
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      108deg,
+      transparent 22%,
+      color-mix(in srgb, var(--saber-surface) 78%, transparent) 50%,
+      transparent 78%
+    );
+    transform: translateX(-120%);
+    animation: shop-shimmer-sweep 1.6s var(--saber-nav-ease) infinite;
+  }
+}
+
+.shop-balance-chip__arrow {
+  color: var(--saber-text-tertiary);
+  font-size: var(--saber-font-size-xs);
+  transition:
+    transform var(--saber-motion-fast) ease,
+    color var(--saber-motion-fast) ease;
+}
+
+.shop-balance-chip:hover .shop-balance-chip__arrow {
+  color: var(--saber-text-secondary);
+  transform: translateX(2px);
+}
+
+.balance-pill__actions {
+  display: inline-flex;
+  align-items: center;
+}
+
+.shop-recharge-btn {
+  height: var(--saber-control-height);
 }
 
 .shop-tab-label {
   display: inline-flex;
   align-items: center;
   gap: var(--saber-space-2);
+}
+
+.shop-tab-skeleton-pill {
+  position: relative;
+  display: inline-block;
+  height: 14px;
+  overflow: hidden;
+  border-radius: var(--saber-radius-round);
+  background-color: color-mix(in srgb, var(--saber-text-primary) 8%, var(--saber-surface));
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      108deg,
+      transparent 22%,
+      color-mix(in srgb, var(--saber-surface) 78%, transparent) 50%,
+      transparent 78%
+    );
+    transform: translateX(-120%);
+    animation: shop-shimmer-sweep 1.6s var(--saber-nav-ease) infinite;
+    animation-delay: var(--shop-tab-delay, 0ms);
+  }
 }
 
 .shop-toolbar {
@@ -2308,61 +2516,95 @@ onMounted(async () => {
   background: var(--saber-surface-subtle);
 }
 
-.shop-product-grid,
-.shop-skeleton-grid {
+.shop-skeleton-stage {
+  min-height: 240px;
+}
+
+.shop-grid-stage {
+  position: relative;
+}
+
+.shop-refresh-bar {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 2;
+  height: 2px;
+  overflow: hidden;
+  border-radius: var(--saber-radius-round);
+  background: color-mix(in srgb, var(--el-color-primary) 16%, transparent);
+
+  &::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    width: 36%;
+    background: linear-gradient(90deg, transparent, var(--el-color-primary), transparent);
+    animation: shop-refresh-glide 1.05s var(--saber-nav-ease) infinite;
+  }
+}
+
+.shop-product-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: var(--saber-space-4);
+  animation: shop-grid-enter var(--saber-motion-fast) var(--saber-nav-ease) both;
+  transition: opacity var(--saber-motion-fast) ease;
 }
 
-.shop-skeleton-card {
-  overflow: hidden;
+.shop-product-grid--refreshing {
+  opacity: 0.56;
+  pointer-events: none;
+}
+
+.shop-error-state {
+  padding: var(--saber-space-6) var(--saber-space-4);
   border: 1px solid var(--saber-border);
   border-radius: var(--saber-radius-surface);
   background: var(--saber-surface);
 }
 
-.shop-skeleton-card__cover {
-  display: block;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 4 / 3;
+:global(html.dark) .shop-balance-chip__skeleton::after,
+:global(html.dark) .shop-tab-skeleton-pill::after {
+  background: linear-gradient(
+    108deg,
+    transparent 22%,
+    color-mix(in srgb, var(--saber-text-primary) 9%, transparent) 50%,
+    transparent 78%
+  );
 }
 
-.shop-skeleton-card__body {
-  display: grid;
-  gap: var(--saber-space-2);
-  padding: var(--saber-space-4);
+@keyframes shop-shimmer-sweep {
+  0% {
+    transform: translateX(-120%);
+  }
+
+  100% {
+    transform: translateX(120%);
+  }
 }
 
-.shop-skeleton-card__meta {
-  width: 42%;
+@keyframes shop-refresh-glide {
+  0% {
+    transform: translateX(-100%);
+  }
+
+  100% {
+    transform: translateX(280%);
+  }
 }
 
-.shop-skeleton-card__title {
-  width: 82%;
-}
+@keyframes shop-grid-enter {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
 
-.shop-skeleton-card__desc {
-  width: 68%;
-}
-
-.shop-skeleton-card__footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--saber-space-2);
-  margin-top: var(--saber-space-2);
-  padding-top: var(--saber-space-3);
-  border-top: 1px solid var(--saber-border);
-}
-
-.shop-skeleton-card__price {
-  width: 34%;
-}
-
-.shop-skeleton-card__btn {
-  width: 28%;
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }
 
 .shop-pagination {
@@ -2380,15 +2622,13 @@ onMounted(async () => {
 }
 
 @media (max-width: 1200px) {
-  .shop-product-grid,
-  .shop-skeleton-grid {
+  .shop-product-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
 @media (max-width: 860px) {
-  .shop-product-grid,
-  .shop-skeleton-grid {
+  .shop-product-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -2420,9 +2660,24 @@ onMounted(async () => {
 }
 
 @media (max-width: 560px) {
-  .shop-product-grid,
-  .shop-skeleton-grid {
+  .shop-product-grid {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shop-balance-chip__skeleton::after,
+  .shop-tab-skeleton-pill::after,
+  .shop-refresh-bar::after,
+  .shop-product-grid {
+    animation: none;
+  }
+
+  .shop-balance-chip,
+  .shop-balance-chip__arrow,
+  .shop-balance-chip__value,
+  .shop-product-grid {
+    transition: none;
   }
 }
 </style>

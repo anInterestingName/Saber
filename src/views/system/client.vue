@@ -49,7 +49,17 @@
           :label="t('system.client.name')"
           min-width="150"
           show-overflow-tooltip
-        />
+        >
+          <template #default="{ row }">
+            <button
+              type="button"
+              class="saber-table-link"
+              @click="openDetail(row as ClientRecord)"
+            >
+              {{ row.name }}
+            </button>
+          </template>
+        </el-table-column>
         <el-table-column :label="t('system.client.kind')" min-width="110">
           <template #default="{ row }">
             <status-tag
@@ -68,7 +78,7 @@
             <status-tag :tone="stateTone(row.state)" :label="stateLabel(row.state)" />
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="210" fixed="right" align="center">
+        <el-table-column :label="t('common.actions')" width="88" fixed="right" align="center">
           <template #default="{ row }">
             <row-actions
               :show-view="true"

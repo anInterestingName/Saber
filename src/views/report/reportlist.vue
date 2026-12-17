@@ -59,11 +59,10 @@
             <status-tag :tone="getStateTone(row.state)" :label="getStateLabel(row.state)" />
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="240" fixed="right" align="center">
+        <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
           <template #default="{ row }">
             <row-actions
               :actions="getRowActions(row as ReportRecord)"
-              :max-inline="3"
               :disabled="busy"
               @action="key => handleRowAction(key, row as ReportRecord)"
             />

@@ -74,7 +74,19 @@
             :label="t('system.tag.categoryName')"
             min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canCategoryView"
+                type="button"
+                class="saber-table-link"
+                @click="openCategoryDialog('view', row as TagCategoryListItem)"
+              >
+                {{ row.categoryName }}
+              </button>
+              <span v-else>{{ row.categoryName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column :label="t('system.tag.categoryCode')" min-width="170">
             <template #default="{ row }">
               <copy-chip
@@ -136,7 +148,7 @@
             v-if="hasAnyCategoryRowAction"
             :label="t('common.actions')"
             fixed="right"
-            width="195"
+            width="96"
             align="center"
           >
             <template #default="{ row }">

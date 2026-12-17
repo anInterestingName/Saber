@@ -173,7 +173,21 @@
                       <template #overlay>
                         <div v-if="coverUploading" class="cover-box__uploading">
                           <el-icon class="is-loading"><Loading /></el-icon>
-                          <span>{{ t('commerce.product.coverUploading') }}</span>
+                          <span class="saber-mono">
+                            {{
+                              coverUploadPercent > 0
+                                ? t('commerce.product.coverUploadingPercent', {
+                                    percent: coverUploadPercent,
+                                  })
+                                : t('commerce.product.coverUploading')
+                            }}
+                          </span>
+                          <el-progress
+                            class="cover-box__progress"
+                            :percentage="coverUploadPercent"
+                            :stroke-width="4"
+                            :show-text="false"
+                          />
                         </div>
                         <div v-else class="cover-box__footer-bar">
                           <span class="cover-box__status-text">
@@ -266,6 +280,12 @@
                     {{ t('commerce.product.workbenchCardSkuTitle') }}
                   </h3>
                   <div class="sku-section-head__controls">
+                    <status-tag
+                      v-if="activeSkuCoverProgressLabel"
+                      tone="info"
+                      class="saber-mono"
+                      :label="activeSkuCoverProgressLabel"
+                    />
                     <div class="sku-section-head__switch">
                       <span class="sku-section-head__switch-label">
                         {{ t('commerce.product.enableMultiSku') }}
@@ -609,7 +629,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import type { FormInstance, UploadRequestOptions } from 'element-plus';
 import {
@@ -817,7 +837,9 @@ const removedSkus = ref<Versioned[]>([]);
 const { dirty: draftDirty, markClean } = useFormDirty(draft);
 const coverPreviewUrl = ref('');
 const coverUploading = ref(false);
+const coverUploadPercent = ref(0);
 const skuCoverUploading = reactive<Record<string, boolean>>({});
+const skuCoverProgress = reactive<Record<string, number>>({});
 const currentStatus = ref(1);
 const loading = ref(false);
 const loadFailed = ref(false);
@@ -855,6 +877,15 @@ watch(editorDirty, value => emit('update:dirty', value), { immediate: true });
 const anyCoverUploading = computed(
   () => coverUploading.value || Object.values(skuCoverUploading).some(Boolean)
 );
+
+const activeSkuCoverProgressLabel = computed(() => {
+  const uploadingKey = Object.keys(skuCoverUploading).find(key => skuCoverUploading[key]);
+  if (!uploadingKey) return '';
+  const percent = skuCoverProgress[uploadingKey] ?? 0;
+  return percent > 0
+    ? t('commerce.product.skuCoverUploadingPercent', { percent })
+    : t('commerce.product.coverUploading');
+});
 
 const safeCoverUrl = computed(() => resolveSafeCoverUrl(coverPreviewUrl.value));
 const testableRedeemUrl = computed(() => resolveDirectRedeemUrl(draft.value.redeem_url));
@@ -1067,7 +1098,10 @@ const handlePrivateFileUploadForSku = async (index: number, options: UploadReque
   const localKey = sku.local_key;
   skuFileUploading[localKey] = true;
   try {
-    const uploaded = await uploadFile(options.file as File);
+    const uploaded = await uploadFile(options.file as File, {
+      resolvePreview: false,
+      silentError: true,
+    });
     await searchAttachments(uploaded.originalName);
     const matched = attachOptions.value.find(
       item => item.name === uploaded.name || item.original_name === uploaded.originalName
@@ -1103,30 +1137,108 @@ const handleCoverBeforeUpload = (rawFile: File) => {
 
 let coverUploadSeq = 0;
 let loadRequestSeq = 0;
+let coverUploadController: AbortController | null = null;
 const skuCoverUploadSeqByKey = new Map<string, number>();
+const skuCoverControllers = new Map<string, AbortController>();
+
+const isAbortError = (
+  error: { name?: string; code?: string; __CANCEL__?: boolean } | null | undefined,
+  signal?: AbortSignal
+): boolean => {
+  if (signal?.aborted) return true;
+  if (!error || typeof error !== 'object') return false;
+  return (
+    Boolean(error.__CANCEL__) ||
+    error.name === 'AbortError' ||
+    error.name === 'CanceledError' ||
+    error.code === 'ERR_CANCELED'
+  );
+};
+
+const abortMainCoverUpload = () => {
+  coverUploadSeq += 1;
+  if (coverUploadController) {
+    coverUploadController.abort();
+    coverUploadController = null;
+  }
+  coverUploading.value = false;
+  coverUploadPercent.value = 0;
+};
+
+const abortSkuCoverUpload = (localKey: string) => {
+  skuCoverUploadSeqByKey.set(localKey, (skuCoverUploadSeqByKey.get(localKey) ?? 0) + 1);
+  const controller = skuCoverControllers.get(localKey);
+  if (controller) {
+    controller.abort();
+    skuCoverControllers.delete(localKey);
+  }
+  skuCoverUploading[localKey] = false;
+  delete skuCoverProgress[localKey];
+};
+
+const abortAllCoverUploads = () => {
+  abortMainCoverUpload();
+  for (const [key, controller] of skuCoverControllers.entries()) {
+    controller.abort();
+    skuCoverControllers.delete(key);
+  }
+  skuCoverUploadSeqByKey.clear();
+  for (const key of Object.keys(skuCoverUploading)) {
+    delete skuCoverUploading[key];
+  }
+  for (const key of Object.keys(skuCoverProgress)) {
+    delete skuCoverProgress[key];
+  }
+};
 
 const handleCoverUpload = async (options: UploadRequestOptions) => {
+  if (isFormReadOnly.value || saving.value) return;
+  coverUploadController?.abort();
+  const controller = new AbortController();
+  coverUploadController = controller;
   const seq = ++coverUploadSeq;
   const scope = loadRequestSeq;
   coverUploading.value = true;
+  coverUploadPercent.value = 0;
   try {
-    const res = await uploadProductCover(options.file as File);
-    if (seq !== coverUploadSeq || scope !== loadRequestSeq) return;
+    const res = await uploadProductCover(options.file as File, {
+      signal: controller.signal,
+      onProgress: percent => {
+        if (seq !== coverUploadSeq || scope !== loadRequestSeq || controller.signal.aborted) {
+          return;
+        }
+        coverUploadPercent.value = percent;
+      },
+    });
+    if (seq !== coverUploadSeq || scope !== loadRequestSeq || controller.signal.aborted) {
+      return;
+    }
     draft.value.cover_attach_id = res.attach_id;
     coverPreviewUrl.value = res.cover_url;
     showSuccessMessage(t('commerce.product.coverUploaded'));
   } catch (err) {
-    if (seq !== coverUploadSeq || scope !== loadRequestSeq) return;
+    if (
+      seq !== coverUploadSeq ||
+      scope !== loadRequestSeq ||
+      isAbortError(err, controller.signal)
+    ) {
+      return;
+    }
     // 失败时保留上传前原图，不清空 draft.cover_attach_id 与 coverPreviewUrl
     showErrorMessage(err instanceof Error ? err.message : t('commerce.product.coverUploadFailed'));
   } finally {
+    if (coverUploadController === controller) {
+      coverUploadController = null;
+    }
     if (seq === coverUploadSeq) {
       coverUploading.value = false;
+      coverUploadPercent.value = 0;
     }
   }
 };
 
 const clearCover = () => {
+  abortMainCoverUpload();
   draft.value.cover_attach_id = '';
   coverPreviewUrl.value = '';
 };
@@ -1135,14 +1247,35 @@ const handleSkuCoverUpload = async (index: number, options: UploadRequestOptions
   const target = draft.value.skus[index];
   if (!target || isFormReadOnly.value || saving.value) return;
   const localKey = target.local_key;
-  if (skuCoverUploading[localKey]) return;
+  skuCoverControllers.get(localKey)?.abort();
+  const controller = new AbortController();
+  skuCoverControllers.set(localKey, controller);
   const seq = (skuCoverUploadSeqByKey.get(localKey) ?? 0) + 1;
   skuCoverUploadSeqByKey.set(localKey, seq);
   const scope = loadRequestSeq;
   skuCoverUploading[localKey] = true;
+  skuCoverProgress[localKey] = 0;
   try {
-    const res = await uploadProductCover(options.file as File);
-    if (skuCoverUploadSeqByKey.get(localKey) !== seq || scope !== loadRequestSeq) return;
+    const res = await uploadProductCover(options.file as File, {
+      signal: controller.signal,
+      onProgress: percent => {
+        if (
+          skuCoverUploadSeqByKey.get(localKey) !== seq ||
+          scope !== loadRequestSeq ||
+          controller.signal.aborted
+        ) {
+          return;
+        }
+        skuCoverProgress[localKey] = percent;
+      },
+    });
+    if (
+      skuCoverUploadSeqByKey.get(localKey) !== seq ||
+      scope !== loadRequestSeq ||
+      controller.signal.aborted
+    ) {
+      return;
+    }
     const current = draft.value.skus.find(item => item.local_key === localKey);
     if (!current) return;
     current.cover_attach_id = res.attach_id;
@@ -1150,11 +1283,21 @@ const handleSkuCoverUpload = async (index: number, options: UploadRequestOptions
     previewSkuKey.value = localKey;
     showSuccessMessage(t('commerce.product.skuCoverUploaded'));
   } catch (err) {
-    if (skuCoverUploadSeqByKey.get(localKey) !== seq || scope !== loadRequestSeq) return;
+    if (
+      skuCoverUploadSeqByKey.get(localKey) !== seq ||
+      scope !== loadRequestSeq ||
+      isAbortError(err, controller.signal)
+    ) {
+      return;
+    }
     showErrorMessage(err instanceof Error ? err.message : t('commerce.product.coverUploadFailed'));
   } finally {
+    if (skuCoverControllers.get(localKey) === controller) {
+      skuCoverControllers.delete(localKey);
+    }
     if (skuCoverUploadSeqByKey.get(localKey) === seq) {
       skuCoverUploading[localKey] = false;
+      delete skuCoverProgress[localKey];
     }
   }
 };
@@ -1162,7 +1305,7 @@ const handleSkuCoverUpload = async (index: number, options: UploadRequestOptions
 const handleClearSkuCover = (index: number) => {
   const target = draft.value.skus[index];
   if (!target || isFormReadOnly.value || saving.value) return;
-  if (skuCoverUploading[target.local_key]) return;
+  abortSkuCoverUpload(target.local_key);
   target.cover_attach_id = '';
   target.cover_url = '';
   showSuccessMessage(t('commerce.product.skuCoverCleared'));
@@ -1265,9 +1408,11 @@ const removeSkuAt = (index: number) => {
       ];
     }
   }
+  abortSkuCoverUpload(target.local_key);
   delete skuVersionStates[target.local_key];
   delete skuFileUploading[target.local_key];
   delete skuCoverUploading[target.local_key];
+  delete skuCoverProgress[target.local_key];
   versionSeqByKey.delete(target.local_key);
   skuCoverUploadSeqByKey.delete(target.local_key);
   draft.value.skus = draft.value.skus.filter((_, idx) => idx !== index);
@@ -1542,8 +1687,7 @@ const resetPlatformPolicy = () => {
 
 const resetDraft = () => {
   resetPlatformPolicy();
-  coverUploadSeq += 1;
-  coverUploading.value = false;
+  abortAllCoverUploads();
   draft.value = blankDraft();
   multiSkuEnabled.value = false;
   removedSkus.value = [];
@@ -1555,12 +1699,8 @@ const resetDraft = () => {
   previewSkuKey.value = draft.value.skus[0]?.local_key || '';
   previewDialogVisible.value = false;
   clearAllVersionStates();
-  skuCoverUploadSeqByKey.clear();
   for (const key of Object.keys(skuFileUploading)) {
     delete skuFileUploading[key];
-  }
-  for (const key of Object.keys(skuCoverUploading)) {
-    delete skuCoverUploading[key];
   }
   markClean();
 };
@@ -2035,11 +2175,16 @@ const handleRequestBack = async () => {
   if (saving.value) return;
   const confirmed = await confirmLeaveIfDirty();
   if (!confirmed) return;
+  abortAllCoverUploads();
   markClean();
   removedSkus.value = [];
   emit('update:dirty', false);
   emit('back');
 };
+
+onBeforeUnmount(() => {
+  abortAllCoverUploads();
+});
 
 defineExpose({
   draft,
@@ -2055,7 +2200,10 @@ defineExpose({
   saveMode,
   conflict,
   previewSkuKey,
+  coverUploading,
+  coverUploadPercent,
   skuCoverUploading,
+  skuCoverProgress,
   providers,
   providerLoading,
   providerFailed,
@@ -2313,10 +2461,15 @@ defineExpose({
   align-items: center;
   justify-content: center;
   gap: var(--saber-space-2);
+  padding: var(--saber-space-3);
   background: var(--saber-commerce-cover-scrim);
   color: var(--saber-text-on-accent);
   font-size: var(--saber-font-size-xs);
   font-weight: 500;
+}
+
+.cover-box__progress {
+  width: 72%;
 }
 
 .cover-box__footer-bar {

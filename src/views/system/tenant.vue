@@ -115,7 +115,19 @@
             :label="t('system.tenant.tenantName')"
             min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openView(row as TenantEntity)"
+              >
+                {{ row.tenantName }}
+              </button>
+              <span v-else>{{ row.tenantName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="linkman"
             :label="t('system.tenant.linkman')"
@@ -150,7 +162,7 @@
             v-if="canView || canEdit || canDelete"
             :label="t('common.actions')"
             fixed="right"
-            width="170"
+            width="88"
             align="center"
           >
             <template #default="{ row }">

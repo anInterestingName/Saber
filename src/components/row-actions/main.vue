@@ -30,9 +30,21 @@
         {{ action.label }}
       </el-button>
     </template>
-    <el-dropdown v-if="overflowActions.length" trigger="click" :disabled="disabled">
-      <el-button type="primary" link :disabled="disabled">
-        {{ t('common.more') }}<el-icon class="row-actions__more-icon"><ArrowDown /></el-icon>
+    <el-dropdown
+      v-if="overflowActions.length"
+      trigger="click"
+      placement="bottom-end"
+      :disabled="disabled"
+    >
+      <el-button
+        class="row-actions__more-trigger"
+        text
+        :loading="hasOverflowLoading"
+        :disabled="disabled"
+        :aria-label="t('common.more')"
+        :title="t('common.more')"
+      >
+        <el-icon v-if="!hasOverflowLoading" :size="16"><MoreFilled /></el-icon>
       </el-button>
       <template #dropdown>
         <el-dropdown-menu>
@@ -76,7 +88,7 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { ArrowDown, Delete, Edit, Loading, View } from '@element-plus/icons-vue';
+import { Delete, Edit, Loading, MoreFilled, View } from '@element-plus/icons-vue';
 
 export interface RowActionItem {
   key: string;
@@ -137,7 +149,7 @@ const props = withDefaults(defineProps<RowActionsProps>(), {
   deleteDisabledReason: undefined,
   deleteLoading: false,
   actions: () => [],
-  maxInline: 2,
+  maxInline: 1,
   strictMaxInline: false,
   showIcon: false,
   disabled: false,
@@ -229,6 +241,18 @@ const splitActions = computed(() => {
       overflow: allActions.value,
     };
   }
+  if (inlineCapacity.value === 1) {
+    if (allActions.value.length === 1 && forcedOverflow.length === 0) {
+      return {
+        inline: allActions.value,
+        overflow: [] as ResolvedAction[],
+      };
+    }
+    return {
+      inline: [] as ResolvedAction[],
+      overflow: allActions.value,
+    };
+  }
   const effectiveInlineCount =
     !props.strictMaxInline &&
     forcedOverflow.length === 0 &&
@@ -244,6 +268,9 @@ const splitActions = computed(() => {
 
 const inlineActions = computed(() => splitActions.value.inline);
 const overflowActions = computed(() => splitActions.value.overflow);
+const hasOverflowLoading = computed(() =>
+  overflowActions.value.some(action => Boolean(action.loading))
+);
 </script>
 
 <style scoped lang="scss">
@@ -257,7 +284,7 @@ const overflowActions = computed(() => splitActions.value.overflow);
   white-space: nowrap;
   gap: var(--saber-space-2);
 
-  :deep(.el-button) {
+  :deep(.el-button:not(.row-actions__more-trigger)) {
     flex-shrink: 0;
     height: 32px;
     margin-left: 0;
@@ -271,8 +298,17 @@ const overflowActions = computed(() => splitActions.value.overflow);
   align-items: center;
 }
 
-.row-actions__more-icon {
-  margin-left: var(--saber-space-1);
+.row-actions__more-trigger {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  margin-left: 0;
+  padding: 0;
+  border-radius: var(--saber-radius-control);
+  color: var(--saber-text-secondary);
+  --el-button-text-color: var(--saber-text-secondary);
+  --el-button-hover-text-color: var(--saber-text-primary);
+  --el-button-active-text-color: var(--saber-text-primary);
 }
 
 .row-actions__danger {

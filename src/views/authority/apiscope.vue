@@ -104,7 +104,19 @@
                 :label="t('authority.apiScope.scopeName')"
                 min-width="180"
                 show-overflow-tooltip
-              />
+              >
+                <template #default="{ row }">
+                  <button
+                    v-if="canConfigure"
+                    type="button"
+                    class="saber-table-link"
+                    @click="openDetail(row as ApiScopeEntity, 'view')"
+                  >
+                    {{ row.scopeName }}
+                  </button>
+                  <span v-else>{{ row.scopeName }}</span>
+                </template>
+              </el-table-column>
               <el-table-column
                 prop="resourceCode"
                 :label="t('authority.apiScope.resourceCode')"
@@ -135,7 +147,7 @@
               <el-table-column
                 :label="t('common.actions')"
                 fixed="right"
-                width="170"
+                width="88"
                 align="center"
               >
                 <template #default="{ row }">

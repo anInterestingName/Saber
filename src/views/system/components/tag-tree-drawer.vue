@@ -123,7 +123,19 @@
             :label="t('system.tag.tagName')"
             min-width="190"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openView(row as TagTreeNode)"
+              >
+                {{ row.tagName }}
+              </button>
+              <span v-else>{{ row.tagName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column :label="t('system.tag.tagCode')" min-width="170">
             <template #default="{ row }">
               <copy-chip :value="row.tagCode" :label="t('system.tag.tagCode')" plain mono />
@@ -160,7 +172,7 @@
             v-if="hasAnyRowAction"
             :label="t('common.actions')"
             fixed="right"
-            width="195"
+            width="88"
             align="center"
           >
             <template #default="{ row }">

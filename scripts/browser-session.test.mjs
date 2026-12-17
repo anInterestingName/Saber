@@ -635,7 +635,7 @@ test('H24: lock 与 user/info 在远程 LogOut 异常且本地无会话时提示
             useEmailLoginConfig: () => ({ enabled: vue.ref(false), loading: vue.ref(false), failed: vue.ref(false), load: async () => {} }),
           },
           '@/api/email': { getEmailBinding: async () => ({ data: { data: {} } }) },
-          '@/api/resource/file': { resolveResourceLink: async v => v, uploadFile: async () => ({}) },
+          '@/api/resource/file': { resolveResourceLink: async v => v, resourceKey: () => null, uploadFile: async () => ({}) },
           '@/api/system/user': { getUserInfo: async () => ({ data: { data: {} } }), updatePassword: async () => ({}), updateUserInfo: async () => ({}) },
           '@/store/common': { useCommonStore: () => ({ setSetting() {}, setLanguage() {} }) },
           '@/store/user': {
@@ -1584,7 +1584,7 @@ test('PERF-FE-02: mix 模式 permission 预取与 top-menu.vue 挂载仅触发 1
 
 test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并在 avatarUrl 变更时重置错误态', async () => {
   const userActionsDesc = parse(fs.readFileSync('src/page/index/user-actions.vue', 'utf8')).descriptor;
-  assert.equal(userActionsDesc.template.content.includes('@error="avatarLoadError = true"'), true);
+  assert.equal(userActionsDesc.template.content.includes('@error="handleAvatarError"'), true);
   assert.equal(userActionsDesc.template.content.includes('v-if="avatarUrl && !avatarLoadError"'), true);
 
   const actionCode = ts.transpileModule(userActionsDesc.scriptSetup.content, {
@@ -1592,14 +1592,16 @@ test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并
   }).outputText;
   const store = vue.reactive({
     userInfo: { userName: 'Alice', avatar: 'https://cdn.example.com/broken.png' },
+    rawAvatar: '',
     isAdmin: false,
     permission: {},
     token: 't',
     tenantId: '100001',
+    refreshAvatarLink: async () => '',
   });
   const scope = vue.effectScope();
   const state = scope.run(() =>
-    vm.runInNewContext(`${actionCode}\n({ avatarUrl, avatarLoadError })`, {
+    vm.runInNewContext(`${actionCode}\n({ avatarUrl, avatarLoadError, handleAvatarError })`, {
       exports: {},
       require: name => {
         const deps = {
@@ -1652,7 +1654,7 @@ test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并
       withDefaults: v => v,
     })
   );
-  state.avatarLoadError.value = true;
+  await state.handleAvatarError();
   assert.equal(state.avatarLoadError.value, true);
   store.userInfo = { userName: 'Alice', avatar: 'https://cdn.example.com/next.png' };
   await vue.nextTick();

@@ -186,11 +186,10 @@
           <span class="saber-mono">{{ formatDateTime(row.order.created_at) }}</span>
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="180" fixed="right" align="center">
+      <el-table-column :label="t('common.actions')" width="104" fixed="right" align="center">
         <template #default="{ row }">
           <row-actions
             :actions="getOrderActions(row as AdminRechargeOrder)"
-            :max-inline="2"
             @action="key => handleOrderAction(key, row as AdminRechargeOrder)"
           />
         </template>

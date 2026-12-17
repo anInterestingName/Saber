@@ -1367,6 +1367,8 @@ export default {
       coverUsingFallback: '使用品类默认封面',
       coverCustomBadge: '已上传主图',
       coverUploading: '上传中…',
+      coverUploadingPercent: '上传中 {percent}%',
+      skuCoverUploadingPercent: '规格封面上传中 {percent}%',
       coverClickToUpload: '点击上传 4:3 封面',
       skuCoverColumn: '规格封面',
       skuCoverLabel: '规格封面（4:3 推荐）',
@@ -2313,6 +2315,7 @@ export default {
       downgradePending: '当前已有待生效的降档预约，请先前往「我的订阅」取消后再购买或变更套餐。',
       downgradePendingWithDate:
         '当前已有待生效的降档预约（预计 {date} 生效），生效或取消前暂不可购买其他变更。',
+      accountFrozen: '当前 VPN 账户已被冻结，暂不可购买或续期 VPN 套餐。',
       goToSubscriptionsHandle: '前往我的订阅处理',
       originalPriceLabel: '原价 {price}',
       upgradeCreditTitle: '升档折抵明细',

@@ -1462,6 +1462,8 @@ export default {
       coverUsingFallback: 'Using default category cover',
       coverCustomBadge: 'Custom Cover',
       coverUploading: 'Uploading…',
+      coverUploadingPercent: 'Uploading {percent}%',
+      skuCoverUploadingPercent: 'Uploading SKU cover {percent}%',
       coverClickToUpload: 'Click to upload 4:3 cover',
       skuCoverColumn: 'SKU Cover',
       skuCoverLabel: 'SKU Cover (4:3 Recommended)',
@@ -2459,6 +2461,8 @@ export default {
         'A scheduled downgrade is already pending. Please handle it in "My Subscriptions" first.',
       downgradePendingWithDate:
         'A scheduled downgrade is pending (effective {date}). Cancel or wait for it in "My Subscriptions" first.',
+      accountFrozen:
+        'Your VPN account is frozen and cannot purchase or renew VPN plans right now.',
       goToSubscriptionsHandle: 'Go to My Subscriptions',
       originalPriceLabel: 'Original {price}',
       upgradeCreditTitle: 'Upgrade Credit Breakdown',

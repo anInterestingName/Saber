@@ -21,7 +21,7 @@
       loading="lazy"
       decoding="async"
       class="product-cover-thumb__img"
-      @error="loadFailed = true"
+      @error="handleImageError"
     />
     <div v-else class="product-cover-thumb__fallback">
       <div
@@ -49,7 +49,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { Connection, Document, Ticket } from '@element-plus/icons-vue';
-import { useCommerceCoverUrl } from '../useCommerceCoverUrl';
+import { parseCommerceCoverAttachId, useCommerceCoverUrl } from '../useCommerceCoverUrl';
 
 const props = withDefaults(
   defineProps<{
@@ -82,9 +82,34 @@ const { t } = useI18n();
 const rootRef = ref<HTMLElement>();
 const isVisible = ref(typeof IntersectionObserver === 'undefined');
 const loadFailed = ref(false);
-const { resolvedSrc, failed: fetchFailed } = useCommerceCoverUrl(() =>
-  isVisible.value ? props.coverUrl : ''
-);
+const retriedCurrentCover = ref(false);
+let retrySeq = 0;
+
+const isInternalLogicalCover = (raw?: string | null): boolean => {
+  const trimmed = (raw ?? '').trim();
+  if (!trimmed.startsWith('/')) return false;
+  if (typeof parseCommerceCoverAttachId === 'function') {
+    if (parseCommerceCoverAttachId(trimmed)) return true;
+  } else if (trimmed.startsWith('/blade-commerce/shop/cover?')) {
+    return true;
+  }
+  try {
+    const parsed = new URL(trimmed, 'http://saber.local');
+    return (
+      parsed.origin === 'http://saber.local' &&
+      parsed.pathname === '/blade-resource/attach/content' &&
+      Boolean((parsed.searchParams.get('key') || '').trim())
+    );
+  } catch {
+    return false;
+  }
+};
+
+const {
+  resolvedSrc,
+  failed: fetchFailed,
+  invalidateAndRetry,
+} = useCommerceCoverUrl(() => (isVisible.value ? props.coverUrl : ''));
 let observer: IntersectionObserver | null = null;
 
 onMounted(() => {
@@ -106,13 +131,49 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
+  retrySeq += 1;
   observer?.disconnect();
   observer = null;
 });
 
-watch(resolvedSrc, () => {
-  loadFailed.value = false;
+watch(
+  () => props.coverUrl,
+  () => {
+    retrySeq += 1;
+    retriedCurrentCover.value = false;
+    loadFailed.value = false;
+  }
+);
+
+watch(resolvedSrc, next => {
+  if (next) {
+    loadFailed.value = false;
+  }
 });
+
+const handleImageError = async () => {
+  if (
+    retriedCurrentCover.value ||
+    !isInternalLogicalCover(props.coverUrl) ||
+    typeof invalidateAndRetry !== 'function'
+  ) {
+    loadFailed.value = true;
+    return;
+  }
+  retriedCurrentCover.value = true;
+  const seq = ++retrySeq;
+  try {
+    const refreshed = await invalidateAndRetry();
+    if (seq !== retrySeq) return;
+    if (refreshed === false || !resolvedSrc.value || fetchFailed.value) {
+      loadFailed.value = true;
+    }
+  } catch {
+    if (seq === retrySeq) {
+      loadFailed.value = true;
+    }
+  }
+};
 
 const hasImage = computed(() => Boolean(resolvedSrc.value && !loadFailed.value && !fetchFailed.value));
 

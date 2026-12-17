@@ -48,28 +48,60 @@ const loadSfc = (filename, extraDeps = {}, globals = {}) => {
   return { component: exports.default, source };
 };
 
-test('RowActions keeps [view, edit, ...safe, ...danger, delete] order and avoids single-item overflow', () => {
+test('RowActions keeps [view, edit, ...safe, ...danger, delete] order, renders single action inline, and collapses 2+ actions into overflow', () => {
   const { component } = loadSfc('src/components/row-actions/main.vue');
 
-  // 场景 1：存在自定义安全动作时，查看依然在编辑前面，且 3 个动作（maxInline=2）直接内联不生成更多菜单
-  const threeActions = component.setup(
+  // 默认 maxInline=1
+  assert.equal(component.props.maxInline.default, 1);
+
+  // 场景 1：仅 1 个动作（且未强制溢出）时直接内联展示，不生成更多菜单
+  const singleAction = component.setup(
     {
       showView: true,
-      showEdit: true,
-      showDelete: false,
-      actions: [{ key: 'assign', label: '分配' }],
-      maxInline: 2,
+      actions: [],
+      maxInline: 1,
     },
     { emit() {}, expose() {} }
   );
   assert.deepEqual(
-    Array.from(threeActions.inlineActions.value, a => a.id),
-    ['builtin:view', 'builtin:edit', 'custom:assign']
+    Array.from(singleAction.inlineActions.value, a => a.id),
+    ['builtin:view']
   );
-  assert.equal(threeActions.overflowActions.value.length, 0);
+  assert.equal(singleAction.overflowActions.value.length, 0);
+  assert.equal(singleAction.hasOverflowLoading.value, false);
 
-  // 场景 2：4 个动作超出 maxInline+1，按序保留前 2 个内联、后 2 个溢出（含危险动作排在最后）
-  const fourActions = component.setup(
+  // 场景 2：1 个动作但显式 overflow=true 时收入更多菜单
+  const singleForcedOverflow = component.setup(
+    {
+      actions: [{ key: 'reset', label: '重置', overflow: true }],
+      maxInline: 1,
+    },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(singleForcedOverflow.inlineActions.value.length, 0);
+  assert.deepEqual(
+    Array.from(singleForcedOverflow.overflowActions.value, a => a.id),
+    ['custom:reset']
+  );
+
+  // 场景 3：存在 2 个动作时整体收入更多菜单，避免文字与图标混排
+  const twoActions = component.setup(
+    {
+      showView: true,
+      showEdit: true,
+      actions: [],
+      maxInline: 1,
+    },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(twoActions.inlineActions.value.length, 0);
+  assert.deepEqual(
+    Array.from(twoActions.overflowActions.value, a => a.id),
+    ['builtin:view', 'builtin:edit']
+  );
+
+  // 场景 4：4 个动作在默认模式下全部按序收敛到更多菜单，保留 disabledReason 与 loading 汇总
+  const fourDefaultActions = component.setup(
     {
       showView: true,
       showEdit: true,
@@ -77,39 +109,49 @@ test('RowActions keeps [view, edit, ...safe, ...danger, delete] order and avoids
       actions: [
         { key: 'assign', label: '分配', disabled: true, disabledReason: '无权限', loading: true },
       ],
-      maxInline: 2,
+      maxInline: 1,
     },
     { emit() {}, expose() {} }
   );
+  assert.equal(fourDefaultActions.inlineActions.value.length, 0);
   assert.deepEqual(
-    Array.from(fourActions.inlineActions.value, a => a.id),
-    ['builtin:view', 'builtin:edit']
+    Array.from(fourDefaultActions.overflowActions.value, a => a.id),
+    ['builtin:view', 'builtin:edit', 'custom:assign', 'builtin:delete']
   );
-  assert.deepEqual(
-    Array.from(fourActions.overflowActions.value, a => a.id),
-    ['custom:assign', 'builtin:delete']
-  );
-  assert.equal(fourActions.overflowActions.value[0].disabledReason, '无权限');
-  assert.equal(fourActions.overflowActions.value[0].loading, true);
+  assert.equal(fourDefaultActions.overflowActions.value[2].disabledReason, '无权限');
+  assert.equal(fourDefaultActions.overflowActions.value[2].loading, true);
+  assert.equal(fourDefaultActions.hasOverflowLoading.value, true);
 
-  // 场景 3：显式强制溢出 overflow=true 即使总数<=3 也放入溢出菜单
-  const forcedOverflow = component.setup(
+  // 场景 5：maxInline=0 时即使只有 1 个动作也收入更多菜单
+  const zeroInline = component.setup(
+    {
+      showView: true,
+      actions: [],
+      maxInline: 0,
+    },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(zeroInline.inlineActions.value.length, 0);
+  assert.deepEqual(
+    Array.from(zeroInline.overflowActions.value, a => a.id),
+    ['builtin:view']
+  );
+
+  // 场景 6：显式传 maxInline=2 兼容多内联模式，3 个动作直接内联不生成单条更多菜单
+  const threeInlineCompat = component.setup(
     {
       showView: true,
       showEdit: true,
-      actions: [{ key: 'reset', label: '重置', overflow: true }],
+      actions: [{ key: 'assign', label: '分配' }],
       maxInline: 2,
     },
     { emit() {}, expose() {} }
   );
   assert.deepEqual(
-    Array.from(forcedOverflow.inlineActions.value, a => a.id),
-    ['builtin:view', 'builtin:edit']
+    Array.from(threeInlineCompat.inlineActions.value, a => a.id),
+    ['builtin:view', 'builtin:edit', 'custom:assign']
   );
-  assert.deepEqual(
-    Array.from(forcedOverflow.overflowActions.value, a => a.id),
-    ['custom:reset']
-  );
+  assert.equal(threeInlineCompat.overflowActions.value.length, 0);
 });
 
 test('FieldValue uses em-dash emptyText, masks/reveals value, resets reveal on value change, and copies raw value', async () => {
@@ -631,6 +673,19 @@ test('PERF-FE-03: TreeCheckPanel 去深拷贝、拦截自身回环 setCheckedKey
 test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 180ms 防抖且断点对齐 1023px', async () => {
   // 1. uploadFile 不再触发 GET previewLink 下载校验
   const requests = [];
+  let xhrPutCount = 0;
+  class MockXMLHttpRequest {
+    constructor() {
+      this.upload = {};
+    }
+    open() {}
+    setRequestHeader() {}
+    send() {
+      xhrPutCount += 1;
+      this.status = 200;
+      this.onload?.();
+    }
+  }
   const fileCode = ts.transpileModule(fs.readFileSync('src/api/resource/file.ts', 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -646,18 +701,24 @@ test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 1
               return {
                 data: {
                   data: {
-                    mode: 'proxy',
-                    proxy_url: '/blade-resource/oss/endpoint/put-file',
-                    max_file_size: 20 * 1024 * 1024,
+                    mode: 'presigned_put',
+                    upload_id: 'u-1',
+                    upload_url: 'https://oss.example.com/blade/obj/a.png?sig=put',
+                    method: 'PUT',
+                    max_file_size: 100 * 1024 * 1024,
                   },
                 },
               };
             }
-            if (cfg.url.includes('put-file')) {
-              return { data: { data: { name: 'obj/a.png', original_name: 'a.png', domain: 'oss' } } };
+            if (cfg.url.includes('direct-upload/complete')) {
+              return {
+                data: {
+                  data: { id: '1001', name: 'obj/a.png', original_name: 'a.png', domain: 'oss' },
+                },
+              };
             }
             if (cfg.url.includes('presigned-url')) {
-              return { data: { data: { url: 'https://cdn.example.com/a.png?sig=1' } } };
+              return { data: { data: { url: 'https://cdn.example.com/a.png?sig=1', direct: true } } };
             }
             throw new Error(`Unexpected request: ${cfg.url}`);
           },
@@ -665,7 +726,6 @@ test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 1
       }
       if (name === '@/config/env') return { baseUrl: '' };
       if (name === '@/lang') return { t: k => k };
-      if (name === '@/utils/download') return { downloadBlob: async () => {} };
       if (name === '@/utils/session') {
         return {
           getAuthSession: () => null,
@@ -675,13 +735,19 @@ test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 1
       }
       throw new Error(`Unexpected dep ${name}`);
     },
-    FormData: class { append() {} },
+    XMLHttpRequest: MockXMLHttpRequest,
     URL,
     Error,
+    Promise,
+    Set,
+    Object,
+    Number,
+    Math,
     window: { location: { origin: 'https://app.example.com' } },
   });
 
   const uploaded = await fileExports.uploadFile({ size: 1024, name: 'a.png' });
+  assert.equal(xhrPutCount, 1);
   assert.equal(uploaded.previewLink, 'https://cdn.example.com/a.png?sig=1');
   assert.equal(requests.length, 3);
   assert.equal(requests.some(r => r.responseType === 'blob'), false);
@@ -747,4 +813,183 @@ test('PERF-FE-03: uploadFile 移除全量 GET Blob 二次下载，UserDeptTree 1
 
   for (const fn of unmountHooks) fn();
   assert.equal(removedListener, mediaListener);
+});
+
+test('PageContainer unifies transparent typography baseline, 22px title, tertiary subtitles, and resolvedEyebrow derivation', () => {
+  const pageContainerSrc = fs.readFileSync('src/components/page-container/main.vue', 'utf8');
+  assert.match(pageContainerSrc, /background:\s*transparent;/);
+  assert.match(pageContainerSrc, /border-bottom:\s*1px solid var\(--saber-border\);/);
+  assert.doesNotMatch(pageContainerSrc, /--saber-surface-hero/);
+  assert.doesNotMatch(pageContainerSrc, /50vw/);
+  assert.match(pageContainerSrc, /\.page-container__title\s*\{[\s\S]*?font-size:\s*22px;/);
+  assert.doesNotMatch(pageContainerSrc, /\.page-container--content\s+\.page-container__title/);
+  assert.match(
+    pageContainerSrc,
+    /\.page-container__description\s*\{[\s\S]*?color:\s*var\(--saber-text-tertiary\);[\s\S]*?font-size:\s*var\(--saber-font-size-sm\);/
+  );
+  assert.match(pageContainerSrc, /\.page-container__header:has\(\.page-container__tabs > \*\)/);
+  assert.match(pageContainerSrc, /&:empty\s*\{\s*display:\s*none;\s*\}/);
+
+  const bridgeSrc = fs.readFileSync('src/styles/theme/element-bridge.scss', 'utf8');
+  assert.match(
+    bridgeSrc,
+    /\.page-container__tabs\s+\.el-tabs__nav-wrap::after\s*\{\s*display:\s*none;\s*\}/
+  );
+
+  for (const [file, selector] of [
+    ['src/components/form-section/main.vue', '.form-section__description'],
+    ['src/components/detail-section/main.vue', '.detail-section__description'],
+    ['src/components/app-dialog/main.vue', '.app-dialog__subtitle'],
+    ['src/components/detail-drawer/main.vue', '.detail-drawer__subtitle'],
+  ]) {
+    const src = fs.readFileSync(file, 'utf8');
+    const escaped = selector.replace('.', '\\.');
+    assert.match(
+      src,
+      new RegExp(`${escaped}\\s*\\{[\\s\\S]*?color:\\s*var\\(--saber-text-tertiary\\);`),
+      `${file} ${selector} should use --saber-text-tertiary`
+    );
+  }
+
+  let activePinia = { installed: true };
+  let routeState = {
+    path: '/system/user/',
+    name: '用户管理,101',
+    query: {},
+    meta: { i18n: 'user' },
+    matched: [],
+  };
+  const userStoreState = {
+    menuAll: [
+      {
+        id: '1',
+        name: 'System',
+        path: '/system',
+        meta: { i18n: 'system' },
+        children: [
+          {
+            id: '101',
+            name: 'User',
+            path: '/system/user',
+            meta: { i18n: 'user' },
+          },
+        ],
+      },
+      {
+        id: '2',
+        name: '权限管理',
+        path: '/authority',
+        meta: {},
+        children: [
+          {
+            id: '201',
+            name: '高级配置',
+            path: '/authority/advanced',
+            meta: {},
+            children: [
+              {
+                id: '202',
+                name: '数据权限',
+                path: '/authority/datascope',
+                meta: {},
+              },
+            ],
+          },
+        ],
+      },
+    ],
+    menu: [],
+  };
+  const routeLabels = {
+    'route.system': '系统管理',
+    'route.user': '用户管理',
+  };
+
+  const { component } = loadSfc('src/components/page-container/main.vue', {
+    vue: { ...vue, useSlots: () => ({}) },
+    'vue-i18n': {
+      useI18n: () => ({
+        t: key => routeLabels[key] ?? key,
+        te: key => key in routeLabels,
+      }),
+    },
+    pinia: {
+      getActivePinia: () => activePinia,
+    },
+    'vue-router': {
+      useRoute: () => routeState,
+    },
+    '@/store/user': {
+      useUserStore: () => userStoreState,
+    },
+  });
+
+  // 1. 单级父菜单 + i18n 映射与末尾斜杠归一化
+  const singleLevel = component.setup(
+    { layout: 'workspace', showBreadcrumb: false },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(singleLevel.resolvedTitle.value, '用户管理');
+  assert.equal(singleLevel.resolvedEyebrow.value, '系统管理');
+
+  // 2. 多级菜单树路径自动用 " / " 连接
+  routeState = {
+    path: '/authority/datascope',
+    name: '数据权限,202',
+    query: {},
+    meta: {},
+    matched: [],
+  };
+  const multiLevel = component.setup(
+    { layout: 'content', showBreadcrumb: false },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(multiLevel.resolvedEyebrow.value, '权限管理 / 高级配置');
+
+  // 3. 回退到 route.matched 时过滤内部 menu-shell:* 名称与重复标题
+  userStoreState.menuAll = [];
+  routeState = {
+    path: '/commerce/orders',
+    name: '订单与售后',
+    query: {},
+    meta: {},
+    matched: [
+      { path: '/commerce-ops', name: 'menu-shell:300', meta: {}, children: [{}] },
+      { path: '/commerce', name: '商城运营', meta: {}, children: [{}] },
+      { path: '/commerce/orders', name: '订单与售后', meta: {}, children: [] },
+    ],
+  };
+  const fallbackMatched = component.setup(
+    { layout: 'workspace', title: '订单与售后', showBreadcrumb: false },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(fallbackMatched.resolvedEyebrow.value, '商城运营');
+
+  // 4. 显式 eyebrow 覆写与空字符串关闭
+  const explicitEyebrow = component.setup(
+    { layout: 'content', eyebrow: ' 自定义分组 ', showBreadcrumb: false },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(explicitEyebrow.resolvedEyebrow.value, '自定义分组');
+
+  const disabledEyebrow = component.setup(
+    { layout: 'content', eyebrow: '', showBreadcrumb: false },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(disabledEyebrow.resolvedEyebrow.value, '');
+
+  // 5. 未激活 Pinia 时安全降级而不抛错
+  activePinia = undefined;
+  routeState = {
+    path: '/wel/index',
+    name: '工作台',
+    query: {},
+    meta: {},
+    matched: [{ path: '/wel/index', name: '工作台', meta: {}, children: [] }],
+  };
+  const withoutPinia = component.setup(
+    { layout: 'content', showBreadcrumb: false },
+    { emit() {}, expose() {} }
+  );
+  assert.equal(withoutPinia.resolvedEyebrow.value, '');
 });

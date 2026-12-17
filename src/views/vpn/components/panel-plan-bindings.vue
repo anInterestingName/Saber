@@ -127,12 +127,11 @@
           :label="t('common.actions')"
           fixed="right"
           align="center"
-          width="180"
+          width="96"
         >
           <template #default="{ row }">
             <row-actions
               :actions="bindingActionItems(row as BindingRow)"
-              :max-inline="2"
               @action="key => handleBindingAction(key, (row as BindingRow).planId)"
             />
           </template>

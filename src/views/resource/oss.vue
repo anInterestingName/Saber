@@ -70,7 +70,13 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            <span class="saber-mono">{{ row.oss_code || '—' }}</span>
+            <button
+              type="button"
+              class="saber-table-link saber-mono"
+              @click="open('view', row as OssConfig)"
+            >
+              {{ row.oss_code || '—' }}
+            </button>
           </template>
         </el-table-column>
         <el-table-column prop="category" :label="t('resource.oss.driverShort')" min-width="108">
@@ -103,13 +109,10 @@
           show-overflow-tooltip
         >
           <template #default="{ row }">
-            <template v-if="isRemoteDriver(row.category)">
-              <span v-if="row.public_endpoint" class="saber-mono">{{ row.public_endpoint }}</span>
-              <span v-else class="oss-cell-muted">{{
-                t('resource.oss.publicEndpointFallback')
-              }}</span>
-            </template>
-            <span v-else>—</span>
+            <span v-if="row.public_endpoint" class="saber-mono">{{ row.public_endpoint }}</span>
+            <span v-else class="oss-cell-muted">{{
+              t('resource.oss.publicEndpointFallback')
+            }}</span>
           </template>
         </el-table-column>
         <el-table-column
@@ -119,7 +122,7 @@
         >
           <template #default="{ row }">
             <span class="saber-mono">
-              {{ isRemoteDriver(row.category) ? formatMaxFileSize(row.max_file_size) : '—' }}
+              {{ formatMaxFileSize(row.max_file_size) }}
             </span>
           </template>
         </el-table-column>
@@ -131,7 +134,7 @@
             />
           </template>
         </el-table-column>
-        <el-table-column :label="t('common.actions')" width="236" fixed="right" align="center">
+        <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
           <template #default="{ row }">
             <row-actions
               show-view
@@ -140,7 +143,6 @@
               :delete-disabled="row.status === 2"
               :actions="getRowActions(row as OssConfig)"
               :disabled="busy"
-              :max-inline="3"
               @view="open('view', row as OssConfig)"
               @edit="open('edit', row as OssConfig)"
               @delete="remove(row as OssConfig)"
@@ -195,47 +197,37 @@
             "
           />
         </field-value>
-        <template v-if="remote">
-          <field-value
-            :label="t('resource.oss.endpoint')"
-            :value="form.endpoint"
-            mono
-            copyable
-            span="full"
-          />
-          <field-value
-            :label="t('resource.oss.publicEndpoint')"
-            :value="form.public_endpoint"
-            :empty-text="t('resource.oss.publicEndpointFallback')"
-            mono
-            copyable
-            span="full"
-          />
-          <field-value
-            :label="t('resource.oss.usePathStyle')"
-            :value="formatPathStyle(form.use_path_style)"
-          />
-          <field-value
-            :label="t('resource.oss.maxFileSizeColumn')"
-            :value="formatMaxFileSize(form.max_file_size)"
-            mono
-          />
-          <field-value :label="t('resource.oss.bucket')" :value="form.bucket_name" mono />
-          <field-value :label="t('resource.oss.region')" :value="form.region" mono />
-          <field-value
-            :label="t('resource.oss.accessKey')"
-            :value="form.access_key"
-            mono
-            masked
-            copyable
-            span="full"
-          />
-        </template>
         <field-value
-          v-if="form.category === 'local'"
-          :label="t('resource.oss.baseDir')"
-          :value="form.base_dir"
+          :label="t('resource.oss.endpoint')"
+          :value="form.endpoint"
           mono
+          copyable
+          span="full"
+        />
+        <field-value
+          :label="t('resource.oss.publicEndpoint')"
+          :value="form.public_endpoint"
+          :empty-text="t('resource.oss.publicEndpointFallback')"
+          mono
+          copyable
+          span="full"
+        />
+        <field-value
+          :label="t('resource.oss.usePathStyle')"
+          :value="formatPathStyle(form.use_path_style)"
+        />
+        <field-value
+          :label="t('resource.oss.maxFileSizeColumn')"
+          :value="formatMaxFileSize(form.max_file_size)"
+          mono
+        />
+        <field-value :label="t('resource.oss.bucket')" :value="form.bucket_name" mono />
+        <field-value :label="t('resource.oss.region')" :value="form.region" mono />
+        <field-value
+          :label="t('resource.oss.accessKey')"
+          :value="form.access_key"
+          mono
+          masked
           copyable
           span="full"
         />
@@ -252,76 +244,65 @@
               <el-option v-for="driver in drivers" :key="driver" :label="driver" :value="driver" />
             </el-select>
           </el-form-item>
-          <template v-if="remote">
-            <el-form-item
-              class="oss-form-span-full"
-              :label="t('resource.oss.endpoint')"
-              prop="endpoint"
-            >
-              <el-input
-                v-model="form.endpoint"
-                class="saber-mono"
-                placeholder="https://storage.example.com"
-              />
-            </el-form-item>
-            <el-form-item
-              class="oss-form-span-full"
-              :label="t('resource.oss.publicEndpoint')"
-              prop="public_endpoint"
-            >
-              <el-input
-                v-model="form.public_endpoint"
-                class="saber-mono"
-                clearable
-                :placeholder="t('resource.oss.publicEndpointPlaceholder')"
-              />
-            </el-form-item>
-            <el-form-item
-              class="oss-form-span-full"
-              :label="t('resource.oss.usePathStyle')"
-              prop="use_path_style"
-            >
-              <el-select v-model="form.use_path_style">
-                <el-option :label="t('resource.oss.pathStyleOption')" :value="1" />
-                <el-option :label="t('resource.oss.virtualHostedOption')" :value="0" />
-              </el-select>
-            </el-form-item>
-            <el-form-item
-              class="oss-form-span-full"
-              :label="t('resource.oss.maxFileSizeMb')"
-              prop="max_file_size_mb"
-            >
-              <el-input
-                v-model="form.max_file_size_mb"
-                class="saber-mono"
-                clearable
-                :placeholder="t('resource.oss.maxFileSizePlaceholder')"
-              />
-            </el-form-item>
-            <el-form-item :label="t('resource.oss.bucket')" prop="bucket_name">
-              <el-input v-model="form.bucket_name" class="saber-mono" />
-            </el-form-item>
-            <el-form-item :label="t('resource.oss.region')">
-              <el-input v-model="form.region" class="saber-mono" />
-            </el-form-item>
-            <el-form-item
-              class="oss-form-span-full"
-              :label="t('resource.oss.accessKey')"
-              prop="access_key"
-            >
-              <el-input v-model="form.access_key" class="saber-mono" autocomplete="off" />
-            </el-form-item>
-          </template>
           <el-form-item
-            v-if="form.category === 'local'"
             class="oss-form-span-full"
-            :label="t('resource.oss.baseDir')"
-            prop="base_dir"
+            :label="t('resource.oss.endpoint')"
+            prop="endpoint"
           >
-            <el-input v-model="form.base_dir" class="saber-mono" />
+            <el-input
+              v-model="form.endpoint"
+              class="saber-mono"
+              placeholder="https://storage.example.com"
+            />
           </el-form-item>
           <el-form-item
-            v-if="form.category !== 'memory'"
+            class="oss-form-span-full"
+            :label="t('resource.oss.publicEndpoint')"
+            prop="public_endpoint"
+          >
+            <el-input
+              v-model="form.public_endpoint"
+              class="saber-mono"
+              clearable
+              :placeholder="t('resource.oss.publicEndpointPlaceholder')"
+            />
+          </el-form-item>
+          <el-form-item
+            class="oss-form-span-full"
+            :label="t('resource.oss.usePathStyle')"
+            prop="use_path_style"
+          >
+            <el-select v-model="form.use_path_style">
+              <el-option :label="t('resource.oss.pathStyleOption')" :value="1" />
+              <el-option :label="t('resource.oss.virtualHostedOption')" :value="0" />
+            </el-select>
+          </el-form-item>
+          <el-form-item
+            class="oss-form-span-full"
+            :label="t('resource.oss.maxFileSizeMb')"
+            prop="max_file_size_mb"
+          >
+            <el-input
+              v-model="form.max_file_size_mb"
+              class="saber-mono"
+              clearable
+              :placeholder="t('resource.oss.maxFileSizePlaceholder')"
+            />
+          </el-form-item>
+          <el-form-item :label="t('resource.oss.bucket')" prop="bucket_name">
+            <el-input v-model="form.bucket_name" class="saber-mono" />
+          </el-form-item>
+          <el-form-item :label="t('resource.oss.region')">
+            <el-input v-model="form.region" class="saber-mono" />
+          </el-form-item>
+          <el-form-item
+            class="oss-form-span-full"
+            :label="t('resource.oss.accessKey')"
+            prop="access_key"
+          >
+            <el-input v-model="form.access_key" class="saber-mono" autocomplete="off" />
+          </el-form-item>
+          <el-form-item
             class="oss-form-span-full"
             :label="t('resource.oss.secretKey')"
             prop="secret_key"
@@ -347,7 +328,7 @@
             />
           </el-form-item>
         </form-section>
-        <div v-if="remote" class="oss-form-hints">
+        <div class="oss-form-hints">
           <inline-hint tone="info" :text="t('resource.oss.corsHint')" />
           <inline-hint
             v-if="mode === 'edit'"
@@ -389,15 +370,18 @@ import {
   removeOss,
   saveOss,
   type OssConfig,
+  type OssDriver,
 } from '@/api/resource/management';
 
 const { t } = useI18n();
 const userStore = useUserStore();
 const tenantLabel = computed(() => userStore.tenantId || userStore.userInfo?.tenantId || '—');
-const drivers = ['local', 's3', 'minio', 'memory'];
-const driverMap: Record<string, string> = { '1': 'minio', '2': 's3', '3': 'local', '4': 'memory' };
-const normalizeDriver = (value?: string) => (value ? driverMap[value] || value : 'local');
-const isRemoteDriver = (value?: string) => ['s3', 'minio'].includes(normalizeDriver(value).toLowerCase());
+const drivers: OssDriver[] = ['s3', 'minio'];
+const driverMap: Record<string, OssDriver> = { '1': 'minio', '2': 's3', minio: 'minio', s3: 's3' };
+const normalizeDriver = (value?: string): OssDriver => {
+  const key = (value || '').trim().toLowerCase();
+  return driverMap[key] || 's3';
+};
 
 const BYTES_PER_MB = 1024 * 1024;
 const MIN_DIRECT_MB = 1;
@@ -449,7 +433,7 @@ const parseMaxFileSizeMb = (raw?: string): number => {
 };
 
 const initial = (): OssFormState => ({
-  category: 'local',
+  category: 's3',
   oss_code: '',
   endpoint: '',
   public_endpoint: '',
@@ -460,11 +444,10 @@ const initial = (): OssFormState => ({
   secret_key: '',
   bucket_name: 'blade',
   region: 'us-east-1',
-  base_dir: '',
   remark: '',
 });
 
-const filters = ref({ oss_code: '', category: '' });
+const filters = ref<{ oss_code: string; category: OssDriver | '' }>({ oss_code: '', category: '' });
 const {
   data,
   page,
@@ -478,7 +461,10 @@ const {
 } = usePagedList({
   fetcher: (current, size, params, signal) => getOssList(current, size, params, { signal }),
   resolveResponse: res => res.data.data,
-  createInitialQuery: () => ({ oss_code: '', category: '' }),
+  createInitialQuery: (): { oss_code: string; category: OssDriver | '' } => ({
+    oss_code: '',
+    category: '',
+  }),
 });
 
 const activeConfigCount = computed(() => data.value.filter(item => item.status === 2).length);
@@ -498,7 +484,6 @@ const { dirty: formDirty, markClean } = useFormDirty(form, {
   enabled: () => visible.value && mode.value !== 'view',
 });
 
-const remote = computed(() => isRemoteDriver(form.value.category));
 const required = (message: string) => [{ required: true, message, trigger: 'blur' }];
 const validatePublicEndpoint = (
   _rule: object,
@@ -525,16 +510,12 @@ const validateMaxFileSizeMb = (
 const rules = computed<FormRules>(() => ({
   oss_code: required(t('resource.oss.codeRequired')),
   category: required(t('resource.oss.driverRequired')),
-  endpoint: remote.value ? required(t('resource.oss.endpointRequired')) : [],
-  public_endpoint: remote.value ? [{ validator: validatePublicEndpoint, trigger: 'blur' }] : [],
-  max_file_size_mb: remote.value ? [{ validator: validateMaxFileSizeMb, trigger: 'blur' }] : [],
-  bucket_name: remote.value ? required(t('resource.oss.bucketRequired')) : [],
-  access_key: remote.value ? required(t('resource.oss.accessKeyRequired')) : [],
-  base_dir: form.value.category === 'local' ? required(t('resource.oss.baseDirRequired')) : [],
-  secret_key:
-    !form.value.id && form.value.category !== 'memory'
-      ? required(t('resource.oss.secretRequired'))
-      : [],
+  endpoint: required(t('resource.oss.endpointRequired')),
+  public_endpoint: [{ validator: validatePublicEndpoint, trigger: 'blur' }],
+  max_file_size_mb: [{ validator: validateMaxFileSizeMb, trigger: 'blur' }],
+  bucket_name: required(t('resource.oss.bucketRequired')),
+  access_key: required(t('resource.oss.accessKeyRequired')),
+  secret_key: !form.value.id ? required(t('resource.oss.secretRequired')) : [],
   remark: [{ max: 255, message: t('resource.oss.remarkTooLong'), trigger: 'blur' }],
 }));
 
@@ -543,13 +524,21 @@ const open = (dialogMode: CrudMode, row?: OssConfig) => {
   mode.value = dialogMode;
   form.value = row
     ? {
-        ...row,
-        secret_key: '',
+        id: row.id,
         category: normalizeDriver(row.category),
+        oss_code: row.oss_code ?? '',
+        endpoint: row.endpoint ?? '',
         public_endpoint: row.public_endpoint ?? '',
         use_path_style: row.use_path_style === 0 ? 0 : 1,
         max_file_size: row.max_file_size ?? 0,
         max_file_size_mb: formatBytesToMbInput(row.max_file_size),
+        access_key: row.access_key ?? '',
+        secret_key: '',
+        bucket_name: row.bucket_name ?? '',
+        region: row.region ?? '',
+        remark: row.remark ?? '',
+        status: row.status,
+        create_time: row.create_time,
       }
     : initial();
   markClean();
@@ -576,21 +565,19 @@ const save = async () => {
   if (!(await formRef.value?.validate().catch(() => false))) return;
   busy.value = true;
   try {
-    const isRemote = isRemoteDriver(form.value.category);
     const maxFileSizeMb = parseMaxFileSizeMb(form.value.max_file_size_mb);
     const payload: OssConfig = {
       id: form.value.id,
       category: form.value.category,
       oss_code: form.value.oss_code,
       endpoint: form.value.endpoint,
-      public_endpoint: isRemote ? (form.value.public_endpoint ?? '').trim() : '',
-      use_path_style: isRemote ? (form.value.use_path_style ?? 1) : 1,
-      max_file_size: isRemote && maxFileSizeMb > 0 ? maxFileSizeMb * BYTES_PER_MB : 0,
+      public_endpoint: (form.value.public_endpoint ?? '').trim(),
+      use_path_style: form.value.use_path_style ?? 1,
+      max_file_size: maxFileSizeMb > 0 ? maxFileSizeMb * BYTES_PER_MB : 0,
       access_key: form.value.access_key,
-      secret_key: form.value.category === 'memory' ? '' : form.value.secret_key,
+      secret_key: form.value.secret_key,
       bucket_name: form.value.bucket_name,
       region: form.value.region,
-      base_dir: form.value.base_dir,
       remark: form.value.remark,
     };
     await saveOss(payload);

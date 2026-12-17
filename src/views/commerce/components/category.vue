@@ -55,13 +55,12 @@
           />
         </template>
       </el-table-column>
-      <el-table-column :label="t('common.actions')" width="220" fixed="right" align="center">
+      <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
         <template #default="{ row }">
           <row-actions
             :show-edit="canEdit"
             :show-delete="canDelete"
             :disabled="busy"
-            :max-inline="2"
             :actions="rowCustomActions()"
             @edit="openForm(row as Category)"
             @delete="remove(row as Category)"

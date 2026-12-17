@@ -89,8 +89,30 @@ const setupAccountWorkspace = permission => {
       withDefaults: (propsDef, defaults) => ({ propsDef, defaults }),
       defineProps: () => ({}),
     },
-    'vue-i18n': { useI18n: () => ({ t: key => key }) },
+    'vue-i18n': { useI18n: () => ({ t: key => key, te: () => false }) },
+    '@/axios': { BladeBusinessError: class extends Error {} },
+    '@/api/vpn/accounts': {
+      getAccount: async id => ({ data: { data: { id, username: 'u1', ownerUserId: '1', remoteState: 'available' } } }),
+    },
+    '@/api/vpn/account-management': {
+      deleteAccount: async () => ({ data: { data: {} } }),
+      revokeAccountSubscription: async () => ({ data: { data: {} } }),
+    },
+    '@/components/app-dialog/main.vue': { default: {} },
+    '@/components/detail-section/main.vue': { default: {} },
+    '@/components/field-value/main.vue': { default: {} },
+    '@/components/inline-hint/main.vue': { default: {} },
+    '@/components/status-tag/main.vue': { default: {} },
     '@/store/user': { useUserStore: () => ({ permission }) },
+    '@/utils/feedback': {
+      confirmAction: async () => false,
+      showErrorMessage: () => {},
+      showSuccessMessage: () => {},
+    },
+    '../accountPresentation': {
+      dateText: () => '—',
+      matchesVpnBackendMessage: () => false,
+    },
     './account-management.vue': { default: {} },
     './account-records.vue': { default: {} },
   };
@@ -107,6 +129,8 @@ const setupAccountWorkspace = permission => {
           assert.ok(name in deps, `Unexpected dependency ${name}`);
           return deps[name];
         },
+        AbortController,
+        Boolean,
         Error,
         Object,
         Array,
@@ -140,22 +164,21 @@ test('M1: account-workspace.vue 彻底隐藏存量认领入口并保留既有账
     'resetBinding',
     'previewAccount',
     'bindAccount',
-    'app-dialog',
   ]) {
     assert.equal(template.includes(forbidden), false, `template 不应包含 ${forbidden}`);
     assert.equal(script.includes(forbidden), false, `script 不应包含 ${forbidden}`);
   }
-  assert.equal(descriptor.styles.length, 0, '不应残留未使用的 .claim-step* 样式');
+  assert.equal(template.includes('<el-dialog'), false, 'template 不应直接使用裸 <el-dialog>');
 
-  // 既有账户记录、创建、启停、配额、到期及操作记录入口保留
+  // 既有账户记录、创建、统一编辑及操作记录入口保留
   for (const required of [
     'account-records',
     'account-management',
     'vpn.accountWorkspace.historyButton',
     'vpn.accountWorkspace.createButton',
-    'vpn.accountWorkspace.stateButton',
-    'vpn.accountWorkspace.quotaButton',
-    'vpn.accountWorkspace.expiryButton',
+    'vpn.accountWorkspace.editButton',
+    'vpn.accountWorkspace.revokeButton',
+    'vpn.accountWorkspace.deleteButton',
   ]) {
     assert.equal(template.includes(required), true, `template 应保留 ${required}`);
   }
@@ -198,15 +221,15 @@ test('M1: account-workspace.vue 彻底隐藏存量认领入口并保留既有账
     const subAccount = { ...manualAccount, id: '2', subscription: { id: 's1' } };
     assert.deepEqual(
       Array.from(operator.state.rowActionItems(manualAccount), item => item.key),
-      ['state', 'quota', 'expiry']
+      ['edit', 'revoke']
     );
     assert.deepEqual(
       Array.from(operator.state.rowActionItems(subAccount), item => item.key),
-      ['state']
+      ['edit', 'revoke']
     );
-    operator.state.handleRowAction('quota', manualAccount);
+    operator.state.handleRowAction('edit', subAccount);
     assert.equal(operator.openCalls.length, 1);
-    assert.deepEqual(Array.from(operator.openCalls[0]), ['quota', manualAccount]);
+    assert.deepEqual(Array.from(operator.openCalls[0]), ['edit', subAccount]);
   } finally {
     operator.stop();
   }
@@ -230,9 +253,43 @@ test('M1: accounts.ts 保留历史导出并标记 @deprecated，语言包清理�
     'operationDenied',
     'historyButton',
     'createButton',
+    'editButton',
     'stateButton',
     'quotaButton',
     'expiryButton',
+    'revokeButton',
+    'revokeConfirmTitle',
+    'revokeConfirmMessage',
+    'revokeConfirmButton',
+    'revokeSuccess',
+    'revokeFailed',
+    'deleteButton',
+    'deleteBlockedTitle',
+    'deleteConfirmTitle',
+    'deleteConfirmMessage',
+    'deleteConfirmButton',
+    'deleteSuccess',
+    'deleteGhostSuccess',
+    'deleteFailed',
+    'forceDeleteTitle',
+    'forceDeleteSubtitle',
+    'forceDeleteFreezeTip',
+    'forceDeletePlanLabel',
+    'forceDeleteExpiryLabel',
+    'forceDeleteRenewalsLabel',
+    'forceDeleteDowngradeLabel',
+    'forceDeleteRiskTitle',
+    'forceDeleteRiskRemote',
+    'forceDeleteRiskSubscriptions',
+    'forceDeleteRiskNoRefund',
+    'forceDeleteConfirmInputLabel',
+    'forceDeleteConfirmInputPlaceholder',
+    'forceDeleteConfirmMismatch',
+    'forceDeleteConfirmButton',
+    'forceDeleteSuccess',
+    'inFlightOperationHint',
+    'inFlightCommerceHint',
+    'inFlightSubscriptionHint',
   ];
   assert.deepEqual(Object.keys(zh.vpn.accountWorkspace).sort(), [...activeWorkspaceKeys].sort());
   assert.deepEqual(Object.keys(en.vpn.accountWorkspace).sort(), [...activeWorkspaceKeys].sort());

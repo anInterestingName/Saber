@@ -113,7 +113,15 @@
           <el-table-column :label="t('commerce.promo.campaign.nameColumn')" min-width="210">
             <template #default="{ row }">
               <div class="promo-cell">
-                <span class="promo-cell__primary">{{ row.name }}</span>
+                <span class="promo-cell__primary">
+                  <button
+                    type="button"
+                    class="saber-table-link"
+                    @click="handleRowAction(row as PromoCampaign, 'manage')"
+                  >
+                    {{ row.name }}
+                  </button>
+                </span>
                 <div class="promo-cell__tags">
                   <status-tag
                     variant="category"
@@ -207,11 +215,10 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('common.actions')" width="220" fixed="right" align="center">
+          <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
             <template #default="{ row }">
               <row-actions
                 :actions="buildRowActions(row as PromoCampaign)"
-                :max-inline="2"
                 :disabled="Boolean(stateUpdatingId)"
                 @action="key => handleRowAction(row as PromoCampaign, key)"
               />

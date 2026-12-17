@@ -249,13 +249,12 @@
             </template>
           </el-table-column>
 
-          <el-table-column :label="t('common.actions')" width="200" fixed="right" align="center">
+          <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-edit="canEdit"
                 :show-delete="false"
                 :disabled="busy || batchBusy || Boolean(restockPreparingId)"
-                :max-inline="2"
                 :actions="productRowActions(row as Product)"
                 @edit="openProduct(row as Product)"
                 @action="key => handleProductAction(key, row as Product)"

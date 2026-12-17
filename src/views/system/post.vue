@@ -140,9 +140,19 @@
             :label="t('system.post.postName')"
             min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as PostEntity, 'view')"
+              >
+                {{ row.postName }}
+              </button>
+            </template>
+          </el-table-column>
           <el-table-column prop="sort" :label="t('system.post.sort')" min-width="110" />
-          <el-table-column :label="t('common.actions')" fixed="right" width="180" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="88" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="true"

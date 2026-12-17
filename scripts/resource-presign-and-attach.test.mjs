@@ -1,7 +1,7 @@
-// 附件与预签名文件管理及基础增删改查（REQ-2026-057）前端自动化单测：
-// 覆盖 uploadFile 双模上传（S3/MinIO 原生 XHR 直传 + Abort 清理 + Local 代理回落）、
-// 预签名下载分流（direct 原生 <a> 下载 vs 本地受控会话 Blob 下载）、
-// 附件 CRUD API、48501-48510 错误映射与资源管理页/子组件规范防回流。
+// 附件与预签名文件管理及基础增删改查（REQ-2026-057 / REQ-2026-058）前端自动化单测：
+// 覆盖 S3/MinIO 单轨原生 XHR 直传（含 Abort 清理、禁止头过滤、silentError 透传）、
+// 纯预签名直链下载（triggerBrowserDownload + 会话代际校验，无 fetchControlledFileBlob）、
+// 附件 CRUD API（无 base_dir）、48501-48510 错误映射与资源管理页/子组件规范防回流。
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { test } from 'node:test';
@@ -81,7 +81,6 @@ class MockStaleSessionError extends Error {
 const createFileModuleHarness = (options = {}) => {
   const axiosCalls = [];
   const xhrInstances = [];
-  const downloadBlobCalls = [];
   const anchors = [];
 
   class MockXMLHttpRequest {
@@ -164,11 +163,6 @@ const createFileModuleHarness = (options = {}) => {
       },
       '@/config/env': { baseUrl: options.baseUrl ?? '' },
       '@/lang': { t: key => key },
-      '@/utils/download': {
-        downloadBlob: async (resp, name) => {
-          downloadBlobCalls.push({ resp, name });
-        },
-      },
       '@/utils/session': {
         getAuthSession: () => mockSession.current,
         isSessionCurrent: gen => mockSession.current?.generation === gen,
@@ -182,7 +176,7 @@ const createFileModuleHarness = (options = {}) => {
     }
   );
 
-  return { fileMod, axiosCalls, xhrInstances, downloadBlobCalls, anchors, mockSession };
+  return { fileMod, axiosCalls, xhrInstances, anchors, mockSession };
 };
 
 test('uploadFile presigned_put 使用原生 XHR 直传，跳过禁止头且不带平台认证头', async () => {
@@ -208,6 +202,7 @@ test('uploadFile presigned_put 使用原生 XHR 直传，跳过禁止头且不�
                 'Content-Type': 'application/zip',
                 'x-amz-meta-source': 'saber',
                 'Sec-Fetch-Site': 'cross-site',
+                'Proxy-Authorization': 'Basic should-be-stripped',
               },
               expires: 900,
               max_file_size: 104857600,
@@ -272,6 +267,7 @@ test('uploadFile presigned_put 使用原生 XHR 直传，跳过禁止头且不�
   assert.equal(xhr.headers['content-length'], undefined);
   assert.equal(xhr.headers.Host, undefined);
   assert.equal(xhr.headers['Sec-Fetch-Site'], undefined);
+  assert.equal(xhr.headers['Proxy-Authorization'], undefined);
   // 仅透传允许的安全签名头
   assert.equal(xhr.headers['Content-Type'], 'application/zip');
   assert.equal(xhr.headers['x-amz-meta-source'], 'saber');
@@ -346,32 +342,47 @@ test('uploadFile 取消 AbortSignal 时中止 XHR 并调用 abortDirectUpload �
   ]);
 });
 
-test('uploadFile 在 mode === proxy 时自动降级走 put-file 并透传进度', async () => {
-  const stages = [];
-  const percents = [];
-  const axiosUrls = [];
-
-  const { fileMod, xhrInstances } = createFileModuleHarness({
+test('REQ-2026-058: uploadFile 拒绝非 presigned_put 模式，并向 init/complete/resolveResourceLink 透传 silentError', async () => {
+  const rejectedHarness = createFileModuleHarness({
     axiosHandler: async cfg => {
-      axiosUrls.push(cfg.url);
+      if (cfg.url === '/blade-resource/oss/endpoint/direct-upload/init') {
+        return { data: { data: { mode: 'proxy' } } };
+      }
+      throw new Error(`Must not fallback to proxy endpoint: ${cfg.url}`);
+    },
+  });
+  assert.equal('fetchControlledFileBlob' in rejectedHarness.fileMod, false);
+  await assert.rejects(
+    () =>
+      rejectedHarness.fileMod.uploadFile(
+        { name: 'avatar.png', size: 1024, type: 'image/png' },
+        { silentError: true }
+      ),
+    err => err && err.message === 'errors.api.resourceUrlMissing'
+  );
+  assert.equal(rejectedHarness.axiosCalls.length, 1);
+  assert.equal(rejectedHarness.axiosCalls[0].meta?.silentError, true);
+
+  const silentHarness = createFileModuleHarness({
+    axiosHandler: async cfg => {
       if (cfg.url === '/blade-resource/oss/endpoint/direct-upload/init') {
         return {
           data: {
             data: {
-              mode: 'proxy',
-              max_file_size: 20 * 1024 * 1024,
-              proxy_url: '/blade-resource/oss/endpoint/put-file',
+              mode: 'presigned_put',
+              upload_id: '9009',
+              upload_url: 'https://oss.example.com/blade/avatar.png?sig=put',
+              method: 'PUT',
             },
           },
         };
       }
-      if (cfg.url === '/blade-resource/oss/endpoint/put-file') {
-        cfg.onUploadProgress?.({ loaded: 512, total: 1024 });
+      if (cfg.url === '/blade-resource/oss/endpoint/direct-upload/complete') {
         return {
           data: {
             data: {
-              id: '555002',
-              name: '000000/20261210/avatar.png',
+              id: '555009',
+              name: '000000/20261211/avatar.png',
               original_name: 'avatar.png',
               attach_size: 1024,
             },
@@ -382,9 +393,11 @@ test('uploadFile 在 mode === proxy 时自动降级走 put-file 并透传进度'
         return {
           data: {
             data: {
-              url: '/blade-resource/attach/content?key=000000%2F20261210%2Favatar.png&signature=sig',
-              direct: false,
-              storage_driver: 'local',
+              url: 'https://oss.example.com/blade/000000/20261211/avatar.png?sig=get',
+              object_key: '000000/20261211/avatar.png',
+              expires: 900,
+              direct: true,
+              storage_driver: 'minio',
             },
           },
         };
@@ -393,36 +406,41 @@ test('uploadFile 在 mode === proxy 时自动降级走 put-file 并透传进度'
     },
   });
 
-  const result = await fileMod.uploadFile(
+  const uploaded = await silentHarness.fileMod.uploadFile(
     { name: 'avatar.png', size: 1024, type: 'image/png' },
-    {
-      remark: 'avatar',
-      onStageChange: s => stages.push(s),
-      onProgress: p => percents.push(p),
-    }
+    { silentError: true }
+  );
+  assert.equal(uploaded.attachId, '555009');
+  assert.equal(
+    uploaded.previewLink,
+    'https://oss.example.com/blade/000000/20261211/avatar.png?sig=get'
+  );
+  assert.deepEqual(
+    silentHarness.axiosCalls.map(c => ({ url: c.url, silent: c.meta?.silentError })),
+    [
+      { url: '/blade-resource/oss/endpoint/direct-upload/init', silent: true },
+      { url: '/blade-resource/oss/endpoint/direct-upload/complete', silent: true },
+      { url: '/blade-resource/oss/endpoint/presigned-url', silent: true },
+    ]
   );
 
-  assert.equal(xhrInstances.length, 0);
-  assert.deepEqual(stages, ['init', 'proxy']);
-  assert.deepEqual(percents, [50, 100]);
-  assert.deepEqual(axiosUrls, [
-    '/blade-resource/oss/endpoint/direct-upload/init',
-    '/blade-resource/oss/endpoint/put-file',
-    '/blade-resource/oss/endpoint/presigned-url',
-  ]);
-  assert.equal(result.originalName, 'avatar.png');
-  assert.equal(
-    result.previewLink,
-    '/blade-resource/attach/content?key=000000%2F20261210%2Favatar.png&signature=sig'
+  const resolved = await silentHarness.fileMod.resolveResourceLink(
+    '/blade-resource/attach/content?key=000000%2F20261211%2Favatar.png',
+    { disposition: 'inline', expires: 300, silentError: true }
   );
+  assert.equal(resolved, 'https://oss.example.com/blade/000000/20261211/avatar.png?sig=get');
+  assert.equal(silentHarness.axiosCalls.at(-1).meta?.silentError, true);
+  assert.equal(silentHarness.axiosCalls.at(-1).params.disposition, 'inline');
+  assert.equal(silentHarness.axiosCalls.at(-1).params.expires, 300);
 });
 
-test('downloadPresignedFile 对 direct=true 触发浏览器原生下载而不走 Axios Blob，对 direct=false 走受控 Blob 下载', async () => {
+test('REQ-2026-058: downloadPresignedFile 纯走浏览器原生下载并校验会话代际', async () => {
   const s3Harness = createFileModuleHarness({
     axiosHandler: async cfg => {
       assert.equal(cfg.url, '/blade-resource/oss/endpoint/presigned-url');
       assert.equal(cfg.params.attach_id, '7001');
       assert.equal(cfg.params.disposition, 'attachment');
+      assert.equal(cfg.meta?.silentError, true);
       return {
         data: {
           data: {
@@ -439,51 +457,19 @@ test('downloadPresignedFile 对 direct=true 触发浏览器原生下载而不走
 
   const s3Result = await s3Harness.fileMod.downloadPresignedFile(
     { attachId: '7001', disposition: 'attachment' },
-    'report.pdf'
+    'report.pdf',
+    { silentError: true }
   );
   assert.equal(s3Result.direct, true);
   assert.equal(s3Result.storageDriver, 's3');
   assert.equal(s3Harness.axiosCalls.length, 1);
-  assert.equal(s3Harness.downloadBlobCalls.length, 0);
   assert.equal(s3Harness.anchors.length, 1);
   assert.equal(s3Harness.anchors[0].rel, 'noopener noreferrer');
+  assert.equal(s3Harness.anchors[0].download, 'report.pdf');
   assert.equal(s3Harness.anchors[0].clicked, true);
   assert.equal(s3Harness.anchors[0].removed, true);
 
-  const localHarness = createFileModuleHarness({
-    axiosHandler: async cfg => {
-      if (cfg.url === '/blade-resource/oss/endpoint/presigned-url') {
-        return {
-          data: {
-            data: {
-              url: '/blade-resource/attach/content?key=000000%2Fdoc.pdf&download=1&signature=abc',
-              object_key: '000000/doc.pdf',
-              expires: 900,
-              direct: false,
-              storage_driver: 'local',
-            },
-          },
-        };
-      }
-      assert.equal(cfg.responseType, 'blob');
-      assert.equal(cfg.withCredentials, false);
-      assert.equal(cfg.sessionGeneration, 'gen-1');
-      assert.equal(cfg.meta?.isToken, false);
-      return { data: new Blob(['pdf']), headers: {} };
-    },
-  });
-
-  const localResult = await localHarness.fileMod.downloadPresignedFile(
-    { attachId: '7002', disposition: 'attachment' },
-    'doc.pdf'
-  );
-  assert.equal(localResult.direct, false);
-  assert.equal(localHarness.axiosCalls.length, 2);
-  assert.equal(localHarness.anchors.length, 0);
-  assert.equal(localHarness.downloadBlobCalls.length, 1);
-  assert.equal(localHarness.downloadBlobCalls[0].name, 'doc.pdf');
-
-  // 会话代际切换必须阻断受控下载
+  // 会话代际切换必须阻断触发浏览器下载
   const staleHarness = createFileModuleHarness({
     axiosHandler: async cfg => {
       if (cfg.url === '/blade-resource/oss/endpoint/presigned-url') {
@@ -491,20 +477,21 @@ test('downloadPresignedFile 对 direct=true 触发浏览器原生下载而不走
         return {
           data: {
             data: {
-              url: '/blade-resource/attach/content?key=000000%2Fdoc.pdf&download=1&signature=abc',
-              direct: false,
-              storage_driver: 'local',
+              url: 'https://cdn.example.com/bucket/doc.pdf?sig=stale',
+              direct: true,
+              storage_driver: 'minio',
             },
           },
         };
       }
-      throw new Error('Must not fetch blob when session generation changed');
+      throw new Error('Unexpected request');
     },
   });
   await assert.rejects(
     () => staleHarness.fileMod.downloadPresignedFile({ attachId: '7003' }, 'doc.pdf'),
     err => err && err.name === 'StaleSessionError'
   );
+  assert.equal(staleHarness.anchors.length, 0);
 });
 
 test('management.ts 支持多维筛选参数、详情/编辑/启停与 OSS 新字段提交', async () => {
@@ -563,13 +550,13 @@ test('management.ts 支持多维筛选参数、详情/编辑/启停与 OSS 新�
     secret_key: 'sk',
     bucket_name: 'blade',
     region: 'us-east-1',
-    base_dir: '',
     remark: 'prod',
   });
   assert.equal(requests.at(-1).url, '/blade-resource/oss/submit');
   assert.equal(requests.at(-1).data.public_endpoint, 'https://oss.example.com');
   assert.equal(requests.at(-1).data.use_path_style, 1);
   assert.equal(requests.at(-1).data.max_file_size, 104857600);
+  assert.equal(Object.hasOwn(requests.at(-1).data, 'base_dir'), false);
 
   await mgmt.getAttachSummary({ silentError: true });
   assert.equal(requests.at(-1).url, '/blade-resource/attach/summary');
@@ -583,14 +570,16 @@ test('P1-6 & P1-4 & P2-1: resolvePreview=false 跳过预签名解析，resolveRe
         return {
           data: {
             data: {
-              mode: 'proxy',
-              max_file_size: 20 * 1024 * 1024,
-              proxy_url: '/blade-resource/oss/endpoint/put-file',
+              mode: 'presigned_put',
+              upload_id: '9010',
+              upload_url: 'https://oss.example.com/blade/000000/20261210/note.txt?sig=put',
+              method: 'PUT',
+              max_file_size: 104857600,
             },
           },
         };
       }
-      if (cfg.url === '/blade-resource/oss/endpoint/put-file') {
+      if (cfg.url === '/blade-resource/oss/endpoint/direct-upload/complete') {
         return {
           data: {
             data: {
@@ -643,13 +632,15 @@ test('P1-6 & P1-4 & P2-1: resolvePreview=false 跳过预签名解析，resolveRe
         return {
           data: {
             data: {
-              mode: 'proxy',
-              proxy_url: '/blade-resource/oss/endpoint/put-file',
+              mode: 'presigned_put',
+              upload_id: '9011',
+              upload_url: 'https://oss.example.com/blade/000000/20261210/photo.png?sig=put',
+              method: 'PUT',
             },
           },
         };
       }
-      if (cfg.url === '/blade-resource/oss/endpoint/put-file') {
+      if (cfg.url === '/blade-resource/oss/endpoint/direct-upload/complete') {
         return {
           data: {
             data: {
@@ -756,8 +747,9 @@ const mountSfcScript = (file, extraModules = {}, propsObj = {}, globals = {}) =>
   return { setupState, props, emitted, mounted, unmounted, stop: () => scope.stop() };
 };
 
-test('P1-3 组件交互: attach-share-link-dialog 将相对路径转为绝对 URL 并复制完整链接', async () => {
+test('P1-3 组件交互: attach-share-link-dialog 签发直链复制完整 URL 并纯走原生下载', async () => {
   const copied = [];
+  const downloaded = [];
   const { setupState, mounted, stop } = mountSfcScript(
     'src/views/resource/components/attach-share-link-dialog.vue',
     {
@@ -768,15 +760,14 @@ test('P1-3 组件交互: attach-share-link-dialog 将相对路径转为绝对 UR
       '@/components/inline-hint/main.vue': { default: {} },
       '@/components/status-tag/main.vue': { default: {} },
       '@/api/resource/file': {
-        fetchControlledFileBlob: async () => null,
         getPresignedDownload: async () => ({
-          url: '/blade-resource/attach/content?key=000000%2Fdemo.pdf&download=1&signature=sig',
+          url: 'https://oss.example.com/blade/000000/demo.pdf?X-Amz-Signature=sig',
           objectKey: '000000/demo.pdf',
           expires: 900,
-          direct: false,
-          storageDriver: 'local',
+          direct: true,
+          storageDriver: 'minio',
         }),
-        triggerBrowserDownload() {},
+        triggerBrowserDownload: (url, name) => downloaded.push({ url, name }),
       },
       '@/utils/clipboard': {
         copyWithToast: async val => {
@@ -784,7 +775,6 @@ test('P1-3 组件交互: attach-share-link-dialog 将相对路径转为绝对 UR
           return true;
         },
       },
-      '@/utils/download': { downloadBlob: async () => {} },
     },
     {
       modelValue: true,
@@ -799,11 +789,14 @@ test('P1-3 组件交互: attach-share-link-dialog 将相对路径转为绝对 UR
 
   assert.equal(
     setupState.shareableUrl.value,
-    'https://admin.example.com/blade-resource/attach/content?key=000000%2Fdemo.pdf&download=1&signature=sig'
+    'https://oss.example.com/blade/000000/demo.pdf?X-Amz-Signature=sig'
   );
+  assert.equal(setupState.channelLabel.value, 'resource.attach.shareChannelDirect');
   await setupState.handleCopy();
-  assert.deepEqual(copied, [
-    'https://admin.example.com/blade-resource/attach/content?key=000000%2Fdemo.pdf&download=1&signature=sig',
+  assert.deepEqual(copied, ['https://oss.example.com/blade/000000/demo.pdf?X-Amz-Signature=sig']);
+  setupState.handleTestDownload();
+  assert.deepEqual(downloaded, [
+    { url: 'https://oss.example.com/blade/000000/demo.pdf?X-Amz-Signature=sig', name: 'demo.pdf' },
   ]);
   stop();
 });
@@ -858,7 +851,7 @@ test('P1-6 & P2-3 组件交互: attach-upload-dialog 合并刷新、resolvePrevi
     }
   );
 
-  assert.equal(setupState.isDirectMode.value, true);
+  assert.equal(setupState.hasChannel.value, true);
   assert.equal(setupState.effectiveMaxBytes.value, 104857600);
 
   setupState.handleFileSelect({ uid: 1, raw: { name: 'a.png', size: 100 } });
@@ -1062,7 +1055,6 @@ test('P1-4 & P2-1 组件交互: attach.vue 无 oss:list 权限零请求 oss/list
     },
     '@/api/resource/file': {
       downloadPresignedFile: async () => ({}),
-      fetchControlledFileBlob: async () => null,
       getPresignedDownload: async () => ({}),
       getUploadChannel: async cfg => {
         channelCalls += 1;
@@ -1174,12 +1166,14 @@ test('资源页面与 4 个子组件遵守 Saber 规范（零禁令组件/硬编
     );
   }
 
-  // 验证 oss.vue 备注 maxlength="255" 对齐表结构
+  // 验证 oss.vue 备注 maxlength="255" 对齐表结构，且彻底清理 local/memory/base_dir
   const ossSrc = read('src/views/resource/oss.vue');
   assert.match(ossSrc, /maxlength="255"/);
   assert.match(ossSrc, /resource\.oss\.remarkTooLong/);
+  assert.equal(/\bbase_dir\b/.test(ossSrc), false, 'oss.vue 不得残留 base_dir');
+  assert.equal(/'local'|'memory'/.test(ossSrc), false, 'oss.vue 不得残留 local/memory 驱动');
 
-  // 验证 attach.vue 布局与原语接入
+  // 验证 attach.vue、file.ts 与 management.ts 彻底移除 proxy/fetchControlledFileBlob/base_dir
   const attachSrc = read('src/views/resource/attach.vue');
   assert.ok(attachSrc.includes('layout="workspace"'));
   assert.ok(attachSrc.includes('<status-tabs'));
@@ -1188,6 +1182,18 @@ test('资源页面与 4 个子组件遵守 Saber 规范（零禁令组件/硬编
   assert.ok(attachSrc.includes('downloadPresignedFile'));
   assert.ok(attachSrc.includes("tone: 'neutral'"));
   assert.ok(attachSrc.includes('highlight: true'));
+  assert.equal(attachSrc.includes('fetchControlledFileBlob'), false);
+  assert.equal(attachSrc.includes('channelProxy'), false);
+
+  const fileSrc = read('src/api/resource/file.ts');
+  assert.equal(fileSrc.includes('fetchControlledFileBlob'), false);
+  assert.equal(fileSrc.includes('DEFAULT_PROXY_MAX_SIZE'), false);
+  assert.equal(fileSrc.includes('proxy_url'), false);
+  assert.equal(fileSrc.includes("lower.startsWith('proxy-')"), true, '必须保留 HTTP 禁止头 proxy-* 校验');
+
+  const mgmtSrc = read('src/api/resource/management.ts');
+  assert.equal(/\bbase_dir\b/.test(mgmtSrc), false);
+  assert.match(mgmtSrc, /export type OssDriver = 's3' \| 'minio'/);
 
   // 验证双语 errors.ts 48501-48510 错误映射
   const zhErrors = evaluateTs('src/lang/locales/zh-cn/errors.ts').default.errors;

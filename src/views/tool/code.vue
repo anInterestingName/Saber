@@ -133,7 +133,19 @@
             :label="t('tool.code.codeName')"
             min-width="150"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as CodeEntity, 'view')"
+              >
+                {{ row.codeName }}
+              </button>
+              <span v-else>{{ row.codeName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="serviceName"
             :label="t('tool.code.serviceName')"
@@ -170,7 +182,7 @@
               <dict-tag code="yes_no" :value="row.wrapMode" value-type="number" />
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.actions')" fixed="right" width="170" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="88" align="center">
             <template #default="{ row }">
               <row-actions
                 :show-view="canView"

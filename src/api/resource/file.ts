@@ -1,13 +1,10 @@
-import type { AxiosResponse } from 'axios';
 import request from '@/axios';
 import { baseUrl } from '@/config/env';
 import { t } from '@/lang';
-import { downloadBlob } from '@/utils/download';
 import { getAuthSession, isSessionCurrent, StaleSessionError } from '@/utils/session';
 import type { BladeResponse } from '@/types/option';
 import type { Attachment } from './management';
 
-const DEFAULT_PROXY_MAX_SIZE = 20 * 1024 * 1024;
 const contentPath = '/blade-resource/attach/content';
 
 const FORBIDDEN_XHR_HEADERS = new Set([
@@ -36,7 +33,7 @@ const isForbiddenXhrHeader = (name: string) => {
   );
 };
 
-export type UploadStage = 'init' | 'uploading' | 'completing' | 'proxy';
+export type UploadStage = 'init' | 'uploading' | 'completing';
 export type PresignDisposition = 'attachment' | 'inline';
 
 export interface BladeFile {
@@ -54,20 +51,21 @@ export interface UploadFileOptions {
   remark?: string;
   ossCode?: string;
   resolvePreview?: boolean;
+  silentError?: boolean;
   onProgress?: (percent: number) => void;
   onStageChange?: (stage: UploadStage) => void;
   signal?: AbortSignal;
 }
 
 export interface UploadChannelInfo {
-  mode: 'presigned_put' | 'proxy';
+  mode: 'presigned_put';
   storage_driver: string;
   oss_code: string;
   max_file_size: number;
 }
 
 interface UploadChannelDTO {
-  mode?: 'presigned_put' | 'proxy';
+  mode?: 'presigned_put';
   storage_driver?: string;
   oss_code?: string;
   max_file_size?: number | string;
@@ -82,7 +80,7 @@ export interface DirectUploadInitPayload {
 }
 
 export interface DirectUploadInitResult {
-  mode: 'presigned_put' | 'proxy';
+  mode: 'presigned_put';
   upload_id?: string;
   object_key?: string;
   upload_url?: string;
@@ -90,7 +88,6 @@ export interface DirectUploadInitResult {
   required_headers?: Record<string, string>;
   expires?: number;
   max_file_size?: number;
-  proxy_url?: string;
 }
 
 export interface PresignedDownloadParams {
@@ -135,9 +132,6 @@ interface PresignedUrlDTO {
 
 export const resourceLink = (key: string) => contentPath + '?key=' + encodeURIComponent(key);
 
-const withBase = (url: string) =>
-  url.startsWith('/blade-resource/') ? (baseUrl || '').replace(/\/$/, '') + url : url;
-
 export const resourceKey = (link: string): string | null => {
   const url = new URL(link, window.location.origin);
   if (url.origin !== window.location.origin) return null;
@@ -172,7 +166,7 @@ export const getPresignedDownload = async (
   const dto = response.data.data;
   if (!dto?.url) throw new Error(t('errors.api.resourceUrlMissing'));
   return {
-    url: withBase(dto.url),
+    url: dto.url,
     objectKey: dto.object_key ?? dto.objectKey ?? params.objectKey ?? '',
     expires: Number(dto.expires ?? params.expires ?? 0),
     direct: Boolean(dto.direct),
@@ -183,15 +177,18 @@ export const getPresignedDownload = async (
 /** 为私有图片或附件获取短期对象链接，链接只包含对象签名，不包含登录令牌。 */
 export const resolveResourceLink = async (
   link: string,
-  options?: { disposition?: PresignDisposition; expires?: number }
+  options?: { disposition?: PresignDisposition; expires?: number; silentError?: boolean }
 ) => {
   const key = resourceKey(link);
   if (!key) return link;
-  const result = await getPresignedDownload({
-    objectKey: key,
-    disposition: options?.disposition,
-    expires: options?.expires,
-  });
+  const result = await getPresignedDownload(
+    {
+      objectKey: key,
+      disposition: options?.disposition,
+      expires: options?.expires,
+    },
+    { silentError: options?.silentError }
+  );
   return result.url;
 };
 
@@ -207,50 +204,21 @@ export const triggerBrowserDownload = (url: string, filename?: string) => {
   anchor.remove();
 };
 
-/** 通过受控站内签名流拉取文件 Blob，并严格校对会话代际防止跨账号/登出串流。 */
-export const fetchControlledFileBlob = async (
-  url: string,
-  config?: { signal?: AbortSignal; silentError?: boolean }
-): Promise<AxiosResponse<Blob> | null> => {
-  const generation = getAuthSession()?.generation;
-  const response = await request<Blob>({
-    url,
-    responseType: 'blob',
-    withCredentials: false,
-    signal: config?.signal,
-    sessionGeneration: generation,
-    meta: {
-      isToken: false,
-      skipRefresh: true,
-      ...(config?.silentError ? { silentError: true } : {}),
-    },
-  });
-  if (generation && !isSessionCurrent(generation)) {
-    return null;
-  }
-  return response;
-};
-
-/** 根据 direct 标记分流下载：直链走浏览器原生下载，本地签名代理走受控 Blob 下载。 */
+/** 获取 S3/MinIO 预签名直链并触发浏览器原生下载。 */
 export const downloadPresignedFile = async (
   params: PresignedDownloadParams,
   fallbackFilename?: string,
-  config?: { signal?: AbortSignal }
+  config?: { signal?: AbortSignal; silentError?: boolean }
 ): Promise<PresignedDownloadResult> => {
   const generation = getAuthSession()?.generation;
-  const presigned = await getPresignedDownload(params, { signal: config?.signal });
+  const presigned = await getPresignedDownload(params, {
+    signal: config?.signal,
+    silentError: config?.silentError,
+  });
   if (generation && !isSessionCurrent(generation)) {
     throw new StaleSessionError();
   }
-  if (presigned.direct) {
-    triggerBrowserDownload(presigned.url, fallbackFilename);
-    return presigned;
-  }
-  const response = await fetchControlledFileBlob(presigned.url, { signal: config?.signal });
-  if (!response) {
-    throw new StaleSessionError();
-  }
-  await downloadBlob(response, fallbackFilename || 'download');
+  triggerBrowserDownload(presigned.url, fallbackFilename);
   return presigned;
 };
 
@@ -266,18 +234,18 @@ export const getUploadChannel = async (config?: {
     meta: config?.silentError ? { silentError: true } : undefined,
   });
   const dto = response.data.data;
-  if (!dto || (dto.mode !== 'presigned_put' && dto.mode !== 'proxy')) {
+  if (!dto || dto.mode !== 'presigned_put') {
     throw new Error(t('errors.api.resourceUrlMissing'));
   }
   return {
     mode: dto.mode,
-    storage_driver: dto.storage_driver || 'local',
+    storage_driver: dto.storage_driver || 's3',
     oss_code: dto.oss_code || '',
     max_file_size: Math.max(0, Number(dto.max_file_size || 0) || 0),
   };
 };
 
-/** 申请直传或获取代理降级指引。 */
+/** 申请对象存储预签名直传会话。 */
 export const initDirectUpload = async (
   payload: DirectUploadInitPayload,
   config?: { signal?: AbortSignal; silentError?: boolean }
@@ -424,14 +392,15 @@ const putViaNativeXhr = (
 const toBladeFile = async (
   result: FileDTO,
   file: File,
-  resolvePreview = true
+  resolvePreview = true,
+  silentError = false
 ): Promise<BladeFile> => {
   if (!result?.name) throw new Error(t('errors.api.resourceUrlMissing'));
   const link = resourceLink(result.name);
   let previewLink = '';
   if (resolvePreview) {
     try {
-      previewLink = await resolveResourceLink(link);
+      previewLink = await resolveResourceLink(link, { silentError });
     } catch {
       previewLink = '';
     }
@@ -448,7 +417,7 @@ const toBladeFile = async (
   };
 };
 
-/** 双模上传文件：优先向服务端申请直传（S3/MinIO 走原生 XHR PUT），Local/Memory 自动回落代理上传。 */
+/** 通过预签名直传上传文件（Init -> 原生 XHR PUT -> Complete）。 */
 export const uploadFile = async (
   file: File,
   options: UploadFileOptions = {}
@@ -460,6 +429,7 @@ export const uploadFile = async (
     throw createAbortError();
   }
 
+  const silentError = Boolean(options.silentError);
   options.onStageChange?.('init');
   const initResult = await initDirectUpload(
     {
@@ -469,60 +439,33 @@ export const uploadFile = async (
       ...(options.remark !== undefined && options.remark !== '' ? { remark: options.remark } : {}),
       ...(options.ossCode ? { oss_code: options.ossCode } : {}),
     },
-    { signal: options.signal }
+    { signal: options.signal, silentError }
   );
 
   const resolvePreview = options.resolvePreview ?? true;
-
-  if (initResult.mode === 'presigned_put') {
-    const uploadId = initResult.upload_id || '';
-    if (!uploadId || !initResult.upload_url) {
-      throw new Error(t('errors.api.resourceUrlMissing'));
-    }
-    options.onStageChange?.('uploading');
-    try {
-      await putViaNativeXhr(initResult, file, options);
-    } catch (error) {
-      await safeAbortDirectUpload(uploadId);
-      throw error;
-    }
-    if (options.signal?.aborted) {
-      await safeAbortDirectUpload(uploadId);
-      throw createAbortError();
-    }
-    options.onStageChange?.('completing');
-    const attached = await completeDirectUpload(uploadId, { signal: options.signal });
-    return toBladeFile(attached, file, resolvePreview);
+  if (initResult.mode !== 'presigned_put') {
+    throw new Error(t('errors.api.resourceUrlMissing'));
   }
 
-  const maxProxySize =
-    initResult.max_file_size && initResult.max_file_size > 0
-      ? initResult.max_file_size
-      : DEFAULT_PROXY_MAX_SIZE;
-  if (file.size > maxProxySize) {
-    throw new Error(t('errors.api.fileSizeRange'));
+  const uploadId = initResult.upload_id || '';
+  if (!uploadId || !initResult.upload_url) {
+    throw new Error(t('errors.api.resourceUrlMissing'));
   }
-
-  options.onStageChange?.('proxy');
-  const data = new FormData();
-  data.append('file', file);
-  if (options.ossCode) data.append('code', options.ossCode);
-  if (options.remark) data.append('remark', options.remark);
-
-  const response = await request<BladeResponse<FileDTO>>({
-    url: initResult.proxy_url || '/blade-resource/oss/endpoint/put-file',
-    method: 'post',
-    data,
+  options.onStageChange?.('uploading');
+  try {
+    await putViaNativeXhr(initResult, file, options);
+  } catch (error) {
+    await safeAbortDirectUpload(uploadId);
+    throw error;
+  }
+  if (options.signal?.aborted) {
+    await safeAbortDirectUpload(uploadId);
+    throw createAbortError();
+  }
+  options.onStageChange?.('completing');
+  const attached = await completeDirectUpload(uploadId, {
     signal: options.signal,
-    onUploadProgress: event => {
-      if (!options.onProgress) return;
-      const total = event.total || file.size;
-      if (total > 0) {
-        const percent = Math.min(100, Math.max(0, Math.round((event.loaded / total) * 100)));
-        options.onProgress(percent);
-      }
-    },
+    silentError,
   });
-  options.onProgress?.(100);
-  return toBladeFile(response.data.data, file, resolvePreview);
+  return toBladeFile(attached, file, resolvePreview, silentError);
 };

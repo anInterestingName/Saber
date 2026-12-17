@@ -425,6 +425,15 @@
                   "
                   @action="emit('view-subscriptions')"
                 />
+                <inline-hint
+                  v-else-if="isVpnAccountFrozenBlocked"
+                  tone="danger"
+                  :text="t('commerce.renewal.accountFrozen')"
+                  :action-text="
+                    canViewSubscriptions ? t('commerce.renewal.goToSubscriptionsHandle') : undefined
+                  "
+                  @action="emit('view-subscriptions')"
+                />
                 <el-alert
                   v-else-if="vpnQuoteFailed || vpnQuote?.reason"
                   :title="vpnQuoteFailed ? t('commerce.renewal.previewFailed') : purchaseReasonText(vpnQuote)"
@@ -1203,6 +1212,9 @@ const isPendingRenewalsBlocked = computed(
 );
 const isDowngradePendingBlocked = computed(
   () => props.vpnQuote?.reason === 'downgrade_pending' || props.redeemErrorCode === 48242
+);
+const isVpnAccountFrozenBlocked = computed(
+  () => props.vpnQuote?.reason === 'account_frozen' || props.redeemErrorCode === 48246
 );
 const downgradePendingHintText = computed(() => {
   const effectiveAt =

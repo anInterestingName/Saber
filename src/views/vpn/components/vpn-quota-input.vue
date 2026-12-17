@@ -56,7 +56,7 @@ import { useI18n } from 'vue-i18n';
 import { useFormDisabled } from 'element-plus';
 
 const model = defineModel<string>({ required: true });
-const props = defineProps<{ allowUnlimited?: boolean }>();
+const props = defineProps<{ allowUnlimited?: boolean; disabled?: boolean }>();
 const { t } = useI18n();
 const scales = { GiB: 1024n ** 3n, MiB: 1024n ** 2n, B: 1n };
 type Unit = keyof typeof scales;
@@ -67,7 +67,8 @@ const amount = ref('');
 const unit = ref<Unit>('GiB');
 const unlimited = ref(false);
 const touched = ref(false);
-const disabled = useFormDisabled();
+const formDisabled = useFormDisabled();
+const disabled = computed(() => Boolean(props.disabled) || formDisabled.value);
 const errorId = useId();
 
 const bytes = computed(() =>

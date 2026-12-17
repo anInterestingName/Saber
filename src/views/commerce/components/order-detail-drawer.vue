@@ -912,8 +912,11 @@ const handleCancelVpnOrder = async (order: Order) => {
     await loadDetail(order.id);
     emit('refreshed');
   } catch (error) {
+    const businessError = error instanceof BladeBusinessError ? error : undefined;
     showErrorMessage(
-      error instanceof BladeBusinessError ? error.message : t('commerce.orders.cancelVpnFailed')
+      businessError?.code === 48247
+        ? t('errors.48247')
+        : businessError?.message.trim() || t('commerce.orders.cancelVpnFailed')
     );
     await loadDetail(order.id);
     emit('refreshed');

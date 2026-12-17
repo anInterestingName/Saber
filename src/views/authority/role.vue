@@ -98,7 +98,19 @@
             :label="t('authority.role.roleName')"
             min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openDetail(row as RoleEntity, 'view')"
+              >
+                {{ (row as RoleEntity).roleName }}
+              </button>
+              <span v-else>{{ (row as RoleEntity).roleName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="roleAlias"
             :label="t('authority.role.roleAlias')"
@@ -150,7 +162,7 @@
             v-if="canView || canEdit || canDelete || canGrant"
             :label="t('common.actions')"
             fixed="right"
-            width="195"
+            width="88"
             align="center"
           >
             <template #default="{ row }">

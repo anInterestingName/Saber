@@ -76,12 +76,11 @@
         </template>
       </el-table-column>
 
-      <el-table-column :label="t('common.actions')" width="220" fixed="right" align="center">
+      <el-table-column :label="t('common.actions')" width="96" fixed="right" align="center">
         <template #default="{ row }">
           <row-actions
             :actions="getRowActions(row as Account)"
             :disabled="busy"
-            :max-inline="3"
             @action="key => handleRowAction(key, row as Account)"
           />
         </template>

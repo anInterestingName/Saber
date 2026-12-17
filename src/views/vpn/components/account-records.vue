@@ -84,7 +84,15 @@
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <strong class="account-name">{{ row.username }}</strong>
+              <strong class="account-name">
+                <button
+                  type="button"
+                  class="saber-table-link"
+                  @click="showDetail(row as VpnAccount)"
+                >
+                  {{ row.username }}
+                </button>
+              </strong>
               <span v-if="row.ownerUserId" class="account-meta saber-mono">
                 ID: {{ row.ownerUserId }}
               </span>
@@ -106,10 +114,17 @@
           </el-table-column>
           <el-table-column :label="t('vpn.accountRecords.statusCol')" min-width="130">
             <template #default="{ row }">
-              <status-tag
-                :tone="statusTone(row.remoteState, row.snapshot)"
-                :label="statusText(row.remoteState, row.snapshot)"
-              />
+              <div class="account-status-cell">
+                <status-tag
+                  :tone="statusTone(row.remoteState, row.snapshot, row.frozen)"
+                  :label="statusText(row.remoteState, row.snapshot, row.frozen)"
+                />
+                <status-tag
+                  v-if="row.frozen && row.remoteState !== 'available'"
+                  tone="neutral"
+                  :label="t('vpn.accountStatus.frozen')"
+                />
+              </div>
             </template>
           </el-table-column>
           <el-table-column
@@ -149,12 +164,11 @@
             :label="t('common.actions')"
             fixed="right"
             align="center"
-            :width="extraRowActions ? 190 : 96"
+            width="96"
           >
             <template #default="{ row }">
               <row-actions
                 :actions="buildRowActions(row as VpnAccount)"
-                :max-inline="2"
                 @action="key => handleRowAction(key, row as VpnAccount)"
               />
             </template>
@@ -193,8 +207,13 @@
   >
     <template v-if="detail" #status>
       <status-tag
-        :tone="statusTone(detail.remoteState, detail.snapshot)"
-        :label="statusText(detail.remoteState, detail.snapshot)"
+        :tone="statusTone(detail.remoteState, detail.snapshot, detail.frozen)"
+        :label="statusText(detail.remoteState, detail.snapshot, detail.frozen)"
+      />
+      <status-tag
+        v-if="detail.frozen && detail.remoteState !== 'available'"
+        tone="neutral"
+        :label="t('vpn.accountStatus.frozen')"
       />
     </template>
 
@@ -237,6 +256,15 @@
           :label="t('vpn.accountRecords.planVersionCol')"
           :value="planText(detail, t('vpn.accountRecords.noSubscription'))"
         />
+        <field-value v-if="detail.frozen" :label="t('vpn.accountRecords.freezeStatusLabel')">
+          <status-tag tone="neutral" :label="t('vpn.accountStatus.frozen')" />
+        </field-value>
+        <field-value
+          v-if="detail.frozen"
+          :label="t('vpn.accountRecords.freezeReasonLabel')"
+          :value="detail.freezeReason"
+          :empty-text="t('vpn.accountRecords.noFreezeReason')"
+        />
       </detail-section>
 
       <detail-section
@@ -244,6 +272,15 @@
         variant="bordered"
         :columns="1"
       >
+        <field-value
+          v-if="detail.frozen && detail.remoteState === 'available' && detail.snapshot"
+          :label="t('vpn.accountRecords.panelSnapshotStatusLabel')"
+        >
+          <status-tag
+            :tone="statusTone(detail.remoteState, detail.snapshot)"
+            :label="statusText(detail.remoteState, detail.snapshot)"
+          />
+        </field-value>
         <field-value
           :label="t('vpn.accountRecords.usedTrafficLabel')"
           :value="formatBytes(detail.snapshot?.usedBytes)"
@@ -260,6 +297,54 @@
           mono
         />
       </detail-section>
+
+      <detail-section
+        v-if="detail.lifecycle?.hasActiveSubscription"
+        :title="t('vpn.accountRecords.lifecycleSectionTitle')"
+        variant="bordered"
+        :columns="1"
+      >
+        <field-value
+          :label="t('vpn.accountRecords.localServiceExpiryLabel')"
+          :value="dateText(detail.lifecycle.localServiceExpiresAt || undefined)"
+          mono
+        />
+        <field-value
+          :label="t('vpn.accountRecords.currentCycleExpiryLabel')"
+          :value="dateText(detail.lifecycle.currentCycleExpiresAt || undefined)"
+          mono
+        />
+        <field-value
+          :label="t('vpn.accountRecords.pendingRenewalsLabel')"
+          :value="
+            t('vpn.accountRecords.pendingRenewalsValue', {
+              count: detail.lifecycle.pendingRenewalCount,
+            })
+          "
+          mono
+        />
+        <field-value :label="t('vpn.accountRecords.scheduledDowngradeLabel')">
+          <status-tag
+            :tone="detail.lifecycle.hasScheduledDowngrade ? 'info' : 'neutral'"
+            :label="
+              detail.lifecycle.hasScheduledDowngrade
+                ? t('vpn.accountRecords.scheduledDowngradeYes')
+                : t('vpn.accountRecords.scheduledDowngradeNo')
+            "
+          />
+        </field-value>
+      </detail-section>
+
+      <inline-hint
+        v-if="detail.lifecycle?.expiryDrifted"
+        tone="warning"
+        :text="t('vpn.accountRecords.expiryDriftedHint')"
+      />
+      <inline-hint
+        v-if="detail.lifecycle?.hasInFlightBlock"
+        tone="info"
+        :text="t('vpn.accountRecords.inFlightBlockHint')"
+      />
 
       <div class="account-usage-section" :aria-busy="usage.loading.value">
         <detail-section
@@ -347,7 +432,7 @@ import {
 } from '../accountPresentation';
 import VpnTrafficMeter from './vpn-traffic-meter.vue';
 
-type AccountFilterKey = 'all' | 'active' | 'warn' | 'abnormal';
+type AccountFilterKey = 'all' | 'active' | 'warn' | 'abnormal' | 'frozen';
 
 const props = defineProps<{
   panelId?: string;
@@ -545,6 +630,7 @@ const statusTabs = computed(() => [
   { value: 'active' as const, label: t('vpn.accountRecords.kpiActive') },
   { value: 'warn' as const, label: t('vpn.accountRecords.kpiWarn') },
   { value: 'abnormal' as const, label: t('vpn.accountRecords.kpiAbnormal') },
+  { value: 'frozen' as const, label: t('vpn.accountRecords.filterFrozen') },
 ]);
 
 const selected = ref<VpnAccount>();
@@ -620,11 +706,14 @@ const closeDetail = (open: boolean) => {
   account.clear();
   usage.clear();
 };
+const closeDetailIfMatches = (accountId: string) => {
+  if (selected.value?.id === accountId) closeDetail(false);
+};
 const refresh = () => {
   reloadList();
-  if (detail.value) retryDetail();
+  if (selected.value) retryDetail();
 };
-defineExpose({ refresh });
+defineExpose({ refresh, closeDetailIfMatches });
 
 watch(
   [
@@ -710,6 +799,13 @@ onScopeDispose(() => {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
+  gap: var(--saber-space-1);
+}
+
+.account-status-cell {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: var(--saber-space-1);
 }
 

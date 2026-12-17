@@ -122,7 +122,19 @@
             :label="t('system.param.paramName')"
             min-width="200"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                v-if="canView"
+                type="button"
+                class="saber-table-link"
+                @click="openView(row as ParamEntity)"
+              >
+                {{ row.paramName }}
+              </button>
+              <span v-else>{{ row.paramName }}</span>
+            </template>
+          </el-table-column>
           <el-table-column :label="t('system.param.paramKey')" min-width="220">
             <template #default="{ row }">
               <copy-chip :value="row.paramKey" :label="t('system.param.paramKey')" plain mono />
@@ -138,7 +150,7 @@
             v-if="canView || canEdit || canDelete"
             :label="t('common.actions')"
             fixed="right"
-            width="180"
+            width="88"
             align="center"
           >
             <template #default="{ row }">

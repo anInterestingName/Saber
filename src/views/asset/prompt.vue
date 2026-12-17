@@ -187,14 +187,13 @@
             v-if="hasAnyRowAction"
             :label="t('common.actions')"
             fixed="right"
-            width="248"
+            width="96"
             align="center"
           >
             <template #default="{ row }">
               <row-actions
                 :actions="getVisibleCustomActions(row as PromptListItem)"
                 :show-delete="canDelete && row.actions.removable"
-                :max-inline="3"
                 :disabled="isRowBusy(row.id)"
                 @delete="deletePrompt(row.id)"
                 @action="action => handleRowAction(action, row as PromptListItem)"

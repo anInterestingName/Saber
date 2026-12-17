@@ -798,8 +798,18 @@ html.dark {
   --el-table-current-row-bg-color: var(--saber-state-selected);
   --el-table-expanded-cell-bg-color: var(--saber-surface-muted);
   --el-table-fixed-box-shadow: var(--saber-shadow-popover);
-  --el-table-fixed-left-column: inset 10px 0 10px -10px rgba(15, 23, 42, 0.14);
-  --el-table-fixed-right-column: inset -10px 0 10px -10px rgba(15, 23, 42, 0.14);
+  --el-table-fixed-left-column: inset 10px 0 12px -10px rgba(15, 23, 42, 0.08);
+  --el-table-fixed-right-column: inset -10px 0 12px -10px rgba(15, 23, 42, 0.08);
+}
+
+.el-table.is-scrolling-left .el-table-fixed-column--right.is-first-column,
+.el-table.is-scrolling-middle .el-table-fixed-column--right.is-first-column {
+  box-shadow: inset 1px 0 0 var(--saber-border);
+}
+
+.el-table.is-scrolling-right .el-table-fixed-column--left.is-last-column,
+.el-table.is-scrolling-middle .el-table-fixed-column--left.is-last-column {
+  box-shadow: inset -1px 0 0 var(--saber-border);
 }
 
 .el-table__body tr.current-row > td.el-table__cell,
@@ -1081,6 +1091,10 @@ html.dark {
   background-color: var(--saber-border);
 }
 
+.page-container__tabs .el-tabs__nav-wrap::after {
+  display: none;
+}
+
 .el-tabs__item {
   color: var(--saber-text-secondary);
 
@@ -1339,8 +1353,8 @@ html.dark {
   // 暗黑表格固定列投影强化
   .el-table {
     --el-table-fixed-box-shadow: 0 12px 28px rgba(0, 0, 0, 0.52);
-    --el-table-fixed-left-column: inset 12px 0 14px -10px rgba(0, 0, 0, 0.56);
-    --el-table-fixed-right-column: inset -12px 0 14px -10px rgba(0, 0, 0, 0.56);
+    --el-table-fixed-left-column: inset 12px 0 14px -10px rgba(0, 0, 0, 0.36);
+    --el-table-fixed-right-column: inset -12px 0 14px -10px rgba(0, 0, 0, 0.36);
   }
 
   // 暗黑空态插画冷蓝灰中性色板对齐

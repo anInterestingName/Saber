@@ -66,21 +66,38 @@ export const copyToClipboard = async (value: string) => {
   await copyWithToast(value, t('vpn.common.copied'), t('vpn.common.copyFailed'));
 };
 
+export const MAX_FREEZE_REASON_LENGTH = 200;
+
+export const trimFreezeReason = (value?: string): string => (value ?? '').trim();
+
+export const isValidFreezeReason = (value?: string): boolean =>
+  Array.from(trimFreezeReason(value)).length <= MAX_FREEZE_REASON_LENGTH;
+
 const accountStatusTones: Record<AccountSnapshot['status'], StatusTone> = {
   active: 'success',
-  disabled: 'info',
+  disabled: 'neutral',
   limited: 'warning',
   expired: 'danger',
   on_hold: 'warning',
 };
 
-export const statusText = (state: VpnAccount['remoteState'], snapshot?: AccountSnapshot) => {
+export const statusText = (
+  state: VpnAccount['remoteState'],
+  snapshot?: AccountSnapshot,
+  frozen?: boolean
+) => {
   if (state === 'missing') return t('vpn.accountStatus.panelMissing');
   if (state === 'unavailable') return t('vpn.accountStatus.panelUnavailable');
+  if (frozen) return t('vpn.accountStatus.frozen');
   return (snapshot && accountStatusLabel(snapshot.status)) || '—';
 };
 
-export const statusTone = (state: VpnAccount['remoteState'], snapshot?: AccountSnapshot): StatusTone => {
+export const statusTone = (
+  state: VpnAccount['remoteState'],
+  snapshot?: AccountSnapshot,
+  frozen?: boolean
+): StatusTone => {
   if (state !== 'available') return 'warning';
-  return (snapshot && accountStatusTones[snapshot.status]) || 'info';
+  if (frozen) return 'neutral';
+  return (snapshot && accountStatusTones[snapshot.status]) || 'neutral';
 };

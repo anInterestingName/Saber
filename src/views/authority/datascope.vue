@@ -59,7 +59,17 @@
             :label="t('authority.dataScopePage.roleName')"
             min-width="180"
             show-overflow-tooltip
-          />
+          >
+            <template #default="{ row }">
+              <button
+                type="button"
+                class="saber-table-link"
+                @click="openScopeDialog(row as RoleEntity, 'view')"
+              >
+                {{ (row as RoleEntity).roleName }}
+              </button>
+            </template>
+          </el-table-column>
           <el-table-column
             prop="roleAlias"
             :label="t('authority.dataScopePage.roleAlias')"
@@ -110,7 +120,7 @@
               <span class="saber-mono">{{ (row as RoleEntity).sort ?? '—' }}</span>
             </template>
           </el-table-column>
-          <el-table-column :label="t('common.actions')" fixed="right" width="196" align="center">
+          <el-table-column :label="t('common.actions')" fixed="right" width="96" align="center">
             <template #default="{ row }">
               <row-actions
                 show-view
