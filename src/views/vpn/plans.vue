@@ -234,6 +234,10 @@
                   {{ quotaDiffText }}
                 </el-tag>
               </div>
+              <p class="plan-note">{{ inboundText(item.version) }}</p>
+              <p v-if="item.key === 'draft' && inboundDiffText" class="plan-note">
+                {{ inboundDiffText }}
+              </p>
             </template>
             <span v-else class="plan-note">{{
               t('vpn.plan.emptyVersionPrefix', { label: item.label })
@@ -331,6 +335,9 @@
                   max-width="11rem"
                 />
               </template>
+            </el-table-column>
+            <el-table-column :label="t('vpn.plan.inboundNodes')" min-width="175" show-overflow-tooltip>
+              <template #default="{ row }">{{ inboundText(row as PlanVersion) }}</template>
             </el-table-column>
             <el-table-column :label="t('vpn.plan.publishedAtCol')" min-width="175">
               <template #default="{ row }">
@@ -438,6 +445,15 @@
             <inline-hint tone="neutral" :text="t('vpn.plan.tierHint')" />
           </div>
         </el-form-item>
+        <el-form-item v-if="editing && editorOpen" :label="t('vpn.plan.inboundNodes')">
+          <plan-inbound-picker
+            :key="`${editing.id}:${editing.revision}`"
+            v-model="fields.inboundSelection"
+            :plan-id="editing.id"
+            :saved-scope="(editing.draft ?? editing.published)?.inboundScope"
+          />
+        </el-form-item>
+        <inline-hint v-else :text="t('vpn.plan.inboundCreateHint')" />
       </el-form>
       <template v-if="editorConflict" #footer-extra>
         <inline-hint
@@ -469,6 +485,7 @@ import {
   publishPlan,
   retirePlan,
   savePlanDraft,
+  type PlanInboundSelection,
   type PlanListQuery,
   type PlanPageResult,
   type PlanStatusCounts,
@@ -501,6 +518,7 @@ import {
 import { formatBytes, matchesVpnBackendMessage } from './accountPresentation';
 import VpnQuotaInput from './components/vpn-quota-input.vue';
 import SubscriptionGrant from './components/subscription-grant.vue';
+import PlanInboundPicker from './components/plan-inbound-picker.vue';
 
 type PlanFilterKey = 'all' | 'published' | 'has_draft' | 'retired';
 
@@ -743,12 +761,29 @@ const quotaDiffText = computed(() => {
 watch(detail, plan => {
   previewMode.value = plan?.published ? 'published' : 'draft';
 });
-const planDisplayItems = (terms: PlanTerms) => [
+const inboundText = (version: PlanVersion) => {
+  const scope = version.inboundScope;
+  if (!scope) return t(version.publishedAt ? 'vpn.plan.inboundLegacy' : 'vpn.plan.inboundUnset');
+  return `${scope.protocol} · ${scope.nodes.map(node => node.tag).join(', ')}`;
+};
+const inboundDiffText = computed(() => {
+  const draft = detail.value?.draft?.inboundScope;
+  const published = detail.value?.published?.inboundScope;
+  if (!draft || !published) return '';
+  const added = draft.nodes.filter(node => !published.nodes.some(previous => previous.id === node.id));
+  const removed = published.nodes.filter(node => !draft.nodes.some(current => current.id === node.id));
+  const changes = [];
+  if (added.length) changes.push(t('vpn.plan.inboundAdded', { tags: added.map(node => node.tag).join(', ') }));
+  if (removed.length) changes.push(t('vpn.plan.inboundRemoved', { tags: removed.map(node => node.tag).join(', ') }));
+  return changes.join(' · ');
+});
+const planDisplayItems = (terms: PlanVersion) => [
   {
     label: t('vpn.plan.durationLabel'),
     value: t('vpn.plan.daysValue', { days: terms.durationDays }),
   },
   { label: t('vpn.plan.trafficLabel'), value: formatBytes(terms.quotaBytes) },
+  { label: t('vpn.plan.inboundNodes'), value: inboundText(terms) },
   {
     label: t('vpn.plan.tierLabel'),
     value:
@@ -769,7 +804,10 @@ const editorTitle = computed(() => {
   return t('vpn.plan.editDraftTitle', { version: versionLabel(editing.value.draft) });
 });
 const form = ref<FormInstance>();
-const fields = reactive({ code: '', name: '', durationDays: 30, quotaBytes: '', tier: 0 });
+const fields = reactive({
+  code: '', name: '', durationDays: 30, quotaBytes: '', tier: 0,
+  inboundSelection: undefined as PlanInboundSelection | undefined,
+});
 const { dirty: editorFormDirty, markClean: markEditorClean } = useFormDirty(
   () => ({
     code: fields.code,
@@ -777,6 +815,7 @@ const { dirty: editorFormDirty, markClean: markEditorClean } = useFormDirty(
     durationDays: fields.durationDays,
     quotaBytes: fields.quotaBytes,
     tier: fields.tier,
+    inboundSelection: fields.inboundSelection,
   }),
   { enabled: () => editorOpen.value }
 );
@@ -855,9 +894,15 @@ const openEditor = (plan?: VpnPlan) => {
     durationDays: version?.durationDays ?? 30,
     quotaBytes: version?.quotaBytes ?? '',
     tier: version?.tier ?? plan?.tier ?? 0,
+    inboundSelection: toInboundSelection(version),
   });
   markEditorClean();
   editorOpen.value = true;
+};
+
+const toInboundSelection = (version?: PlanVersion): PlanInboundSelection | undefined => {
+  const scope = version?.inboundScope;
+  return scope ? { panelId: scope.panelId, inboundIds: scope.nodes.map(node => node.id) } : undefined;
 };
 
 const reloadEditor = async () => {
@@ -891,6 +936,7 @@ const reloadEditor = async () => {
       durationDays: latestVersion?.durationDays ?? 30,
       quotaBytes: latestVersion?.quotaBytes ?? '',
       tier: latestVersion?.tier ?? plan.tier ?? 0,
+      inboundSelection: toInboundSelection(latestVersion),
     });
   } catch (error) {
     if (startedIn === session && editorOpen.value && editing.value === previous)
@@ -945,7 +991,7 @@ const saveEditor = async () => {
   const saved = await write(
     async signal =>
       (plan
-        ? await savePlanDraft({ ...terms, id: plan.id, revision: plan.revision }, signal)
+        ? await savePlanDraft({ ...terms, id: plan.id, revision: plan.revision, inboundSelection: fields.inboundSelection }, signal)
         : await createPlan({ ...terms, code }, signal)
       ).data.data,
     plan ? t('vpn.plan.draftSaved') : t('vpn.plan.created'),

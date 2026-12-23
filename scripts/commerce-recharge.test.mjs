@@ -1056,6 +1056,24 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
       vue: vueHooks,
       'element-plus': elementPlusStub,
     });
+  const defaultRealtimeStore = vue.reactive({
+    status: 'off',
+    onEvent() {
+      return () => {};
+    },
+  });
+  const paymentRealtimeModule =
+    modules['../composables/usePaymentRealtimeSync'] ??
+    evaluate(
+      read('src/views/commerce/composables/usePaymentRealtimeSync.ts'),
+      {
+        vue: vueHooks,
+        '@/store/realtime': {
+          useRealtimeStore: () => defaultRealtimeStore,
+        },
+      },
+      globals
+    );
   const deps = {
     vue: vueHooks,
     'vue-i18n': { useI18n: () => ({ t }) },
@@ -1066,6 +1084,9 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
     '@element-plus/icons-vue': new Proxy({}, { get: () => ({}) }),
     'element-plus': elementPlusStub,
     '@/axios': { BladeBusinessError },
+    '@/store/realtime': {
+      useRealtimeStore: () => defaultRealtimeStore,
+    },
     '@/api/commerce/promo': {
       previewRechargePromo: async () => {
         throw new Error('unexpected previewRechargePromo call');
@@ -1082,6 +1103,8 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
     },
     '@/store/user': { useUserStore: () => ({ permission: {} }) },
     './adminSupport': { useCommerceAction: () => vue.ref(true) },
+    '../composables/usePaymentRealtimeSync': paymentRealtimeModule,
+    './composables/usePaymentRealtimeSync': paymentRealtimeModule,
     '../promoPresentation': promoPresentation,
     './promoPresentation': promoPresentation,
     '../rechargePresentation': rechargePresentation,
@@ -1259,8 +1282,12 @@ test('recharge-dialog 处理二维码降级、订单过期、轮询上限/连续
   await vue.nextTick();
   await flushMicrotasks();
 
-  // 打开待支付订单后：1 个 5000ms 状态轮询定时器 + 1 个 1000ms 倒计时刷新定时器
+  // 离线兜底模式下打开待支付订单后：1 个 8000ms 状态轮询定时器 + 1 个 1000ms 倒计时刷新定时器
   assert.equal(timers.intervals.size, 2);
+  assert.deepEqual(
+    [...timers.intervals.values()].map(item => item.ms).sort((a, b) => a - b),
+    [1000, 8000]
+  );
   assert.equal(state.qr.value, undefined);
   assert.equal(state.qrUnavailable.value, true);
   assert.equal(state.isExpired.value, false);
@@ -1306,7 +1333,7 @@ test('recharge-dialog 处理二维码降级、订单过期、轮询上限/连续
   await state.refreshDetail(false);
   assert.equal(state.pollPaused.value, false);
 
-  // 4. 订单过期 -> isExpired = true，倒计时定时器自动释放，不再继续自动轮询，且 canContinuePay = false
+  // 4. 订单过期 -> isExpired = true，倒计时与兜底轮询定时器均自动释放，不再继续自动轮询，且 canContinuePay = false
   const expiredOrder = {
     ...nextDetailResponse.order,
     expires_at: new Date(Date.now() - 10_000).toISOString(),
@@ -1317,7 +1344,7 @@ test('recharge-dialog 处理二维码降级、订单过期、轮询上限/连续
   assert.equal(state.isExpired.value, true);
   assert.equal(state.usableInstruction.value, undefined);
   assert.equal(state.canContinuePay(expiredOrder), false);
-  assert.equal(timers.intervals.size, 1);
+  assert.equal(timers.intervals.size, 0);
 
   const callsAfterExpired = detailCalls;
   timers.tickAll();

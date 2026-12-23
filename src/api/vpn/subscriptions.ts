@@ -37,6 +37,8 @@ export interface VpnSubscription {
   cancelReason?: string;
   orderId?: string;
   freezeReason?: string;
+  nodeNames?: string[];
+  nodeState?: 'confirmed' | 'pending' | 'unavailable' | 'unmapped' | 'inactive';
 }
 
 export interface SubscriptionSummary {
@@ -49,6 +51,7 @@ export interface SubscriptionSummary {
   pendingDowngrade?: VpnSubscription;
   pendingRenewalCount?: number;
   hasPendingChange?: boolean;
+  nodeChangeFailureCode?: string;
 }
 
 interface SubscriptionPage extends PageResult<VpnSubscription> {

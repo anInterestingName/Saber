@@ -250,6 +250,30 @@ const view = (name, modules, globals, props = {}) => {
     '@/composables/useTableSelection': tableSelection,
     '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': { useUserStore: () => ({ permission: {} }) },
+    '@/store/realtime': {
+      useRealtimeStore: () => ({
+        status: 'off',
+        onEvent: () => () => {},
+      }),
+    },
+    './composables/usePaymentRealtimeSync': {
+      PAYMENT_FALLBACK_POLL_INTERVAL_MS: 8000,
+      usePaymentRealtimeSync: () => ({
+        isOnline: vue.ref(false),
+        isFallbackPolling: vue.ref(false),
+        stop() {},
+        reconcileFallbackTimer() {},
+      }),
+    },
+    '../composables/usePaymentRealtimeSync': {
+      PAYMENT_FALLBACK_POLL_INTERVAL_MS: 8000,
+      usePaymentRealtimeSync: () => ({
+        isOnline: vue.ref(false),
+        isFallbackPolling: vue.ref(false),
+        stop() {},
+        reconcileFallbackTimer() {},
+      }),
+    },
     '@/utils/permission': { hasActionPermission: () => false },
     '@/utils/session': {
       getAuthSession: () => session,
@@ -2563,6 +2587,30 @@ const mountSfc = (
     '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': {
       useUserStore: () => ({ tenantId: '000000', permission: {}, isAdmin: false }),
+    },
+    '@/store/realtime': {
+      useRealtimeStore: () => ({
+        status: 'off',
+        onEvent: () => () => {},
+      }),
+    },
+    './composables/usePaymentRealtimeSync': {
+      PAYMENT_FALLBACK_POLL_INTERVAL_MS: 8000,
+      usePaymentRealtimeSync: () => ({
+        isOnline: vue.ref(false),
+        isFallbackPolling: vue.ref(false),
+        stop() {},
+        reconcileFallbackTimer() {},
+      }),
+    },
+    '../composables/usePaymentRealtimeSync': {
+      PAYMENT_FALLBACK_POLL_INTERVAL_MS: 8000,
+      usePaymentRealtimeSync: () => ({
+        isOnline: vue.ref(false),
+        isFallbackPolling: vue.ref(false),
+        stop() {},
+        reconcileFallbackTimer() {},
+      }),
     },
     '@/utils/permission': evaluate(read('src/utils/permission.ts')),
     '@/utils/session': {

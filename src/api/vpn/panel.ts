@@ -16,6 +16,27 @@ export interface PanelStatus {
 
 export type PanelProtocol = 'vless' | 'vmess' | 'trojan';
 
+export interface PanelInbound {
+  id: string;
+  tag: string;
+  protocol: string;
+  transport: string;
+  security: string;
+  missing: boolean;
+  published: boolean;
+  reappeared: boolean;
+  isolated: boolean;
+}
+
+export interface PanelInboundCatalog {
+  syncState: 'NEVER_SYNCED' | 'SYNCED' | 'STALE';
+  syncedAt: string;
+  attemptedAt: string;
+  createProtocol: string;
+  revision: string;
+  records: PanelInbound[];
+}
+
 export interface VpnPanel {
   id: string;
   revision: string;
@@ -110,4 +131,101 @@ export const probePanel = (id: string, signal: AbortSignal) =>
     data: { id },
     signal,
     meta: { silentError: true },
+  });
+
+export const getPanelInbounds = (id: string, signal: AbortSignal) =>
+  request<BladeResponse<PanelInboundCatalog>>({
+    url: `${base}/inbounds`,
+    params: { id },
+    signal,
+    meta: { silentError: true },
+  });
+
+export const refreshPanelInbounds = (id: string, signal: AbortSignal) =>
+  request<BladeResponse<PanelInboundCatalog>>({
+    url: `${base}/inbounds/refresh`,
+    method: 'post',
+    data: { id },
+    signal,
+    meta: { silentError: true },
+  });
+
+export type InboundReviewView = 'accounts' | 'versions' | 'orders' | 'history';
+
+export interface InboundReviewRow {
+  id: string;
+  accountId: string;
+  cycleId: string;
+  versionId: string;
+  orderId: string;
+  tenantId: string;
+  username: string;
+  name: string;
+  state: string;
+  reason: string;
+  observedTags: string[];
+  targetTags: string[];
+  remoteStatus: string;
+  frozen: boolean;
+  quotaBytes: string;
+  expiresAt: string;
+  requestId: string;
+  updatedAt: string;
+  actorId: string;
+  revision: string;
+  adoption: boolean;
+  legacyOrderMappingAllowed: boolean;
+}
+
+export interface InboundReviewRequest {
+  panelId: string;
+  revision: string;
+  accountId: string;
+  requestId: string;
+  cycleId?: string;
+  versionId?: string;
+  observedTags?: string[];
+  targetTags?: string[];
+}
+
+export const listInboundReview = (
+  panelId: string,
+  view: InboundReviewView,
+  afterId: string,
+  signal: AbortSignal
+) =>
+  request<BladeResponse<{ records: InboundReviewRow[]; nextAfterId: string }>>({
+    url: `${base}/inbounds/review`,
+    params: { panelId, view, ...(afterId !== '0' && { afterId }) },
+    signal,
+    meta: { silentError: true },
+  });
+
+export const applyInboundReview = (data: InboundReviewRequest, signal: AbortSignal) =>
+  request<BladeResponse<InboundReviewRow>>({
+    url: `${base}/inbounds/review`,
+    method: 'post',
+    data,
+    signal,
+    timeout: 45000,
+  });
+
+export const setInboundRollout = (
+  data: {
+    panelId: string;
+    inboundId: string;
+    revision: string;
+    action: 'isolate' | 'publish';
+    ingressIsolated: boolean;
+    subscriptionHostHidden: boolean;
+    externalAccountsChecked: boolean;
+    connectivityChecked: boolean;
+  },
+  signal: AbortSignal
+) =>
+  request<BladeResponse<PanelInboundCatalog>>({
+    url: `${base}/inbounds/rollout`,
+    method: 'post',
+    data,
+    signal,
   });

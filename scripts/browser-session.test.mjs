@@ -926,102 +926,140 @@ test('WO-BS: axios 瞬态刷新失败不触发 notifySessionExpired，明确 401
   assert.equal(switchedHarness.getExpiredCalls(), 0);
 });
 
-test('WO-BS: noticeRealtime 在隐藏或离线时暂停并中止连接，恢复可见且联网后重连，stop 清理监听', async () => {
+test('WO-BS: noticeRealtime 切后台 60s 宽限期后暂停、离线立即暂停，恢复可见且联网后重连，stop 清理监听', async () => {
   let connectCount = 0;
   let abortedCount = 0;
   const docListeners = new Map();
   const winListeners = new Map();
   const docState = { visibilityState: 'visible' };
   const navState = { onLine: true };
-  let session = { generation: 'g1', tenantId: '100001' };
-  const noticeRealtimeCode = fs
-    .readFileSync('src/store/noticeRealtime.ts', 'utf8')
-    .replaceAll('import.meta.env.VITE_APP_NOTICE_SSE', "'true'");
+  let session = { generation: 'g1', tenantId: '100001', accessToken: 'tok-1' };
+  const timers = [];
+  let nextTimerId = 1;
+  const fakeSetTimeout = (fn, ms) => {
+    const entry = { id: nextTimerId++, fn, ms, cleared: false };
+    timers.push(entry);
+    return entry.id;
+  };
+  const fakeClearTimeout = id => {
+    const entry = timers.find(item => item.id === id);
+    if (entry) entry.cleared = true;
+  };
+  const transpile = file =>
+    ts.transpileModule(
+      fs.readFileSync(file, 'utf8').replaceAll('import.meta.env.VITE_APP_NOTICE_SSE', "'true'"),
+      { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }
+    ).outputText;
+  const realtimeExports = {};
+  const sharedGlobals = {
+    ReadableStream,
+    AbortController,
+    Date,
+    JSON,
+    Set,
+    Map,
+    Promise,
+    setTimeout: fakeSetTimeout,
+    clearTimeout: fakeClearTimeout,
+    setInterval: () => 0,
+    clearInterval: () => {},
+    document: {
+      get visibilityState() {
+        return docState.visibilityState;
+      },
+      addEventListener: (event, fn) => {
+        if (!docListeners.has(event)) docListeners.set(event, new Set());
+        docListeners.get(event).add(fn);
+      },
+      removeEventListener: (event, fn) => {
+        docListeners.get(event)?.delete(fn);
+      },
+    },
+    navigator: navState,
+    window: {
+      addEventListener: (event, fn) => {
+        if (!winListeners.has(event)) winListeners.set(event, new Set());
+        winListeners.get(event).add(fn);
+      },
+      removeEventListener: (event, fn) => {
+        winListeners.get(event)?.delete(fn);
+      },
+    },
+  };
+  vm.runInNewContext(transpile('src/store/realtime.ts'), {
+    exports: realtimeExports,
+    ...sharedGlobals,
+    require: name => {
+      const deps = {
+        vue,
+        pinia: { defineStore },
+        '@/axios': {
+          BladeBusinessError: class extends Error {},
+          notifySessionExpired: async () => {},
+        },
+        '@/api/realtime': {
+          openRealtimeStream: async signal => {
+            connectCount++;
+            signal.addEventListener('abort', () => {
+              abortedCount++;
+            });
+            return {
+              data: new ReadableStream({ start() {} }),
+              headers: { 'content-type': 'text/event-stream' },
+            };
+          },
+        },
+        '@/lang': { t: k => k },
+        '@/store/inbox': {
+          useInboxStore: () => ({
+            start() {},
+            fetchSummary: async () => {},
+            handleRealtimeMessage() {},
+            handleRealtimeResolved() {},
+          }),
+        },
+        '@/utils/noticeStream': {
+          consumeNoticeFrames: async () => new Promise(() => {}),
+          noticeRetryDelay: () => 1000,
+          REALTIME_HIDDEN_GRACE_MS: 60000,
+          REALTIME_IDLE_TIMEOUT_MS: 65000,
+          REALTIME_MAX_RETRY_ATTEMPTS: 6,
+          REALTIME_PEER_HEARTBEAT_MS: 20000,
+          REALTIME_PEER_TTL_MS: 60000,
+          shouldResetRealtimeAttempt: () => false,
+        },
+        '@/utils/session': {
+          getAuthSession: () => session,
+          subscribeAuthSession: () => () => {},
+        },
+      };
+      assert.ok(name in deps, `Unexpected dependency ${name}`);
+      return deps[name];
+    },
+  });
   const exports = {};
-  vm.runInNewContext(
-    ts.transpileModule(noticeRealtimeCode, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-    }).outputText,
-    {
-      exports,
-      require: name => {
-        const deps = {
-          vue,
-          pinia: { defineStore },
-          '@/axios': { BladeBusinessError: class extends Error {} },
-          '@/api/desk/noticeStream': {
-            openNoticeStream: async signal => {
-              connectCount++;
-              signal.addEventListener('abort', () => {
-                abortedCount++;
-              });
-              return {
-                data: new ReadableStream({ start() {} }),
-                headers: { 'content-type': 'text/event-stream' },
-              };
-            },
-          },
-          '@/lang': { t: k => k },
-          '@/store/inbox': {
-            useInboxStore: () => ({
-              start() {},
-              fetchSummary: async () => {},
-              handleRealtimeMessage() {},
-              handleRealtimeResolved() {},
-            }),
-          },
-          '@/utils/noticeStream': {
-            consumeNoticeFrames: async () => new Promise(() => {}),
-            noticeRetryDelay: () => 1000,
-          },
-          '@/utils/session': {
-            getAuthSession: () => session,
-            subscribeAuthSession: () => () => {},
-          },
-        };
-        assert.ok(name in deps, `Unexpected dependency ${name}`);
-        return deps[name];
-      },
-      ReadableStream,
-      AbortController,
-      Date,
-      JSON,
-      Set,
-      Promise,
-      setTimeout,
-      clearTimeout,
-      document: {
-        get visibilityState() {
-          return docState.visibilityState;
-        },
-        addEventListener: (event, fn) => {
-          if (!docListeners.has(event)) docListeners.set(event, new Set());
-          docListeners.get(event).add(fn);
-        },
-        removeEventListener: (event, fn) => {
-          docListeners.get(event)?.delete(fn);
-        },
-      },
-      navigator: navState,
-      window: {
-        addEventListener: (event, fn) => {
-          if (!winListeners.has(event)) winListeners.set(event, new Set());
-          winListeners.get(event).add(fn);
-        },
-        removeEventListener: (event, fn) => {
-          winListeners.get(event)?.delete(fn);
-        },
-      },
-    }
-  );
+  vm.runInNewContext(transpile('src/store/noticeRealtime.ts'), {
+    exports,
+    require: name => {
+      if (name === 'pinia') return { defineStore, storeToRefs: vue.toRefs };
+      if (name === '@/store/realtime') return realtimeExports;
+      throw new Error(`Unexpected dependency ${name}`);
+    },
+  });
 
-  const store = exports.useNoticeRealtimeStore(createPinia());
+  const pinia = createPinia();
+  const store = exports.useNoticeRealtimeStore(pinia);
   store.start();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(connectCount, 1);
 
+  // 切后台进入 60s 宽限期，不立即中断
   docState.visibilityState = 'hidden';
   for (const fn of docListeners.get('visibilitychange') || []) fn();
+  assert.equal(abortedCount, 0);
+  const graceTimer = timers.find(item => item.ms === 60000 && !item.cleared);
+  assert.ok(graceTimer, '应登记 60s 切后台宽限定时器');
+  graceTimer.fn();
   assert.equal(store.status, 'paused');
   assert.equal(abortedCount, 1);
 
@@ -1697,23 +1735,26 @@ test('PERF-FE-02: noticeRealtime resync 强制绕过 5s TTL，晚到旧 fetchSum
   });
   const inboxStore = inboxMod.useInboxStore(createPinia());
 
-  const realtimeCode = fs
-    .readFileSync('src/store/noticeRealtime.ts', 'utf8')
-    .replaceAll('import.meta.env.VITE_APP_NOTICE_SSE', "'true'");
-  const realtimeExports = {};
+  const coreRealtimeExports = {};
   vm.runInNewContext(
-    ts.transpileModule(realtimeCode, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-    }).outputText,
+    ts.transpileModule(
+      fs
+        .readFileSync('src/store/realtime.ts', 'utf8')
+        .replaceAll('import.meta.env.VITE_APP_NOTICE_SSE', "'true'"),
+      { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }
+    ).outputText,
     {
-      exports: realtimeExports,
+      exports: coreRealtimeExports,
       require: name => {
         const deps = {
           vue,
           pinia: { defineStore },
-          '@/axios': { BladeBusinessError: class extends Error {} },
-          '@/api/desk/noticeStream': {
-            openNoticeStream: async () => ({
+          '@/axios': {
+            BladeBusinessError: class extends Error {},
+            notifySessionExpired: async () => {},
+          },
+          '@/api/realtime': {
+            openRealtimeStream: async () => ({
               data: new ReadableStream({ start() {} }),
               headers: { 'content-type': 'text/event-stream' },
             }),
@@ -1726,6 +1767,12 @@ test('PERF-FE-02: noticeRealtime resync 强制绕过 5s TTL，晚到旧 fetchSum
               await new Promise(() => {});
             },
             noticeRetryDelay: () => 1000,
+            REALTIME_HIDDEN_GRACE_MS: 60000,
+            REALTIME_IDLE_TIMEOUT_MS: 65000,
+            REALTIME_MAX_RETRY_ATTEMPTS: 6,
+            REALTIME_PEER_HEARTBEAT_MS: 20000,
+            REALTIME_PEER_TTL_MS: 60000,
+            shouldResetRealtimeAttempt: () => false,
           },
           '@/utils/session': {
             getAuthSession: () => activeSession,
@@ -1740,9 +1787,26 @@ test('PERF-FE-02: noticeRealtime resync 强制绕过 5s TTL，晚到旧 fetchSum
       Date,
       JSON,
       Set,
+      Map,
       Promise,
       setTimeout,
       clearTimeout,
+      setInterval: () => 0,
+      clearInterval: () => {},
+    }
+  );
+  const realtimeExports = {};
+  vm.runInNewContext(
+    ts.transpileModule(fs.readFileSync('src/store/noticeRealtime.ts', 'utf8'), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    }).outputText,
+    {
+      exports: realtimeExports,
+      require: name => {
+        if (name === 'pinia') return { defineStore, storeToRefs: vue.toRefs };
+        if (name === '@/store/realtime') return coreRealtimeExports;
+        throw new Error(`Unexpected dependency ${name}`);
+      },
     }
   );
 

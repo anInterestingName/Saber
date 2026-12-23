@@ -757,6 +757,8 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
             apiCalls.push({ api: 'getNoticeList', current, size, query, silent });
             return { data: { data: { records: [{ id: 'n1', title: '系统维护公告', releaseTime: '2026-12-07' }] } } };
           },
+          getNoticeUnreadSummary: async () => ({ unread_count: 0 }),
+          markAllNoticesRead: async () => ({ unread_count: 0, watermark: '' }),
         },
         '@/api/vpn/subscriptions': {
           listMySubscriptions: async (current, size) => {
@@ -769,7 +771,12 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
         '@/router/menu': { isElementMenuIcon: () => false },
         '@/router/menuIcons': { resolveElementMenuIcon: () => undefined },
         '@/store/inbox': { useInboxStore: () => inboxStoreStub },
+        '@/store/realtime': { useRealtimeStore: () => ({ onEvent: () => () => {} }) },
         '@/store/user': { useUserStore: () => userState },
+        '@/utils/feedback': {
+          showSuccessMessage() {},
+          showWarningMessage() {},
+        },
         '@/utils/inboxRoute': inboxRoute,
         '@/utils/validate': { validateNull: v => !v || (Array.isArray(v) && v.length === 0) },
         '@/utils/workspaceView': workspaceView,
@@ -995,6 +1002,13 @@ test('FE-03: notice-reader-drawer.vue 复用 DetailDrawer + useRemoteDetail + ge
             },
           };
         },
+        markNoticeRead: async () => ({ unread_count: 0 }),
+      },
+      '@/store/realtime': {
+        useRealtimeStore: () => ({ onEvent: () => () => {} }),
+      },
+      '@/utils/feedback': {
+        showWarningMessage() {},
       },
       '@/composables/useRemoteDetail': {
         useRemoteDetail: fetcher => ({

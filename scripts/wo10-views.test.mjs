@@ -208,23 +208,26 @@ test('WO-10 M22: noticeRealtime 拆分 noticeRevision，notice.vue 不因重连�
     handleRealtimeMessage() {},
     handleRealtimeResolved() {},
   };
-  const noticeRealtimeCode = fs
-    .readFileSync('src/store/noticeRealtime.ts', 'utf8')
-    .replaceAll('import.meta.env.VITE_APP_NOTICE_SSE', "'true'");
-  const realtimeExports = {};
+  const coreRealtimeExports = {};
   vm.runInNewContext(
-    ts.transpileModule(noticeRealtimeCode, {
-      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
-    }).outputText,
+    ts.transpileModule(
+      fs
+        .readFileSync('src/store/realtime.ts', 'utf8')
+        .replaceAll('import.meta.env.VITE_APP_NOTICE_SSE', "'true'"),
+      { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS } }
+    ).outputText,
     {
-      exports: realtimeExports,
+      exports: coreRealtimeExports,
       require: name => {
         const deps = {
           vue,
           pinia: { defineStore },
-          '@/axios': { BladeBusinessError: class extends Error {} },
-          '@/api/desk/noticeStream': {
-            openNoticeStream: async () => ({
+          '@/axios': {
+            BladeBusinessError: class extends Error {},
+            notifySessionExpired: async () => {},
+          },
+          '@/api/realtime': {
+            openRealtimeStream: async () => ({
               data: new ReadableStream({ start() {} }),
               headers: { 'content-type': 'text/event-stream' },
             }),
@@ -237,9 +240,15 @@ test('WO-10 M22: noticeRealtime 拆分 noticeRevision，notice.vue 不因重连�
               await new Promise(() => {});
             },
             noticeRetryDelay: () => 1000,
+            REALTIME_HIDDEN_GRACE_MS: 60000,
+            REALTIME_IDLE_TIMEOUT_MS: 65000,
+            REALTIME_MAX_RETRY_ATTEMPTS: 6,
+            REALTIME_PEER_HEARTBEAT_MS: 20000,
+            REALTIME_PEER_TTL_MS: 60000,
+            shouldResetRealtimeAttempt: () => false,
           },
           '@/utils/session': {
-            getAuthSession: () => ({ generation: 'g1', tenantId: '000000' }),
+            getAuthSession: () => ({ generation: 'g1', tenantId: '000000', accessToken: 'tok-1' }),
             subscribeAuthSession: () => () => {},
           },
         };
@@ -251,9 +260,26 @@ test('WO-10 M22: noticeRealtime 拆分 noticeRevision，notice.vue 不因重连�
       Date,
       JSON,
       Set,
+      Map,
       Promise,
       setTimeout,
       clearTimeout,
+      setInterval: () => 0,
+      clearInterval: () => {},
+    }
+  );
+  const realtimeExports = {};
+  vm.runInNewContext(
+    ts.transpileModule(fs.readFileSync('src/store/noticeRealtime.ts', 'utf8'), {
+      compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+    }).outputText,
+    {
+      exports: realtimeExports,
+      require: name => {
+        if (name === 'pinia') return { defineStore, storeToRefs: vue.toRefs };
+        if (name === '@/store/realtime') return coreRealtimeExports;
+        throw new Error(`Unexpected dependency ${name}`);
+      },
     }
   );
 
@@ -271,7 +297,7 @@ test('WO-10 M22: noticeRealtime 拆分 noticeRevision，notice.vue 不因重连�
   const noticeDeps = {
     vue: { ...vue, onMounted() {} },
     'vue-i18n': { useI18n: () => ({ t: k => k }) },
-    '@element-plus/icons-vue': { Delete: {}, Edit: {}, Plus: {}, Refresh: {}, View: {} },
+    '@element-plus/icons-vue': { Check: {}, Delete: {}, Edit: {}, Plus: {}, Refresh: {}, View: {} },
     'element-plus': { ElForm: {}, ElMessage: { success() {}, warning() {}, error() {} }, ElMessageBox: { confirm: async () => true } },
     '@/components/app-dialog/main.vue': { default: {} },
     '@/components/detail-drawer/main.vue': { default: {} },
@@ -311,6 +337,9 @@ test('WO-10 M22: noticeRealtime 拆分 noticeRevision，notice.vue 不因重连�
       add: async () => ({}),
       getList: async () => ({ data: { data: { records: [], total: 0 } } }),
       getNotice: async () => ({ data: { data: {} } }),
+      getNoticeUnreadSummary: async () => ({ unread_count: 0 }),
+      markAllNoticesRead: async () => ({ unread_count: 0, watermark: '' }),
+      markNoticeRead: async () => ({ unread_count: 0 }),
       remove: async () => ({}),
       update: async () => ({}),
     },

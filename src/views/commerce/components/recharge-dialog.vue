@@ -467,6 +467,10 @@ import RechargeMethodPicker, { type RechargeMethodOption } from './recharge-meth
 import RechargeOfferPicker from './recharge-offer-picker.vue';
 import RechargePromoPanel from './recharge-promo-panel.vue';
 import RechargeRefundDrawer from './recharge-refund-drawer.vue';
+import {
+  PAYMENT_FALLBACK_POLL_INTERVAL_MS,
+  usePaymentRealtimeSync,
+} from '../composables/usePaymentRealtimeSync';
 import { hasPromoApplied, hasPromoBonusPoints, normalizePromoCodeInput } from '../promoPresentation';
 import {
   buildUserRefundProgress,
@@ -507,7 +511,6 @@ interface LoadOptionsConfig {
 }
 
 const CUSTOM_SELECTION_ID = 'CUSTOM';
-const POLL_INTERVAL_MS = 5000;
 const COUNTDOWN_TICK_MS = 1000;
 const PROMO_DEBOUNCE_MS = 250;
 const MAX_AUTO_POLLS = 180;
@@ -570,7 +573,6 @@ let promoPreviewSeq = 0;
 let promoAbortController: AbortController | undefined;
 let promoDebounceTimer: ReturnType<typeof setTimeout> | number | undefined;
 let suppressPromoWatch = false;
-let timer: number | undefined;
 let countdownTimer: number | undefined;
 
 const scheduleTimeout = (fn: () => void, ms: number) =>
@@ -1017,13 +1019,6 @@ const resetPollingState = () => {
   pollPaused.value = false;
   pollFailureCount.value = 0;
   pollFailed.value = false;
-};
-
-const stopPollingTimer = () => {
-  if (timer !== undefined && typeof window !== 'undefined') {
-    window.clearInterval(timer);
-  }
-  timer = undefined;
 };
 
 const stopCountdownTimer = () => {
@@ -1493,13 +1488,18 @@ const tickPoll = () => {
   void refreshDetail(true);
 };
 
-const startPollingTimer = () => {
-  stopPollingTimer();
-  now.value = Date.now();
-  if (typeof window !== 'undefined') {
-    timer = window.setInterval(tickPoll, POLL_INTERVAL_MS);
-  }
-};
+usePaymentRealtimeSync({
+  bizType: 'RECHARGE',
+  bizId: () => detailId.value || started.value?.order.id || '',
+  tenantId: () => getAuthSession()?.tenantId ?? '',
+  active: () =>
+    Boolean(visible.value && tab.value === 'checkout' && (detailId.value || started.value?.order.id)),
+  shouldPoll: () => Boolean(started.value && shouldAutoPoll(started.value) && !pollPaused.value),
+  isLoading: () => detailLoading.value,
+  onRefresh: () => refreshDetail(true),
+  onPoll: tickPoll,
+  fallbackIntervalMs: PAYMENT_FALLBACK_POLL_INTERVAL_MS,
+});
 
 const openDetail = (id: string, updateRoute = true) => {
   if (!POSITIVE_INT_PATTERN.test(id)) return;
@@ -2094,7 +2094,6 @@ watch(
   visible,
   open => {
     if (!open) {
-      stopPollingTimer();
       stopCountdownTimer();
       cancelPendingPromoRequest();
       refundDialogOpen.value = false;
@@ -2102,7 +2101,7 @@ watch(
       refundError.value = '';
       return;
     }
-    startPollingTimer();
+    now.value = Date.now();
     readPending();
     if (props.initialId) {
       openDetail(props.initialId, false);
@@ -2159,17 +2158,14 @@ watch(tab, value => {
 });
 
 onActivated(() => {
-  if (visible.value) startPollingTimer();
   if (needsCountdown.value) startCountdownTimer();
 });
 
 onDeactivated(() => {
-  stopPollingTimer();
   stopCountdownTimer();
 });
 
 onUnmounted(() => {
-  stopPollingTimer();
   stopCountdownTimer();
   cancelPendingPromoRequest();
   requestSequence += 1;

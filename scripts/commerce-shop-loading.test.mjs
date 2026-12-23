@@ -149,6 +149,21 @@ const mountShopSfc = ({ getShopProducts, getShopCategories, getMyAsset } = {}) =
       isSessionCurrent: () => true,
     },
     './adminSupport': { useCommerceAction: () => vue.ref(true) },
+    '@/store/realtime': {
+      useRealtimeStore: () => ({
+        status: 'off',
+        onEvent: () => () => {},
+      }),
+    },
+    './composables/usePaymentRealtimeSync': {
+      PAYMENT_FALLBACK_POLL_INTERVAL_MS: 8000,
+      usePaymentRealtimeSync: () => ({
+        isOnline: vue.ref(false),
+        isFallbackPolling: vue.ref(false),
+        stop() {},
+        reconcileFallbackTimer() {},
+      }),
+    },
   };
 
   const { default: component } = evaluate(content, deps, {

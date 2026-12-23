@@ -51,3 +51,5 @@ Saber 调用 Gateway 的订阅路由，Gateway 透传核验后的租户及身份
 2026-11-24 更新 Saber 交互。运营发放结果未知时保留原用户、版本、面板和请求标识。本人订阅页采用当前或最近订阅卡片与历史分页，链接按需获取，可直接复制或手动选中。 [UI 工单 08](../../.scratch/vpn-ui-redesign/issues/08-subscription-grant.md) · [UI 工单 09](../../.scratch/vpn-ui-redesign/issues/09-my-subscriptions.md)
 
 2026-11-27 本人订阅页接入权威周期摘要，并显示耗尽和下次刷新。
+
+2026-12-18 `summary.currentPeriod` 提供 `nodeState`，远端授权确认后附 `nodeNames`。`nodeChangeFailureCode` 描述已到期切换任务的核对结果。续期的目标沿用 `000041` 已持久化的同面板、协议和完整节点组。 [续期与换档节点切换](../../../go-blade/.scratch/vpn-plan-inbounds/issues/04-renewal-and-plan-changes.md)

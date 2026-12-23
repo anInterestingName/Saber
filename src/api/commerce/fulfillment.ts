@@ -10,6 +10,7 @@ export interface EntitlementVersion {
   title: string;
   display_items: EntitlementDisplayItem[];
   max_quantity: number;
+  node_names?: string[];
 }
 
 export interface FulfillmentProvider {

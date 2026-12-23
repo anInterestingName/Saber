@@ -602,6 +602,10 @@ export const purchaseReasonText = (preview?: VpnPurchasePreview | null) => {
       return t('commerce.renewal.downgradePending');
     case 'account_frozen':
       return t('commerce.renewal.accountFrozen');
+    case 'inbound_unavailable':
+      return t('commerce.renewal.nodesUnavailable');
+    case 'inbound_check_unavailable':
+      return t('commerce.renewal.nodeCheckUnavailable');
     case 'subscription_pending':
     case 'account_pending':
       return t('commerce.renewal.purchasePending');

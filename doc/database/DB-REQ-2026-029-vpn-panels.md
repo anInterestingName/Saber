@@ -1,6 +1,6 @@
 # VPN 多面板运维数据库设计
 
-REQ-2026-029 · 版本 0.1 · 2026-11-21
+REQ-2026-029 · 版本 0.2 · 2026-12-18
 
 [需求](../requirements/REQ-2026-029-vpn-panels.md) · [详细设计](../design/DESIGN-REQ-2026-029-vpn-panels.md)
 
@@ -27,3 +27,27 @@ REQ-2026-029 · 版本 0.1 · 2026-11-21
 `000030` 为 `blade_vpn_account_operation` 增加 ASCII 区分大小写的非空 `panel_key`，默认 `hk` 与原写入语义一致。索引 `(panel_key, status, is_deleted)` 用于检查面板的未完成操作。账户表已有 `panel_key` 及面板内用户名唯一性。保留原操作 ID、幂等键、单账户写入占位及历史数据。
 
 发布前备份数据库，应用全部配套迁移，再发布服务。回退由部署配置和服务版本控制，数据库及升级记录保留。启用第二面板后暂停旧应用无法处理的流量，再按发布记录恢复。
+
+## PostgreSQL 入站目录
+
+迁移 `000040` 在现行 PostgreSQL 基线新增平台全局表 `blade_vpn_panel_inbound`。面板行保存 `inbound_synced_at`、`inbound_attempted_at` 和 `inbound_sync_ok`。时间为 UTC `TIMESTAMP(3) WITHOUT TIME ZONE`，可空。同步成功标记非空，默认 `false`。存量面板从未同步状态开始，按实际面板首次刷新填充。
+
+| 字段 | 类型及约束 |
+| --- | --- |
+| id | BIGINT 主键，应用生成雪花 ID |
+| panel_id | BIGINT 非空，事务中校验面板存在且未删除 |
+| protocol、tag | VARCHAR(32)、VARCHAR(255)，非空，`C` 排序规则，区分大小写 |
+| transport、security | VARCHAR(32)，非空 |
+| missing | BOOLEAN 非空，默认 `false` |
+| create_user、create_dept | BIGINT 非空，默认 0 |
+| create_time | UTC TIMESTAMP(3) WITHOUT TIME ZONE 非空 |
+| update_user | BIGINT 非空，默认 0 |
+| update_time | UTC TIMESTAMP(3) WITHOUT TIME ZONE 非空 |
+| status | SMALLINT 非空，1 待上架（默认），2 已上架 |
+| is_deleted | SMALLINT 非空，默认 0 |
+
+`uk_vpn_panel_inbound_identity` 按 `(panel_id, protocol, tag)` 永久保留目录身份，也支持按面板查目录。面板删除后，目录保留历史身份，并随面板的访问校验对外隐藏。标签缺失时将 `missing` 置为真并撤回上架状态。
+
+先部署 `000040` 迁移，再部署 VPN、Gateway 和 Saber。迁移失败时修正原因后重跑。应用回退时可保留新增列、目录及迁移记录。
+
+2026-12-18 增补迁移 `000040` 和目录字段生命周期。

@@ -9,6 +9,7 @@ import errors from './errors';
 import layout from './layout';
 import login from './login';
 import monitor from './monitor';
+import notif from './notif';
 import report from './report';
 import resource from './resource';
 import route from './route';
@@ -29,6 +30,7 @@ const en: MessageSchema = {
   ...authority,
   ...desk,
   ...monitor,
+  ...notif,
   ...resource,
   ...base,
   ...user,

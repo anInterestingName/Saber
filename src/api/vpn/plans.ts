@@ -9,7 +9,25 @@ export interface PlanTerms {
   tier?: number;
 }
 
+export interface PlanInboundSelection {
+  panelId: string;
+  inboundIds: string[];
+}
+
+export interface PlanInboundScope {
+  panelId: string;
+  protocol: string;
+  nodes: Array<{ id: string; tag: string }>;
+}
+
+export interface PlanInboundPanel {
+  name: string;
+  synced: boolean;
+  scope: PlanInboundScope;
+}
+
 export interface PlanVersion extends PlanTerms {
+  inboundScope?: PlanInboundScope;
   id: string;
   number: number;
   publishedAt?: string;
@@ -91,11 +109,22 @@ export const createPlan = (data: PlanTerms & { code: string }, signal: AbortSign
     meta: { silentError: true },
   });
 
-export const savePlanDraft = (data: PlanTerms & PlanRevision, signal: AbortSignal) =>
+export const savePlanDraft = (
+  data: PlanTerms & PlanRevision & { inboundSelection?: PlanInboundSelection },
+  signal: AbortSignal
+) =>
   request<BladeResponse<VpnPlan>>({
     url: `${base}/draft`,
     method: 'post',
     data,
+    signal,
+    meta: { silentError: true },
+  });
+
+export const listPlanInboundOptions = (id: string, signal: AbortSignal) =>
+  request<BladeResponse<{ panels: PlanInboundPanel[] }>>({
+    url: `${base}/inbound-options`,
+    params: { id },
     signal,
     meta: { silentError: true },
   });

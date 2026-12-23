@@ -2,6 +2,10 @@ export default {
   route: {
     desk: '工作台',
     notice: '通知公告',
+    notif: '消息中心',
+    notif_template: '消息模板中心',
+    notif_webhook: 'Webhook 通道',
+    notif_delivery: '投递审计',
     system: '系统管理',
     user: '用户管理',
     dept: '部门管理',

@@ -2454,6 +2454,8 @@ export default {
       reservationPending:
         'A renewal is already scheduled. You can purchase again after it is verified or starts.',
       scheduleLimit: 'Renewal exceeds maximum supported duration',
+      nodesUnavailable: 'The nodes in this product’s plan version are unavailable',
+      nodeCheckUnavailable: 'The plan nodes could not be verified. Try again later.',
       pendingRenewalsMustRefund:
         'You have pending renewal order(s). Please cancel them in "My Orders" (latest first) before upgrading.',
       goToOrdersCancelRenewal: 'Go to My Orders to Cancel',
@@ -2557,6 +2559,7 @@ export default {
       quoteSummaryAria: 'Purchase settlement summary',
       selectedSkuLabel: 'Selected SKU',
       quantityLabel: 'Quantity',
+      vpnNodes: 'Plan nodes ({count})',
       currentAvailable: 'Available Balance',
       querying: 'Loading…',
       balanceUnavailable: 'Temporarily unavailable',

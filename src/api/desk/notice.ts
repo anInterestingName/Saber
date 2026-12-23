@@ -10,6 +10,14 @@ export interface NoticeRecord {
   status: number;
   createTime: string;
   tenantId: string;
+  is_read?: boolean;
+}
+export interface NoticeUnreadResult {
+  unread_count: string | number;
+}
+export interface MarkAllNoticesReadResult {
+  unread_count: string | number;
+  watermark: string;
 }
 interface NoticeDTO {
   id: string;
@@ -20,6 +28,7 @@ interface NoticeDTO {
   status: number;
   create_time: string;
   tenant_id: string;
+  is_read?: boolean;
 }
 const fromDTO = (row: NoticeDTO): NoticeRecord => ({
   id: row.id,
@@ -30,6 +39,7 @@ const fromDTO = (row: NoticeDTO): NoticeRecord => ({
   status: row.status,
   createTime: row.create_time,
   tenantId: row.tenant_id,
+  ...(row.is_read !== undefined ? { is_read: Boolean(row.is_read) } : {}),
 });
 export const getList = async (
   current: number,
@@ -82,3 +92,26 @@ export const remove = (ids: string) =>
     method: 'post',
     data: { ids: ids.split(',').filter(Boolean) },
   });
+export const markNoticeRead = async (id: string, silentError = true) =>
+  (
+    await request.post<BladeResponse<NoticeUnreadResult>>(
+      '/blade-desk/notice/read',
+      { notice_id: id },
+      { meta: { silentError } }
+    )
+  ).data.data;
+export const markAllNoticesRead = async (silentError = false) =>
+  (
+    await request.post<BladeResponse<MarkAllNoticesReadResult>>(
+      '/blade-desk/notice/read-all',
+      {},
+      { meta: { silentError } }
+    )
+  ).data.data;
+export const getNoticeUnreadSummary = async (silentError = true, signal?: AbortSignal) =>
+  (
+    await request.get<BladeResponse<NoticeUnreadResult>>('/blade-desk/notice/unread-summary', {
+      signal,
+      meta: { silentError },
+    })
+  ).data.data;

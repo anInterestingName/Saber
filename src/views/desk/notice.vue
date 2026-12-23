@@ -8,6 +8,12 @@
     <template #status>
       <div class="notice-realtime-status">
         <status-tag :tone="realtimeTone" :label="realtime.label" />
+        <status-tag
+          v-if="noticeUnreadCount > 0"
+          tone="primary"
+          :dot="false"
+          :label="t('desk.notice.unreadBadge', { count: noticeUnreadCount })"
+        />
         <el-switch
           :model-value="realtime.enabled"
           size="small"
@@ -69,6 +75,14 @@
       >
         <template #actions>
           <el-button
+            :icon="Check"
+            :loading="markingAllRead"
+            :disabled="loading || noticeUnreadCount === 0"
+            @click="handleMarkAllRead"
+          >
+            {{ t('desk.notice.markAllRead') }}
+          </el-button>
+          <el-button
             v-if="canDelete"
             type="danger"
             plain
@@ -112,16 +126,28 @@
             show-overflow-tooltip
           >
             <template #default="{ row }">
-              <el-button
-                v-if="canView"
-                type="primary"
-                link
-                class="notice-title-link"
-                @click="openViewDrawer(row as NoticeListItem)"
-              >
-                {{ row.title }}
-              </el-button>
-              <span v-else>{{ row.title }}</span>
+              <div class="notice-title-cell">
+                <span
+                  v-if="row.is_read === false"
+                  class="notice-unread-dot"
+                  :aria-label="t('desk.notice.unread')"
+                />
+                <el-button
+                  v-if="canView"
+                  type="primary"
+                  link
+                  class="notice-title-link"
+                  @click="openViewDrawer(row as NoticeListItem)"
+                >
+                  {{ row.title }}
+                </el-button>
+                <span v-else>{{ row.title }}</span>
+                <status-tag
+                  v-if="row.is_read === false"
+                  tone="info"
+                  :label="t('desk.notice.unread')"
+                />
+              </div>
             </template>
           </el-table-column>
           <el-table-column prop="category" :label="t('desk.notice.category')" min-width="130">
@@ -193,6 +219,11 @@
             <h2 class="notice-article__title">{{ viewDetailData.title || '—' }}</h2>
             <div class="notice-article__meta">
               <dict-tag code="notice" :value="viewDetailData.category" value-type="number" />
+              <status-tag
+                v-if="viewDetailData.is_read !== undefined"
+                :tone="viewDetailData.is_read ? 'neutral' : 'info'"
+                :label="viewDetailData.is_read ? t('desk.notice.read') : t('desk.notice.unread')"
+              />
               <span class="notice-article__time saber-mono">
                 {{ viewDetailData.releaseTime || viewDetailData.createTime || '—' }}
               </span>
@@ -288,9 +319,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onScopeDispose, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
+import { Check, Delete, Edit, Plus, Refresh } from '@element-plus/icons-vue';
 import { ElForm, type FormRules, type TableInstance } from 'element-plus';
 import SearchPanel from '@/components/search-panel/main.vue';
 import ListPanel from '@/components/list-panel/main.vue';
@@ -313,10 +344,19 @@ import {
 import { useCrudPermission } from '@/composables/useCrudPermission';
 import { useFormDirty } from '@/composables/useFormDirty';
 import { usePagedList } from '@/composables/usePagedList';
-import { useNoticeRealtimeStore } from '@/store/noticeRealtime';
+import { useNoticeRealtimeStore, type NoticeDeletedPayload } from '@/store/noticeRealtime';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
 import { useTableSelection } from '@/composables/useTableSelection';
-import { add, getList, getNotice, remove, update } from '@/api/desk/notice';
+import {
+  add,
+  getList,
+  getNotice,
+  getNoticeUnreadSummary,
+  markAllNoticesRead,
+  markNoticeRead,
+  remove,
+  update,
+} from '@/api/desk/notice';
 import type { CrudMode } from '@/types/crud';
 import type { StatusTone } from '@/types/primitives';
 import {
@@ -335,6 +375,7 @@ interface NoticeEntity {
   createTime?: string;
   content?: string;
   status?: number;
+  is_read?: boolean;
 }
 
 type NoticeListItem = Omit<NoticeEntity, 'content'> & { contentSummary: string };
@@ -397,6 +438,62 @@ const noticeEditorRef = ref<{ flush?: () => void }>();
 
 const viewDrawerVisible = ref(false);
 const viewDetailId = ref<string>();
+const noticeUnreadCount = ref(0);
+const markingAllRead = ref(false);
+const markingNoticeIds = new Set<string>();
+
+const toUnreadCount = (value: string | number | undefined): number => {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) && num > 0 ? Math.trunc(num) : 0;
+};
+
+const fetchUnreadSummary = async () => {
+  try {
+    const res = await getNoticeUnreadSummary(true);
+    noticeUnreadCount.value = toUnreadCount(res?.unread_count);
+  } catch {
+    // 静默失败不干扰列表主流程。
+  }
+};
+
+const ensureNoticeMarkedRead = async (id: string, rowIsRead?: boolean) => {
+  const detail = viewDetailData.value;
+  if (!detail || detail.id !== id || markingNoticeIds.has(id)) return;
+  const shouldMark =
+    detail.is_read === false || (rowIsRead === false && detail.is_read !== true);
+  if (!shouldMark) return;
+  markingNoticeIds.add(id);
+  try {
+    const res = await markNoticeRead(id, true);
+    noticeUnreadCount.value = toUnreadCount(res?.unread_count);
+    data.value = data.value.map(item => (item.id === id ? { ...item, is_read: true } : item));
+    if (viewDetailData.value?.id === id) {
+      viewDetailData.value = { ...viewDetailData.value, is_read: true };
+    }
+  } catch {
+    // 标记已读失败时静默降级，不阻塞公告阅读。
+  } finally {
+    markingNoticeIds.delete(id);
+  }
+};
+
+const handleMarkAllRead = async () => {
+  if (markingAllRead.value || noticeUnreadCount.value === 0) return;
+  markingAllRead.value = true;
+  try {
+    const res = await markAllNoticesRead(false);
+    noticeUnreadCount.value = toUnreadCount(res?.unread_count);
+    data.value = data.value.map(item => (item.is_read === false ? { ...item, is_read: true } : item));
+    if (viewDetailData.value && viewDetailData.value.is_read === false) {
+      viewDetailData.value = { ...viewDetailData.value, is_read: true };
+    }
+    showSuccessMessage(t('desk.notice.markAllReadSuccess'));
+  } catch {
+    // Axios 已统一提示错误。
+  } finally {
+    markingAllRead.value = false;
+  }
+};
 
 const { dirty: formDirty, markClean } = useFormDirty(form, {
   enabled: () => dialogVisible.value,
@@ -568,10 +665,19 @@ const openViewDrawer = async (row: NoticeListItem) => {
   viewDetailId.value = row.id;
   viewDrawerVisible.value = true;
   await loadViewDetail(row.id);
+  if (viewDrawerVisible.value && viewDetailId.value === row.id) {
+    void ensureNoticeMarkedRead(row.id, row.is_read);
+  }
 };
 
-const retryViewDetail = () => {
-  if (viewDetailId.value) void loadViewDetail(viewDetailId.value);
+const retryViewDetail = async () => {
+  const id = viewDetailId.value;
+  if (!id) return;
+  await loadViewDetail(id);
+  if (viewDrawerVisible.value && viewDetailId.value === id) {
+    const rowIsRead = data.value.find(item => item.id === id)?.is_read;
+    void ensureNoticeMarkedRead(id, rowIsRead);
+  }
 };
 
 const resetViewDrawer = () => {
@@ -713,6 +819,15 @@ const handleBatchDelete = () => {
   void confirmDelete(ids.value);
 };
 
+watch(
+  () => realtime.noticeRevision,
+  (next, prev) => {
+    if (next > (prev ?? 0)) {
+      void fetchUnreadSummary();
+    }
+  }
+);
+
 watch(showUpdatedBanner, updated => {
   if (!updated) return;
   notifyAction({
@@ -730,8 +845,37 @@ watch(showUpdatedBanner, updated => {
   });
 });
 
+const handleNoticeDeleted = (payload: NoticeDeletedPayload) => {
+  const deletedIds = Array.isArray(payload?.notice_ids) ? payload.notice_ids.map(String) : [];
+  if (deletedIds.length === 0) return;
+  const deletedSet = new Set(deletedIds);
+  const before = data.value.length;
+  const next = data.value.filter(item => !deletedSet.has(item.id));
+  const removedCount = before - next.length;
+  if (removedCount > 0) {
+    data.value = next;
+    page.value.total = Math.max(0, page.value.total - removedCount);
+  }
+  if (viewDrawerVisible.value && viewDetailId.value && deletedSet.has(viewDetailId.value)) {
+    viewDrawerVisible.value = false;
+    resetViewDrawer();
+    showWarningMessage(t('desk.notice.deletedNoticeHint'));
+  }
+  void fetchUnreadSummary();
+};
+
+const unsubNoticeDeleted =
+  typeof realtime.onEvent === 'function'
+    ? realtime.onEvent<NoticeDeletedPayload>('notice.deleted', handleNoticeDeleted)
+    : () => {};
+
+onScopeDispose(() => {
+  unsubNoticeDeleted();
+});
+
 onMounted(() => {
   void load();
+  void fetchUnreadSummary();
 });
 </script>
 
@@ -745,6 +889,22 @@ onMounted(() => {
   align-items: center;
   flex-wrap: wrap;
   gap: var(--saber-space-2);
+}
+
+.notice-title-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-2);
+  max-width: 100%;
+  min-width: 0;
+}
+
+.notice-unread-dot {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--saber-radius-round);
+  background: var(--el-color-primary);
 }
 
 .notice-title-link {

@@ -29,6 +29,11 @@
         "
         mono
       />
+      <field-value
+        v-if="version.inboundScope"
+        :label="t('vpn.plan.inboundNodes')"
+        :value="version.inboundScope.nodes.map(node => node.tag).join(', ')"
+      />
     </detail-section>
     <el-result
       v-if="deliveredFailure"
@@ -43,6 +48,7 @@
       :divided="false"
       class="grant-feedback"
     >
+      <field-value v-if="pending.reason" :label="t('vpn.inbounds.status')" :value="pending.reason" />
       <field-value
         :label="t('vpn.grant.prevUserLabel')"
         :value="pending.ownerLabel || pending.payload.ownerUserId"
@@ -175,6 +181,7 @@ interface GrantAttempt {
   payload: SubscriptionGrant;
   ownerLabel: string;
   panelLabel: string;
+  reason?: string;
 }
 const pendingAttempts = ref<Record<string, GrantAttempt>>({});
 const pending = computed(() => pendingAttempts.value[props.version?.id ?? '']);
@@ -247,6 +254,16 @@ const submit = async () => {
     }
     const result = await grantSubscription(attempt.payload, controller.signal);
     if (writing !== controller) return;
+    const subscription = result.data.data;
+    if (props.version?.inboundScope && ['processing', 'uncertain'].includes(subscription.state)) {
+      pendingAttempts.value[versionId] = {
+        ...attempt,
+        reason: subscription.failureCode
+          ? subscriptionFailureText(subscription.failureCode)
+          : t('vpn.grant.inboundGrantPending'),
+      };
+      return;
+    }
     delete pendingAttempts.value[versionId];
     if (result.data.data.state === 'not_delivered') {
       deliveredFailure.value = true;

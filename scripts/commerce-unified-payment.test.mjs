@@ -141,6 +141,30 @@ const mountSfc = (filename, modules = {}, options = {}) => {
       '@element-plus/icons-vue': new Proxy({}, { get: () => ({}) }),
       '@/axios': { BladeBusinessError: class BladeBusinessError extends Error {} },
       '@/store/user': { useUserStore: () => ({ tenantId: '000000', permission: {}, isAdmin: false }) },
+      '@/store/realtime': {
+        useRealtimeStore: () => ({
+          status: 'off',
+          onEvent: () => () => {},
+        }),
+      },
+      './composables/usePaymentRealtimeSync': {
+        PAYMENT_FALLBACK_POLL_INTERVAL_MS: 8000,
+        usePaymentRealtimeSync: () => ({
+          isOnline: vue.ref(false),
+          isFallbackPolling: vue.ref(false),
+          stop() {},
+          reconcileFallbackTimer() {},
+        }),
+      },
+      '../composables/usePaymentRealtimeSync': {
+        PAYMENT_FALLBACK_POLL_INTERVAL_MS: 8000,
+        usePaymentRealtimeSync: () => ({
+          isOnline: vue.ref(false),
+          isFallbackPolling: vue.ref(false),
+          stop() {},
+          reconcileFallbackTimer() {},
+        }),
+      },
       '@/composables/usePagedList': evaluate(read('src/composables/usePagedList.ts'), { vue }),
       '@/composables/useRemoteDetail': evaluate(read('src/composables/useRemoteDetail.ts'), { vue }),
       '@/composables/useRemoteOptions': evaluate(read('src/composables/useRemoteOptions.ts'), { vue }),

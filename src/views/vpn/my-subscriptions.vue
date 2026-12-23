@@ -229,6 +229,21 @@
             :value="t('vpn.subscription.pendingRenewalCountValue', { count: summary?.pendingRenewalCount ?? 0 })"
             mono
           />
+          <field-value
+            v-if="featured.nodeState === 'confirmed'"
+            :label="t('vpn.subscription.confirmedNodes', { count: featured.nodeNames?.length ?? 0 })"
+            :value="featured.nodeNames?.join(' · ')"
+          />
+          <field-value
+            v-else-if="featured.nodeState"
+            :label="t('vpn.subscription.nodesLabel')"
+            :value="t(`vpn.subscription.nodeStates.${featured.nodeState}`)"
+          />
+          <field-value
+            v-if="summary?.nodeChangeFailureCode"
+            :label="t('vpn.subscription.nodeChangeLabel')"
+            :value="subscriptionFailureText(summary.nodeChangeFailureCode)"
+          />
         </detail-section>
 
         <footer class="subscription-hero__clients">

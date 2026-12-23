@@ -1,6 +1,9 @@
 import request from '@/axios';
 
-export type KnownInboxEventType = 'PAYMENT_REFUND_PENDING' | 'PAYMENT_REFUND_RESULT';
+export type KnownInboxEventType =
+  | 'PAYMENT_REFUND_PENDING'
+  | 'PAYMENT_REFUND_RESULT'
+  | 'DIRECT_PURCHASE_FALLBACK';
 export type InboxEventType = KnownInboxEventType | (string & {});
 export type InboxActionStatus = 'OPEN' | 'HANDLED' | 'INFO';
 export type InboxHandleResult = 'APPROVED' | 'REJECTED' | 'BUYER_CANCELLED' | '' | (string & {});
@@ -22,6 +25,16 @@ export interface InboxItem {
   is_read: boolean;
   read_time: string;
   create_time: string;
+  sync_seq?: string | number;
+}
+
+export interface InboxSyncResult {
+  items: InboxItem[];
+  next_seq: string | number;
+  has_more: boolean;
+  full_resync_required: boolean;
+  unread_count: string | number;
+  open_action_count: string | number;
 }
 
 export interface MyInboxQuery {
@@ -54,10 +67,14 @@ export interface MarkInboxReadResult {
   open_action_count: string | number;
 }
 
+export type EmailDigestMode = 'IMMEDIATE' | 'DIGEST_5M' | 'DIGEST_1H';
+
 export interface NotificationPreference {
   event_type: InboxEventType;
   inbox_enabled: boolean;
   email_enabled: boolean;
+  email_digest_mode?: EmailDigestMode;
+  mandatory?: boolean;
 }
 
 export interface NotificationPreferenceList {
@@ -68,6 +85,7 @@ export interface SaveNotificationPreferenceInput {
   event_type: InboxEventType;
   inbox_enabled: boolean;
   email_enabled: boolean;
+  email_digest_mode?: EmailDigestMode;
 }
 
 export interface SaveNotificationPreferenceResult {
@@ -99,6 +117,23 @@ export const listMyInbox = async (
 export const getMyInboxSummary = async (silentError = true) =>
   (
     await request.get<{ data: InboxSummary }>(`${base}/summary`, {
+      meta: { silentError },
+    })
+  ).data.data;
+
+export const syncMyInbox = async (
+  afterSeq: number | string,
+  limit = 50,
+  silentError = true,
+  signal?: AbortSignal
+) =>
+  (
+    await request.get<{ data: InboxSyncResult }>(`${base}/sync`, {
+      params: {
+        after_seq: afterSeq,
+        limit,
+      },
+      signal,
       meta: { silentError },
     })
   ).data.data;

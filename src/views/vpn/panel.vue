@@ -270,6 +270,15 @@
             </detail-section>
           </div>
         </el-tab-pane>
+        <el-tab-pane :label="t('vpn.inbounds.tab')" name="inbounds" lazy>
+          <panel-inbounds
+            v-if="detailTab === 'inbounds'"
+            :key="`${detail.id}:${detail.revision}`"
+            :panel-id="detail.id"
+            :can-refresh="canProbe"
+            :can-edit="canEdit"
+          />
+        </el-tab-pane>
         <el-tab-pane v-if="canViewBindings" :label="t('vpn.bindings')" name="bindings" lazy>
           <panel-plan-bindings
             :panel-id="detail.id"
@@ -380,6 +389,7 @@ import { timestampText } from './accountPresentation';
 import AccountWorkspace from './components/account-workspace.vue';
 import PanelEditor from './components/panel-editor.vue';
 import PanelPlanBindings from './components/panel-plan-bindings.vue';
+import PanelInbounds from './components/panel-inbounds.vue';
 
 type PanelFilterKey = 'all' | 'connected' | 'alert' | 'disabled';
 

@@ -448,6 +448,10 @@ const RechargeDialog = defineAsyncComponent(() => import('./components/recharge-
 const ShopRedemptionModal = defineAsyncComponent(
   () => import('./components/shop-redemption-modal.vue')
 );
+import {
+  PAYMENT_FALLBACK_POLL_INTERVAL_MS,
+  usePaymentRealtimeSync,
+} from './composables/usePaymentRealtimeSync';
 import { formatVpnAllowance } from './entitlementPresentation';
 import { rechargeRedirect } from './rechargePresentation';
 import {
@@ -502,7 +506,6 @@ interface PendingDirectPurchase {
   intentId?: string;
 }
 
-const DIRECT_POLL_INTERVAL_MS = 3000;
 const DIRECT_MAX_AUTO_POLLS = 120;
 const DIRECT_POLL_FAILURE_THRESHOLD = 3;
 const DIRECT_REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
@@ -595,7 +598,6 @@ const directPollFailureCount = ref(0);
 const directAutoPollCount = ref(0);
 const directDetailLoading = ref(false);
 const directExpired = ref(false);
-let directPollTimer = 0;
 let directExpiryTimer = 0;
 let directPollSequence = 0;
 let directOptionsSequence = 0;
@@ -800,10 +802,6 @@ const readDirectPending = (key: string) => {
 };
 
 const stopDirectTimers = () => {
-  if (directPollTimer) {
-    window.clearInterval(directPollTimer);
-    directPollTimer = 0;
-  }
   if (directExpiryTimer) {
     window.clearTimeout(directExpiryTimer);
     directExpiryTimer = 0;
@@ -1785,34 +1783,47 @@ const startDirectTimers = () => {
   if (intent?.intent_state === 'UNPAID' && remainingMs > 0) {
     directExpiryTimer = window.setTimeout(() => {
       directExpired.value = true;
-      if (directPollTimer) {
-        window.clearInterval(directPollTimer);
-        directPollTimer = 0;
-      }
       directExpiryTimer = 0;
     }, Math.min(remainingMs + 50, 2_147_483_647));
   }
-  directPollTimer = window.setInterval(() => {
-    const isHidden = typeof document !== 'undefined' && document.hidden;
-    if (!visible.value || isHidden || !directCheckout.value) return;
-    if (
-      directDetailLoading.value ||
-      directPollPaused.value ||
-      !shouldAutoPollDirect(directCheckout.value)
-    ) {
-      return;
-    }
-    if (directAutoPollCount.value >= DIRECT_MAX_AUTO_POLLS) {
-      directPollPaused.value = true;
-      return;
-    }
-    directAutoPollCount.value += 1;
-    if (directAutoPollCount.value >= DIRECT_MAX_AUTO_POLLS) {
-      directPollPaused.value = true;
-    }
-    void refreshDirectStatus(true);
-  }, DIRECT_POLL_INTERVAL_MS);
 };
+
+const tickDirectPoll = () => {
+  const isHidden = typeof document !== 'undefined' && document.hidden;
+  if (!visible.value || isHidden || !directCheckout.value) return;
+  if (
+    directDetailLoading.value ||
+    directPollPaused.value ||
+    !shouldAutoPollDirect(directCheckout.value)
+  ) {
+    return;
+  }
+  if (directAutoPollCount.value >= DIRECT_MAX_AUTO_POLLS) {
+    directPollPaused.value = true;
+    return;
+  }
+  directAutoPollCount.value += 1;
+  if (directAutoPollCount.value >= DIRECT_MAX_AUTO_POLLS) {
+    directPollPaused.value = true;
+  }
+  void refreshDirectStatus(true);
+};
+
+usePaymentRealtimeSync({
+  bizType: 'DIRECT_PURCHASE',
+  bizId: () => directCheckout.value?.intent.id ?? directPending.value?.intentId ?? '',
+  tenantId: () => getAuthSession()?.tenantId ?? '',
+  active: () =>
+    Boolean(visible.value && (directCheckout.value?.intent.id || directPending.value?.intentId)),
+  shouldPoll: () =>
+    Boolean(
+      directCheckout.value && shouldAutoPollDirect(directCheckout.value) && !directPollPaused.value
+    ),
+  isLoading: () => directDetailLoading.value,
+  onRefresh: () => refreshDirectStatus(true),
+  onPoll: tickDirectPoll,
+  fallbackIntervalMs: PAYMENT_FALLBACK_POLL_INTERVAL_MS,
+});
 
 const applyDirectCheckoutResult = async (result: DirectPurchaseCheckout, key: string) => {
   const state = result.intent.intent_state;

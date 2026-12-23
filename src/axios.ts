@@ -298,7 +298,9 @@ NProgress.configure({ showSpinner: false });
 
 axios.interceptors.request.use(
   async config => {
-    NProgress.start();
+    if (config?.meta?.skipProgress !== true) {
+      NProgress.start();
+    }
     const apiBase = (baseUrl || '').replace(/\/$/, '');
     if (!isURL(config.url) && config.url !== apiBase && !config.url.startsWith(`${apiBase}/`)) {
       config.url = apiBase + config.url;
@@ -363,14 +365,18 @@ axios.interceptors.request.use(
     return config;
   },
   error => {
-    NProgress.done();
+    if (!axios.isAxiosError(error) || error.config?.meta?.skipProgress !== true) {
+      NProgress.done();
+    }
     return Promise.reject(error);
   }
 );
 
 axios.interceptors.response.use(
   async response => {
-    NProgress.done();
+    if (response.config?.meta?.skipProgress !== true) {
+      NProgress.done();
+    }
     assertCurrentRequest(response.config);
     const traceId = recordResponseTrace(response.headers, response.config, response.status);
     response.data = await decodeBlobError(
@@ -393,7 +399,9 @@ axios.interceptors.response.use(
     return response;
   },
   async error => {
-    NProgress.done();
+    if (!axios.isAxiosError(error) || error.config?.meta?.skipProgress !== true) {
+      NProgress.done();
+    }
     if (axios.isCancel(error)) throw error;
     if (error instanceof StaleSessionError) throw error;
     if (!axios.isAxiosError<ErrorBody>(error)) throw error;

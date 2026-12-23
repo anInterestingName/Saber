@@ -59,3 +59,5 @@ VPN SKU 由 `vpn_purchase_preview` 标记。页面通过 `GET /blade-commerce/sh
 2026-11-26 增加自动积分退款及历史订单补退。退款前先按数据库设计完成升级。
 
 2026-11-27 增加 VPN 续期确认、订单预约和异常回查设计。
+
+2026-12-18 商城从当前 SKU 的 `entitlement_version.node_names` 展示节点名称和数量。预检使用受信绑定核对目录与远端入站。兑换和直付复用冻结版本与履约标识，页面区分节点缺失与面板暂不可核验。 [商城成交与节点展示](../../../go-blade/.scratch/vpn-plan-inbounds/issues/03-commerce-and-node-display.md)

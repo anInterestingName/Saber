@@ -2309,6 +2309,8 @@ export default {
       productUnknown: '当前订阅的商品归属待核实',
       reservationPending: '已有待生效预约，请在预约核实或生效后再购买',
       scheduleLimit: '续期超过支持的最大期限',
+      nodesUnavailable: '此商品绑定版本的套餐节点已失效，暂不可购买',
+      nodeCheckUnavailable: '套餐节点暂无法核验，请稍后重试',
       pendingRenewalsMustRefund:
         '当前存在尚未生效的续期订单，请先在「我的订单」按后进先出顺序退掉未生效续期后，再发起升档换购。',
       goToOrdersCancelRenewal: '前往我的订单先退续期',
@@ -2403,6 +2405,7 @@ export default {
       quoteSummaryAria: '订单结算核对',
       selectedSkuLabel: '已选规格',
       quantityLabel: '购买数量',
+      vpnNodes: '套餐节点（{count}）',
       currentAvailable: '当前可用余额',
       querying: '查询中…',
       balanceUnavailable: '暂时无法查询',

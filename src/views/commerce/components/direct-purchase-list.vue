@@ -554,12 +554,15 @@ import {
   formatBalanceMoney,
   formatDateTime,
 } from '../selfServicePresentation';
+import {
+  PAYMENT_FALLBACK_POLL_INTERVAL_MS,
+  usePaymentRealtimeSync,
+} from '../composables/usePaymentRealtimeSync';
 import CardUseDialog from './card-use-dialog.vue';
 import OrderDetailDrawer from './order-detail-drawer.vue';
 import RechargeCashierPanel from './recharge-cashier-panel.vue';
 import RechargeRefundDrawer from './recharge-refund-drawer.vue';
 
-const POLL_INTERVAL_MS = 3000;
 const COUNTDOWN_TICK_MS = 1000;
 const MAX_AUTO_POLLS = 300;
 const POLL_FAILURE_THRESHOLD = 3;
@@ -725,7 +728,6 @@ const pollPaused = ref(false);
 const pollFailureCount = ref(0);
 const pollFailed = ref(false);
 let cashierSeq = 0;
-let pollTimer: number | undefined;
 let countdownTimer: number | undefined;
 
 const resetPollingState = () => {
@@ -786,10 +788,6 @@ const cashierQrUnavailable = computed(
 );
 
 const stopTimers = () => {
-  if (pollTimer !== undefined && typeof window !== 'undefined') {
-    window.clearInterval(pollTimer);
-  }
-  pollTimer = undefined;
   if (countdownTimer !== undefined && typeof window !== 'undefined') {
     window.clearInterval(countdownTimer);
   }
@@ -841,6 +839,22 @@ const refreshCashier = async (background = false) => {
   }
 };
 
+const tickCashierPoll = () => {
+  now.value = Date.now();
+  const isHidden = typeof document !== 'undefined' && document.hidden;
+  if (!cashierOpen.value || isHidden || cashierLoading.value || pollPaused.value) return;
+  if (!shouldPollCashier.value) return;
+  if (autoPollCount.value >= MAX_AUTO_POLLS) {
+    pollPaused.value = true;
+    return;
+  }
+  autoPollCount.value += 1;
+  if (autoPollCount.value >= MAX_AUTO_POLLS) {
+    pollPaused.value = true;
+  }
+  void refreshCashier(true);
+};
+
 const startCashierTimers = () => {
   stopTimers();
   now.value = Date.now();
@@ -848,22 +862,19 @@ const startCashierTimers = () => {
   countdownTimer = window.setInterval(() => {
     now.value = Date.now();
   }, COUNTDOWN_TICK_MS);
-  pollTimer = window.setInterval(() => {
-    now.value = Date.now();
-    const isHidden = typeof document !== 'undefined' && document.hidden;
-    if (!cashierOpen.value || isHidden || cashierLoading.value || pollPaused.value) return;
-    if (!shouldPollCashier.value) return;
-    if (autoPollCount.value >= MAX_AUTO_POLLS) {
-      pollPaused.value = true;
-      return;
-    }
-    autoPollCount.value += 1;
-    if (autoPollCount.value >= MAX_AUTO_POLLS) {
-      pollPaused.value = true;
-    }
-    void refreshCashier(true);
-  }, POLL_INTERVAL_MS);
 };
+
+usePaymentRealtimeSync({
+  bizType: 'DIRECT_PURCHASE',
+  bizId: () => cashierIntentId.value,
+  tenantId: () => getAuthSession()?.tenantId ?? '',
+  active: () => Boolean(cashierOpen.value && cashierIntentId.value),
+  shouldPoll: () => Boolean(shouldPollCashier.value && !pollPaused.value),
+  isLoading: () => cashierLoading.value,
+  onRefresh: () => refreshCashier(true),
+  onPoll: tickCashierPoll,
+  fallbackIntervalMs: PAYMENT_FALLBACK_POLL_INTERVAL_MS,
+});
 
 const openCashierModal = (id: string) => {
   if (!POSITIVE_INT_PATTERN.test(id)) return;

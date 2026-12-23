@@ -385,6 +385,13 @@
                 </div>
               </div>
 
+              <detail-section v-if="nodeNames.length" :columns="1" :divided="false">
+                <field-value
+                  :label="t('commerce.shop.vpnNodes', { count: nodeNames.length })"
+                  :value="nodeNames.join(' · ')"
+                />
+              </detail-section>
+
               <div v-if="selected && canRedeem" class="checkout-qty-row">
                 <span class="checkout-qty-row__label">{{ t('commerce.shop.quantityLabel') }}</span>
                 <el-input-number
@@ -1246,6 +1253,7 @@ const stepItems = computed(() => [
 const isCard = computed(() => props.detail?.product.delivery_type === 'CARD');
 const isService = computed(() => props.detail?.product.delivery_type === 'SERVICE');
 const isMultiSku = computed(() => (props.detail?.skus?.length ?? 0) > 1);
+const nodeNames = computed(() => props.selected?.entitlement_version?.node_names ?? []);
 const showQuantityStepper = computed(() => isCard.value && props.maxQuantity > 1);
 
 const activeCoverUrl = computed(() =>

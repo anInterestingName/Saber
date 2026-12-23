@@ -2,6 +2,10 @@ export default {
   route: {
     desk: 'Workspace',
     notice: 'Notices',
+    notif: 'Notifications',
+    notif_template: 'Message Templates',
+    notif_webhook: 'Webhook Channels',
+    notif_delivery: 'Delivery Audit',
     system: 'System',
     user: 'Users',
     dept: 'Departments',

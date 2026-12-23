@@ -36,6 +36,8 @@ declare module 'axios' {
       anonymousTenantId?: string;
       /** 流式通知失败在局部展示，避免后台重连弹出全局提示。 */
       silentError?: boolean;
+      /** 后台长连接或静默请求跳过顶部 NProgress 加载条。 */
+      skipProgress?: boolean;
       browserSessionAccessToken?: string;
     };
     /** 防止旧登录/租户的在途响应覆盖当前界面；刷新沿用同一generation */

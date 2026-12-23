@@ -1,14 +1,4 @@
-import request from '@/axios';
+import { openRealtimeStream } from '@/api/realtime';
 
-/** 复用统一鉴权与单次 Token 刷新；fetch adapter 支持携带请求头的可取消字节流。 */
-export const openNoticeStream = (signal: AbortSignal) =>
-  request<ReadableStream<Uint8Array>>({
-    url: '/blade-desk/notice/stream',
-    method: 'get',
-    adapter: 'fetch',
-    responseType: 'stream',
-    headers: { Accept: 'text/event-stream' },
-    timeout: 0,
-    signal,
-    meta: { silentError: true },
-  });
+/** 兼容导出：复用统一实时 SSE 流（优先 /blade-realtime/stream，遇 404 单次降级旧路径）。 */
+export const openNoticeStream = (signal: AbortSignal) => openRealtimeStream(signal);

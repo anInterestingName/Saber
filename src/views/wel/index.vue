@@ -451,10 +451,29 @@
         <!-- 最新公告（双角色均可点击原地打开只读抽屉） -->
         <section v-if="notices.length" class="workspace-panel">
           <header class="workspace-panel__header">
-            <h3 class="workspace-panel__title">{{ t('wel.workspace.noticesTitle') }}</h3>
-            <el-button v-if="canManageNotices" link type="primary" @click="goTo('/desk/notice')">
-              {{ t('wel.workspace.manageNoticesAction') }}
-            </el-button>
+            <div class="workspace-panel__title-group">
+              <h3 class="workspace-panel__title">{{ t('wel.workspace.noticesTitle') }}</h3>
+              <status-tag
+                v-if="noticeUnreadCount > 0"
+                tone="primary"
+                :dot="false"
+                :label="t('desk.notice.unreadBadge', { count: noticeUnreadCount })"
+              />
+            </div>
+            <div class="workspace-panel__actions">
+              <el-button
+                v-if="noticeUnreadCount > 0"
+                link
+                type="primary"
+                :loading="markingAllNoticesRead"
+                @click="handleMarkAllNoticesRead"
+              >
+                {{ t('desk.notice.markAllRead') }}
+              </el-button>
+              <el-button v-if="canManageNotices" link type="primary" @click="goTo('/desk/notice')">
+                {{ t('wel.workspace.manageNoticesAction') }}
+              </el-button>
+            </div>
           </header>
 
           <div class="workspace-list">
@@ -463,16 +482,29 @@
               :key="notice.id"
               type="button"
               class="workspace-list__item"
-              @click="openNoticeReader(notice.id)"
+              :class="{ 'workspace-list__item--unread': notice.is_read === false }"
+              @click="openNoticeReader(notice)"
             >
               <div class="workspace-list__main">
-                <strong class="workspace-list__title">{{ notice.title }}</strong>
+                <div class="workspace-list__title-row">
+                  <span
+                    v-if="notice.is_read === false"
+                    class="workspace-list__dot"
+                    aria-hidden="true"
+                  />
+                  <strong class="workspace-list__title">{{ notice.title }}</strong>
+                </div>
                 <span class="workspace-list__sub saber-mono">
                   {{ notice.releaseTime || notice.createTime || '—' }}
                 </span>
               </div>
               <div class="workspace-list__aside">
-                <status-tag variant="category" :label="t('wel.workspace.noticeTag')" />
+                <status-tag
+                  v-if="notice.is_read === false"
+                  tone="info"
+                  :label="t('desk.notice.unread')"
+                />
+                <status-tag v-else variant="category" :label="t('wel.workspace.noticeTag')" />
                 <span class="workspace-list__action">
                   {{ t('wel.workspace.readNoticeAction') }}
                 </span>
@@ -486,7 +518,10 @@
     <notice-reader-drawer
       v-model="noticeDrawerVisible"
       :notice-id="selectedNoticeId"
+      :is-read="selectedNoticeIsRead"
       :can-manage-notices="canManageNotices"
+      @read="handleNoticeRead"
+      @deleted="handleNoticeReaderDeleted"
       @manage="goTo('/desk/notice')"
     />
   </page-container>
@@ -514,16 +549,23 @@ import {
   type InboxActionStatus,
   type InboxItem,
 } from '@/api/desk/inbox';
-import { getList as getNoticeList, type NoticeRecord } from '@/api/desk/notice';
+import {
+  getList as getNoticeList,
+  getNoticeUnreadSummary,
+  markAllNoticesRead,
+  type NoticeRecord,
+} from '@/api/desk/notice';
 import { listMySubscriptions, type VpnSubscription } from '@/api/vpn/subscriptions';
 import PageContainer from '@/components/page-container/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { isElementMenuIcon } from '@/router/menu';
 import { resolveElementMenuIcon } from '@/router/menuIcons';
 import { useInboxStore } from '@/store/inbox';
+import { useRealtimeStore, type NoticeDeletedPayload } from '@/store/realtime';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
 import type { StatusTone } from '@/types/primitives';
+import { showSuccessMessage } from '@/utils/feedback';
 import { resolveInboxTarget } from '@/utils/inboxRoute';
 import { validateNull } from '@/utils/validate';
 import {
@@ -557,6 +599,7 @@ const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const inboxStore = useInboxStore();
+const realtimeStore = useRealtimeStore();
 const { unreadCount: inboxUnreadCount, openCount: inboxOpenCount } = storeToRefs(inboxStore);
 
 const isAdminView = computed(() =>
@@ -711,19 +754,71 @@ const inboxLoading = ref(false);
 const inboxItems = ref<InboxItem[]>([]);
 
 const notices = ref<NoticeRecord[]>([]);
+const noticeUnreadCount = ref(0);
+const markingAllNoticesRead = ref(false);
 const noticeDrawerVisible = ref(false);
 const selectedNoticeId = ref<string>();
+const selectedNoticeIsRead = ref<boolean | undefined>();
 let activeAbort: AbortController | undefined;
 
-const openNoticeReader = (id: string) => {
+const toUnreadCount = (value: string | number | undefined): number => {
+  const num = Number(value ?? 0);
+  return Number.isFinite(num) && num > 0 ? Math.trunc(num) : 0;
+};
+
+const fetchNoticeUnreadSummary = async (signal?: AbortSignal) => {
+  try {
+    const res = await getNoticeUnreadSummary(true, signal);
+    noticeUnreadCount.value = toUnreadCount(res?.unread_count);
+  } catch {
+    // 静默失败不干扰首页其他面板。
+  }
+};
+
+const openNoticeReader = (target: NoticeRecord | string) => {
+  const id = typeof target === 'string' ? target : target.id;
   if (!id) return;
   selectedNoticeId.value = id;
+  selectedNoticeIsRead.value = typeof target === 'string' ? undefined : target.is_read;
   noticeDrawerVisible.value = true;
+};
+
+const handleNoticeRead = (payload: { id: string; unreadCount?: number }) => {
+  notices.value = notices.value.map(item =>
+    item.id === payload.id ? { ...item, is_read: true } : item
+  );
+  if (payload.unreadCount !== undefined) {
+    noticeUnreadCount.value = toUnreadCount(payload.unreadCount);
+  } else {
+    noticeUnreadCount.value = Math.max(0, noticeUnreadCount.value - 1);
+  }
+};
+
+const handleNoticeReaderDeleted = (id: string) => {
+  notices.value = notices.value.filter(item => item.id !== id);
+};
+
+const handleMarkAllNoticesRead = async () => {
+  if (markingAllNoticesRead.value || noticeUnreadCount.value === 0) return;
+  markingAllNoticesRead.value = true;
+  try {
+    const res = await markAllNoticesRead(false);
+    noticeUnreadCount.value = toUnreadCount(res?.unread_count);
+    notices.value = notices.value.map(item =>
+      item.is_read === false ? { ...item, is_read: true } : item
+    );
+    showSuccessMessage(t('desk.notice.markAllReadSuccess'));
+  } catch {
+    // Axios 已统一提示错误。
+  } finally {
+    markingAllNoticesRead.value = false;
+  }
 };
 
 watch(noticeDrawerVisible, visible => {
   if (!visible) {
     selectedNoticeId.value = undefined;
+    selectedNoticeIsRead.value = undefined;
   }
 });
 
@@ -986,6 +1081,16 @@ const loadWorkspace = async () => {
       })
   );
 
+  tasks.push(
+    getNoticeUnreadSummary(true, signal)
+      .then(res => {
+        if (!isStale()) noticeUnreadCount.value = toUnreadCount(res?.unread_count);
+      })
+      .catch(() => {
+        if (!isStale()) noticeUnreadCount.value = 0;
+      })
+  );
+
   await Promise.allSettled(tasks);
   if (!isStale()) refreshing.value = false;
 };
@@ -1055,9 +1160,26 @@ const unsubInboxResolved = inboxStore.onResolved(resolved => {
   inboxItems.value = updated;
 });
 
+const unsubNoticeDeleted = realtimeStore.onEvent<NoticeDeletedPayload>(
+  'notice.deleted',
+  payload => {
+    const deletedIds = Array.isArray(payload?.notice_ids) ? payload.notice_ids.map(String) : [];
+    if (deletedIds.length === 0) return;
+    const deletedSet = new Set(deletedIds);
+    notices.value = notices.value.filter(item => !deletedSet.has(item.id));
+    void fetchNoticeUnreadSummary();
+  }
+);
+
+const unsubNoticePublished = realtimeStore.onEvent('notice.published', () => {
+  void fetchNoticeUnreadSummary();
+});
+
 onScopeDispose(() => {
   unsubInboxMessage();
   unsubInboxResolved();
+  unsubNoticeDeleted();
+  unsubNoticePublished();
   activeAbort?.abort();
 });
 </script>
@@ -1274,6 +1396,13 @@ onScopeDispose(() => {
   align-items: center;
   gap: var(--saber-space-2);
   min-width: 0;
+}
+
+.workspace-panel__actions {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--saber-space-3);
+  flex: none;
 }
 
 .workspace-list {
