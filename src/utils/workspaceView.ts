@@ -110,6 +110,18 @@ export const hasAuthorizedRoute = (
   return list.some(code => hasExactPermission(permission, code));
 };
 
+/** 判定当前登录用户是否满足导航栏余额入口的双重精确门控（不限普通/管理员视角，零通配符穿透）。 */
+export const shouldShowNavBalance = (input: {
+  permission?: PermissionMap | null;
+  authorizedPaths: ReadonlySet<string>;
+}): boolean =>
+  hasAuthorizedRoute(
+    input.permission,
+    input.authorizedPaths,
+    'commerce:me:assets',
+    '/commerce/my-assets'
+  );
+
 /** 基于管理员标记与稳定能力前缀判定当前是否处于管理端工作台视角。 */
 export const isAdminWorkspace = (input: {
   isAdmin?: boolean;

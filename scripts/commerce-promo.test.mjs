@@ -79,7 +79,9 @@ const evaluate = (source, modules = {}, globals = {}) => {
   return mod.exports;
 };
 
-const money = evaluate(read('src/views/commerce/money.ts'));
+const money = evaluate(read('src/views/commerce/money.ts'), {
+  '@/utils/money': evaluate(read('src/utils/money.ts')),
+});
 const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'), {
   './money': money,
 });

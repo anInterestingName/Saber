@@ -11,17 +11,16 @@
       <section class="user-hero" aria-label="Profile overview">
         <div class="user-hero__identity">
           <div class="user-hero__avatar-wrap">
-            <img
-              v-if="avatarPreview && !avatarLoadError"
-              :src="avatarPreview"
+            <user-avatar
               class="user-hero__avatar"
+              :src="avatarPreview"
+              :load-error="avatarLoadError"
+              :real-name="avatarRealName"
+              :nick-name="avatarNickName"
+              :account="avatarAccount"
+              size="xl"
               :alt="t('userProfile.avatar')"
               @error="handleAvatarLoadError"
-            />
-            <brand-mark
-              v-else
-              class="user-hero__avatar user-hero__avatar--mark"
-              :label="t('userProfile.avatar')"
             />
             <el-upload
               class="user-hero__avatar-trigger"
@@ -632,6 +631,7 @@ import {
 } from 'element-plus';
 import AppDialog from '@/components/app-dialog/main.vue';
 import BrandMark from '@/components/brand-mark/main.vue';
+import UserAvatar from '@/components/user-avatar/main.vue';
 import DetailSection from '@/components/detail-section/main.vue';
 import EmailCodeForm from '@/components/email-code-form/main.vue';
 import FieldValue from '@/components/field-value/main.vue';
@@ -751,6 +751,15 @@ const isPrivateAvatarResource = (link: string): boolean => {
 const password = ref({ oldPassword: '', newPassword: '', confirmation: '' });
 
 const displayName = computed(() => profileForm.value.name || profileForm.value.account || '-');
+const avatarRealName = computed(() =>
+  savedRecord.value ? profileForm.value.realName : userStore.userInfo?.realName || ''
+);
+const avatarNickName = computed(() =>
+  savedRecord.value ? profileForm.value.name : userStore.userInfo?.userName || ''
+);
+const avatarAccount = computed(
+  () => profileForm.value.account || userStore.userInfo?.account || ''
+);
 const roleSummary = computed(() =>
   userStore.roles.length > 0 ? userStore.roles.join(', ') : t('userProfile.noRoles')
 );
@@ -1272,18 +1281,10 @@ onBeforeUnmount(() => {
 }
 
 .user-hero__avatar {
-  display: block;
-  width: 72px;
-  height: 72px;
-  border: 1px solid var(--saber-border-strong);
-  border-radius: var(--saber-radius-round);
-  object-fit: cover;
-  background: var(--saber-surface-muted);
+  display: inline-flex;
 
-  &--mark {
-    padding: var(--saber-space-3);
-    box-sizing: border-box;
-    color: var(--saber-accent-text);
+  &.user-avatar--image {
+    --avatar-border: var(--saber-border-strong);
   }
 }
 

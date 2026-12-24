@@ -23,7 +23,11 @@
       <el-table-column :label="t('commerce.asset.userColumn')" min-width="280">
         <template #default="{ row }">
           <div class="account-user-cell">
-            <span class="account-avatar" aria-hidden="true">{{ ownerAvatar(row as Account) }}</span>
+            <user-avatar
+              :name="row.owner_name"
+              :account="row.owner_account || row.owner_id"
+              size="md"
+            />
             <div class="account-user-cell__body">
               <div class="account-user-cell__primary">
                 <span class="account-user-cell__name">{{ row.owner_name || '—' }}</span>
@@ -184,7 +188,11 @@
           :class="{ 'dialog-account-card--inline': !fixedTarget }"
         >
           <div class="dialog-account-card__user">
-            <span class="account-avatar" aria-hidden="true">{{ ownerAvatar(targetAccount) }}</span>
+            <user-avatar
+              :name="targetAccount.owner_name"
+              :account="targetAccount.owner_account || targetAccount.owner_id"
+              size="md"
+            />
             <div class="dialog-account-card__meta">
               <div class="dialog-account-card__name-row">
                 <span class="dialog-account-card__name">{{ accountLabel(targetAccount) }}</span>
@@ -417,6 +425,7 @@ import { newRequestId } from '../adminInput';
 import { useCommerceAction, useConfirmedAction } from '../adminSupport';
 import { formatBalanceMoney, formatSignedBalanceMoney, yuanTextToFen } from '../money';
 import { entrySourceMeta, pointsSign } from '../selfServicePresentation';
+import UserAvatar from '@/components/user-avatar/main.vue';
 import Ledger from './ledger.vue';
 
 interface PointsHeaderState {
@@ -573,10 +582,6 @@ const accountLabel = (row: Account) => {
   return row.owner_name && row.owner_name !== account
     ? t('commerce.asset.accountLabelWithName', { name: row.owner_name, account })
     : account;
-};
-const ownerAvatar = (row: Account) => {
-  const source = (row.owner_name || row.owner_account || row.owner_id || 'U').trim();
-  return source.slice(0, 1).toUpperCase();
 };
 const accountStatusMeta = (
   row: Account
@@ -842,21 +847,6 @@ onUnmounted(unsubscribe);
   align-items: center;
   gap: var(--saber-space-3);
   min-width: 0;
-}
-
-.account-avatar {
-  display: inline-flex;
-  flex: 0 0 auto;
-  align-items: center;
-  justify-content: center;
-  width: 34px;
-  height: 34px;
-  border: 1px solid var(--el-color-primary-light-7);
-  border-radius: var(--saber-radius-round);
-  background: var(--el-color-primary-light-9);
-  color: var(--saber-accent-text);
-  font-size: var(--saber-font-size-xs);
-  font-weight: 600;
 }
 
 .account-user-cell__body {

@@ -373,7 +373,26 @@ test('FE-01: permission.ts / tags.vue / user-actions.vue / search.vue 首页/工
   tagsMounted.dispose();
 
   // 3. user-actions.vue 头像下拉首页/工作台项与图标切换
-  const actionUser = vue.reactive({ userInfo: { userName: 'Alice' }, isAdmin: false, permission: {} });
+  const actionUser = vue.reactive({
+    userInfo: { userName: 'Alice' },
+    isAdmin: false,
+    permission: {},
+    menuAll: [],
+  });
+  const actionMyAsset = vue.reactive({
+    account: null,
+    loading: false,
+    failed: false,
+    isFrozen: false,
+    isUnopened: false,
+    displayAmount: '—',
+    startRealtimeSync() {},
+    stopRealtimeSync() {},
+    ensureLoaded: async () => null,
+    refresh: async () => null,
+    syncFromAccount() {},
+    reset() {},
+  });
   const pushedPaths = [];
   const actionsMounted = mountSfcSetup('src/page/index/user-actions.vue', {
     pinia: { storeToRefs: store => vue.toRefs(store) },
@@ -381,14 +400,18 @@ test('FE-01: permission.ts / tags.vue / user-actions.vue / search.vue 首页/工
     'vue-router': { useRouter: () => ({ push: p => pushedPaths.push(p), replace: async () => {} }) },
     '@element-plus/icons-vue': {
       ArrowDown: { name: 'ArrowDown' },
+      ArrowRight: { name: 'ArrowRight' },
       CircleClose: { name: 'CircleClose' },
       DataBoard: { name: 'DataBoard' },
       House: { name: 'House' },
       Moon: { name: 'Moon' },
+      Plus: { name: 'Plus' },
       Search: { name: 'Search' },
       Sunny: { name: 'Sunny' },
       SwitchButton: { name: 'SwitchButton' },
+      Tickets: { name: 'Tickets' },
       User: { name: 'User' },
+      Wallet: { name: 'Wallet' },
     },
     '@/utils/feedback': { confirmAction: async () => false, showWarningMessage() {} },
     '@/utils/session': { getAuthSession: () => null, StaleSessionError: class extends Error {} },
@@ -406,8 +429,10 @@ test('FE-01: permission.ts / tags.vue / user-actions.vue / search.vue 首页/工
           setSetting() {},
         }),
     },
+    '@/store/myAsset': { useMyAssetStore: () => actionMyAsset },
     '@/store/user': { useUserStore: () => actionUser },
-    '@/components/brand-mark/main.vue': { default: {} },
+    '@/components/user-avatar/main.vue': { default: {} },
+    '@/components/status-tag/main.vue': { default: {} },
   });
   assert.equal(actionsMounted.state.homeTitle.value, '首页');
   assert.equal(actionsMounted.state.homeIcon.value.name, 'House');
@@ -771,6 +796,24 @@ test('FE-03: wel/index.vue 权限+路由双门控、VIP/管理端零多余请求
         '@/router/menu': { isElementMenuIcon: () => false },
         '@/router/menuIcons': { resolveElementMenuIcon: () => undefined },
         '@/store/inbox': { useInboxStore: () => inboxStoreStub },
+        '@/store/myAsset': {
+          useMyAssetStore: () => ({
+            account: null,
+            loading: false,
+            failed: false,
+            isFrozen: false,
+            isUnopened: false,
+            displayAmount: '—',
+            startRealtimeSync() {},
+            stopRealtimeSync() {},
+            ensureLoaded: async () => null,
+            refresh: async () => null,
+            syncFromAccount: next => {
+              apiCalls.push({ api: 'syncFromAccount', next });
+            },
+            reset() {},
+          }),
+        },
         '@/store/realtime': { useRealtimeStore: () => ({ onEvent: () => () => {} }) },
         '@/store/user': { useUserStore: () => userState },
         '@/utils/feedback': {

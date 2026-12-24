@@ -162,18 +162,7 @@
 
 .top-bar__img {
   flex: 0 0 auto;
-  padding: var(--saber-space-1);
-  width: 30px;
-  height: 30px;
-  border-radius: var(--saber-radius-round);
-  box-sizing: border-box;
-  border: 1px solid var(--saber-border);
-  object-fit: cover;
   vertical-align: middle;
-}
-
-.top-bar__img--mark {
-  color: var(--saber-accent-text, var(--el-color-primary));
 }
 
 .top-bar__left {
@@ -241,8 +230,8 @@
 
 // 账户下拉浮层与侧栏弹出菜单保持一致的圆角、内边距和胶囊高亮风格
 .nav-user-actions__dropdown.el-dropdown__popper.el-popper {
-  min-width: 196px;
-  max-width: 260px;
+  min-width: 224px;
+  max-width: 272px;
   border-radius: var(--saber-nav-popup-radius);
   border: 1px solid var(--saber-border);
   background-color: var(--saber-surface-overlay);
@@ -262,6 +251,121 @@
     border-bottom: 1px solid var(--saber-border);
     list-style: none;
     cursor: default;
+  }
+
+  .nav-user-actions__balance-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--saber-space-1);
+    margin: var(--saber-space-1) var(--saber-space-1) var(--saber-space-2);
+    padding: var(--saber-space-3);
+    border: 1px solid var(--saber-border);
+    border-radius: var(--saber-radius-surface);
+    background-color: var(--saber-surface-muted);
+    list-style: none;
+    cursor: default;
+
+    &.is-frozen {
+      border-color: var(--saber-status-danger-border);
+      background-color: var(--saber-status-danger-soft);
+
+      .nav-user-actions__balance-card-value {
+        color: var(--saber-status-danger-text);
+      }
+    }
+  }
+
+  .nav-user-actions__balance-card-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--saber-space-2);
+  }
+
+  .nav-user-actions__balance-card-label {
+    color: var(--saber-text-secondary);
+    font-size: var(--saber-font-size-xs);
+    font-weight: 500;
+    line-height: var(--saber-line-height-tight);
+  }
+
+  .nav-user-actions__balance-card-value {
+    color: var(--saber-text-primary);
+    font-family: var(--saber-font-mono);
+    font-size: var(--saber-font-size-lg);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    line-height: var(--saber-line-height-tight);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .nav-user-actions__balance-card-hint {
+    margin: 0;
+    color: var(--saber-status-danger-text);
+    font-size: var(--saber-font-size-xs);
+    line-height: var(--saber-line-height-tight);
+  }
+
+  .nav-user-actions__balance-card-actions {
+    display: flex;
+    align-items: center;
+    gap: var(--saber-space-2);
+    margin-top: var(--saber-space-2);
+  }
+
+  .nav-user-actions__balance-action {
+    flex: 1 1 0;
+    min-width: 0;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--saber-space-1);
+    height: var(--saber-control-height-small);
+    padding: 0 var(--saber-space-2);
+    border: 1px solid var(--saber-border);
+    border-radius: var(--saber-radius-control);
+    background-color: var(--saber-surface);
+    color: var(--saber-text-primary);
+    font-size: var(--saber-font-size-xs);
+    font-weight: 500;
+    white-space: nowrap;
+    cursor: pointer;
+    transition:
+      color var(--saber-motion-fast),
+      background-color var(--saber-motion-fast),
+      border-color var(--saber-motion-fast);
+
+    &:not(:disabled):hover {
+      border-color: var(--saber-accent-border);
+      background-color: var(--saber-accent-soft);
+      color: var(--saber-accent-text);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--saber-focus-ring);
+    }
+
+    &--primary {
+      border-color: var(--el-color-primary);
+      background-color: var(--el-color-primary);
+      color: var(--saber-text-on-primary);
+
+      &:not(:disabled):hover {
+        border-color: var(--saber-accent-hover-strong);
+        background-color: var(--saber-accent-hover-strong);
+        color: var(--saber-text-on-primary);
+      }
+    }
+
+    &:disabled {
+      border-color: var(--saber-state-disabled-border);
+      background-color: var(--saber-state-disabled-bg);
+      color: var(--saber-state-disabled-text);
+      cursor: not-allowed;
+    }
   }
 
   .nav-user-actions__profile-name {
@@ -363,12 +467,92 @@
   }
 }
 
+.nav-user-actions__balance-icon {
+  flex: 0 0 auto;
+  font-size: 14px;
+}
+
+.nav-user-actions__balance-amount {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--saber-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-user-actions__balance-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: var(--saber-radius-round);
+  background-color: var(--saber-status-danger-dot);
+}
+
 .nav-user-actions--header {
   display: flex;
   align-items: center;
   flex: 0 0 auto;
   height: 100%;
   padding: 0 var(--saber-space-2) 0 var(--saber-space-2);
+
+  .nav-user-actions__bar {
+    display: contents;
+  }
+
+  .nav-user-actions__balance-wrap {
+    display: flex;
+    align-items: center;
+    flex: 0 0 auto;
+    margin-left: var(--saber-space-2);
+  }
+
+  .nav-user-actions__balance-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--saber-space-1);
+    height: var(--saber-control-height-small);
+    max-width: 148px;
+    padding: 0 var(--saber-space-2);
+    border: 1px solid var(--saber-accent-border);
+    border-radius: var(--saber-radius-round);
+    background-color: var(--saber-accent-soft);
+    color: var(--saber-accent-text);
+    font-size: var(--saber-font-size-xs);
+    font-weight: 600;
+    line-height: 1;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition:
+      color var(--saber-motion-fast),
+      background-color var(--saber-motion-fast),
+      border-color var(--saber-motion-fast);
+
+    &:hover {
+      background-color: var(--saber-state-selected-hover);
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--saber-focus-ring);
+    }
+
+    &.is-frozen {
+      border-color: var(--saber-status-danger-border);
+      background-color: var(--saber-status-danger-soft);
+      color: var(--saber-status-danger-text);
+
+      &:focus-visible {
+        box-shadow: var(--saber-focus-ring-danger);
+      }
+    }
+
+    &.is-loading {
+      border-color: var(--saber-border);
+      background-color: var(--saber-surface-muted);
+      color: var(--saber-text-tertiary);
+    }
+  }
 
   .nav-user-actions__tools,
   .nav-user-actions__identity {

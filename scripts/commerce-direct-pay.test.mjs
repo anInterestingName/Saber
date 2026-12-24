@@ -71,7 +71,9 @@ const evaluate = (source, modules = {}) => {
   return exports;
 };
 
-const money = evaluate(read('src/views/commerce/money.ts'));
+const money = evaluate(read('src/views/commerce/money.ts'), {
+  '@/utils/money': evaluate(read('src/utils/money.ts')),
+});
 const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePresentation.ts'), {
   dayjs: () => ({ isValid: () => true, format: () => '2026-12-06 10:00:00' }),
   './money': money,

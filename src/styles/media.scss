@@ -79,9 +79,24 @@
   .nav-user-actions--header {
     padding-right: var(--saber-space-2);
 
+    .nav-user-actions__balance-wrap {
+      margin-left: var(--saber-space-1);
+    }
+
+    .nav-user-actions__balance-pill {
+      max-width: 116px;
+      padding: 0 var(--saber-space-2);
+    }
+
     .nav-user-actions__account {
       margin-left: 0;
       padding: 0 var(--saber-space-1);
     }
+  }
+}
+
+@media screen and (max-width: vars.$breakpoint_xs) {
+  .nav-user-actions--header .nav-user-actions__balance-wrap {
+    display: none;
   }
 }

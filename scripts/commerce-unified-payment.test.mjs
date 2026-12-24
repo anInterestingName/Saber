@@ -81,7 +81,9 @@ const evaluate = (source, modules = {}, globals = {}) => {
   return exports;
 };
 
-moneyModule = evaluate(read('src/views/commerce/money.ts'));
+moneyModule = evaluate(read('src/views/commerce/money.ts'), {
+  '@/utils/money': evaluate(read('src/utils/money.ts')),
+});
 const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePresentation.ts'), {
   dayjs: () => ({ isValid: () => true, format: () => '2026-12-06 10:00:00' }),
 });
@@ -141,6 +143,22 @@ const mountSfc = (filename, modules = {}, options = {}) => {
       '@element-plus/icons-vue': new Proxy({}, { get: () => ({}) }),
       '@/axios': { BladeBusinessError: class BladeBusinessError extends Error {} },
       '@/store/user': { useUserStore: () => ({ tenantId: '000000', permission: {}, isAdmin: false }) },
+      '@/store/myAsset': {
+        useMyAssetStore: () => ({
+          account: vue.ref(null),
+          loading: vue.ref(false),
+          failed: vue.ref(false),
+          isFrozen: vue.computed(() => false),
+          isUnopened: vue.computed(() => false),
+          displayAmount: vue.computed(() => '—'),
+          startRealtimeSync() {},
+          stopRealtimeSync() {},
+          ensureLoaded: async () => null,
+          refresh: async () => null,
+          syncFromAccount() {},
+          reset() {},
+        }),
+      },
       '@/store/realtime': {
         useRealtimeStore: () => ({
           status: 'off',

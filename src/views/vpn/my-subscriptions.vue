@@ -528,6 +528,7 @@ import PageContainer from '@/components/page-container/main.vue';
 import QrCode from '@/components/qr-code/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
+import { useMyAssetStore } from '@/store/myAsset';
 import { useUserStore } from '@/store/user';
 import type { StatusTone } from '@/types/primitives';
 import { copyText } from '@/utils/clipboard';
@@ -608,6 +609,7 @@ const usageLabel = (row: VpnSubscription) =>
     : t('vpn.subscription.usageUnavailable');
 
 const user = useUserStore();
+const myAssetStore = useMyAssetStore();
 const canView = computed(() => user.permission['vpn:subscription:self'] === true);
 const canLink = computed(() => user.permission['vpn:subscription:link'] === true);
 const featured = ref<VpnSubscription>();
@@ -906,6 +908,7 @@ const handleCancelPendingDowngrade = async (pending: VpnSubscription) => {
       } else {
         showSuccessMessage(outcome.message);
       }
+      void myAssetStore.refresh();
     } else {
       await cancelMyPendingDowngrade(pending.id, controller.signal);
       if (startedIn !== cancelSession) return;

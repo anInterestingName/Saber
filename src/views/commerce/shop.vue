@@ -388,6 +388,7 @@
       :frozen="Boolean(balance?.id && balance.status !== 1)"
       :available-points="balance?.available ?? '0'"
       @credited="handleRechargeCredited"
+      @refund-updated="handleRechargeCredited"
     />
   </page-container>
 </template>
@@ -480,6 +481,7 @@ import {
 } from './selfServicePresentation';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
+import { useMyAssetStore } from '@/store/myAsset';
 import { useUserStore } from '@/store/user';
 import {
   confirmAction,
@@ -534,6 +536,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const user = useUserStore();
+const myAssetStore = useMyAssetStore();
 const canRedeem = useCommerceAction('shop:redeem');
 const canViewBalance = useCommerceAction('me:assets');
 const canDeliver = useCommerceAction('me:delivery');
@@ -550,9 +553,28 @@ const {
   clear: clearBalance,
 } = useRemoteDetail(() => getMyAsset(true));
 const cachedBalance = ref<Account | null>(null);
-watch(balance, next => {
-  if (next) cachedBalance.value = next;
-});
+watch(
+  balance,
+  next => {
+    if (next) {
+      cachedBalance.value = next;
+      if (myAssetStore.account !== next) {
+        myAssetStore.syncFromAccount(next);
+      }
+    }
+  },
+  { flush: 'sync' }
+);
+watch(
+  () => myAssetStore.account,
+  next => {
+    if (!next || !canViewBalance.value) return;
+    cachedBalance.value = next;
+    if (balance.value !== next) {
+      balance.value = next;
+    }
+  }
+);
 const displayBalance = computed(() => balance.value ?? cachedBalance.value);
 const readBalance = () => {
   if (canViewBalance.value) return loadBalance(undefined);
@@ -2272,11 +2294,26 @@ watch(
   }
 );
 
+let shopDeactivated = false;
+
 onDeactivated(() => {
+  shopDeactivated = true;
   stopDirectTimers();
 });
 
 onActivated(() => {
+  if (shopDeactivated) {
+    shopDeactivated = false;
+    if (canViewBalance.value) {
+      if (myAssetStore.account) {
+        cachedBalance.value = myAssetStore.account;
+        if (balance.value !== myAssetStore.account) {
+          balance.value = myAssetStore.account;
+        }
+      }
+      void myAssetStore.ensureLoaded();
+    }
+  }
   if (visible.value && directCheckout.value && shouldAutoPollDirect(directCheckout.value)) {
     startDirectTimers();
   }

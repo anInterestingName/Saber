@@ -1,12 +1,12 @@
 <template>
-  <el-button
+  <button
+    type="button"
     class="app-setting-trigger"
-    text
-    circle
-    :icon="Setting"
     :aria-label="t('layout.settingTriggerAria')"
     @click="show = true"
-  />
+  >
+    <el-icon><Setting /></el-icon>
+  </button>
 
   <detail-drawer
     v-model="show"
@@ -274,23 +274,32 @@ const resetSetting = () => {
 
 <style lang="scss">
 .app-setting-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   flex: 0 0 auto;
   width: 100%;
   height: 100%;
-  margin-left: 0;
+  margin: 0;
   padding: 0;
   color: inherit;
-  font-size: var(--saber-font-size-lg);
+  font-size: inherit;
   background: transparent;
   border: 0;
+  border-radius: inherit;
+  cursor: pointer;
   transition:
     color var(--saber-motion-fast),
     background-color var(--saber-motion-fast);
 
-  &:hover,
-  &:focus-visible {
-    color: var(--saber-accent-text);
+  &:hover {
+    color: inherit;
     background-color: transparent;
+  }
+
+  &:focus-visible {
+    outline: none;
+    box-shadow: var(--saber-focus-ring);
   }
 }
 

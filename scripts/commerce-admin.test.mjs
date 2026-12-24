@@ -83,7 +83,9 @@ const evaluate = (source, modules = {}, globals = {}) => {
   });
   return exports;
 };
-moneyModule = evaluate(read('src/views/commerce/money.ts'));
+moneyModule = evaluate(read('src/views/commerce/money.ts'), {
+  '@/utils/money': evaluate(read('src/utils/money.ts')),
+});
 const helpers = evaluate(read('src/views/commerce/adminInput.ts'));
 const categoryTree = evaluate(read('src/views/commerce/categoryTree.ts'));
 const entitlement = evaluate(read('src/views/commerce/entitlementPresentation.ts'), {
@@ -250,6 +252,22 @@ const view = (name, modules, globals, props = {}) => {
     '@/composables/useTableSelection': tableSelection,
     '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': { useUserStore: () => ({ permission: {} }) },
+    '@/store/myAsset': {
+      useMyAssetStore: () => ({
+        account: vue.ref(null),
+        loading: vue.ref(false),
+        failed: vue.ref(false),
+        isFrozen: vue.computed(() => false),
+        isUnopened: vue.computed(() => false),
+        displayAmount: vue.computed(() => '—'),
+        startRealtimeSync() {},
+        stopRealtimeSync() {},
+        ensureLoaded: async () => null,
+        refresh: async () => null,
+        syncFromAccount() {},
+        reset() {},
+      }),
+    },
     '@/store/realtime': {
       useRealtimeStore: () => ({
         status: 'off',
@@ -2587,6 +2605,22 @@ const mountSfc = (
     '@/utils/clipboard': clipboardUtilStub,
     '@/store/user': {
       useUserStore: () => ({ tenantId: '000000', permission: {}, isAdmin: false }),
+    },
+    '@/store/myAsset': {
+      useMyAssetStore: () => ({
+        account: vue.ref(null),
+        loading: vue.ref(false),
+        failed: vue.ref(false),
+        isFrozen: vue.computed(() => false),
+        isUnopened: vue.computed(() => false),
+        displayAmount: vue.computed(() => '—'),
+        startRealtimeSync() {},
+        stopRealtimeSync() {},
+        ensureLoaded: async () => null,
+        refresh: async () => null,
+        syncFromAccount() {},
+        reset() {},
+      }),
     },
     '@/store/realtime': {
       useRealtimeStore: () => ({

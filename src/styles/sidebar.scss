@@ -444,12 +444,125 @@ html[data-sidebar-tone='dark'] .el-menu--popup {
 .nav-user-actions--sidebar {
   flex: 0 0 auto;
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  align-items: stretch;
   gap: var(--saber-space-2);
   padding: var(--saber-space-2) var(--saber-space-3);
   background-color: var(--saber-sidebar-bg);
   border-top: 1px solid var(--saber-sidebar-border);
+
+  // 方案 A：独立紧凑余额条置于原底栏正上方
+  .nav-user-actions__balance-wrap {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .nav-user-actions__balance-bar {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--saber-space-2);
+    width: 100%;
+    min-width: 0;
+    height: var(--saber-control-height-small);
+    padding: 0 var(--saber-space-2);
+    border: 1px solid var(--saber-accent-border);
+    border-radius: var(--saber-radius-control);
+    background-color: var(--saber-sidebar-active);
+    color: var(--saber-sidebar-text-active);
+    font-size: var(--saber-font-size-xs);
+    line-height: 1;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition:
+      color var(--saber-motion-fast),
+      background-color var(--saber-motion-fast),
+      border-color var(--saber-motion-fast);
+
+    &:hover {
+      border-color: var(--saber-accent-border);
+      background-color: var(--saber-state-selected-hover);
+      color: var(--saber-sidebar-text-active);
+
+      .nav-user-actions__balance-icon,
+      .nav-user-actions__balance-chevron {
+        color: currentColor;
+      }
+    }
+
+    &:focus-visible {
+      outline: none;
+      box-shadow: var(--saber-focus-ring);
+    }
+
+    &.is-frozen {
+      border-color: var(--saber-status-danger-border);
+      background-color: var(--saber-status-danger-soft);
+      color: var(--saber-status-danger-text);
+
+      .nav-user-actions__balance-icon,
+      .nav-user-actions__balance-chevron {
+        color: var(--saber-status-danger-text);
+      }
+
+      &:focus-visible {
+        box-shadow: var(--saber-focus-ring-danger);
+      }
+    }
+
+    &.is-loading {
+      border-color: var(--saber-sidebar-border);
+      background-color: var(--saber-sidebar-hover);
+      color: var(--saber-sidebar-icon);
+    }
+  }
+
+  .nav-user-actions__balance-lead {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--saber-space-1);
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .nav-user-actions__balance-label {
+    font-weight: 500;
+    white-space: nowrap;
+  }
+
+  .nav-user-actions__balance-tail {
+    display: inline-flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--saber-space-1);
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .nav-user-actions__balance-amount {
+    font-weight: 600;
+  }
+
+  .nav-user-actions__balance-icon,
+  .nav-user-actions__balance-chevron {
+    color: currentColor;
+    transition: color var(--saber-motion-fast);
+  }
+
+  .nav-user-actions__balance-chevron {
+    flex: 0 0 auto;
+    font-size: 12px;
+  }
+
+  .nav-user-actions__bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--saber-space-2);
+    width: 100%;
+    min-width: 0;
+  }
 
   // 账户入口排在最左，工具紧随其后，四个项在同一行内等距分布
   .nav-user-actions__identity {
@@ -520,11 +633,6 @@ html[data-sidebar-tone='dark'] .el-menu--popup {
     }
   }
 
-  .top-bar__img {
-    width: 22px;
-    height: 22px;
-  }
-
   .nav-user-actions__name {
     flex: 0 1 auto;
     max-width: 64px;
@@ -535,12 +643,84 @@ html[data-sidebar-tone='dark'] .el-menu--popup {
   }
 }
 
+html[data-sidebar-tone='dark'] .nav-user-actions--sidebar .top-bar__img {
+  --avatar-bg: var(--saber-sidebar-active);
+  --avatar-color: var(--saber-sidebar-text-active);
+  --avatar-border: color-mix(in srgb, var(--saber-sidebar-text-active) 32%, transparent);
+
+  &.user-avatar--image {
+    --avatar-bg: var(--saber-sidebar-tip-bg);
+    --avatar-border: var(--saber-sidebar-border);
+  }
+}
+
+html[data-sidebar-tone='dark'] .nav-user-actions--sidebar .nav-user-actions__balance-bar {
+  border-color: color-mix(in srgb, var(--saber-sidebar-text-active) 32%, transparent);
+
+  &:hover {
+    border-color: color-mix(in srgb, var(--saber-sidebar-text-active) 48%, transparent);
+    background-color: color-mix(in srgb, var(--saber-sidebar-text-active) 24%, transparent);
+  }
+
+  &:focus-visible {
+    box-shadow: 0 0 0 2px var(--saber-sidebar-bg), 0 0 0 4px var(--saber-focus-ring-color);
+  }
+
+  &.is-frozen {
+    border-color: color-mix(in srgb, var(--saber-status-danger-dot) 38%, transparent);
+    background-color: color-mix(in srgb, var(--saber-status-danger-dot) 18%, transparent);
+    color: color-mix(in srgb, var(--saber-status-danger-dot) 68%, var(--saber-sidebar-hover-text));
+
+    .nav-user-actions__balance-icon,
+    .nav-user-actions__balance-chevron {
+      color: color-mix(in srgb, var(--saber-status-danger-dot) 68%, var(--saber-sidebar-hover-text));
+    }
+
+    &:hover {
+      border-color: color-mix(in srgb, var(--saber-status-danger-dot) 52%, transparent);
+    }
+
+    &:focus-visible {
+      box-shadow: 0 0 0 2px var(--saber-sidebar-bg), 0 0 0 4px var(--saber-status-danger-dot);
+    }
+  }
+}
+
 .saber-shell--collapsed .nav-user-actions--sidebar {
-  flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: var(--saber-space-1);
   padding: var(--saber-space-2) var(--saber-space-1);
+
+  .nav-user-actions__balance-wrap {
+    order: 1;
+    display: flex;
+    justify-content: center;
+    width: 100%;
+  }
+
+  .nav-user-actions__balance-bar {
+    justify-content: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+  }
+
+  .nav-user-actions__balance-label,
+  .nav-user-actions__balance-tail {
+    display: none;
+  }
+
+  .nav-user-actions__balance-dot {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+    display: block;
+  }
+
+  .nav-user-actions__bar {
+    display: contents;
+  }
 
   .nav-user-actions__name,
   .nav-user-actions__arrow {
@@ -548,6 +728,7 @@ html[data-sidebar-tone='dark'] .el-menu--popup {
   }
 
   .nav-user-actions__tools {
+    order: 0;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -561,9 +742,9 @@ html[data-sidebar-tone='dark'] .el-menu--popup {
   }
 
   .nav-user-actions__identity {
-    order: 1;
+    order: 2;
     flex: 0 0 auto;
-    margin-top: var(--saber-space-1);
+    margin-top: 0;
   }
 
   .nav-user-actions__account {

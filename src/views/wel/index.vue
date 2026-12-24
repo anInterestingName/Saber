@@ -528,7 +528,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onScopeDispose, ref, watch, type Component } from 'vue';
+import { computed, onActivated, onDeactivated, onScopeDispose, ref, watch, type Component } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter, type RouteLocationRaw } from 'vue-router';
@@ -561,6 +561,7 @@ import StatusTag from '@/components/status-tag/main.vue';
 import { isElementMenuIcon } from '@/router/menu';
 import { resolveElementMenuIcon } from '@/router/menuIcons';
 import { useInboxStore } from '@/store/inbox';
+import { useMyAssetStore } from '@/store/myAsset';
 import { useRealtimeStore, type NoticeDeletedPayload } from '@/store/realtime';
 import { useUserStore } from '@/store/user';
 import type { MenuItem } from '@/types/menu';
@@ -599,6 +600,7 @@ const route = useRoute();
 const router = useRouter();
 const userStore = useUserStore();
 const inboxStore = useInboxStore();
+const myAssetStore = useMyAssetStore();
 const realtimeStore = useRealtimeStore();
 const { unreadCount: inboxUnreadCount, openCount: inboxOpenCount } = storeToRefs(inboxStore);
 
@@ -935,7 +937,10 @@ const loadWorkspace = async () => {
     tasks.push(
       getMyAsset(true, signal)
         .then(data => {
-          if (!isStale()) assetAccount.value = data;
+          if (!isStale()) {
+            assetAccount.value = data;
+            myAssetStore.syncFromAccount(data);
+          }
         })
         .catch(() => {
           if (!isStale()) assetFailed.value = true;
@@ -1094,6 +1099,34 @@ const loadWorkspace = async () => {
   await Promise.allSettled(tasks);
   if (!isStale()) refreshing.value = false;
 };
+
+let welDeactivated = false;
+
+watch(
+  () => myAssetStore.account,
+  next => {
+    if (!next || isAdminView.value || !canViewAssets.value) return;
+    if (assetAccount.value !== next) {
+      assetAccount.value = next;
+    }
+    assetFailed.value = false;
+  }
+);
+
+onDeactivated(() => {
+  welDeactivated = true;
+});
+
+onActivated(() => {
+  if (!welDeactivated) return;
+  welDeactivated = false;
+  if (isAdminView.value || !canViewAssets.value) return;
+  if (myAssetStore.account && assetAccount.value !== myAssetStore.account) {
+    assetAccount.value = myAssetStore.account;
+    assetFailed.value = false;
+  }
+  void myAssetStore.ensureLoaded();
+});
 
 watch(
   [

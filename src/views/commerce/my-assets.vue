@@ -373,7 +373,7 @@
       v-if="canRecharge && rechargeMounted"
       v-model="rechargeOpen"
       :initial-id="activeRechargeId"
-      :frozen="Boolean(account?.id && account.status !== 1)"
+      :frozen="isAccountFrozen"
       :available-points="account?.available ?? '0'"
       @credited="reload"
       @refund-updated="reload"
@@ -426,6 +426,7 @@ import PageContainer from '@/components/page-container/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
+import { useMyAssetStore } from '@/store/myAsset';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import {
@@ -461,10 +462,15 @@ const { t } = useI18n();
 const router = useRouter();
 const route = useRoute();
 const user = useUserStore();
+const myAssetStore = useMyAssetStore();
 const RECHARGE_ID_PATTERN = /^[1-9][0-9]{0,18}$/;
 const REQUEST_ID_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 const parseRechargeId = (value: string | null | (string | null)[] | undefined) =>
   typeof value === 'string' && RECHARGE_ID_PATTERN.test(value) ? value : undefined;
+const parseActionQuery = (value: string | null | (string | null)[] | undefined): string => {
+  const normalized = Array.isArray(value) ? value[0] : value;
+  return typeof normalized === 'string' ? normalized.trim() : '';
+};
 const parseTabQuery = (value: string | null | (string | null)[] | undefined): AssetsTab => {
   const normalized = Array.isArray(value) ? value[0] : value;
   return normalized === 'recharges' ? 'recharges' : 'ledger';
@@ -527,9 +533,11 @@ watch(
   },
   { immediate: true }
 );
+let resettingRechargeDialog = false;
 watch(
   [canRecharge, returnOrderId],
   ([allowed, id]) => {
+    if (parseActionQuery(route.query.action) === 'recharge') return;
     if (allowed && id) {
       activeRechargeId.value = id;
       rechargeOpen.value = true;
@@ -538,6 +546,7 @@ watch(
   { immediate: true }
 );
 watch(rechargeOpen, open => {
+  if (resettingRechargeDialog) return;
   if (!open) {
     activeRechargeId.value = undefined;
     void syncRechargeQuery('');
@@ -553,6 +562,77 @@ const {
   failed: accountFailed,
   load: loadAccount,
 } = useRemoteDetail(getMyAsset);
+const accountSettled = ref(false);
+let assetsDeactivated = false;
+const isAccountFrozen = computed(() =>
+  Boolean(account.value?.id && account.value.status !== 1)
+);
+watch(
+  account,
+  next => {
+    if (next && myAssetStore.account !== next) {
+      myAssetStore.syncFromAccount(next);
+    }
+  },
+  { flush: 'sync' }
+);
+watch(
+  () => myAssetStore.account,
+  next => {
+    if (!next) return;
+    if (account.value !== next) {
+      account.value = next;
+    }
+    accountFailed.value = false;
+    if (!assetsDeactivated) {
+      accountSettled.value = true;
+    }
+  }
+);
+const reopenNewRecharge = () => {
+  activeRechargeId.value = undefined;
+  if (!rechargeOpen.value) {
+    rechargeOpen.value = true;
+    return;
+  }
+  if (resettingRechargeDialog) return;
+  resettingRechargeDialog = true;
+  rechargeOpen.value = false;
+  void nextTick(() => {
+    if (!resettingRechargeDialog) return;
+    resettingRechargeDialog = false;
+    activeRechargeId.value = undefined;
+    rechargeOpen.value = true;
+  });
+};
+const consumeRechargeAction = () => {
+  if (parseActionQuery(route.query.action) !== 'recharge') return;
+  if (!accountSettled.value || accountLoading.value) return;
+  const shouldOpen =
+    canRecharge.value &&
+    !accountFailed.value &&
+    account.value !== null &&
+    !isAccountFrozen.value;
+  const nextQuery = { ...route.query };
+  delete nextQuery.action;
+  if (shouldOpen) {
+    delete nextQuery.recharge_id;
+    reopenNewRecharge();
+  }
+  void router.replace({ query: nextQuery });
+};
+watch(
+  [() => route.query.action, accountLoading, accountSettled],
+  consumeRechargeAction,
+  { immediate: true }
+);
+const loadAccountWithState = async () => {
+  const result = await loadAccount(undefined);
+  if (!accountLoading.value) {
+    accountSettled.value = true;
+  }
+  return result;
+};
 
 const accountStatusText = computed(() => {
   if (!account.value?.id) return t('commerce.myAssets.statusUnopened');
@@ -970,7 +1050,7 @@ const openDirectRecords = () => {
 const paginate = ({ currentPage, pageSize }: PaginationChange) =>
   pageSize === page.value.pageSize ? changePage(currentPage) : changeSize(pageSize);
 const reload = () => {
-  const tasks: Promise<unknown>[] = [loadAccount(undefined)];
+  const tasks: Promise<unknown>[] = [loadAccountWithState()];
   if (effectiveTab.value === 'recharges') {
     tasks.push(loadRecharges());
     if (ledgerLoaded.value) tasks.push(load());
@@ -986,8 +1066,34 @@ onMounted(() => {
 });
 onActivated(() => {
   syncExpiryTimer(effectiveTab.value);
+  if (!assetsDeactivated) return;
+  assetsDeactivated = false;
+  if (parseActionQuery(route.query.action) === 'recharge') {
+    void loadAccountWithState();
+    return;
+  }
+  void (async () => {
+    const latest = await myAssetStore.ensureLoaded();
+    if (latest) {
+      if (account.value !== latest) account.value = latest;
+      accountFailed.value = false;
+      accountSettled.value = true;
+      return;
+    }
+    if (myAssetStore.account) {
+      if (account.value !== myAssetStore.account) account.value = myAssetStore.account;
+      accountFailed.value = false;
+      accountSettled.value = true;
+      return;
+    }
+    await loadAccountWithState();
+  })();
 });
-onDeactivated(stopExpiryTimer);
+onDeactivated(() => {
+  assetsDeactivated = true;
+  accountSettled.value = false;
+  stopExpiryTimer();
+});
 onUnmounted(stopExpiryTimer);
 </script>
 

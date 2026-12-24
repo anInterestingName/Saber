@@ -231,6 +231,22 @@ const setupMySubscriptions = (
     '@/components/qr-code/main.vue': { default: {} },
     '@/components/status-tag/main.vue': { default: {} },
     '@/composables/usePagedList': usePagedListMod,
+    '@/store/myAsset': {
+      useMyAssetStore: () => ({
+        account: vue.ref(null),
+        loading: vue.ref(false),
+        failed: vue.ref(false),
+        isFrozen: vue.computed(() => false),
+        isUnopened: vue.computed(() => false),
+        displayAmount: vue.computed(() => '—'),
+        startRealtimeSync() {},
+        stopRealtimeSync() {},
+        ensureLoaded: async () => null,
+        refresh: async () => null,
+        syncFromAccount() {},
+        reset() {},
+      }),
+    },
     '@/store/user': {
       useUserStore: () => ({
         permission: { 'vpn:subscription:self': true, 'vpn:subscription:link': true },

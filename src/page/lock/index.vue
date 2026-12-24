@@ -1,9 +1,16 @@
 <template>
   <auth-layout>
     <div class="auth-form-header auth-form-header--lock">
-      <div class="lock-avatar">
-        <el-icon><UserFilled /></el-icon>
-      </div>
+      <user-avatar
+        class="lock-avatar"
+        :src="avatarUrl"
+        :load-error="avatarLoadError"
+        :real-name="userInfo?.realName"
+        :nick-name="userInfo?.userName"
+        :account="userInfo?.account"
+        size="lg"
+        @error="handleAvatarError"
+      />
       <span class="lock-user">{{ userInfo?.userName }}</span>
       <h1>{{ t('login.locked') }}</h1>
       <p>{{ t('login.unlockHint') }}</p>
@@ -48,12 +55,13 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, ref } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { storeToRefs } from 'pinia';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
-import { Lock, SwitchButton, Unlock, UserFilled } from '@element-plus/icons-vue';
+import { Lock, SwitchButton, Unlock } from '@element-plus/icons-vue';
 import AuthLayout from '@/components/auth-layout/main.vue';
+import UserAvatar from '@/components/user-avatar/main.vue';
 import { useCommonStore } from '@/store/common';
 import { useTagsStore } from '@/store/tags';
 import { useUserStore } from '@/store/user';
@@ -69,6 +77,54 @@ const commonStore = useCommonStore();
 const { userInfo } = storeToRefs(userStore);
 const { currentTag } = storeToRefs(tagsStore);
 const { lockPassword } = storeToRefs(commonStore);
+
+const avatarUrl = computed(() => userInfo.value?.avatar || '');
+const rawAvatar = computed(() => userStore.rawAvatar || '');
+const avatarLoadError = ref(false);
+const retriedRawAvatar = ref('');
+let avatarRetrySeq = 0;
+
+watch(avatarUrl, () => {
+  avatarLoadError.value = false;
+});
+
+watch(rawAvatar, next => {
+  avatarRetrySeq += 1;
+  avatarLoadError.value = false;
+  if (retriedRawAvatar.value && retriedRawAvatar.value !== next) {
+    retriedRawAvatar.value = '';
+  }
+});
+
+const handleAvatarError = async () => {
+  const currentRaw = rawAvatar.value;
+  const failedUrl = avatarUrl.value;
+  if (
+    !currentRaw ||
+    retriedRawAvatar.value === currentRaw ||
+    typeof userStore.refreshAvatarLink !== 'function'
+  ) {
+    avatarLoadError.value = true;
+    return;
+  }
+  retriedRawAvatar.value = currentRaw;
+  const seq = ++avatarRetrySeq;
+  try {
+    const refreshed = await userStore.refreshAvatarLink();
+    if (seq !== avatarRetrySeq || rawAvatar.value !== currentRaw) return;
+    if (
+      !avatarUrl.value ||
+      refreshed === failedUrl ||
+      (!refreshed && avatarUrl.value === failedUrl)
+    ) {
+      avatarLoadError.value = true;
+    }
+  } catch {
+    if (seq === avatarRetrySeq && rawAvatar.value === currentRaw) {
+      avatarLoadError.value = true;
+    }
+  }
+};
 
 const passwd = ref('');
 const passwdError = ref(false);
@@ -131,6 +187,7 @@ const handleLogin = async () => {
 };
 
 onBeforeUnmount(() => {
+  avatarRetrySeq += 1;
   if (errorTimer) clearTimeout(errorTimer);
   passwd.value = '';
 });

@@ -177,7 +177,9 @@ const flush = async (times = 6) => {
   }
 };
 
-const moneyModule = evaluate(read('src/views/commerce/money.ts'));
+const moneyModule = evaluate(read('src/views/commerce/money.ts'), {
+  '@/utils/money': evaluate(read('src/utils/money.ts')),
+});
 const qrCode = evaluate(read('src/utils/qrCode.ts'));
 const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'), {
   './money': moneyModule,
@@ -273,6 +275,22 @@ const mountCashierSfc = (relFile, { realtime, timers, doc, paymentApi, selfServi
       'element-plus': elementPlusStub,
       '@/axios': { BladeBusinessError },
       '@/store/user': { useUserStore: () => userStore },
+      '@/store/myAsset': {
+        useMyAssetStore: () => ({
+          account: vue.ref(null),
+          loading: vue.ref(false),
+          failed: vue.ref(false),
+          isFrozen: vue.computed(() => false),
+          isUnopened: vue.computed(() => false),
+          displayAmount: vue.computed(() => '—'),
+          startRealtimeSync() {},
+          stopRealtimeSync() {},
+          ensureLoaded: async () => null,
+          refresh: async () => null,
+          syncFromAccount() {},
+          reset() {},
+        }),
+      },
       '@/store/realtime': { useRealtimeStore: () => realtime.store },
       '@/api/commerce/payment': paymentApi,
       '@/api/commerce/promo': { previewRechargePromo: async () => ({}) },

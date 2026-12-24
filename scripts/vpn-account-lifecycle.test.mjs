@@ -1172,6 +1172,22 @@ const setupMySubscriptionsLifecycle = ({
     '@/components/qr-code/main.vue': { default: {} },
     '@/components/status-tag/main.vue': { default: {} },
     '@/composables/usePagedList': usePagedListMod,
+    '@/store/myAsset': {
+      useMyAssetStore: () => ({
+        account: vue.ref(null),
+        loading: vue.ref(false),
+        failed: vue.ref(false),
+        isFrozen: vue.computed(() => false),
+        isUnopened: vue.computed(() => false),
+        displayAmount: vue.computed(() => '—'),
+        startRealtimeSync() {},
+        stopRealtimeSync() {},
+        ensureLoaded: async () => null,
+        refresh: async () => null,
+        syncFromAccount() {},
+        reset() {},
+      }),
+    },
     '@/store/user': {
       useUserStore: () => ({
         permission,
@@ -1354,7 +1370,9 @@ test('FE-02: my-subscriptions 自助重置订阅链接确认流、刷新新链�
 });
 
 test('FE-02: Commerce 商城对 account_frozen 与 48246 冻结拦截展示友好提示并阻断支付', () => {
-  const money = evaluateTs('src/views/commerce/money.ts');
+  const money = evaluateTs('src/views/commerce/money.ts', {
+    '@/utils/money': evaluateTs('src/utils/money.ts'),
+  });
   const presentation = evaluateTs('src/views/commerce/selfServicePresentation.ts', {
     dayjs: () => ({ isValid: () => true, format: () => '2026-12-15 12:00:00' }),
     '@/lang': zhI18n,
@@ -1451,7 +1469,9 @@ test('FE-03: my-subscriptions 渲染 admin_account_deleted 终止提示并禁用
 });
 
 test('FE-03: Commerce 我的订单/详情抽屉及阻塞文案对 48247 与 admin_account_deleted 准确反馈并刷新', () => {
-  const money = evaluateTs('src/views/commerce/money.ts');
+  const money = evaluateTs('src/views/commerce/money.ts', {
+    '@/utils/money': evaluateTs('src/utils/money.ts'),
+  });
   const presentation = evaluateTs('src/views/commerce/selfServicePresentation.ts', {
     dayjs: () => ({ isValid: () => true, format: () => '2026-12-16 12:00:00' }),
     '@/lang': zhI18n,

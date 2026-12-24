@@ -937,6 +937,22 @@ test('MSG-FE-03: wel/index.vue 与 notice-reader-drawer 在 notice.deleted 时�
       '@/router/menu': { isElementMenuIcon: () => false },
       '@/router/menuIcons': { resolveElementMenuIcon: () => undefined },
       '@/store/inbox': { useInboxStore: () => inboxStoreStub },
+      '@/store/myAsset': {
+        useMyAssetStore: () => ({
+          account: vue.ref(null),
+          loading: vue.ref(false),
+          failed: vue.ref(false),
+          isFrozen: vue.computed(() => false),
+          isUnopened: vue.computed(() => false),
+          displayAmount: vue.computed(() => '—'),
+          startRealtimeSync() {},
+          stopRealtimeSync() {},
+          ensureLoaded: async () => null,
+          refresh: async () => null,
+          syncFromAccount() {},
+          reset() {},
+        }),
+      },
       '@/store/realtime': {
         useRealtimeStore: () => ({
           onEvent: (event, cb) => {

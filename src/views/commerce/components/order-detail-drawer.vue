@@ -637,6 +637,7 @@ import FieldValue from '@/components/field-value/main.vue';
 import InlineHint from '@/components/inline-hint/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { useRemoteDetail } from '@/composables/useRemoteDetail';
+import { useMyAssetStore } from '@/store/myAsset';
 import { useUserStore } from '@/store/user';
 import { entitlementItems } from '../entitlementPresentation';
 import { copyText } from '@/utils/clipboard';
@@ -693,6 +694,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const router = useRouter();
 const user = useUserStore();
+const myAssetStore = useMyAssetStore();
 const downloading = ref(false);
 const cancellingVpn = ref(false);
 const effectiveCanViewRecharge = computed(
@@ -909,6 +911,7 @@ const handleCancelVpnOrder = async (order: Order) => {
         })
       );
     }
+    void myAssetStore.refresh();
     await loadDetail(order.id);
     emit('refreshed');
   } catch (error) {

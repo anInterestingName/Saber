@@ -526,6 +526,7 @@ import ListPagination from '@/components/list-pagination/main.vue';
 import RowActions, { type RowActionItem } from '@/components/row-actions/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
+import { useMyAssetStore } from '@/store/myAsset';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { copyText } from '@/utils/clipboard';
@@ -587,6 +588,7 @@ const emit = defineEmits<{
 const { t } = useI18n();
 const router = useRouter();
 const user = useUserStore();
+const myAssetStore = useMyAssetStore();
 
 const canDeliver = useCommerceAction('me:delivery');
 const canViewSubscriptions = computed(() => user.permission?.['vpn:subscription:self'] === true);
@@ -1084,6 +1086,7 @@ const submitUserRefund = async () => {
     }
     await applyMyRefund(payload);
     if (!isSessionCurrent(generation)) return;
+    void myAssetStore.refresh();
     clearRefundStorage(generation, payload.recharge_id);
     refundDraft.value = { recharge_id: '', request_id: '', reason: '' };
     refundTargetIntent.value = undefined;
@@ -1125,6 +1128,7 @@ const cancelRefundTicket = async (intent: DirectPurchase) => {
   try {
     await cancelMyRefund({ id: ticket.id, revision: ticket.revision });
     if (!isSessionCurrent(generation)) return;
+    void myAssetStore.refresh();
     clearRefundStorage(generation, intent.recharge_id);
     showSuccessMessage(t('commerce.recharge.userRefund.cancelSuccess'));
     await refreshAll();

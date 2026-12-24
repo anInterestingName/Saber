@@ -604,16 +604,7 @@
 }
 
 .lock-avatar {
-  display: inline-flex;
-  width: 64px;
-  height: 64px;
-  align-items: center;
-  justify-content: center;
   margin-bottom: var(--saber-space-3);
-  border-radius: var(--saber-radius-round);
-  color: var(--auth-accent-text);
-  font-size: 28px;
-  background: var(--auth-field-muted);
 }
 
 .lock-user {

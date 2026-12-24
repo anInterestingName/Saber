@@ -89,7 +89,9 @@ const evaluate = (source, modules = {}, globals = {}) => {
   return exports;
 };
 
-moneyModule = evaluate(read('src/views/commerce/money.ts'));
+moneyModule = evaluate(read('src/views/commerce/money.ts'), {
+  '@/utils/money': evaluate(read('src/utils/money.ts')),
+});
 const qrCode = evaluate(read('src/utils/qrCode.ts'));
 const rechargePresentation = evaluate(read('src/views/commerce/rechargePresentation.ts'));
 const promoPresentation = evaluate(read('src/views/commerce/promoPresentation.ts'), {
@@ -1086,6 +1088,22 @@ const setupComponent = (relFile, modules = {}, globals = {}, props = {}, emitSpy
     '@/axios': { BladeBusinessError },
     '@/store/realtime': {
       useRealtimeStore: () => defaultRealtimeStore,
+    },
+    '@/store/myAsset': {
+      useMyAssetStore: () => ({
+        account: vue.ref(null),
+        loading: vue.ref(false),
+        failed: vue.ref(false),
+        isFrozen: vue.computed(() => false),
+        isUnopened: vue.computed(() => false),
+        displayAmount: vue.computed(() => '—'),
+        startRealtimeSync() {},
+        stopRealtimeSync() {},
+        ensureLoaded: async () => null,
+        refresh: async () => null,
+        syncFromAccount() {},
+        reset() {},
+      }),
     },
     '@/api/commerce/promo': {
       previewRechargePromo: async () => {

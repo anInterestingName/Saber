@@ -1002,6 +1002,7 @@ test('FE-02: store/user.ts refreshAvatarLink 并发防串号与 user-actions.vue
     rawAvatar: '/blade-resource/attach/content?key=000000%2Favatar-u1.png',
     isAdmin: false,
     permission: {},
+    menuAll: [],
     token: 'tok-1',
     tenantId: '000000',
     refreshCalls: 0,
@@ -1014,6 +1015,21 @@ test('FE-02: store/user.ts refreshAvatarLink 并发防串号与 user-actions.vue
     },
   });
 
+  const actionsMyAssetStore = vue.reactive({
+    account: null,
+    loading: false,
+    failed: false,
+    isFrozen: false,
+    isUnopened: false,
+    displayAmount: '—',
+    startRealtimeSync() {},
+    stopRealtimeSync() {},
+    ensureLoaded: async () => null,
+    refresh: async () => null,
+    syncFromAccount() {},
+    reset() {},
+  });
+
   const actionsMounted = mountSfc(
     'src/page/index/user-actions.vue',
     {
@@ -1024,9 +1040,12 @@ test('FE-02: store/user.ts refreshAvatarLink 并发防串号与 user-actions.vue
       '@/utils/rememberLogin': { clearRememberLoginPreference() {} },
       '@/utils/theme': { applyTheme() {}, resolveThemeMode: () => 'light' },
       '@/utils/workspaceView': {
+        collectAuthorizedRoutePaths: () => new Set(),
+        hasExactPermission: () => false,
         isAdminWorkspace: () => false,
         resolveWorkspaceHomeMeta: () => ({ icon: 'House' }),
         resolveWorkspaceHomeTitle: () => 'Home',
+        shouldShowNavBalance: () => false,
         WORKSPACE_HOME_PATH: '/wel/index',
       },
       '@/store/common': {
@@ -1038,8 +1057,10 @@ test('FE-02: store/user.ts refreshAvatarLink 并发防串号与 user-actions.vue
             isMobile: false,
           }),
       },
+      '@/store/myAsset': { useMyAssetStore: () => actionsMyAssetStore },
       '@/store/user': { useUserStore: () => actionsStore },
-      '@/components/brand-mark/main.vue': { default: {} },
+      '@/components/user-avatar/main.vue': { default: {} },
+      '@/components/status-tag/main.vue': { default: {} },
       './top/top-inbox.vue': { default: {} },
       './top/top-lang.vue': { default: {} },
       './top/top-lock.vue': { default: {} },
@@ -1058,7 +1079,7 @@ test('FE-02: store/user.ts refreshAvatarLink 并发防串号与 user-actions.vue
     'https://oss.example.com/blade/avatar-u1.png?v=4'
   );
 
-  // 同一 rawAvatar 二次 error 不再重签，直接降级 brand-mark
+  // 同一 rawAvatar 二次 error 不再重签，直接降级 user-avatar 默认文字头像
   await actionsMounted.setupState.handleAvatarError();
   assert.equal(actionsStore.refreshCalls, 1);
   assert.equal(actionsMounted.setupState.avatarLoadError.value, true);
@@ -1117,6 +1138,7 @@ test('user/info.vue: 头像解析失败置空兜底、@error 自动重签 1 次�
     'element-plus': { ElForm: {} },
     '@/components/app-dialog/main.vue': { default: {} },
     '@/components/brand-mark/main.vue': { default: {} },
+    '@/components/user-avatar/main.vue': { default: {} },
     '@/components/detail-section/main.vue': { default: {} },
     '@/components/email-code-form/main.vue': { default: {} },
     '@/components/field-value/main.vue': { default: {} },
@@ -1173,7 +1195,9 @@ test('user/info.vue: 头像解析失败置空兜底、@error 自动重签 1 次�
   });
 
   // 1. 模板绑定与降级条件校验
-  assert.match(infoMounted.template, /v-if="avatarPreview && !avatarLoadError"/);
+  assert.match(infoMounted.template, /<user-avatar/);
+  assert.match(infoMounted.template, /:src="avatarPreview"/);
+  assert.match(infoMounted.template, /:load-error="avatarLoadError"/);
   assert.match(infoMounted.template, /@error="handleAvatarLoadError"/);
 
   // 2. applyProfile 解析失败时 avatarPreview 置空（不得回退为已下线逻辑路径）
@@ -1228,7 +1252,7 @@ test('user/info.vue: 头像解析失败置空兜底、@error 自动重签 1 次�
     'https://oss.example.com/blade/avatar-1.png?sig=retried'
   );
 
-  // 4. 同一头像再次 @error 不再请求，直接降级 brand-mark
+  // 4. 同一头像再次 @error 不再请求，直接降级 user-avatar 默认文字头像
   await infoMounted.setupState.handleAvatarLoadError();
   assert.equal(resolveCalls.length, 1);
   assert.equal(infoMounted.setupState.avatarLoadError.value, true);
@@ -1253,7 +1277,7 @@ test('user/info.vue: 头像解析失败置空兜底、@error 自动重签 1 次�
     'https://oss.example.com/blade/avatar-1.png?sig=retried'
   );
 
-  // 6. 外链头像 @error 不发起重签，直接降级 brand-mark
+  // 6. 外链头像 @error 不发起重签，直接降级 user-avatar 默认文字头像
   resolveCalls.length = 0;
   await infoMounted.setupState.applyProfile({
     id: '1001',

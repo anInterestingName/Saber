@@ -74,7 +74,9 @@ const mountShopSfc = ({ getShopProducts, getShopCategories, getMyAsset } = {}) =
   };
   const pagedList = evaluate(read('src/composables/usePagedList.ts'), { vue: vueHooks });
   const remoteDetail = evaluate(read('src/composables/useRemoteDetail.ts'), { vue: vueHooks });
-  const moneyModule = evaluate(read('src/views/commerce/money.ts'));
+  const moneyModule = evaluate(read('src/views/commerce/money.ts'), {
+    '@/utils/money': evaluate(read('src/utils/money.ts')),
+  });
   const selfServicePresentation = evaluate(read('src/views/commerce/selfServicePresentation.ts'), {
     './money': moneyModule,
     '@/lang': { t: key => key },
@@ -149,6 +151,22 @@ const mountShopSfc = ({ getShopProducts, getShopCategories, getMyAsset } = {}) =
       isSessionCurrent: () => true,
     },
     './adminSupport': { useCommerceAction: () => vue.ref(true) },
+    '@/store/myAsset': {
+      useMyAssetStore: () => ({
+        account: vue.ref(null),
+        loading: vue.ref(false),
+        failed: vue.ref(false),
+        isFrozen: vue.computed(() => false),
+        isUnopened: vue.computed(() => false),
+        displayAmount: vue.computed(() => '—'),
+        startRealtimeSync() {},
+        stopRealtimeSync() {},
+        ensureLoaded: async () => null,
+        refresh: async () => null,
+        syncFromAccount() {},
+        reset() {},
+      }),
+    },
     '@/store/realtime': {
       useRealtimeStore: () => ({
         status: 'off',

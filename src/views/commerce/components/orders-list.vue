@@ -654,6 +654,7 @@ import SearchPanel from '@/components/search-panel/main.vue';
 import StatusTag from '@/components/status-tag/main.vue';
 import { usePagedList } from '@/composables/usePagedList';
 import { useRemoteOptions } from '@/composables/useRemoteOptions';
+import { useMyAssetStore } from '@/store/myAsset';
 import { useUserStore } from '@/store/user';
 import type { PaginationChange } from '@/types/list';
 import { copyText } from '@/utils/clipboard';
@@ -707,6 +708,7 @@ const { t } = useI18n();
 const route = useRoute();
 const router = useRouter();
 const user = useUserStore();
+const myAssetStore = useMyAssetStore();
 const hasDeliveryAccess = useCommerceAction('me:delivery');
 const canDeliver = computed(() => props.personal && hasDeliveryAccess.value);
 const canReconcile = useCommerceAction('reconcile:view');
@@ -1041,6 +1043,7 @@ const handleCancelVpnOrder = async (row: Order) => {
         })
       );
     }
+    void myAssetStore.refresh();
     await load();
   } catch (error) {
     const businessError = error instanceof BladeBusinessError ? error : undefined;

@@ -20,11 +20,11 @@
 
 | 年份 | 下一个编号 | 最后分配日期 | 维护人 |
 | --- | --- | --- | --- |
-| `2026` | `REQ-2026-061` | 2026-12-16 | Antigravity |
+| `2026` | `REQ-2026-062` | 2026-12-23 | Antigravity |
 
 > 分配需求编号后，立即将“下一个编号”加一。例如分配 `REQ-2026-002` 后，本表更新为 `REQ-2026-003`。
 
-`REQ-2026-014` 已在 `codex/req-2026-014-ai-model-configuration-frontend` 分支分配给模型配置管理，本分支保留该编号，不复用。`REQ-2026-015` 用于 go-blade 首批接入（工单01–06），`REQ-2026-016` 用于第二批接入（工单07–12），`REQ-2026-017`用于本次工单13–23。`REQ-2026-046`、`REQ-2026-047`、`REQ-2026-048`、`REQ-2026-049`、`REQ-2026-050`、`REQ-2026-051`、`REQ-2026-052`、`REQ-2026-053`、`REQ-2026-054`、`REQ-2026-055`、`REQ-2026-056`、`REQ-2026-057`、`REQ-2026-058`、`REQ-2026-059` 与 `REQ-2026-060` 已顺序登记并分配。
+`REQ-2026-014` 已在 `codex/req-2026-014-ai-model-configuration-frontend` 分支分配给模型配置管理，本分支保留该编号，不复用。`REQ-2026-015` 用于 go-blade 首批接入（工单01–06），`REQ-2026-016` 用于第二批接入（工单07–12），`REQ-2026-017`用于本次工单13–23。`REQ-2026-046`、`REQ-2026-047`、`REQ-2026-048`、`REQ-2026-049`、`REQ-2026-050`、`REQ-2026-051`、`REQ-2026-052`、`REQ-2026-053`、`REQ-2026-054`、`REQ-2026-055`、`REQ-2026-056`、`REQ-2026-057`、`REQ-2026-058`、`REQ-2026-059`、`REQ-2026-060` 与 `REQ-2026-061` 已顺序登记并分配。
 
 ## 需求索引
 
@@ -90,6 +90,7 @@
 | [REQ-2026-058](requirements/REQ-2026-058-commerce-cover-presign-unification.md) | 全链路 S3/MinIO 单轨化、商品封面/私有资料预签名改造与东京边缘存储部署 | OSS、Resource、Commerce、Gateway、Saber、Deploy | 0.2 | 开发中 | 单期全端与部署实施完成（`BE-01`~`BE-05`、`FE-01`~`FE-03`、`OPS-01` 共 9 张工单全部收口；双仓工程门禁、`-race`、Mock S3 全栈 E2E 与 Saber 377/377 + 71/71 + 8/8 + `build` 全绿；待启动 Docker 补跑真 PG 18 实库、生产发布东京 MinIO 与 12 项手工验收） | [需求 0.2（全端已实现，待真 PG 18 / 生产发布与手工验收）](requirements/REQ-2026-058-commerce-cover-presign-unification.md) | 不涉及（复用 `000001`–`000038` 既有表结构） | [详细设计 0.2（已实现）](design/DESIGN-REQ-2026-058-commerce-cover-presign-unification.md)；[测试 0.2（双仓工程自动化全绿，真 PG 18 实库与 12 项手工用例待执行）](test/TEST-REQ-2026-058-commerce-cover-presign-unification.md) | Antigravity | 2026-12-11 |
 | [REQ-2026-059](requirements/REQ-2026-059-vpn-account-lifecycle-and-freeze.md) | VPN 服务专属冻结、订阅吊销与受控删除 | VPN、Commerce、Gateway、Saber | 0.1 | 开发中 | 单期全端交付（`BE-01`~`BE-02` 与 `FE-01`~`FE-02` 已实现并完成缺陷修复及双仓自动化/PG 18 集成验收，待联调环境执行手工用例 `TC-001`–`TC-010`） | [需求 0.1（全端已实现，待联调验收）](requirements/REQ-2026-059-vpn-account-lifecycle-and-freeze.md) | [数据库 0.1（迁移 000039 PG 18 实库已验）](database/DB-REQ-2026-059-vpn-account-lifecycle-and-freeze.md) | [详细设计 0.1（全端实现对齐）](design/DESIGN-REQ-2026-059-vpn-account-lifecycle-and-freeze.md)；[测试 0.1（双仓自动化与 PG 18 集成通过，10 项手工用例待执行）](test/TEST-REQ-2026-059-vpn-account-lifecycle-and-freeze.md) | Antigravity | 2026-12-16 |
 | [REQ-2026-060](requirements/REQ-2026-060-vpn-account-admin-edit-and-force-delete.md) | VPN 账户统一编辑调账与强制删除闭环 | VPN、Commerce、Gateway、Saber | 0.1 | 开发中 | `BE-01`~`BE-03`、`FE-01`~`FE-03` 与复查修复已完成并过全套自动化门禁，待目标环境手工验收 | [需求 0.1（开发中，待手工验收）](requirements/REQ-2026-060-vpn-account-admin-edit-and-force-delete.md) | 不涉及（复用 `000001`–`000039` 既有表结构与权限种子） | [详细设计 0.1（双仓实现对齐）](design/DESIGN-REQ-2026-060-vpn-account-admin-edit-and-force-delete.md)；[测试 0.1（全套自动化门禁已通过，12 项手工用例待执行）](test/TEST-REQ-2026-060-vpn-account-admin-edit-and-force-delete.md) | Antigravity | 2026-12-17 |
+| [REQ-2026-061](requirements/REQ-2026-061-nav-user-balance-display.md) | 导航栏用户头像区域余额展示与全站余额实时同步（方案 A） | Saber 主布局导航（user-actions）、共享余额状态（store/myAsset）、商城资产/工作台/订阅联动 | 0.3 | 开发中 | 单期纯前端交付（`FE-01`~`FE-04` 与评估收口修复已完成并通过全套自动化门禁 441/441 + `build:prod`，待手工验收） | [需求 0.3（开发中，待手工验收）](requirements/REQ-2026-061-nav-user-balance-display.md) | 不涉及（复用既有 GET /blade-commerce/me/assets 接口与表结构） | [详细设计 0.3（已实现，评估收口已对齐）](design/DESIGN-REQ-2026-061-nav-user-balance-display.md)；[测试 0.2（待执行，自动化门禁全绿 441/441）](test/TEST-REQ-2026-061-nav-user-balance-display.md) | Antigravity | 2026-12-23 |
 
 ## 状态说明
 

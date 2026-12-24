@@ -545,6 +545,7 @@ test('H24: lock 与 user/info 在远程 LogOut 异常且本地无会话时提示
           },
           '@element-plus/icons-vue': { Lock: {}, SwitchButton: {}, Unlock: {}, UserFilled: {} },
           '@/components/auth-layout/main.vue': { default: {} },
+          '@/components/user-avatar/main.vue': { default: {} },
           '@/store/common': { useCommonStore: () => ({ clearLock() {} }) },
           '@/store/tags': { useTagsStore: () => ({}) },
           '@/utils/feedback': {
@@ -619,6 +620,7 @@ test('H24: lock 与 user/info 在远程 LogOut 异常且本地无会话时提示
           },
           '@/components/app-dialog/main.vue': { default: {} },
           '@/components/brand-mark/main.vue': { default: {} },
+          '@/components/user-avatar/main.vue': { default: {} },
           '@/components/detail-section/main.vue': { default: {} },
           '@/components/email-code-form/main.vue': { default: {} },
           '@/components/field-value/main.vue': { default: {} },
@@ -1620,10 +1622,12 @@ test('PERF-FE-02: mix 模式 permission 预取与 top-menu.vue 挂载仅触发 1
   userStore.$dispose();
 });
 
-test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并在 avatarUrl 变更时重置错误态', async () => {
+test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 user-avatar 并在 avatarUrl 变更时重置错误态', async () => {
   const userActionsDesc = parse(fs.readFileSync('src/page/index/user-actions.vue', 'utf8')).descriptor;
+  assert.equal(userActionsDesc.template.content.includes('<user-avatar'), true);
+  assert.equal(userActionsDesc.template.content.includes(':src="avatarUrl"'), true);
+  assert.equal(userActionsDesc.template.content.includes(':load-error="avatarLoadError"'), true);
   assert.equal(userActionsDesc.template.content.includes('@error="handleAvatarError"'), true);
-  assert.equal(userActionsDesc.template.content.includes('v-if="avatarUrl && !avatarLoadError"'), true);
 
   const actionCode = ts.transpileModule(userActionsDesc.scriptSetup.content, {
     compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
@@ -1633,9 +1637,24 @@ test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并
     rawAvatar: '',
     isAdmin: false,
     permission: {},
+    menuAll: [],
     token: 't',
     tenantId: '100001',
     refreshAvatarLink: async () => '',
+  });
+  const myAssetStoreStub = vue.reactive({
+    account: null,
+    loading: false,
+    failed: false,
+    isFrozen: false,
+    isUnopened: false,
+    displayAmount: '—',
+    startRealtimeSync() {},
+    stopRealtimeSync() {},
+    ensureLoaded: async () => null,
+    refresh: async () => null,
+    syncFromAccount() {},
+    reset() {},
   });
   const scope = vue.effectScope();
   const state = scope.run(() =>
@@ -1649,23 +1668,30 @@ test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并
           'vue-router': { useRouter: () => ({ push: async () => {}, replace: async () => {} }) },
           '@element-plus/icons-vue': {
             ArrowDown: {},
+            ArrowRight: {},
             CircleClose: {},
             DataBoard: {},
             House: {},
             Moon: {},
+            Plus: {},
             Search: {},
             Sunny: {},
             SwitchButton: {},
+            Tickets: {},
             User: {},
+            Wallet: {},
           },
           '@/utils/feedback': { confirmAction: async () => false, showWarningMessage() {} },
           '@/utils/session': { getAuthSession: () => null, StaleSessionError: class extends Error {} },
           '@/utils/rememberLogin': { clearRememberLoginPreference() {} },
           '@/utils/theme': { applyTheme() {}, resolveThemeMode: () => 'light' },
           '@/utils/workspaceView': {
+            collectAuthorizedRoutePaths: () => new Set(),
+            hasExactPermission: () => false,
             isAdminWorkspace: () => false,
             resolveWorkspaceHomeMeta: () => ({ icon: 'House' }),
             resolveWorkspaceHomeTitle: () => 'Home',
+            shouldShowNavBalance: () => false,
             WORKSPACE_HOME_PATH: '/wel/index',
           },
           '@/store/common': {
@@ -1677,8 +1703,10 @@ test('PERF-FE-02: user-actions.vue 头像加载失败降级展示 brand-mark 并
                 isMobile: false,
               }),
           },
+          '@/store/myAsset': { useMyAssetStore: () => myAssetStoreStub },
           '@/store/user': { useUserStore: () => store },
-          '@/components/brand-mark/main.vue': { default: {} },
+          '@/components/user-avatar/main.vue': { default: {} },
+          '@/components/status-tag/main.vue': { default: {} },
           './top/top-inbox.vue': { default: {} },
           './top/top-lang.vue': { default: {} },
           './top/top-lock.vue': { default: {} },
